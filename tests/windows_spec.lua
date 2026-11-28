@@ -367,7 +367,7 @@ describe("windows", function()
       local bottom = bottomTitles()
       assert.are.equal("Overview", bottom[1])                       -- (0.4.0) Hard Counters' summary first
       assert.are.equal("Options", bottom[#bottom - 2])              -- then Options,
-      assert.are.equal("Report a problem", bottom[#bottom - 1])     -- (0.5.0) Report a problem, there with or without Diagnostics
+      assert.are.equal("Problems & Feedback", bottom[#bottom - 1])  -- (0.5.0) Problems & Feedback, there with or without Diagnostics
       assert.are.equal("Diagnostics", bottom[#bottom])              -- Diagnostics always last
       if ctx.farmer then assert.truthy(table.concat(bottom, " "):find("Ledger", 1, true)) end
       -- the open tab's name is in the title (its tab is an icon now)

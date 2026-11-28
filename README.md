@@ -8,7 +8,7 @@ For **World of Warcraft: Forever** (Interface 16001).
 
 > **Experimental (beta).** An early build for friends and curious players. Things will change, and a new beta may
 > reset saved data (its changelog says so when one does). Please report what breaks (see
-> [Reporting a problem](#reporting-a-problem)).
+> [Problems and feedback](#problems-and-feedback)).
 
 ## What you get
 
@@ -62,7 +62,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 | `/hc ledger` | Farmer's money Ledger |
 | `/hc stats` | The Character Stats window |
 | `/hc edit` | Edit every board |
-| `/hc report` | The **Report a problem** tab: a report to copy and paste for bug reports, with what is in it and what to include |
+| `/hc report` | The **Problems & Feedback** tab: a report to copy and paste for bug reports, with what is in it, and the feedback site's address |
 | `/hc diag` | The Diagnostics console |
 | `/hc help` | Every command (the Guide tab's Commands page lists them too, with examples) |
 
@@ -70,27 +70,42 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 - **Combat.** WoW: Forever hides many character stats from addons during combat. Single-value stats keep updating;
   the rest show their last value, marked *in combat*, until the fight ends.
-- **Nothing leaves your computer.** Addons have no network access. The **Report a problem** tab (along the bottom of
+- **Nothing leaves your computer.** Addons have no network access. The **Problems & Feedback** tab (along the bottom of
   the Hard Counters window, or `/hc report`) only shows text for you to copy, with a list of what is in it.
 - **What a report holds.** Versions, error and warning counts, which packs are loaded, storage sizes and, with
   Diagnostics on, its checks of the game's API (types, counts and game IDs: no amounts, no positions, no chat). It
   also holds **your character's class and the list of addons you have installed, unless you untick those two
-  boxes** in the Report a problem tab, your character's name and realm **only if you tick that box**, and the line
+  boxes** in the Problems & Feedback tab, your character's name and realm **only if you tick that box**, and the line
   on what went wrong if you write one. Whatever you paste into a public bug report is public.
+  [Your data](https://ibourlakos-yolt.github.io/wow-hard-counters/privacy.html) on the feedback site says the rest.
 - **Saved data** lives in `HardCountersDB` and `HardCountersSettings` (WTF folder). During the beta a new version may
   reset it; the changelog will say so.
 - **The packs' API is experimental.** Other authors can build packs on Hard Counters, but the API may still change.
 
-## Reporting a problem
+## Problems and feedback
 
-1. Open the **Report a problem** tab (along the bottom of the Hard Counters window, or `/hc report`), say in a line
-   what went wrong if you like, then **Select all** and Ctrl+C. With **Hard Counters: Diagnostics** enabled the
-   report also carries its checks of the game's API, which helps most (**Run the checks first** makes them fresh).
-2. Open a bug report on GitHub ([new bug report](https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=bug.yml)) and paste it into the form, with what you did
-   and what you expected.
+Everything goes through the **[feedback site](https://ibourlakos-yolt.github.io/wow-hard-counters/)**. In game, the
+**Problems & Feedback** tab (along the bottom of the Hard Counters window, or `/hc report`) has its address in a box:
+**Select link**, Ctrl+C, and paste it in your browser.
+
+**Something broke:**
+
+1. In the **Problems & Feedback** tab, say in a line what went wrong if you like, then **Select all** and Ctrl+C. With
+   **Hard Counters: Diagnostics** enabled the report also carries its checks of the game's API, which helps most
+   (**Run the checks first** makes them fresh).
+2. On the site, **[Check a report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html)**: paste it and
+   see what it holds before you post it (it never leaves your browser). It then opens the
+   [bug form](https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=bug.yml) with your line filled
+   in: paste the report there, with what you expected.
 3. If BugSack or the game showed an error, include that too.
 
-No GitHub account? Leave a comment on the CurseForge page and we'll take it from there.
+**Tell us how it feels:** eight short questions in
+[Discussions](https://github.com/ibourlakos-yolt/wow-hard-counters/discussions/new?category=feedback), no report
+needed. **Asked to run a check?** Use the
+[diagnostics form](https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml).
+
+No GitHub account? Leave a comment on the [CurseForge page](https://www.curseforge.com/wow/addons/hard-counters) and
+we'll take it from there.
 
 ## How it's made
 

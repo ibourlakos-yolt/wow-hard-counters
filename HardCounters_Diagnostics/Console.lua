@@ -357,12 +357,12 @@ if HardCounters.RegisterWindowHelp then
     can = {
       "Switch between {Log}, {Live}, {Storage} and {Probes} with the buttons on top.",
       "In {Probes}: {Run all} runs every check now, {Copy all} gives them as text to paste into a bug report.",
-      "/hc diag mark drops a marker in the log just before you reproduce a problem; the Report a problem tab (/hc report) makes the report to paste.",
+      "/hc diag mark drops a marker in the log just before you reproduce a problem; the Problems & Feedback tab (/hc report) makes the report to paste.",
     },
     effect = "You only need this when something looks wrong or someone asks you for a report. It changes nothing about what is counted; turning the pack off in the Packs tab costs you nothing in play.",
     tour = {
       { title = "Four views", text = "{Log} is what happened, newest last. {Live} is the engine's state now. {Storage} is what is saved and how big it is. {Probes} checks which game functions answer on this client." },
-      { title = "When something breaks", text = "Type /hc diag mark, do the thing that goes wrong, then open the Report a problem tab (/hc report): it packs the log, your settings' shape and the probes into one string to paste where you report the bug. No names unless you tick them." },
+      { title = "When something breaks", text = "Type /hc diag mark, do the thing that goes wrong, then open the Problems & Feedback tab (/hc report): it packs the log, your settings' shape and the probes into one string to paste where you report the bug. No names unless you tick them." },
     },
   })
 end

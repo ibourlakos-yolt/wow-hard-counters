@@ -1,7 +1,7 @@
 -- /hc report: the field-feedback string (DESIGN §8.3; HC-61 for the Diagnostics section and the opt-ins).
 --   !HCReport:1!d:<adler32 of the CBOR>:<Base64 of raw Deflate of CBOR>!End:HCReport:1!
 -- Visible and the player's to send: they copy it from a text box; nothing is sent anywhere. Scrubbed: no GUIDs, no
--- other players' data, and no character name or realm unless the player ticks "name" in the Report a problem tab.
+-- other players' data, and no character name or realm unless the player ticks "name" in the Problems & Feedback tab.
 -- Class and the list of installed addons are in it unless the player unticks them there (since 2026-11-25 those two
 -- boxes start ticked; opts.name, opts.class, opts.addons are read when the report is built, never saved).
 -- (0.5.0) opts.note: the player's own words on what went wrong (one line, REPORT_NOTE_MAX letters), body.note.
@@ -14,6 +14,9 @@ local W, HC, U = ns.wow, ns.HC, ns.U
 ns.REPORT_PREFIX, ns.REPORT_SUFFIX = "!HCReport:1!", "!End:HCReport:1!"
 ns.REPORT_MAX = 24000   -- characters; keeps the paste from freezing the text box
 ns.REPORT_NOTE_MAX = 200
+-- (0.5.0) the feedback site (site/ in the repo, GitHub Pages): check a report, the bug and diagnostics forms, the
+-- questionnaire. Addons can't open a browser: the Problems & Feedback tab shows it in a box to copy, the Guide names it.
+ns.FEEDBACK_SITE = "https://ibourlakos-yolt.github.io/wow-hard-counters/"
 
 --- The note as it goes in the report: one line, trimmed, at most REPORT_NOTE_MAX letters; nil when empty.
 function ns.ReportNote(text)
@@ -120,7 +123,7 @@ local function count(t)
   return n
 end
 
---- What a report holds, in plain lines for the Report a problem tab (HC-61: the player sees what they are pasting).
+--- What a report holds, in plain lines for the Problems & Feedback tab (HC-61: the player sees what they are pasting).
 function ns.ReportSummary(body)
   local L = ns.L
   local out = {}

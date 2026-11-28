@@ -1,4 +1,4 @@
--- The Report a problem tab (0.5.0, DESIGN §17.16 F1) and text to copy in the browser's detail pane (F2).
+-- The Problems & Feedback tab, first called Report a problem (0.5.0, DESIGN §17.16 F1) and text to copy in the browser's detail pane (F2).
 -- The report's note (body.note): carried, kept to one line of 200 letters, shed last, decoded by tools/decode_report.
 local Env = require("env")
 local UI = require("ui_boot")
@@ -72,7 +72,7 @@ describe("the report's note", function()
   end)
 end)
 
-describe("the Report a problem tab", function()
+describe("the Problems & Feedback tab", function()
   it("is a tab along the bottom with the note, the ticks, what is in it and the text, selected", function()
     UI.with(function(ctx)
       local ns, Win = ctx.hc, ctx.hc.Windows
@@ -124,6 +124,29 @@ describe("the Report a problem tab", function()
       ns.BuildReport = realBuild
       ns.RebuildReport()
       assert.is_false(f.short:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  -- (0.5.0, the user 2026-11-28) reframed as Problems & Feedback, with the feedback site's address to copy
+  it("is called Problems & Feedback and gives the feedback site's address to copy, read-only", function()
+    UI.with(function(ctx)
+      local ns, Win = ctx.hc, ctx.hc.Windows
+      assert.are.equal("Problems & Feedback", Win.Def("report").title)
+      assert.are.equal("https://ibourlakos-yolt.github.io/wow-hard-counters/", ns.FEEDBACK_SITE)
+      local f = ns.ShowReportBox()
+      assert.are.equal(ns.FEEDBACK_SITE, f.siteBox:GetText())
+      assert.truthy(f.intro:GetText():find("Something broke, or something felt off?", 1, true))
+      -- Select link selects it; typing puts it back
+      local lit = 0
+      f.siteBox.HighlightText = function() lit = lit + 1 end
+      click(f.siteBtn)
+      assert.are.equal(1, lit)
+      f.siteBox:SetText("junk")
+      f.siteBox:GetScript("OnTextChanged")(f.siteBox, true)
+      assert.are.equal(ns.FEEDBACK_SITE, f.siteBox:GetText())
+      -- the note and the ticks still sit below it
+      assert.truthy(f.noteBox and f.checks.class and f.checks.addons and f.checks.name)
       assert.are.same({}, ctx.env.errors)
     end)
   end)

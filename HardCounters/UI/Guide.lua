@@ -1,6 +1,6 @@
 -- The Guide tab (the user, 2026-11-24): the last of Hard Counters' own tabs, the manual inside the game. Pages down
--- the left (Start here, Concepts, Boards, Tiles, The window, Trackers and history, Stints, Packs, Commands, For
--- addon authors), the chosen page's text on the right in a scroll frame of its own. (0.4.0: its Run the tutorial
+-- the left (Start here, Concepts, Boards, Tiles, The window, Trackers and history, Stints, Packs, Commands, Problems
+-- & Feedback, For addon authors), the chosen page's text on the right in a scroll frame of its own. (0.4.0: its Run the tutorial
 -- button went; the window's Help button, its Full tutorial, is on every tab.) The Commands page is built from the live /hc
 -- registry (ns.SlashList), so a pack's commands are listed with the pack's name; the Packs page names the packs loaded now. /hc guide [page] opens it.
 -- Plain frames only: buttons, one font string, a scroll frame and Widgets.VScroll.
@@ -75,7 +75,8 @@ local PAGES = {
       item(L["Explorer tab: every board, tile, reading and tracker, by kind on the left (a + opens one); pick one and act on it below."]),
       item(L["Overview tab (along the bottom): where everything stands, and what needs a look."]),
       head(L["Good to know"]),
-      item(L["Nothing leaves your computer: addons have no network access. The Report a problem tab (along the bottom, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
+      item(L["Found a bug, or something felt off? Tell us: the Problems & Feedback page of this Guide says how, in a minute."]),
+      item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (along the bottom, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
       item(L["In combat the game hides many character stats from addons. Single-value stats keep updating; the rest show their last value, marked in combat, until the fight ends."]),
       item(L["This is a beta: a new version may reset saved data, and its changelog says so when it does."]),
     })
@@ -184,7 +185,7 @@ local PAGES = {
       head(L["Along the bottom"]),
       term(L["Overview"], L["where everything stands for this character, and what needs a look."]),
       term(L["Options"], L["every setting (also /hc options)."]),
-      term(L["Report a problem"], L["the text to copy and paste when something breaks, with what is in it (also /hc report)."]),
+      term(L["Problems & Feedback"], L["the report to copy when something breaks, with what is in it, and the address of our feedback site (also /hc report)."]),
       head(L["The packs' tabs (along the bottom too)"]),
       #packs > 0 and item(format(L["Here now: %s."], table.concat(packs, ", "))) or item(grey(L["(none loaded)"])),
       item(L["Options has Tab labels for them: icon and title, title only, or icon only."]),
@@ -251,7 +252,7 @@ local PAGES = {
     add(out, packLines())
     add(out, {
       head(L["Diagnostics"]),
-      item(L["A companion for finding problems: a log, live values, storage use and checks of the game's API. With it loaded, the report (the Report a problem tab) carries those checks, which helps most in a bug report. Untick it in the Packs tab if you don't want it."]),
+      item(L["A companion for finding problems: a log, live values, storage use and checks of the game's API. With it loaded, the report (the Problems & Feedback tab) carries those checks, which helps most in a bug report. Untick it in the Packs tab if you don't want it."]),
       head(L["What a pack adds"]),
       item(L["Trackers and readings (Explorer tab), ready-made boards (New board...), sometimes a tab along the bottom of this window and a /hc command."]),
       item(L["Tiles from a pack that isn't loaded are left out, not lost: they come back with the pack."]),
@@ -283,6 +284,33 @@ local PAGES = {
       item(gold("/hc guide commands") .. " - " .. L["this page"]),
     })
     return join(out)
+  end },
+
+  -- (0.5.0, with the feedback site; the user, 2026-11-28: "refresh the guide given our new feedback toolkit")
+  { key = "feedback", title = L["Problems & Feedback"], text = function()
+    return join({
+      gold(L["Problems & Feedback: tell us how it went"]),
+      L["Hard Counters is young, and it grows with what players tell us. A bug, a confusing button, a number that looks wrong, a reading you wish existed: it all helps. It all goes to one place, our feedback site:"],
+      "",
+      "  " .. gold(ns.FEEDBACK_SITE or ("https://" .. REPO)),
+      "",
+      L["Addons can't open a browser: the Problems & Feedback tab (along the bottom, or /hc report) has the address in a box. Select link, Ctrl+C, and paste it in your browser."],
+      head(L["Something broke"]),
+      item(L["Open the Problems & Feedback tab. Write a line on what went wrong, then Select all and Ctrl+C under the report."]),
+      item(L["On the site, Check a report: paste it, and it shows what the report holds before anyone else sees it. It never leaves your browser. Then it opens the bug form with your line filled in: paste the report there."]),
+      item(L["When you can, tick Diagnostics in the Packs tab first: the report then carries its checks of the game's API, which helps most. Mark the log now, just before you make the problem happen again, shows us the moment."]),
+      item(L["If BugSack or the game showed an error, add it to the form."]),
+      head(L["Tell us how it feels"]),
+      item(L["Played a few sessions? On the site, Tell us how it feels asks eight short questions: how you play, which tabs you open, whether the tours made sense, what confused you first, what you keep on screen, whether you'll keep it. No report needed. The honest version helps most."]),
+      head(L["We asked you for a check?"]),
+      item(L["Load Diagnostics, play the bit we asked about, copy the report as above, and use Send diagnostics on the site: say which check, paste, done."]),
+      head(L["No GitHub account?"]),
+      item(L["The site's forms post on GitHub, which needs a free account. If you'd rather not, leave a comment on the Hard Counters page on CurseForge, or send the report to whoever asked you for it."]),
+      head(L["What a report holds"]),
+      item(L["Versions, error and warning counts, which packs are loaded, storage sizes and, with Diagnostics, its checks: counts and game IDs, never your gold, your loot, chat or other players."]),
+      item(L["Your class and your addon list unless you untick them; your character's name and realm only if you tick that box. The tab lists what each report holds, and so does the site's checker."]),
+      item(L["Everything posted on GitHub is public. The site's Your data page says the rest."]),
+    })
   end },
 
   { key = "authors", title = L["For addon authors"], text = function()
@@ -405,7 +433,7 @@ end
 ns.Windows.Register(ID, {
   title = L["Guide"], icon = "Interface\\Icons\\INV_Misc_QuestionMark", tabOrder = 5,
   about = "The long read: how Hard Counters works, its words, its commands.",
-  width = 720, height = 440, minWidth = 600, minHeight = 360,
+  width = 720, height = 440, minWidth = 600, minHeight = 384,          -- (0.5.0) 11 pages down the left
   build = build,
   onShow = function()
     show(current or 1)                                  -- (the live lists: commands, packs)
@@ -433,7 +461,7 @@ end, L["the Guide tab: concepts, how-tos, every command (add a page: /hc guide c
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "The Guide is the manual: the words Hard Counters uses, boards and tiles in depth, trackers and history, runs, the packs, every /hc command, and where addon authors start.",
+  what = "The Guide is the manual: the words Hard Counters uses, boards and tiles in depth, trackers and history, runs, the packs, every /hc command, how to report a problem or tell us how it plays, and where addon authors start.",
   can = {
     "Pick a page on the left; scroll the text with the mouse wheel.",
     "{Help} (top right of the window, on every tab) has the {Full tutorial}, from its first step, and each tab's own.",

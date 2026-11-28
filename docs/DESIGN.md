@@ -577,6 +577,15 @@ It has its own SavedVariable, so debug data never mixes with statistics.
   a browser (a stint's `Copy as text`, a probe's `Copy`, `Copy all`) shows in the detail pane
   (`browser:ShowText(title, text)`, `Back to details`, gone when another row or node is chosen); `ns.ShowCopyBox`
   and the bridge's `ShowCopyBox` stay for other authors. `tools\decode-report.ps1` prints `Note:` first.
+- **As built (0.5.0, after beta2): Problems & Feedback.** With the feedback site live (`site/`, GitHub Pages,
+  `ns.FEEDBACK_SITE`; the user, 2026-11-28: "rephrase/reframe the report a problem view to Problems & Feedback") the
+  tab is renamed (its id stays `report`, so `/hc report`, saved places and `/hc tutorial report` are unchanged). Its
+  intro asks for both ("Something broke, or something felt off?"), and a row under it holds the site's address in a
+  read-only box (typing puts it back) with `Select link`: addons can't open a browser, so the player copies it. The
+  site checks a pasted report in the browser (a port of `tools/decode_report.lua`, `site/js/hcreport.js`), opens
+  the bug form with the note and the version filled in, and links the Feedback questionnaire (Discussions) and the
+  diagnostics form. The Guide has a Problems & Feedback page (`/hc guide feedback`), between Commands and For addon
+  authors; the tab's default height grew by 30 for the row, the Guide's minimum by 24 for the page.
 - **Size-capped,** so the paste never freezes the text box.
 - **Feedback channel:**
   - **Now:** friends paste the string back to you (Discord, email…).

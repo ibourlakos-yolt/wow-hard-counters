@@ -1,7 +1,9 @@
--- The Report a problem tab (0.5.0, DESIGN §17.16 F1; the user, 2026-11-28: "Detach report material (content and
+-- The Problems & Feedback tab, first called Report a problem (0.5.0, DESIGN §17.16 F1; the user, 2026-11-28: "Detach report material (content and
 -- actions) from diagnostics. Create a secondary tab that handles report stuff; this should be enabled by default for
 -- all releases regardless of diagnostics pack status ... Eliminate the separate panel with the garbled report text,
 -- it should just appear in the new view"). A tab along the bottom, between Options and Diagnostics, always there.
+-- (The user, 2026-11-28, with the feedback site: "rephrase/reframe the report a problem view to Problems & Feedback".)
+--   top     the intro, then the feedback site's address in a box to copy and Select link (addons can't open a browser)
 --   left    what went wrong (an optional line, carried as body.note), the three ticks, what is in it, and with
 --           Diagnostics loaded its helpers (run the checks, mark the log) and its console; without it, the Packs tab
 --   right   the report to copy: read-only (typing puts it back), all selected on show and after every rebuild
@@ -16,7 +18,7 @@ local L, Wd = ns.L, ns.Widgets
 local format, max = string.format, math.max
 
 local ID = "report"
-local PAD, LEFT_W, GAP, MIN_W, MIN_H = 12, 250, 14, 600, 420
+local PAD, LEFT_W, GAP, MIN_W, MIN_H = 12, 250, 14, 600, 450
 local OPTS = { "class", "addons", "name" }
 local AMBER = { 1, 0.75, 0.1 }
 local content
@@ -116,13 +118,44 @@ local function build(f)
 
   f.intro = Wd.Text(f, "GameFontHighlightSmall", "TOPLEFT", PAD, -10)
   f.intro:SetPoint("TOPRIGHT", -PAD, -10)
-  f.intro:SetText(L["This makes a text for whoever asked you for a report. Hard Counters sends nothing: you copy the "
-    .. "text and paste it yourself. Pasted into a GitHub issue it is public. Your class and your list of addons are "
-    .. "in it unless you untick them; your character's name and realm only if you tick that box."])
+  f.intro:SetText(L["Something broke, or something felt off? Tell us: both help. Hard Counters sends nothing: you copy "
+    .. "the report below and paste it yourself, and on GitHub it is public. Your class and your list of addons are in "
+    .. "it unless you untick them; your character's name and realm only if you tick that box."])
+
+  -- the feedback site: its address in a box to copy (typing puts it back), and a button that selects it
+  f.siteLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.siteLabel:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -12)
+  f.siteLabel:SetText(L["Send it, and your feedback, to:"])
+  local sb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+  sb:SetSize(300, 20)
+  sb:SetPoint("LEFT", f.siteLabel, "RIGHT", 12, 0)
+  sb:SetAutoFocus(false)
+  sb:SetText(ns.FEEDBACK_SITE)
+  local function selectSite()
+    sb:SetFocus()
+    sb:HighlightText()
+  end
+  sb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+  sb:SetScript("OnMouseUp", function(self) self:HighlightText() end)
+  sb:SetScript("OnTextChanged", function(self, userInput)
+    if userInput then self:SetText(ns.FEEDBACK_SITE); self:HighlightText() end
+  end)
+  sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  sb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  local siteTip = function() return { title = L["The feedback site"],
+    text = L["Ctrl+C copies the address; paste it in your browser. There: Check a report shows what yours holds "
+      .. "before you post it and opens the bug form, Tell us how it feels asks eight short questions (no report "
+      .. "needed), and Send diagnostics is for a check we asked you to run."] } end
+  Wd.RichTip(sb, siteTip)
+  f.siteBox = sb
+  f.siteBtn = Wd.Button(f, L["Select link"], 100, selectSite)
+  f.siteBtn:SetHeight(22)
+  f.siteBtn:SetPoint("LEFT", sb, "RIGHT", 8, 0)
+  Wd.RichTip(f.siteBtn, siteTip)
 
   -- left: the note, the ticks, what is in it
   f.noteLabel = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  f.noteLabel:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -12)
+  f.noteLabel:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -16)
   f.noteLabel:SetText(L["What went wrong? (optional)"])
   local nb = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
   nb:SetSize(LEFT_W - 10, 20)
@@ -241,9 +274,9 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["Report a problem"], icon = "Interface\\Icons\\INV_Letter_15", place = "bottom", bottomOrder = 950,
-  about = "Make the text to paste when you report a problem. Nothing is sent: you copy it.",
-  width = 720, height = 480, minWidth = MIN_W, minHeight = MIN_H,
+  title = L["Problems & Feedback"], icon = "Interface\\Icons\\INV_Letter_15", place = "bottom", bottomOrder = 950,
+  about = "Tell us what broke or how it plays: a report to copy, and where to send it. Nothing is sent: you copy it.",
+  width = 720, height = 510, minWidth = MIN_W, minHeight = MIN_H,
   build = build,
   onShow = function(f)
     shows = shows + 1
@@ -259,8 +292,8 @@ ns.Windows.Register(ID, {
   end,
 })
 
---- Open the Report a problem tab (/hc report, the Overview, Diagnostics' Report button) and return its content
---- frame: opts (the ticks and the note), checks, edit, summary, size, text, body. (The user, 2026-11-25) Class and
+--- Open the Problems & Feedback tab (/hc report, the Overview, Diagnostics' Report button) and return its content
+--- frame: opts (the ticks and the note), checks, edit, summary, size, text, body, siteBox. (The user, 2026-11-25) Class and
 --- the addon list start ticked at every opening: they are what makes a tester's report readable (a probe result
 --- means one thing on a mage, another on a warrior; a conflict needs the addon list) and neither names anyone. The
 --- character's name and realm start unticked. All three are boxes the player sees and can change before copying;
@@ -281,17 +314,19 @@ end
 -- This tab's help and tutorial (UI/Help.lua): change them with the tab.
 -- luacheck: push no max line length
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "Report a problem makes the text to paste when you report a problem with Hard Counters: to a friend who asked, or into a bug report on GitHub. It is there with or without Diagnostics; with Diagnostics loaded the report also carries its checks of the game's API.",
+  what = "Problems & Feedback is where you tell us how Hard Counters is going. It makes the report to paste when something breaks, and gives the feedback site's address: there you check that report and post it, tell us how it plays, or send a check we asked for. It is there with or without Diagnostics; with Diagnostics loaded the report also carries its checks of the game's API.",
   can = {
+    "{Select link} selects the feedback site's address; Ctrl+C copies it, then paste it in your browser. Check a report there shows what yours holds before you post it, Tell us how it feels needs no report at all.",
     "Say in a line what went wrong (optional): it goes in the report as you write it.",
     "Choose what goes in: {Include my character's class} and {Include my addon list} start ticked, {Include my character's name} does not. They start that way every time and are never saved.",
     "Read what the report holds under What is in it, then {Select all} and press Ctrl+C. A right-click on the text offers {Select all} too.",
     "With Diagnostics loaded: {Run the checks first} for fresh results, and {Mark the log now} just before you make the problem happen again.",
   },
-  effect = "Nothing here changes your play or leaves your computer. The report is text you copy and paste yourself; whatever you paste into a public bug report is public.",
+  effect = "Nothing here changes your play or leaves your computer. The report and the address are text you copy and paste yourself; whatever you post on GitHub is public.",
   tour = {
+    { title = "Problem or feedback, one place", text = "The feedback site's address is at the top: {Select link}, Ctrl+C, and paste it in your browser. Something broke? Bring the report below. Just want to tell us how it plays? The site's questionnaire needs no report." },
     { title = "Say what happened, tick what may go in", text = "Write a line on what went wrong if you like, then tick or untick your class, your addon list and your name. The report on the right is made again at each change." },
-    { title = "Select all, Ctrl+C, paste", text = "{Select all} selects the whole report; Ctrl+C copies it. Paste it into the bug report or the message to whoever asked, with what you did and what you expected." },
+    { title = "Select all, Ctrl+C, paste", text = "{Select all} selects the whole report; Ctrl+C copies it. On the site, Check a report shows what it holds and opens the bug form with your line filled in: paste it there. Or send it to whoever asked you for it." },
   },
 })
 -- luacheck: pop

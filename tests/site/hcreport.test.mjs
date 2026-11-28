@@ -23,7 +23,7 @@ for (const name of ["plain", "full"]) {
   });
 }
 
-test("the summary says what the game's Report a problem tab says, and flags the name", async () => {
+test("the summary says what the game's Problems & Feedback tab says, and flags the name", async () => {
   const full = await decodeReport(await fixture("full", "txt"));
   const lines = summarize(full.body).map((l) => l.text);
   assert.equal(lines[0], "Your note on what went wrong");

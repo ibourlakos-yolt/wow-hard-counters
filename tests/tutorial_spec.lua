@@ -212,7 +212,7 @@ describe("the Guide tab", function()
         local text = f.text:GetText()
         assert.is_true(type(text) == "string" and #text > 200, p.key)
       end
-      assert.are.same({ "start", "concepts", "boards", "tiles", "window", "history", "stints", "packs", "commands", "authors" }, keys)
+      assert.are.same({ "start", "concepts", "boards", "tiles", "window", "history", "stints", "packs", "commands", "feedback", "authors" }, keys)
       assert.are.same({}, ctx.env.errors)
     end, SEEN)
   end)
@@ -239,6 +239,28 @@ describe("the Guide tab", function()
       _G.SlashCmdList.HARDCOUNTERS("guide packs")
       text = ns.Guide.Content().text:GetText()
       assert.truthy(text:find("Hard Counters Basic", 1, true))
+      assert.are.same({}, ctx.env.errors)
+    end, SEEN)
+  end)
+
+  -- (0.5.0, the user 2026-11-28: "refresh the guide given our new feedback toolkit")
+  it("has a Problems & Feedback page: the site, the tab, the three ways in, no account", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      _G.SlashCmdList.HARDCOUNTERS("guide feedback")
+      assert.are.equal("feedback", ns.Guide.Page())
+      local text = ns.Guide.Content().text:GetText()
+      for _, s in ipairs({ ns.FEEDBACK_SITE, "Problems & Feedback tab", "/hc report", "Select link", "Check a report",
+        "Tell us how it feels", "Send diagnostics", "No GitHub account?", "CurseForge", "public" }) do
+        assert.truthy(text:find(s, 1, true), s)
+      end
+      -- the window page and Start here name the tab by its new name, never the old one
+      for _, page in ipairs({ "start", "window", "packs", "feedback" }) do
+        _G.SlashCmdList.HARDCOUNTERS("guide " .. page)
+        text = ns.Guide.Content().text:GetText()
+        assert.truthy(text:find("Problems & Feedback", 1, true), page)
+        assert.is_nil(text:find("Report a problem", 1, true), page)
+      end
       assert.are.same({}, ctx.env.errors)
     end, SEEN)
   end)

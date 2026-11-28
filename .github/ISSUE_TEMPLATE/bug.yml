@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! In game, open the **Report a problem** tab along the bottom (or type `/hc report`),
+        Thanks for reporting! In game, type `/hc report` (the **Problems & Feedback** tab; older versions call it Report a problem),
         write a line on what went wrong, then copy the text in the box (click in it, Ctrl+A, Ctrl+C) and paste it
         below. [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it
         holds before you post: everything here is public.
@@ -27,7 +27,7 @@ body:
     id: report
     attributes:
       label: The report
-      description: Paste the whole text from the Report a problem tab. It holds your class and addon list unless you untick them, and your character's name only if you tick that box.
+      description: Paste the whole text from the Problems & Feedback tab. It holds your class and addon list unless you untick them, and your character's name only if you tick that box.
       render: text
     validations:
       required: true

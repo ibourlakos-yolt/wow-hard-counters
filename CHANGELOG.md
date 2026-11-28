@@ -3,6 +3,18 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next (not released yet)
+
+### Changed
+- **Report a problem is now Problems & Feedback.** Same tab along the bottom, same `/hc report`; it now asks for
+  both ("Something broke, or something felt off?") and has the address of our **feedback site** in a box to copy
+  (**Select link**, Ctrl+C, paste it in your browser). On the site: **Check a report** shows what your report holds
+  before you post it and opens the bug form with your line filled in, **Tell us how it feels** asks eight short
+  questions (no report needed), and **Send diagnostics** is for a check we asked you to run.
+- **The Guide has a Problems & Feedback page** (`/hc guide feedback`): how to report a problem, how to tell us how it
+  plays, what a report holds, and what to do without a GitHub account. Start here, The window, Packs and the
+  tutorial's last step point to it.
+
 ## 0.5.0-beta2 (2026-11-28)
 
 A beta, **still experimental**. Fixes errors in combat on boards with Character Stats numbers, and adds Copy to board,

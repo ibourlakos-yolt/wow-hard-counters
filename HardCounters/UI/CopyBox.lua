@@ -1,5 +1,5 @@
 -- CopyBox: a text box that selects everything on show, for Ctrl+A, Ctrl+C (WoW has no clipboard API).
--- (0.5.0) Nothing of ours opens it any more: the report is the Report a problem tab (UI/ReportTab.lua) and text to
+-- (0.5.0) Nothing of ours opens it any more: the report is the Problems & Feedback tab (UI/ReportTab.lua) and text to
 -- copy shows in the browser's detail pane (Browser's ShowText). It stays for other authors, through the bridge for a
 -- Diagnostics newer than its core. Built without templates beyond the standard close button and scroll frame, which
 -- exist on every client.

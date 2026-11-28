@@ -189,7 +189,7 @@ export function findReport(text, kind = HC_REPORT) {
     if (other && other[1] === kind.name) {
       throw new ReportError("version", `This is a format ${other[2]} report; this page reads format 1. Tell us on GitHub: the page needs an update.`);
     }
-    throw new ReportError("missing", "There's no Hard Counters report in this text. In game, open the Report a problem tab (or type /hc report), click in the box, press Ctrl+A then Ctrl+C, and paste here.");
+    throw new ReportError("missing", "There's no Hard Counters report in this text. In game, type /hc report (the Problems & Feedback tab), click in the box, press Ctrl+A then Ctrl+C, and paste here.");
   }
   const end = text.indexOf(kind.suffix, start);
   if (end < 0) {
@@ -239,7 +239,7 @@ export async function decodeReport(text) {
 const count = (t) => (t && typeof t === "object" ? Object.keys(t).length : 0);
 
 /**
- * What a report holds, in plain lines: the same lines as the game's Report a problem tab (ns.ReportSummary in
+ * What a report holds, in plain lines: the same lines as the game's Problems & Feedback tab (ns.ReportSummary in
  * Core/Report.lua). Each line is { text, flag }, flag "private" for what names the player.
  */
 export function summarize(body) {

@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for testing! Load **Hard Counters: Diagnostics** (tick it in the Packs tab), play the bit we asked
-        about, then copy the text from the **Report a problem** tab and paste it below.
+        about, then copy the text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
         [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it holds
         before you post: everything here is public.
   - type: input

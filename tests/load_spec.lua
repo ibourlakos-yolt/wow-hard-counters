@@ -153,8 +153,8 @@ describe("load smoke test", function()
   end)
 
   -- HC-61: with Diagnostics loaded the report carries the probes; the report says what is in it, starts with the same
-  -- ticks every time it opens, and rebuilds when a box is ticked. (0.5.0) It is the Report a problem tab now.
-  it("puts the probes in /hc report; the Report a problem tab opens with class and addon list ticked, never the name", function()
+  -- ticks every time it opens, and rebuilds when a box is ticked. (0.5.0) It is the Problems & Feedback tab now.
+  it("puts the probes in /hc report; the Problems & Feedback tab opens with class and addon list ticked, never the name", function()
     UI.with(function(ctx)
       ctx.diag.RunProbes()
       local s, body = ctx.hc.BuildReport({})
