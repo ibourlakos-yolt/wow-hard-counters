@@ -5,8 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! In game, type `/hc report`, copy the text in the box (Ctrl+A, Ctrl+C) and paste it
-        below. It contains no character names or realms.
+        Thanks for reporting! In game, open the **Report a problem** tab along the bottom (or type `/hc report`),
+        write a line on what went wrong, then copy the text in the box (click in it, Ctrl+A, Ctrl+C) and paste it
+        below. [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it
+        holds before you post: everything here is public.
   - type: textarea
     id: what
     attributes:
@@ -24,8 +26,8 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: The /hc report text
-      description: Paste the whole text. `/hc report addons` also lists your other addons, if you're fine sharing that.
+      label: The report
+      description: Paste the whole text from the Report a problem tab. It holds your class and addon list unless you untick them, and your character's name only if you tick that box.
       render: text
     validations:
       required: true
@@ -35,6 +37,12 @@ body:
       label: Error message (if any)
       description: From BugSack or the game's error window.
       render: text
+  - type: input
+    id: version
+    attributes:
+      label: Hard Counters version
+      description: Filled in by the report checker; otherwise it's in the Overview tab.
+      placeholder: 0.5.0-beta2
   - type: dropdown
     id: packs
     attributes:
@@ -44,5 +52,6 @@ body:
         - Boards and readings (Hard Counters)
         - Farmer (Ledger, loot, reputation)
         - Character Stats
+        - Traveler
         - Diagnostics
         - Not sure

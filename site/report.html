@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check a Report</title>
+  <meta name="description" content="Paste a Hard Counters report to see what's in it before you post it. It never leaves your browser.">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/report.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./">Feedback</a>
+        <a href="report.html" aria-current="page">Check a report</a>
+        <a href="privacy.html">Your data</a>
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>Check your report</h1>
+    <p>Paste the text from the game's <strong>Report a problem</strong> tab (or <code>/hc report</code>). This page
+      unpacks it right here in your browser and shows you what it holds, so you know exactly what you're posting.
+      <strong>Nothing is sent anywhere.</strong></p>
+
+    <label for="paste" class="note">Your report (a chat line or a forum post around it is fine)</label>
+    <textarea id="paste" spellcheck="false" autocomplete="off"
+      placeholder="!HCReport:1!d:…!End:HCReport:1!"></textarea>
+    <div class="row">
+      <button class="button" id="read" type="button">Read my report</button>
+      <button class="button secondary" id="clear" type="button">Clear</button>
+    </div>
+
+    <div class="callout bad" id="error" role="alert" hidden><p id="error-text"></p></div>
+
+    <section class="result" id="result" hidden aria-live="polite">
+      <h2>What this report holds</h2>
+      <blockquote class="quote" id="note" hidden></blockquote>
+      <ul class="holds" id="holds"></ul>
+
+      <div class="callout" id="private" hidden>
+        <p><strong>Your character's name and realm are in this report.</strong> Everything on GitHub is public. If
+          you'd rather keep them out, untick the name box in the game's Report a problem tab and copy again.</p>
+      </div>
+
+      <div class="row">
+        <button class="button" id="copy-bug" type="button">Copy and open the bug form</button>
+        <button class="button secondary" id="copy-diag" type="button">Copy and open the diagnostics form</button>
+        <button class="button secondary" id="copy" type="button">Just copy</button>
+      </div>
+      <p class="status" id="status" role="status"></p>
+      <p class="note">The form opens in a new tab. Paste the report into its "report" box with
+        <kbd>Ctrl</kbd>+<kbd>V</kbd>. The version, and the note you wrote in the game, are filled in for you.</p>
+
+      <details>
+        <summary>Everything in it, as it will be read</summary>
+        <pre id="full"></pre>
+      </details>
+      <details id="granary-box" hidden>
+        <summary>The storage report inside it</summary>
+        <pre id="granary"></pre>
+      </details>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/tree/main/site">this page's source</a></p>
+      <p><a href="privacy.html">What a report holds, and what it never holds</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>

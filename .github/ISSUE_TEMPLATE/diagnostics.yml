@@ -1,0 +1,33 @@
+name: Diagnostics
+description: The report we asked you for, with Hard Counters: Diagnostics loaded. Nothing to write.
+labels: ["diagnostics"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! Load **Hard Counters: Diagnostics** (tick it in the Packs tab), play the bit we asked
+        about, then copy the text from the **Report a problem** tab and paste it below.
+        [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it holds
+        before you post: everything here is public.
+  - type: input
+    id: check
+    attributes:
+      label: Which check did we ask for?
+      description: The name we gave you, if any.
+      placeholder: CS-16 schools
+  - type: textarea
+    id: report
+    attributes:
+      label: The report
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Hard Counters version
+      placeholder: 0.5.0-beta2
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything you noticed while playing it (optional)

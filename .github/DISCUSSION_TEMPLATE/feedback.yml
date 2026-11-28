@@ -1,0 +1,78 @@
+# The questionnaire behind "Tell us how it feels" (site/index.html). GitHub uses it for the Discussions category
+# whose slug is "feedback": create that category (format: Open-ended discussion) when Discussions is turned on.
+title: "Feedback: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking two minutes! Honest is better than nice: what confused you helps us most.
+        Everything here is public.
+  - type: input
+    id: version
+    attributes:
+      label: Hard Counters version
+      description: In the Overview tab.
+      placeholder: 0.5.0-beta2
+  - type: dropdown
+    id: play
+    attributes:
+      label: How do you mostly play?
+      multiple: true
+      options:
+        - Levelling
+        - Farming and gold making
+        - Dungeons
+        - PvP
+        - Professions
+        - Exploring and travelling
+        - A bit of everything
+  - type: checkboxes
+    id: tabs
+    attributes:
+      label: Which tabs do you actually open?
+      options:
+        - label: Boards
+        - label: Explorer
+        - label: Packs
+        - label: Runs
+        - label: Guide
+        - label: Overview
+        - label: Options
+        - label: A pack's own tab (Farmer, Character Stats, Traveler)
+  - type: dropdown
+    id: tour
+    attributes:
+      label: Did the welcome and the tours make sense?
+      options:
+        - 5 - Clear, I got it right away
+        - 4 - Mostly clear
+        - 3 - Some of it
+        - 2 - Mostly confusing
+        - 1 - Lost me
+        - I skipped them
+  - type: textarea
+    id: confused
+    attributes:
+      label: What confused you first?
+      description: The first moment you weren't sure what to click or what a number meant.
+  - type: textarea
+    id: readings
+    attributes:
+      label: Which readings do you keep on screen?
+      description: And any reading you wish existed.
+  - type: dropdown
+    id: keep
+    attributes:
+      label: Will you keep it installed?
+      options:
+        - "Yes"
+        - Not sure
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Anything else
+      description: Why you'd keep it or drop it, what you'd change first, anything at all.

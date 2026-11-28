@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your Data</title>
+  <meta name="description" content="What a Hard Counters report holds, what it never holds, and what this site does with it.">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./">Feedback</a>
+        <a href="report.html">Check a report</a>
+        <a href="privacy.html" aria-current="page">Your data</a>
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap prose">
+    <h1>Your data</h1>
+    <p>Short version: the addon never sends anything. A report is text you copy and post yourself, and you can read
+      every bit of it first on <a href="report.html">Check a report</a>.</p>
+
+    <h2>The addon</h2>
+    <p>WoW addons have no network access. Hard Counters keeps what it counts in your own SavedVariables files and
+      nowhere else. The report in the Report a problem tab is built only when you open it, and it goes nowhere
+      unless you copy it.</p>
+
+    <h2>What a report holds</h2>
+    <ul>
+      <li>The note you wrote on what went wrong, if you wrote one.</li>
+      <li>Versions: Hard Counters, its storage library, and the game client (version, build, language).</li>
+      <li>Error and warning counts, and the last warnings with the addon's own message text.</li>
+      <li>How many packs, counters and saved runs you have, with no amounts.</li>
+      <li>Storage health: sizes and counts, no values.</li>
+      <li>Field notes: moments of play (login, entering an instance, a level, an error) with counts, no values.</li>
+      <li>Your class and your list of installed addons, unless you untick them.</li>
+      <li>With Diagnostics loaded: checks of the game's API (types, counts, statuses and game IDs such as zone or
+        spell numbers).</li>
+    </ul>
+
+    <h2>What it never holds</h2>
+    <ul>
+      <li>Your gold, loot or any other amount you track.</li>
+      <li>Other players' names or data, chat text, or your position on the map.</li>
+      <li>Your character's name and realm, <strong>unless you tick the name box</strong>. It starts unticked every time.</li>
+      <li>Account names, Battle.net details or anything from outside the game.</li>
+    </ul>
+
+    <h2>When you post it</h2>
+    <div class="callout">
+      <p><strong>GitHub issues and discussions are public.</strong> Anyone can read them, and search engines may
+        index them. Only paste what you're happy to share.</p>
+    </div>
+    <p>You can edit or delete your own issue comment at any time; to remove a whole issue, ask us in it and we'll
+      delete it. GitHub's own handling of your account is in
+      <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub's privacy statement</a>.</p>
+
+    <h2>This site</h2>
+    <p>Plain pages hosted on GitHub Pages. No cookies, no analytics, no trackers, and nothing loaded from anywhere
+      else. The report checker runs entirely in your browser: the text you paste is never uploaded. GitHub serves
+      the pages and, like any web host, sees the usual connection details (such as your IP address) when you
+      load them.</p>
+
+    <h2>How it's made</h2>
+    <p>Hard Counters is designed, directed and play-tested by Yolt Labs. Most of its code and text, this site
+      included, is written with Claude, Anthropic's AI, working from that design. Every change is reviewed and has
+      to pass the automated tests. More in the <a href="https://github.com/ibourlakos-yolt/wow-hard-counters#how-its-made">README</a>.</p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">source</a></p>
+    </div>
+  </footer>
+</body>
+</html>

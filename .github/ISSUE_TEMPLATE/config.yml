@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Tell us how it feels
+    url: https://github.com/ibourlakos-yolt/wow-hard-counters/discussions/new?category=feedback
+    about: Eight short questions on how Hard Counters plays for you.
+  - name: Check your report first
+    url: https://ibourlakos-yolt.github.io/wow-hard-counters/report.html
+    about: See what a report holds before you post it. It never leaves your browser.

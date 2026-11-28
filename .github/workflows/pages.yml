@@ -1,0 +1,47 @@
+# Pages: test the report decoder, then publish site/ to https://ibourlakos-yolt.github.io/wow-hard-counters/.
+# Runs when the site or its tests change on main, or by hand. Separate from ci.yml so a release never waits on it.
+# The tests run on Node 22 in CI only (tests/site/hcreport.test.mjs; fixtures from
+# tests/site/make_fixtures.lua). One-time setup, in the repo's Settings > Pages: Source = "GitHub Actions".
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'tests/site/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Report decoder tests
+        run: node --version && node --test "tests/site/*.test.mjs"
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

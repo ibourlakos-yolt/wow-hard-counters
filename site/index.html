@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hard Counters Feedback</title>
+  <meta name="description" content="Report a problem, tell us how Hard Counters plays, or send the diagnostics we asked for.">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./" aria-current="page">Feedback</a>
+        <a href="report.html">Check a report</a>
+        <a href="privacy.html">Your data</a>
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <img src="img/logo.png" alt="Hard Counters logo" width="112" height="112">
+      <div>
+        <h1>Tell us how it went</h1>
+        <p>Hard Counters puts the numbers you care about on your screen in WoW Forever: gold per hour,
+          reputation, mana regen, distance travelled, whatever you're chasing. It's young, and it grows with what players tell us. A bug, a
+          confusing button, a reading you wish existed: it all helps.</p>
+      </div>
+    </section>
+
+    <div class="cards">
+      <article class="card" id="broke">
+        <h3>Something broke</h3>
+        <p class="who">A wrong number, an error, a board that vanished.</p>
+        <ol>
+          <li>In game, open the <strong>Report a problem</strong> tab along the bottom of the window (or type
+            <code>/hc report</code>).</li>
+          <li>Write one line on what went wrong, then copy the text in the box: click in it, <kbd>Ctrl</kbd>+<kbd>A</kbd>,
+            <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+          <li>Check it here, then open the bug form. The page copies the report for you, so you only paste.</li>
+        </ol>
+        <div class="actions">
+          <a class="button" href="report.html">Check my report</a>
+          <a class="button secondary" href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=bug.yml">Bug form</a>
+        </div>
+      </article>
+
+      <article class="card" id="feel">
+        <h3>Tell us how it feels</h3>
+        <p class="who">Played a few sessions? We want the honest version.</p>
+        <p>Eight short questions: how you play, which tabs you actually open, whether the tour made sense, what
+          you keep on screen, and whether you'll keep it installed. Two minutes, and it shapes what we build next.</p>
+        <div class="actions">
+          <a class="button" href="https://github.com/ibourlakos-yolt/wow-hard-counters/discussions/new?category=feedback">Share feedback</a>
+        </div>
+      </article>
+
+      <article class="card" id="diagnostics">
+        <h3>Send diagnostics</h3>
+        <p class="who">For testers we asked to run a check.</p>
+        <p>Load <strong>Hard Counters: Diagnostics</strong> (tick it in the Packs tab), play the bit we asked
+          about, then copy the report as above. Nothing to write: say which check we asked for and paste.</p>
+        <div class="actions">
+          <a class="button" href="report.html">Check my report</a>
+          <a class="button secondary" href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics form</a>
+        </div>
+      </article>
+
+      <article class="card" id="devs">
+        <h3>Build with us</h3>
+        <p class="who">Addon authors and anyone curious about the code.</p>
+        <ul>
+          <li><a href="https://github.com/ibourlakos-yolt/wow-hard-counters#readme">README</a> and
+            <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/blob/main/docs/DEV_SETUP.md">dev setup</a></li>
+          <li><a href="https://github.com/ibourlakos-yolt/wow-hard-counters/blob/main/docs/API.md">API</a>: put your
+            own readings on Hard Counters' boards</li>
+          <li><a href="https://github.com/ibourlakos-yolt/wow-hard-counters/blob/main/docs/PACKS.md">Packs</a>: how
+            Farmer, Character Stats and Traveler are built</li>
+        </ul>
+        <div class="actions">
+          <a class="button secondary" href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues">Open issues</a>
+        </div>
+      </article>
+    </div>
+
+    <div class="callout">
+      <p><strong>No GitHub account?</strong> The forms above need one (it's free). If you'd rather not, leave a
+        comment on our <a href="https://www.curseforge.com/projects/1820964">CurseForge page</a>, or send the report
+        to whoever asked you for it.</p>
+      <p>Anything posted on GitHub is public. <a href="privacy.html">See what a report holds</a> before you paste it.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">source</a></p>
+      <p>Designed, directed and play-tested by Yolt Labs, with most of the code and text written with Claude, Anthropic's AI.
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters#how-its-made">How it's made</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>

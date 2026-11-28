@@ -1,0 +1,136 @@
+{
+  "body": {
+    "addons": [
+      "HardCounters",
+      "Other"
+    ],
+    "api": 1,
+    "at": 1794657600,
+    "client": {
+      "build": "70938",
+      "interface": 16001,
+      "locale": "enUS",
+      "version": "1.60.1"
+    },
+    "counters": 1,
+    "diag": {
+      "events": {
+        "BAG_UPDATE": 41,
+        "PLAYER_MONEY": 3
+      },
+      "funcs": {
+        "C_Spell.GetSpellInfo": {
+          "n": 12,
+          "s": "ok",
+          "t": "table"
+        },
+        "GetMoney": {
+          "s": "ok",
+          "t": "number"
+        }
+      },
+      "samplers": {
+        "travel": {
+          "drift": -1.5,
+          "ratio": 0.25,
+          "zones": {
+            "12": 1,
+            "1429": 2
+          }
+        }
+      },
+      "strings": {
+        "1": "LOOT_ITEM_SELF",
+        "5": "YOU_LOOT_MONEY"
+      },
+      "v": 1
+    },
+    "field": [
+      {
+        "b": 0,
+        "bs": 0,
+        "e": 0,
+        "hist": 1,
+        "i": "none",
+        "m": "login",
+        "t": 1794657600,
+        "trk": 1,
+        "v": "0.5.0-beta1",
+        "w": 0,
+        "z": 1429
+      }
+    ],
+    "fmt": 1,
+    "granary": "!GranaryDBReport:1!n:ab146160:pmNhcGkEYmF0Gmr4TUBjZm10AWVob3N0c4GoZWJ5dGVzGQTFaGNvdW50ZXJzAWdlbnRyaWVzGDlkaG9zdGxIYXJkQ291bnRlcnNicm/0ZnNjaGVtYQFlc3RhdHOrbWJ1Y2tldHNDbG9zZWQAZmJ1ZGdldABlZHJvcHMAa2xhdGVEcm9wcGVkAGttYWludGVuYW5jZQBqbWlncmF0aW9ucwBtb3RoZXJPdmVyZmxvdwBlcGFja3MAbXJlYWRPbmx5RHJvcHMAb3JlamVjdGVkSW52YWxpZABvcmVqZWN0ZWRTZWNyZXRzAGR3YXJugGNsaWIFZnNjaGVtYQE=!End:GranaryDBReport:1!",
+    "hc": "0.5.0-beta1",
+    "health": {
+      "lifetime": {
+        "warnings": 1
+      },
+      "session": {
+        "warnings": 1
+      }
+    },
+    "lib": {
+      "api": 4,
+      "minor": 5,
+      "schema": 1
+    },
+    "note": "Boards vanished after a reload — \"Gold/h\" stayed at 0, café",
+    "packs": [
+      {
+        "health": [],
+        "name": "Env_env",
+        "version": "?"
+      }
+    ],
+    "runs": {
+      "kept": 0,
+      "open": false
+    },
+    "warn": [
+      [
+        1794657600,
+        "warn",
+        "fixture",
+        "a warning from the fixture: 42"
+      ]
+    ],
+    "who": {
+      "class": "MAGE",
+      "name": "Tester",
+      "realm": "Test"
+    }
+  },
+  "granary": {
+    "api": 4,
+    "at": 1794657600,
+    "fmt": 1,
+    "hosts": [
+      {
+        "bytes": 1221,
+        "counters": 1,
+        "entries": 57,
+        "host": "HardCounters",
+        "ro": false,
+        "schema": 1,
+        "stats": {
+          "bucketsClosed": 0,
+          "budget": 0,
+          "drops": 0,
+          "lateDropped": 0,
+          "maintenance": 0,
+          "migrations": 0,
+          "otherOverflow": 0,
+          "packs": 0,
+          "readOnlyDrops": 0,
+          "rejectedInvalid": 0,
+          "rejectedSecrets": 0
+        },
+        "warn": []
+      }
+    ],
+    "lib": 5,
+    "schema": 1
+  }
+}
