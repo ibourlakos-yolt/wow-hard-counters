@@ -3,7 +3,13 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## Next (not released yet)
+## 0.5.0-beta3 (2026-11-29)
+
+A beta, **still experimental**. Report a problem becomes **Problems & Feedback**, with the address of our new
+**feedback site**, and the Guide gets a page on how to tell us what broke or how it plays.
+
+**Saved data:** kept. **Updating:** `/reload` is enough after 0.5.0-beta2 (no new addon files); from an older version,
+restart the game client.
 
 ### Changed
 - **Report a problem is now Problems & Feedback.** Same tab along the bottom, same `/hc report`; it now asks for
