@@ -324,6 +324,36 @@ describe("load smoke test", function()
     if not ok then error(err, 0) end
   end)
 
+  -- CS-15 (2026-11-30): are the target's level, classification and flags plain in combat? Types and the word only
+  it("probes the target calls: types and the classification word, never a level or name", function()
+    local names = { "UnitExists", "UnitLevel", "UnitClassification", "UnitIsBossMob", "UnitIsPlayer", "UnitCanAttack",
+      "C_PaperDollInfo" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+    local ok, err = pcall(UI.with, function(ctx)
+      local has = { target = true }
+      rawset(_G, "UnitExists", function(u) return has[u] == true end)
+      rawset(_G, "UnitLevel", function() return 63 end)
+      rawset(_G, "UnitClassification", function() return "worldboss" end)
+      rawset(_G, "UnitIsBossMob", function() return true end)
+      rawset(_G, "UnitIsPlayer", function() return false end)
+      rawset(_G, "UnitCanAttack", function() return true end)
+      rawset(_G, "C_PaperDollInfo", { GetArmorEffectiveness = function() return 0.3 end })
+      ctx.diag.RunProbes()
+      local r = _G.HardCountersDiagDB.probes.funcs["CS-15 target calls"]
+      assert.are.equal("ok", r[#r].status)
+      assert.are.equal("combat=out target:level=number,class=string(worldboss),boss=boolean,player=boolean,"
+        .. "attack=boolean targettarget=none armorFn=function", r[#r].detail)
+      assert.is_nil(r[#r].detail:find("63", 1, true))
+      has.target = nil
+      ctx.diag.RunProbes()
+      r = _G.HardCountersDiagDB.probes.funcs["CS-15 target calls"]
+      assert.are.equal("combat=out target=none targettarget=none armorFn=function", r[#r].detail)
+    end)
+    for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+    if not ok then error(err, 0) end
+  end)
+
   -- CS-8 (b), CS-9, FM-16 (2026-11-19): ratings by index, a scan for skill functions, passing a secret straight
   -- through, the mail calls Farmer reads
   it("probes ratings, skill functions, pass-through of a secret and the mail API", function()

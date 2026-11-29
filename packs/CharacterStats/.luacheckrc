@@ -19,7 +19,10 @@ files["HardCounters_CharacterStats/Stats.lua"] = {
     "GetInventorySlotInfo", "C_SkillInfo", "C_Item", "GetItemInfoInstant",
     -- (2026-11-24) weapon damage and speed, penetration, resistances, gear
     "UnitDamage", "UnitAttackSpeed", "UnitRangedDamage", "GetSpellPenetration", "UnitResistance",
-    "GetInventoryItemDurability", "GetAverageItemLevel" },
+    "GetInventoryItemDurability", "GetAverageItemLevel",
+    -- (CS-15, 2026-11-30) readings against an opponent: the target and the game's armor formula
+    "UnitLevel", "UnitExists", "UnitCanAttack", "UnitIsPlayer", "UnitClassification", "UnitIsBossMob",
+    "C_PaperDollInfo" },
 }
 files["HardCounters_CharacterStats/UI/**"] = {
   read_globals = { "HardCounters", "CreateFrame", "GameTooltip" },   -- Hard Counters hosts the window

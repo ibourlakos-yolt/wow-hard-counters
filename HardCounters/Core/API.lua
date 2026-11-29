@@ -19,6 +19,7 @@ local FEATURES = {
   tileSizes5 = true,              -- 0.5.0: tile sizes largeHalf and lineHalf (RegisterBoardPreset)
   boardLook = true,               -- 0.5.0: a preset's valueColor, alpha, bg, bgAlpha; a tile's color
   packMenus = true,               -- 0.5.0: HC:ShowMenu, HC:AddTile, HC:ShowTracker (a pack window's right-click menu)
+  computeInapplicable = true,     -- CS-15: a compute returning nil, nil, "inapplicable" reads "n/a" for that member
   hist = false, autoRuns = false, journal = false,
 }
 

@@ -849,13 +849,18 @@ local function readInner(r, scope, w, arg, calc)
   if r.compute then
     local saved, savedWin, savedArg = curScope, curWin, curArg
     curScope, curWin, curArg = scope, w, arg
-    local ok, v, settled = pcall(r.compute, get, scope, arg, calc)
+    local ok, v, settled, why = pcall(r.compute, get, scope, arg, calc)
     curScope, curWin, curArg = saved, savedWin, savedArg
     if not ok then
       ns.Count("readingErrors")
       return nil, true, "error"
     end
-    if type(v) ~= "number" then return nil, settled ~= false end
+    -- (CS-15, 2026-11-30) a compute may say its value means nothing for this member right now ("n/a": a crushing
+    -- blow against a player), with nil, nil, "inapplicable"; the reading stays listed (`applies` decides that)
+    if type(v) ~= "number" then
+      if why == "inapplicable" then return nil, true, "inapplicable" end
+      return nil, settled ~= false
+    end
     return v, settled ~= false
   end
   if r.best then

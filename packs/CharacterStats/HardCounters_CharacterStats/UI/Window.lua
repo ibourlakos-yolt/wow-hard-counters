@@ -178,7 +178,7 @@ end
 -- This tab's help and tour (Hard Counters' Help and Tab tour buttons): change them with the tab.
 if HC.RegisterWindowHelp then
   HC:RegisterWindowHelp(WINDOW, {
-    what = "Character Stats is your character sheet as readings: attributes, melee, ranged, spell and healing, mana and health regeneration, defense and resistances, each one a number you can put on a board. Some readings are for boards only (a spell school of your choice, per-second regeneration, haste, the five-second rule): find them under + Tile.",
+    what = "Character Stats is your character sheet as readings: attributes, melee, ranged, spell and healing, mana and health regeneration, defense and resistances, and what your armor, Defense and spell hit mean against your target, each one a number you can put on a board. Some readings are for boards only (a spell school of your choice, per-second regeneration, haste, the five-second rule): find them under + Tile.",
     can = {
       "Read every stat this character uses, section by section; stats your class has no use for are left out.",
       "{Turn on} a section that is off: its stats start reading, here and on your boards.",
@@ -187,7 +187,8 @@ if HC.RegisterWindowHelp then
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those grey out here with \"in combat\" and come back after the fight; most single values keep updating on boards.",
     tour = {
-      { title = "Sections", text = "The sheet is cut into sections: Attributes, Melee, Ranged, Spell, Defense, Resistances, Gear. Each is a tracker; one that is off shows {Turn on} instead of numbers." },
+      { title = "Sections", text = "The sheet is cut into sections: Attributes, Melee, Ranged, Spell, Defense, Resistances, Gear, Against a target. Each is a tracker; one that is off shows {Turn on} instead of numbers." },
+      { title = "Against a target", text = "Against a target shows each stat twice: against your target (with no enemy targeted, against one of your level, greyed \"no target\"; a healer's target's target counts) and against a boss. On a board, a tile can follow your target or keep one opponent: a level, a boss or a player." },
       { title = "From the sheet to your screen", text = "Every row here is a reading. To keep one in sight while you play, go to Overview, {+ Tile} on a board, and pick it under its section; or make your class board with New board..." },
     },
   })

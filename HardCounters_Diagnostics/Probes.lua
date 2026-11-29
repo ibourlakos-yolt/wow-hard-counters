@@ -504,6 +504,40 @@ FUNCS[#FUNCS + 1] = { "CS-9 pass-through", function()
   return "ok", table.concat(parts, " ")
 end }
 
+-- CS-15 (the user, 2026-11-30: "Probe, then build"): Character Stats' readings against your target read the
+-- target's level, classification, boss flag and player flag, in combat too. The docs mark none of them secret; this
+-- says whether they are. Runs with the others: at load (out of combat, often no target) and 2 s into the first
+-- fight of each login (the answer that counts). Types and the classification word only: never a name or a level.
+-- The target's target is asked as well (a healer's readings follow the tank's target).
+FUNCS[#FUNCS + 1] = { "CS-15 target calls", function()
+  local exists_ = G("UnitExists")
+  local parts = {}
+  local okC, c = pcall(W.inCombat)
+  parts[#parts + 1] = "combat=" .. ((okC and c) and "in" or "out")
+  for _, unit in ipairs({ "target", "targettarget" }) do
+    local okE, e = pcall(exists_ or function() return nil end, unit)
+    if not okE or W.isSecret(e) or not e then
+      parts[#parts + 1] = unit .. "=" .. ((okE and W.isSecret(e)) and "secret" or "none")
+    else
+      local function d(name, ...)
+        local fn = G(name)
+        if type(fn) ~= "function" then return "missing" end
+        local ok, v = pcall(fn, ...)
+        if not ok then return "error" end
+        return describe(v)
+      end
+      local cls = "?"
+      local okL, word = pcall(G("UnitClassification") or function() return nil end, unit)
+      if okL and type(word) == "string" and not W.isSecret(word) then cls = word end
+      parts[#parts + 1] = format("%s:level=%s,class=%s(%s),boss=%s,player=%s,attack=%s", unit, d("UnitLevel", unit),
+        d("UnitClassification", unit), cls, d("UnitIsBossMob", unit), d("UnitIsPlayer", unit),
+        d("UnitCanAttack", "player", unit))
+    end
+  end
+  parts[#parts + 1] = "armorFn=" .. describe(G("C_PaperDollInfo.GetArmorEffectiveness"))
+  return "ok", table.concat(parts, " ")
+end }
+
 -- FM-16: own-character mail. Farmer reads the sender of the mail whose money is taken and the amount on the send
 -- form when SendMail is called. Existence only (the mailbox needn't be open).
 FUNCS[#FUNCS + 1] = { "FM-16 mail API", function()

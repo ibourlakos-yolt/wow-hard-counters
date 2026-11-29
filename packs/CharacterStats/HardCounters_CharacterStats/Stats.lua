@@ -2,7 +2,8 @@
 -- counters. Each reading asks the game when a board or the window draws it; nothing is stored, nothing polls.
 -- Stats are secret in combat on Forever (CS-1): a reading then shows the last value it read out of combat, greyed,
 -- with "in combat" after its title (Hard Counters' `stale` state, HC-28), never a secret. Rows that don't apply to
--- this character (parry for a mage) say so (`applies`, HC-28). No derived "≈" rows before CS-7.
+-- this character (parry for a mage) say so (`applies`, HC-28). The only derived rows are the ones against a target
+-- (CS-15), on the formulas Forever's own client codes; the rest wait for CS-7.
 -- Built ONLY on Hard Counters' public API (docs/API.md at the repo root).
 -- luacheck: no max line length (descriptions: one sentence, one string)
 local ADDON, ns = ...
@@ -431,6 +432,155 @@ local function slotSkill(slot) return function() return skillValue(weaponSkillID
 local function slotCap(slot) return function() return skillCap(weaponSkillID(slot)) end end
 local function holdsWeapon(slot) return function() return weaponSkillID(slot) ~= nil end end
 
+--- Your armor with gear and buffs, SECRET, or nil.
+local function armorNow()
+  if type(UnitArmor) ~= "function" then return nil end
+  local _, eff = UnitArmor("player")
+  if anySecret(eff) then return SECRET end
+  return num(eff)
+end
+
+---------------------------------------------------------------------------
+-- Against an opponent (CS-15; the user, 2026-11-23, 2026-11-29 and 2026-11-30: "Probe, then build"). What your
+-- armor, Defense and spell hit mean against an opponent's level. The opponent is the tile's pick (3 levels below to
+-- 2 above, a boss, a player of your level) or, with none picked, your current target. The formulas are the ones
+-- Forever's own client codes (Blizzard_UIPanels_Game/Camelot/PaperDollFrameStats.lua: enemy miss, crit and
+-- crushing by level; the hit tooltip's spell miss table), with a boss as +3 as its skull says; armor reduction is
+-- the game's call (C_PaperDollInfo.GetArmorEffectiveness). They are the client's estimates, not checked against the
+-- server (CS-7): the descriptions say so. Against a player: no crushing blows, and an NPC's 5 % base crit isn't a
+-- player's, so those read n/a; spell miss uses Classic's player table (+7 % a level past +2, not +11 %).
+-- In combat your own stats are the last plain ones ("in combat"); the target's level and flags are documented
+-- plain (Diagnostics' "CS-15 target calls" checks that in the first fight of each login).
+---------------------------------------------------------------------------
+
+local OPP_MEMBERS = { "m3", "m2", "m1", "same", "p1", "p2", "boss", "player" }
+local OPP_LEVEL = { m3 = -3, m2 = -2, m1 = -1, same = 0, p1 = 1, p2 = 2, boss = 3, player = 0 }
+local OPP_LABEL = { m3 = "-3 levels", m2 = "-2 levels", m1 = "-1 level", same = "same level", p1 = "+1 level",
+  p2 = "+2 levels", boss = "boss", player = "player, same level" }
+ns.OPP_MEMBERS, ns.OPP_LEVEL, ns.OPP_LABEL = OPP_MEMBERS, OPP_LEVEL, OPP_LABEL
+
+--- f(...) when it answers plainly; SECRET when the answer is secret; nil when the call is missing or fails.
+local function plainCall(f, ...)
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, ...)
+  if not ok then return nil end
+  if HC:IsSecret(v) then return SECRET end
+  return v
+end
+
+--- Can you attack this unit now? (A duel opponent only once the countdown ends.)
+local function hostile(unit)
+  if plainCall(UnitExists, unit) ~= true then return false end
+  return plainCall(UnitCanAttack, "player", unit) == true
+end
+
+-- The last target read plainly, per kind of reading (1: your attacks, 2: its attacks on you), for while its calls
+-- answer secretly; plain numbers and words, never a unit or GUID.
+local lastKind, lastDiff = {}, {}
+
+--- The opponent of a reading: kind ("npc" or "player") and level difference from you, plus why it is a stand-in
+--- ("no target": same level, greyed). nil kind: too high to tell (a skull that isn't a boss). `incoming`: readings of
+--- its attacks on you, which fall back to your target's target (a healer on the tank reads what the tank fights).
+local function opponent(arg, incoming, mine)
+  if arg ~= nil then
+    local d = OPP_LEVEL[arg]
+    if d == nil then return "npc", 0, "no target" end
+    return arg == "player" and "player" or "npc", d
+  end
+  local slot = incoming and 2 or 1
+  local unit = hostile("target") and "target" or nil
+  if not unit and incoming and hostile("targettarget") then unit = "targettarget" end
+  if not unit then return "npc", 0, "no target" end
+  local lvl, isPlayer = plainCall(UnitLevel, unit), plainCall(UnitIsPlayer, unit)
+  if lvl == SECRET or isPlayer == SECRET or type(lvl) ~= "number" or mine == nil then
+    if lastKind[slot] then return lastKind[slot], lastDiff[slot] end
+    return "npc", 0, "no target"
+  end
+  local kind = isPlayer == true and "player" or "npc"
+  local d
+  if lvl <= 0 then                                   -- "??": a boss counts as +3; anything else is out of reach
+    if kind ~= "npc" then return nil end
+    if plainCall(UnitClassification, unit) ~= "worldboss" and plainCall(UnitIsBossMob, unit) ~= true then return nil end
+    d = 3
+  else
+    d = lvl - mine
+  end
+  lastKind[slot], lastDiff[slot] = kind, d
+  return kind, d
+end
+ns.Opponent = opponent
+
+local function clampPct(x)
+  if x < 0 then return 0 elseif x > 100 then return 100 end
+  return x
+end
+
+-- The formulas: f(kind, your level L, level difference d, your stat) -> a number, or nil for "n/a" against it.
+-- An NPC's weapon skill and defence are 5 x its level; a player's are assumed to be the same.
+local F = {}
+ns.OPP_F = F
+
+--- Physical damage your armor stops from an attacker of level L + d, in %.
+function F.armor(_, L, d, armor)
+  local lvl = math.max(1, L + d)
+  local P = C_PaperDollInfo
+  if type(P) == "table" then
+    local e = plainCall(P.GetArmorEffectiveness, armor, lvl)
+    if type(e) == "number" then return clampPct(e * 100) end
+  end
+  -- the call missing: Classic's formula, armor / (armor + 400 + 85 x attacker level), at most 75 %
+  if armor <= 0 then return 0 end
+  return math.min(75, armor / (armor + 400 + 85 * lvl) * 100)
+end
+
+--- Its chance to miss you (Blizzard's GetEnemyChanceToMiss).
+function F.enemyMiss(_, L, d, def) return clampPct(5 - 0.04 * (5 * (L + d) - def)) end
+
+--- Its chance to crit you (GetEnemyCritChance); a player crits from its own stats: n/a.
+function F.enemyCrit(kind, L, d, def)
+  if kind == "player" then return nil end
+  return clampPct(5 + 0.04 * (5 * (L + d) - def))
+end
+
+--- Its chance of a crushing blow on you (GetEnemyCrushingBlowChance: Defense past your cap doesn't help); players
+--- don't crush.
+function F.crushing(kind, L, d, def)
+  if kind == "player" then return nil end
+  local diff = 5 * (L + d) - math.min(def, 5 * L)
+  if diff < 15 then return 0 end
+  return clampPct(diff * 2 - 15)
+end
+
+--- Defense you still need before it can't crit you (0: immune); n/a against a player.
+function F.critImmune(kind, L, d, def)
+  if kind == "player" then return nil end
+  local need = 5 * (L + d) + 125 - def
+  if need <= 0 then return 0 end
+  return math.ceil(need)
+end
+
+--- A spell's chance to miss before spell hit: 4 / 5 / 6 % up to +2, then +11 % a level against an NPC (17 % against
+--- a boss) or +7 % against a player; never under 1 %.
+function F.spellBase(kind, d)
+  if d <= 2 then return math.max(1, 4 + d) end
+  if kind == "player" then return 13 + 7 * (d - 3) end
+  return 17 + 11 * (d - 3)
+end
+
+--- Your spells' chance to miss it, spell hit included (at least 1 %, at most 99 %).
+function F.spellMiss(kind, _, d, hit) return math.min(99, math.max(1, F.spellBase(kind, d) - hit)) end
+
+--- Spell hit you still need for the 1 % floor (0: capped).
+function F.spellHitToCap(kind, _, d, hit) return math.max(0, F.spellBase(kind, d) - 1 - hit) end
+
+-- Your stat each formula takes, read as the other readings read it
+local MINE = {
+  armor = armorNow,
+  def = function() return skillValue(DEFENSE) end,
+  spellhit = function() return first(GetSpellHitModifier) end,
+}
+ns.OPP_MINE = MINE
+
 -- natural targets, by stat (see TARGET in the registration below)
 local TARGET = {
   mainskill = slotCap(SLOT_MAIN), offskill = slotCap(SLOT_OFF), rangedskill = slotCap(SLOT_RANGED),
@@ -455,6 +605,9 @@ ns.TRACKERS = {
   -- (CS-14, 2026-11-24) one reading, the school picked on the tile
   { id = "hcstats:resist", title = "Resistances", description = "Fire, frost, nature, shadow and arcane resistance, buffs included." },
   { id = "hcstats:gear", title = "Gear", description = "Your lowest durability and your average item level." },
+  -- (CS-15, 2026-11-30) your stats against an opponent's level: your target, or one picked on the tile
+  { id = "hcstats:target", title = "Against a target",
+    description = "Your armor, Defense and spell hit against an opponent's level: your target, or a level, a boss or a player picked on the tile. Estimates from the game's own formulas." },
 }
 for _, t in ipairs(ns.TRACKERS) do
   HC:RegisterTracker(t.id, { title = t.title, category = "Character", counters = {}, default = "off",
@@ -566,7 +719,7 @@ for _, sk in pairs(SKILL_OF_SUBCLASS) do WEAPON_SKILLS[sk] = true end
 ---------------------------------------------------------------------------
 
 local A, M, R, S, D = "hcstats:attributes", "hcstats:melee", "hcstats:ranged", "hcstats:spell", "hcstats:defence"
-local RS, G = "hcstats:resist", "hcstats:gear"
+local RS, G, T = "hcstats:resist", "hcstats:gear", "hcstats:target"
 
 local function schoolParam(any)
   return { dim = "school", type = "enum", members = SPELL_SCHOOLS, label = function(k) return SPELL_SCHOOL[k] end,
@@ -656,12 +809,7 @@ ns.STATS = {
   { "fsr", "Five-second rule", S, fsrElapsed, "seconds", classIs(MANA),
     "Seconds since you last spent mana on a spell, up to 5. As a bar it fills while spirit regeneration is off and is full when it is back. Spells that cost nothing (Fishing, professions, a wand, mounts, food, potions) and free casts leave it full. Where your mana is hidden in combat, a clearcast spell may start it.",
     { target = function() return FSR end, noRow = true, plain = true } },
-  { "armor", "Armor", D, function()
-      if type(UnitArmor) ~= "function" then return nil end
-      local _, eff = UnitArmor("player")
-      if anySecret(eff) then return SECRET end
-      return num(eff)
-    end, "number", nil, "Armor with gear and buffs." },
+  { "armor", "Armor", D, armorNow, "number", nil, "Armor with gear and buffs." },
   { "dodge", "Dodge", D, function() return first(GetDodgeChance) end, "percent", nil, "Dodge chance." },
   { "parry", "Parry", D, function() return first(GetParryChance) end, "percent", classIs(PARRY), "Parry chance." },
   { "block", "Block chance", D, function() return first(GetBlockChance) end, "percent", classIs(BLOCK),
@@ -674,6 +822,29 @@ ns.STATS = {
     "One school's resistance, buffs included, picked on the tile: fire, frost, nature, shadow or arcane.",
     { param = { dim = "school", type = "enum", members = RESISTS, label = function(k) return RESIST[k] end },
       pickTitle = "Resistance: pick a school", rows = resistRows } },
+  -- (CS-15) against an opponent: s[4] is the formula, opts.opp names your stat it takes and whether it is about
+  -- its attacks on you (a friendly target then hands over to your target's target)
+  { "vsarmor", "Armor reduction", T, F.armor, "percent", nil,
+    "Physical damage your armor stops from an attacker of the opponent's level, as the game works it out. Opponent: your target (or its target when yours is friendly), or one picked on the tile.",
+    { opp = { stat = "armor", incoming = true } } },
+  { "vsmiss", "Enemy miss on you", T, F.enemyMiss, "percent", nil,
+    "Chance an opponent's melee attack misses you, from your Defense against its level. An estimate with the game's own formula; a player's weapon skill is taken as 5 per level.",
+    { opp = { stat = "def", incoming = true } } },
+  { "vscrit", "Enemy crit on you", T, F.enemyCrit, "percent", nil,
+    "Chance an NPC's melee attack crits you, from your Defense against its level. An estimate with the game's own formula; n/a against a player, who crits from their own gear.",
+    { opp = { stat = "def", incoming = true } } },
+  { "vscrush", "Crushing blows on you", T, F.crushing, "percent", nil,
+    "Chance of a crushing blow (150 % damage) from an NPC 3 or more levels above you, such as a boss. Defense past your cap doesn't lower it; avoidance and block push it off. n/a against a player.",
+    { opp = { stat = "def", incoming = true } } },
+  { "vsimmune", "Defense to crit immunity", T, F.critImmune, "number", nil,
+    "Defense you still need before an NPC of the opponent's level can't crit you: 0 means immune (440 at level 60 against a boss). n/a against a player.",
+    { opp = { stat = "def", incoming = true } } },
+  { "vsspellmiss", "Spell miss", T, F.spellMiss, "percent", classIs(CASTER),
+    "Chance your spells miss the opponent, spell hit included: 4 % at the same level, 17 % against a boss (13 % against a player 3 levels up), never under 1 %. An estimate with the game's own table.",
+    { opp = { stat = "spellhit" } } },
+  { "vsspellcap", "Spell hit to cap", T, F.spellHitToCap, "percent", classIs(CASTER),
+    "Spell hit you still need before your spells miss the opponent only 1 % of the time: 16 % against a boss. 0 means capped.",
+    { opp = { stat = "spellhit" } } },
   { "durability", "Lowest durability", G, lowestDurability, "percent", nil,
     "The durability of the item you wear that breaks first, in %. Repair before it reaches 0." },
   { "ilvl", "Average item level", G, itemLevel, "decimal", hasCall("GetAverageItemLevel"),
@@ -747,16 +918,64 @@ ns.LIVE = LIVE
 
 -- The window's rows (UI/Window.lua): one per reading, or one per member listed in `rows`; none for `noRow`.
 ns.IDS, ns.ROWS = {}, {}
+-- (CS-15) Readings against an opponent: the stat events, and the target's. UNIT_TARGET: your target's target
+-- changed (a healer's readings follow it); UNIT_FACTION and UNIT_FLAGS: a unit became attackable (a duel starts).
+local TARGET_REFRESH = { "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "UNIT_LEVEL", "UNIT_CLASSIFICATION_CHANGED",
+  "UNIT_FACTION", "UNIT_FLAGS" }
+for _, ev in ipairs(REFRESH) do TARGET_REFRESH[#TARGET_REFRESH + 1] = ev end
+
+local plainLast = {}   -- your stats as last read plainly, by name (level, armor, def, spellhit)
+local oppWord = {}     -- cache key -> why the value is a stand-in ("no target", "in combat"), or nil
+
+--- A stat of yours as a plain number: now, or the last plain one while the game keeps it secret (true second).
+local function plainStat(name, v)
+  if v == SECRET then return plainLast[name], true end
+  if v ~= nil then plainLast[name] = v end
+  return v, false
+end
+
+--- The compute of a reading against an opponent: formula(kind, your level, level difference, your stat).
+local function oppCompute(id, formula, spec)
+  local read = MINE[spec.stat]
+  return function(_, _, arg)
+    local k = cacheKey(id, arg)
+    oppWord[k] = nil
+    local L, lvlOld = plainStat("level", first(UnitLevel, "player"))
+    local kind, d, why = opponent(arg, spec.incoming, L)
+    if kind == nil then return nil, nil, "inapplicable" end      -- a skull that isn't a boss: too high to tell
+    local x, xOld = plainStat(spec.stat, read())
+    if type(L) ~= "number" or type(x) ~= "number" then return nil end
+    local v = formula(kind, L, d, x)
+    if v == nil then return nil, nil, "inapplicable" end         -- means nothing against this one (a player)
+    oppWord[k] = why or ((lvlOld or xOld) and "in combat" or nil)
+    return v
+  end
+end
+
+local OPP_PARAM = { dim = "opponent", type = "enum", members = OPP_MEMBERS, optional = true,
+  label = function(k) return OPP_LABEL[k] or tostring(k) end, anyLabel = "Current target" }
+
 for i, s in ipairs(ns.STATS) do
   local id = "hcstats:" .. s[1]
   local o = s[8] or {}
   ns.IDS[i] = id
-  HC:RegisterReading(id, { title = s[2], tracker = s[3], scopes = { "now" }, formatter = s[5], order = 300 + i,
-    description = s[7], compute = o.plain and function() return s[4]() end or liveCompute(id, s[4]),
-    applies = s[6], refresh = (not o.plain) and REFRESH or nil,
-    param = o.param, pickTitle = o.pickTitle,
+  local compute = o.plain and function() return s[4]() end or liveCompute(id, s[4])
+  local stale = (not o.plain) and function(arg) return inCombat[cacheKey(id, arg)] == true, "in combat" end or nil
+  local title, refresh, param = s[2], (not o.plain) and REFRESH or nil, o.param
+  if o.opp then
+    compute = oppCompute(id, s[4], o.opp)
+    stale = function(arg) local w = oppWord[cacheKey(id, arg)]; return w ~= nil, w end
+    title, refresh = s[2] .. " (%s)", TARGET_REFRESH
+    param = { dim = OPP_PARAM.dim, type = OPP_PARAM.type, members = OPP_MEMBERS, optional = true,
+      label = OPP_PARAM.label, anyLabel = OPP_PARAM.anyLabel, anyTitle = s[2] .. " (target)" }
+    o.rows = { { title = s[2] .. " (target)" }, { arg = "boss", title = s[2] .. " (boss)" } }
+  end
+  HC:RegisterReading(id, { title = title, tracker = s[3], scopes = { "now" }, formatter = s[5], order = 300 + i,
+    description = s[7], compute = compute,
+    applies = s[6], refresh = refresh,
+    param = param, pickTitle = o.pickTitle,
     -- (`plain`: a clock of our own, the five-second rule: never secret, redrawn by HC:ReadingsChanged)
-    stale = (not o.plain) and function(arg) return inCombat[cacheKey(id, arg)] == true, "in combat" end or nil,
+    stale = stale,
     live = LIVE[s[1]],
     target = o.target or TARGET[s[1]] })
   if o.rows then

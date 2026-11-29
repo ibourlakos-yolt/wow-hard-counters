@@ -44,6 +44,30 @@ describe("reading states (HC-28)", function()
     assert.is_true(HC:ReadingApplies("t:nonesuch"))       -- no rule, no reading: nothing hides it
   end)
 
+  -- CS-15 (2026-11-30): a compute can say "n/a" for one member (a crushing blow against a player) and stay listed
+  it("a compute can answer n/a for one member; the reading stays listed", function()
+    local env = boot()
+    local HC = env.HC
+    assert.is_true(HC:Supports("computeInapplicable"))
+    HC:RegisterReading("t:crush", { title = "Crushing", scopes = { "now" },
+      param = { dim = "who", type = "enum", members = { "npc", "player" }, optional = true },
+      compute = function(_, _, arg)
+        if arg == "player" then return nil, nil, "inapplicable" end
+        if arg == "none" then return nil, nil, "something else" end
+        return 15
+      end })
+    local v, text, settled, state = HC:Reading("t:crush", "now", "player")
+    assert.is_nil(v)
+    assert.are.equal("n/a", text)
+    assert.is_true(settled)
+    assert.are.equal("inapplicable", state)
+    assert.is_true(HC:ReadingApplies("t:crush"))
+    assert.are.equal(15, (HC:Reading("t:crush", "now", "npc")))
+    local nv, _, _, nstate = HC:Reading("t:crush", "now", "none")   -- any other word: just no value
+    assert.is_nil(nv)
+    assert.is_nil(nstate)
+  end)
+
   it("a stale value is shown with the pack's word; it never hides a value that isn't there", function()
     local env = boot()
     local HC = env.HC

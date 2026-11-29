@@ -281,7 +281,9 @@ the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its cou
 (the counter keeps no such grain, or for a member: no aggregation set holds that dimension), `"unknown"`, `"error"`
 (a compute failed; counted as `readingErrors`), `"noarg"` (a reading with `param` asked without `arg`), `"capped"`
 (the member is past a cap and was counted under "other"; the text is "over the limit", never 0),
-`"inapplicable"` (HC-28 `applies` said no; the text is "n/a"). One state comes **with** a value: `"stale"` (HC-28
+`"inapplicable"` (HC-28 `applies` said no; the text is "n/a"; since CS-15, `HC:Supports("computeInapplicable")`, also a `compute` returning
+`nil, nil, "inapplicable"`: no value for this member right now, such as a crushing blow against a player, while the
+reading stays listed). One state comes **with** a value: `"stale"` (HC-28
 `stale` said so); `note` is then the pack's word for why, else nil.
 
 **One member:** small dimensions (declared `cap` up to 500) are kept per member for every active counter, with or

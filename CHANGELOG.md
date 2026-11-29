@@ -3,6 +3,22 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next
+
+### Added
+- **Character Stats: Against a target.** A new section (a tracker, off until you turn it on) with what your stats
+  mean against an opponent's level: **Armor reduction**, **Enemy miss on you**, **Enemy crit on you**, **Crushing
+  blows on you**, **Defense to crit immunity**, and for casters **Spell miss** and **Spell hit to cap**. A tile
+  follows your **current target** (a healer's readings about attacks on you follow your target's target) or keeps
+  one opponent picked on the tile: 3 levels below to 2 above, a boss, or a player of your level. With no enemy
+  targeted it reads against one of your level, greyed "no target". Against a player, crushing blows, enemy crit and
+  crit immunity read n/a. The numbers are the game's own formulas (armor reduction is the game's figure; the rest
+  are the formulas Blizzard's character pane code uses), not measured in fights. In combat your own stats are the
+  last ones read before the fight; the target is live.
+
+Developer notes: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member
+(`HC:Supports("computeInapplicable")`). Diagnostics has a "CS-15 target calls" probe (types only).
+
 ## 0.5.0-beta3 (2026-11-29)
 
 A beta, **still experimental**. Report a problem becomes **Problems & Feedback**, with the address of our new

@@ -121,7 +121,7 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 | Base spell damage, bonus healing | API (`GetSpellBonusDamage`, `GetSpellBonusHealing`) |
 | **Per school** (arcane, fire, frost, holy, nature, shadow, and physical where it applies): damage bonus, crit chance | API (`GetSpellBonusDamage(school)`, `GetSpellCritChance(school)`). **Built** 2026-11-24: Spell damage and Spell crit take an optional school (the six, not physical); none is the best school |
 | Spell hit bonus (global, and per school if talents differ) | API (`GetSpellHitModifier`) |
-| Miss chance per school vs same level, vs boss; spell hit cap vs boss | derived |
+| Miss chance per school vs same level, vs boss; spell hit cap vs boss | derived. **Built** 2026-11-30 (CS-15): Spell miss, Spell hit to cap, against the target or a picked opponent (one number: the game has one spell hit) |
 | Spell penetration, haste (only if the API returns them) | API (`GetSpellPenetration`, `UnitSpellHaste`). **Built** 2026-11-24: Spell penetration (casters, when the call exists); haste not |
 
 ### 3.6 Regeneration (mana users)
@@ -136,11 +136,11 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 
 | Stat | Source |
 |---|---|
-| Armour; physical damage reduction vs same level and vs boss | API (`UnitArmor`); reduction derived. **Built:** Armor |
+| Armour; physical damage reduction vs same level and vs boss | API (`UnitArmor`); reduction derived. **Built:** Armor; Armor reduction against the target or a picked opponent (CS-15, the game's own figure) |
 | Defence skill | ~~no source~~ API (`C_SkillInfo`, CS-8); §9.6. **Built:** Defense (2026-11-19) |
 | Dodge, parry, block chance (parry and block only for classes that can) | API (`GetDodgeChance`, `GetParryChance`, `GetBlockChance`). **Built:** Dodge, Parry, Block chance |
 | Block value | API (`GetShieldBlock`) |
-| Crit reduction (melee, ranged, spell); **crit immune vs boss: yes / short by x defence** | derived (defence) |
+| Crit reduction (melee, ranged, spell); **crit immune vs boss: yes / short by x defence** | derived (defence). **Built** 2026-11-30 (CS-15): Enemy miss and crit on you, Crushing blows on you, Defense to crit immunity |
 | Avoidance total, vs same level and vs boss; enemy miss chance, vs same level and vs boss | derived |
 | Resilience (only if the API returns it) | API |
 
@@ -465,6 +465,41 @@ ones shows health regen or the five-second rule.
 - **To see in game:** every call above answers on this client's documentation, not yet in a saved file; Diagnostics
   probes them ("CS-1 GetHealthRegen", ...). Whether `GetSpellCritChance(school)` honours its argument on Forever is
   open: the documentation lists it without one.
+
+### As built (2026-11-30): against a target (CS-15, first cut)
+
+The user's point of 2026-11-23 ("readings ... configurable on opponent level difference, -3 to +3, plus bosses"),
+taken up again on 2026-11-29 (penetration, avoidance and defence depend on the target's level and boss status) and
+built on "Probe, then build" (2026-11-30). Research: what Forever's own client codes (its character pane, the
+`Camelot` flavour of `wow-ui-source@forever`): the Classic level model, enemy miss / crit / crushing by level, the
+spell miss table 4 / 5 / 6 / 17 %, a boss as +3 (the skull). It writes that table but never shows it.
+
+- **A tracker, "Against a target"** (`hcstats:target`, off by default), seven `now` readings: Armor reduction
+  (`vsarmor`), Enemy miss on you (`vsmiss`), Enemy crit on you (`vscrit`), Crushing blows on you (`vscrush`), Defense
+  to crit immunity (`vsimmune`, 0 = immune), and for casters Spell miss (`vsspellmiss`) and Spell hit to cap
+  (`vsspellcap`). Melee and ranged miss, target dodge and parry, glancing, crit suppression and resist % are left
+  out: Classic research and the client disagree on some (melee miss at +1, +2: 5.2 / 5.4 in the client, 5.5 / 6.0
+  in Classic research), and they wait for CS-7.
+- **The opponent** is one optional `enum` parameter, `opponent`: `m3`, `m2`, `m1`, `same`, `p1`, `p2`, `boss`,
+  `player` (a player of your level, agreed 2026-11-29). No member: the current target, read at every draw. The
+  readings about its attacks on you take your target's target when yours is friendly (a healer on the tank).
+  Nothing hostile targeted: the opponent is same level and the value greys with "no target". A "??" target is a
+  boss (+3) when `UnitClassification` says `worldboss` or `UnitIsBossMob` is true; any other "??" reads n/a.
+- **The formulas** (`ns.OPP_F`): enemy miss 5 - 0.04 × (5 × its level - your Defense), enemy crit 5 + 0.04 × the
+  same, crushing 2 × diff - 15 from a 15-point difference with Defense capped at 5 × your level, crit immunity at
+  5 × its level + 125 Defense, spell miss 4 + d up to +2 then 17 % + 11 % a level (a player: 13 % + 7 %), at least 1 %.
+  Armor: `C_PaperDollInfo.GetArmorEffectiveness(armor, its level)`, the game's figure; Classic's armor ÷ (armor + 400
+  + 85 × level) only when the call is missing. A player's weapon skill and defence are taken as 5 per level.
+- **Against a player** the NPC-only rows (enemy crit, crushing, crit immunity) read n/a: Hard Counters' new
+  `compute` return `nil, nil, "inapplicable"` (`computeInapplicable`).
+- **In combat** your armor, Defense and spell hit are the last plain values (greyed, "in combat"); the target's
+  level and flags are read live (documented plain; if they come back secret, the last target read plainly stands).
+  Redrawn on `PLAYER_TARGET_CHANGED`, `UNIT_TARGET`, `UNIT_LEVEL`, `UNIT_CLASSIFICATION_CHANGED`, `UNIT_FACTION`,
+  `UNIT_FLAGS` and the stat events, only while a tile shows one.
+- **Window:** each reading twice, against your target and against a boss.
+- **Not built:** resistance against an opponent (Resistance's one parameter is the school), presets with these tiles.
+- **To see in game:** Diagnostics' "CS-15 target calls" (secretness of the target calls in the first fight);
+  the numbers beside Blizzard's own (Armor tooltip's "against your target" line, Defense's tooltip).
 
 ## 9. Open questions
 

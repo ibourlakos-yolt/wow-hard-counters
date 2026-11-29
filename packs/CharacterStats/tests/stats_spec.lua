@@ -9,6 +9,7 @@ local GAME = {
   "GetShieldBlock", "UnitClass", "GetInventoryItemID", "GetInventorySlotInfo", "C_SkillInfo", "GetItemInfoInstant",
   "UnitDamage", "UnitAttackSpeed", "UnitRangedDamage", "GetSpellPenetration", "UnitResistance", "GetInventoryItemDurability",
   "GetAverageItemLevel", "GetHealthRegen", "GetManaRegenFromSpirit", "GetMeleeHaste", "UnitSpellHaste", "C_Spell", "C_UnitAuras", "UnitPower",
+  "UnitExists", "UnitCanAttack", "UnitIsPlayer", "UnitClassification", "UnitIsBossMob", "C_PaperDollInfo",
 }
 
 local function boot(class)
@@ -91,7 +92,7 @@ describe("Character Stats, phase 1 (live readings)", function()
         assert.are.same({}, t.counters)
       end
     end
-    assert.are.equal(7, stats)                                -- (2026-11-24: Resistances and Gear)
+    assert.are.equal(8, stats)                                -- (2026-11-24: Resistances and Gear; CS-15: Against a target)
     assert.are.equal(#env.pack.STATS, #HC:Readings({ tracker = nil, scope = "now" }) - #HC:Readings({ scope = "now", tracker = "hc:xpph" })
       - #HC:Readings({ scope = "now", tracker = "hc:goldph" }))
     HC:SetTrackerOn("hcstats:melee", false)
@@ -507,5 +508,143 @@ describe("Character Stats, phase 1 (live readings)", function()
       if id == 2504 then return id, nil, nil, nil, nil, 2, 2 end
     end
     assert.are.equal(1, (read(env, "mainskill")))                     -- Unarmed's rank
+  end)
+end)
+
+-- CS-15 (the user, 2026-11-23 to 2026-11-30): your armor, Defense and spell hit against an opponent's level, the
+-- current target or one picked on the tile. Formulas as Forever's client codes them (research of 2026-11-29).
+describe("Character Stats: against a target (CS-15)", function()
+  after_each(function() for _, n in ipairs(GAME) do _G[n] = nil end end)
+
+  -- units: { target = { level, player, cls, boss, hostile }, targettarget = ... }; you are level 60
+  local function world(env, units)
+    env.units = units
+    _G.UnitLevel = function(u)
+      if u == "player" then return 60 end
+      local t = env.units[u]
+      if not t then return 0 end
+      if env.game.secretTarget then return env:secretValue() end
+      return t.level
+    end
+    _G.UnitExists = function(u) return env.units[u] ~= nil end
+    _G.UnitCanAttack = function(_, u) local t = env.units[u]; return t ~= nil and t.hostile ~= false end
+    _G.UnitIsPlayer = function(u) local t = env.units[u]; return t ~= nil and t.player == true end
+    _G.UnitClassification = function(u) local t = env.units[u]; return t and t.cls or "normal" end
+    _G.UnitIsBossMob = function(u) local t = env.units[u]; return t ~= nil and t.boss == true end
+  end
+  local function near(a, b) return math.abs(a - b) < 1e-9 end
+  local function readAt(env, stat, arg) return env.HC:Reading("hcstats:" .. stat, "now", arg) end
+
+  it("works the client's formulas: enemy miss, crit, crushing, crit immunity, spell miss and hit to cap", function()
+    local env = boot()
+    local F = env.pack.OPP_F
+    assert.is_true(near(10, F.enemyMiss("npc", 60, 3, 440)))      -- 5 - 0.04 x (315 - 440)
+    assert.are.equal(0, F.enemyCrit("npc", 60, 3, 440))            -- 440 Defense: immune to a boss
+    assert.are.equal(0, F.critImmune("npc", 60, 3, 440))
+    assert.are.equal(40, F.critImmune("npc", 60, 3, 400))
+    assert.are.equal(15, F.crushing("npc", 60, 3, 440))            -- Defense past the cap doesn't help
+    assert.are.equal(0, F.crushing("npc", 60, 2, 300))             -- 10 points short of a crushing blow
+    assert.is_nil(F.crushing("player", 60, 3, 300))
+    assert.is_nil(F.enemyCrit("player", 60, 0, 300))
+    assert.is_nil(F.critImmune("player", 60, 0, 300))
+    assert.are.same({ 1, 3, 4, 6, 17, 28 }, { F.spellBase("npc", -3), F.spellBase("npc", -1), F.spellBase("npc", 0),
+      F.spellBase("npc", 2), F.spellBase("npc", 3), F.spellBase("npc", 4) })
+    assert.are.same({ 13, 20 }, { F.spellBase("player", 3), F.spellBase("player", 4) })
+    assert.are.equal(16, F.spellMiss("npc", 60, 3, 1))
+    assert.are.equal(1, F.spellMiss("npc", 60, 0, 9))              -- never under 1 %
+    assert.are.equal(15, F.spellHitToCap("npc", 60, 3, 1))
+    assert.are.equal(0, F.spellHitToCap("npc", 60, 0, 5))
+    -- armor: the game's call with the attacker's level, else Classic's formula
+    local asked
+    _G.C_PaperDollInfo = { GetArmorEffectiveness = function(a, lvl) asked = { a, lvl }; return 0.25 end }
+    assert.are.equal(25, F.armor("npc", 60, 3, 1450))
+    assert.are.same({ 1450, 63 }, asked)
+    _G.C_PaperDollInfo = nil
+    assert.is_true(near(1450 / (1450 + 400 + 85 * 63) * 100, F.armor("npc", 60, 3, 1450)))
+    assert.are.equal(0, F.armor("npc", 60, 0, 0))
+  end)
+
+  it("reads against a picked opponent, or the target; no target is same level, greyed 'no target'", function()
+    local env = boot("WARRIOR")                                    -- Defense 295 + 10 = 305, you are level 60
+    world(env, {})
+    local HC = env.HC
+    local r = HC:GetReading("hcstats:vsmiss")
+    assert.is_true(r.param.optional)
+    assert.are.same({ "m3", "m2", "m1", "same", "p1", "p2", "boss", "player" }, r.param.members)
+    local v, text, _, state = readAt(env, "vsmiss", "boss")
+    assert.is_true(near(4.6, v))                                    -- 5 - 0.04 x (315 - 305)
+    assert.are.equal("4.6%", text)
+    assert.is_nil(state)
+    assert.are.equal(15, (readAt(env, "vscrush", "boss")))
+    assert.are.equal(135, (readAt(env, "vsimmune", "boss")))       -- 315 + 125 - 305
+    local note
+    v, _, _, state, note = readAt(env, "vsmiss")
+    assert.is_true(near(5.2, v))                                    -- same level
+    assert.are.equal("stale", state)
+    assert.are.equal("no target", note)
+    env.units.target = { level = 62 }
+    v, _, _, state = readAt(env, "vsmiss")
+    assert.is_true(near(4.8, v))
+    assert.is_nil(state)
+    env.units.target = { level = -1, cls = "worldboss" }           -- a skull that is a boss: +3
+    assert.is_true(near(4.6, (readAt(env, "vsmiss"))))
+    env.units.target = { level = -1, cls = "elite" }               -- a skull that isn't: too high to tell
+    v, text, _, state = readAt(env, "vsmiss")
+    assert.is_nil(v)
+    assert.are.equal("n/a", text)
+    assert.are.equal("inapplicable", state)
+  end)
+
+  it("against a player: n/a where an NPC's rules don't hold; spell miss by the player table", function()
+    local env = boot("PRIEST")
+    world(env, { target = { level = 63, player = true } })
+    local _, text, _, state = readAt(env, "vscrit")
+    assert.are.equal("n/a", text)
+    assert.are.equal("inapplicable", state)
+    assert.are.equal("n/a", select(2, readAt(env, "vscrush")))
+    assert.are.equal("n/a", select(2, readAt(env, "vsimmune", "player")))
+    assert.are.equal(12, (readAt(env, "vsspellmiss")))             -- 13 - 1 spell hit
+    assert.are.equal(3, (readAt(env, "vsspellmiss", "player")))    -- a player of your level: 4 - 1
+    assert.are.equal(16, (readAt(env, "vsspellmiss", "boss")))
+    assert.are.equal(15, (readAt(env, "vsspellcap", "boss")))
+    assert.is_true(near(5 - 0.04 * (315 - 305), (readAt(env, "vsmiss"))))   -- its miss on you: same rule
+  end)
+
+  it("a healer's target is friendly: its attacks on you follow your target's target; your attacks don't", function()
+    local env = boot("PRIEST")
+    world(env, { target = { level = 60, hostile = false }, targettarget = { level = 63 } })
+    assert.is_true(near(4.6, (readAt(env, "vsmiss"))))             -- the boss the tank fights
+    local _, _, _, state, note = readAt(env, "vsspellmiss")
+    assert.are.equal("stale", state)
+    assert.are.equal("no target", note)
+  end)
+
+  it("in combat: your last plain stats against the live target; a secret target keeps the last one read", function()
+    local env = boot("WARRIOR")
+    world(env, { target = { level = 62 } })
+    assert.is_true(near(4.8, (readAt(env, "vsmiss"))))
+    env.game.combat = true                                          -- Defense is secret now
+    env.units.target = { level = 63 }
+    local v, _, _, state, note = readAt(env, "vsmiss")
+    assert.is_true(near(4.6, v))
+    assert.are.equal("stale", state)
+    assert.are.equal("in combat", note)
+    env.game.secretTarget = true
+    env.units.target = { level = 50 }
+    assert.is_true(near(4.6, (readAt(env, "vsmiss"))))             -- the last target read plainly: +3
+  end)
+
+  it("shows each in the window against your target and a boss; the spell ones only for casters", function()
+    local env = boot("WARRIOR")
+    world(env, {})
+    local rows = {}
+    for _, row in ipairs(env.pack.ROWS) do
+      if row.tracker == "hcstats:target" then rows[#rows + 1] = row.title .. "|" .. tostring(row.arg) end
+    end
+    assert.are.equal(14, #rows)
+    assert.are.equal("Armor reduction (target)|nil", rows[1])
+    assert.are.equal("Armor reduction (boss)|boss", rows[2])
+    assert.is_false(env.HC:ReadingApplies("hcstats:vsspellmiss"))
+    assert.is_true(env.HC:ReadingApplies("hcstats:vscrush"))
   end)
 end)
