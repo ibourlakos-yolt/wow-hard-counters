@@ -324,6 +324,98 @@ describe("load smoke test", function()
     if not ok then error(err, 0) end
   end)
 
+  -- CS-15 (2026-11-30, 2026-12-03): the target, its target, the focus and its target: are they plain in combat?
+  -- The armor formula against Classic's, Defense two ways. Types, words, match counts: never a level or a name.
+  it("probes the target calls, the armor formula and Defense two ways", function()
+    local names = { "UnitExists", "UnitLevel", "UnitClassification", "UnitIsBossMob", "UnitIsPlayer", "UnitCanAttack",
+      "C_PaperDollInfo", "UnitArmor", "UnitDefenseSkill", "C_SkillInfo" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+    local ok, err = pcall(UI.with, function(ctx)
+      local has = { target = true, focus = true }
+      rawset(_G, "UnitExists", function(u) return has[u] == true end)
+      rawset(_G, "UnitLevel", function(u) if u == "player" then return 60 end return 63 end)
+      rawset(_G, "UnitClassification", function() return "worldboss" end)
+      rawset(_G, "UnitIsBossMob", function() return true end)
+      rawset(_G, "UnitIsPlayer", function() return false end)
+      rawset(_G, "UnitCanAttack", function() return true end)
+      rawset(_G, "UnitArmor", function() return 1000, 2000, 2000, 0 end)
+      local classic = function(a, lvl) return a / (a + 400 + 85 * lvl) end
+      rawset(_G, "C_PaperDollInfo", { GetArmorEffectiveness = classic,
+        GetArmorEffectivenessAgainstTarget = function(a) return classic(a, 63) end })
+      rawset(_G, "UnitDefenseSkill", function() return 300, 15 end)
+      rawset(_G, "C_SkillInfo", { GetSkillLineInfoByID = function(id)
+        if id == 95 then return { skillID = 95, rank = 300, modifier = 15, maxRank = 300 } end
+      end })
+      ctx.diag.RunProbes()
+      local f = _G.HardCountersDiagDB.probes.funcs
+      local r = f["CS-15 target calls"]
+      assert.are.equal("ok", r[#r].status)
+      assert.are.equal("combat=out target:level=number,class=string(worldboss),boss=boolean,player=boolean,"
+        .. "attack=boolean targettarget=none focus:level=number,class=string(worldboss),boss=boolean,"
+        .. "player=boolean,attack=boolean focustarget=none armorFn=function", r[#r].detail)
+      assert.is_nil(r[#r].detail:find("63", 1, true))
+      r = f["CS-15 armor formula"]
+      assert.are.equal("levels=4/4 classic=4 tbc=0 maxGap=0.00pp vsTarget=same as by level", r[#r].detail)
+      r = f["CS-15 defense two ways"]
+      assert.are.equal("same", r[#r].detail)
+      rawset(_G, "UnitDefenseSkill", function() return 300, 20 end)
+      has.target, has.focus = nil, nil
+      rawset(_G, "C_PaperDollInfo", { GetArmorEffectiveness = function() return 0.3 end })
+      ctx.diag.RunProbes()
+      r = f["CS-15 target calls"]
+      assert.are.equal("combat=out target=none targettarget=none focus=none focustarget=none armorFn=function",
+        r[#r].detail)
+      r = f["CS-15 armor formula"]
+      assert.are.equal("levels=4/4 classic=0 tbc=0", r[#r].detail:match("^(levels=%S+ classic=%d+ tbc=%d+)"))
+      assert.are.equal("none", r[#r].detail:match("vsTarget=(%S+)$"))
+      r = f["CS-15 defense two ways"]
+      assert.are.equal("differs by 5", r[#r].detail)
+    end)
+    for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+    if not ok then error(err, 0) end
+  end)
+
+  -- CS-15 (2026-12-03): passive tallies across loads: UNIT_COMBAT outcomes by level difference, attackable flips
+  it("tallies hit outcomes by level difference and which event made a target attackable", function()
+    local names = { "UnitExists", "UnitLevel", "UnitClassification", "UnitIsBossMob", "UnitIsPlayer", "UnitCanAttack",
+      "UnitIsUnit", "IsInGroup" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+    local ok, err = pcall(UI.with, function(ctx)
+      local canAttack, onMe = false, true
+      rawset(_G, "UnitExists", function(u) return u == "target" end)
+      rawset(_G, "UnitLevel", function(u) if u == "player" then return 60 end return 62 end)
+      rawset(_G, "UnitClassification", function() return "elite" end)
+      rawset(_G, "UnitIsBossMob", function() return false end)
+      rawset(_G, "UnitIsPlayer", function() return true end)
+      rawset(_G, "UnitCanAttack", function() return canAttack end)
+      rawset(_G, "UnitIsUnit", function() return onMe end)
+      rawset(_G, "IsInGroup", function() return false end)
+      local E = ctx.diag.Cs15Event
+      E("PLAYER_TARGET_CHANGED")                        -- a duel opponent: not attackable yet
+      canAttack = true
+      E("UNIT_FLAGS", "focus")                          -- not the target: ignored
+      E("UNIT_FACTION", "target")                       -- the countdown ends
+      E("UNIT_FLAGS", "target")                         -- already attackable: no second flip
+      local cs = _G.HardCountersDiagDB.probes.cs15
+      assert.are.same({ UNIT_FACTION = { player = 1 } }, cs.flips)
+      E("UNIT_COMBAT", "player", "MISS", "", ctx.env:secretValue(), 1)
+      E("UNIT_COMBAT", "player", "WOUND", "CRUSHING", ctx.env:secretValue(), 1)
+      E("UNIT_COMBAT", "target", "WOUND", "GLANCING", ctx.env:secretValue(), 1)
+      E("UNIT_COMBAT", "target", "DODGE", "", ctx.env:secretValue(), 1)
+      E("UNIT_COMBAT", "pet", "MISS", "", 5, 1)                -- other units: not counted
+      onMe = false
+      E("UNIT_COMBAT", "player", "WOUND", "CRITICAL", 5, 1)   -- not from your target: level unknown
+      assert.are.same({
+        player = { solo = { [2] = { MISS = { ["-"] = 1 }, WOUND = { CRUSHING = 1 } }, ["?"] = { WOUND = { CRITICAL = 1 } } } },
+        target = { solo = { [2] = { WOUND = { GLANCING = 1 }, DODGE = { ["-"] = 1 } } } },
+      }, cs.outcomes)
+    end)
+    for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+    if not ok then error(err, 0) end
+  end)
+
   -- CS-8 (b), CS-9, FM-16 (2026-11-19): ratings by index, a scan for skill functions, passing a secret straight
   -- through, the mail calls Farmer reads
   it("probes ratings, skill functions, pass-through of a secret and the mail API", function()

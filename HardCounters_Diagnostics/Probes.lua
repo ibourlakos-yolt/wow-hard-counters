@@ -504,6 +504,116 @@ FUNCS[#FUNCS + 1] = { "CS-9 pass-through", function()
   return "ok", table.concat(parts, " ")
 end }
 
+-- CS-15 (the user, 2026-11-30 and 2026-12-03): readings against your target (Character Stats, branch
+-- target-readings) read the target's level, classification, boss flag and player flag, in combat too. The docs mark
+-- none of them secret; this says whether they are. It also asks the focus (does /focus work on Forever?) and the
+-- target's and focus's targets. Runs with the others: at load and 2 s into the first fight of each login (the
+-- answer that counts). Types and the classification word only: never a name or a level.
+FUNCS[#FUNCS + 1] = { "CS-15 target calls", function()
+  local exists_ = G("UnitExists")
+  local parts = {}
+  local okC, c = pcall(W.inCombat)
+  parts[#parts + 1] = "combat=" .. ((okC and c) and "in" or "out")
+  for _, unit in ipairs({ "target", "targettarget", "focus", "focustarget" }) do
+    local okE, e = pcall(exists_ or function() return nil end, unit)
+    if not okE or W.isSecret(e) or not e then
+      parts[#parts + 1] = unit .. "=" .. ((okE and W.isSecret(e)) and "secret" or "none")
+    else
+      local function d(name, ...)
+        local fn = G(name)
+        if type(fn) ~= "function" then return "missing" end
+        local ok, v = pcall(fn, ...)
+        if not ok then return "error" end
+        return describe(v)
+      end
+      local cls = "?"
+      local okL, word = pcall(G("UnitClassification") or function() return nil end, unit)
+      if okL and type(word) == "string" and not W.isSecret(word) then cls = word end
+      parts[#parts + 1] = format("%s:level=%s,class=%s(%s),boss=%s,player=%s,attack=%s", unit, d("UnitLevel", unit),
+        d("UnitClassification", unit), cls, d("UnitIsBossMob", unit), d("UnitIsPlayer", unit),
+        d("UnitCanAttack", "player", unit))
+    end
+  end
+  parts[#parts + 1] = "armorFn=" .. describe(G("C_PaperDollInfo.GetArmorEffectiveness"))
+  return "ok", table.concat(parts, " ")
+end }
+
+--- A plain number from fn(...), or nil and why ("missing", "error", "secret", "nil").
+local function plainNum(fn, ...)
+  if type(fn) ~= "function" then return nil, "missing" end
+  local ok, v = pcall(fn, ...)
+  if not ok then return nil, "error" end
+  if W.isSecret(v) then return nil, "secret" end
+  if type(v) ~= "number" then return nil, "nil" end
+  return v
+end
+
+-- CS-15: does the game's armor formula (C_PaperDollInfo.GetArmorEffectiveness) match Classic's, armor / (armor +
+-- 400 + 85 x attacker level), or TBC's above 59 (467.5 x level - 22167.5), for attackers of your level to +3? And
+-- does its "against your target" figure equal the one for your target's level (a skull as +3)? Match counts and the
+-- largest gap in percentage points only. Out of combat (armor is secret in a fight).
+FUNCS[#FUNCS + 1] = { "CS-15 armor formula", function()
+  local P_ = G("C_PaperDollInfo")
+  local eff = type(P_) == "table" and P_.GetArmorEffectiveness or nil
+  if type(eff) ~= "function" then return "missing", "C_PaperDollInfo.GetArmorEffectiveness" end
+  local unitArmor = G("UnitArmor")
+  if type(unitArmor) ~= "function" then return "missing", "UnitArmor" end
+  local okA, _, armor = pcall(unitArmor, "player")
+  if not okA then return "error", "UnitArmor" end
+  if W.isSecret(armor) then return "ok", "armor secret now (in combat?)" end
+  local L, why = plainNum(G("UnitLevel"), "player")
+  if type(armor) ~= "number" or armor <= 0 or not L then return "ok", "no armor or level (" .. tostring(why) .. ")" end
+  local classic, tbc, gap, got = 0, 0, 0, 0
+  for dl = 0, 3 do
+    local lvl = L + dl
+    local e = plainNum(eff, armor, lvl)
+    if e then
+      got = got + 1
+      local c = armor / (armor + 400 + 85 * lvl)
+      if math.abs(e - c) < 0.0005 then classic = classic + 1 end
+      if lvl > 59 then
+        local t = armor / (armor + 467.5 * lvl - 22167.5)
+        if math.abs(e - t) < 0.0005 then tbc = tbc + 1 end
+      end
+      if math.abs(e - c) > gap then gap = math.abs(e - c) end
+    end
+  end
+  local tgt = "none"
+  local vs = P_.GetArmorEffectivenessAgainstTarget
+  local okT, et = pcall(vs or function() return nil end, armor)
+  if not okT then tgt = "error"
+  elseif W.isSecret(et) then tgt = "secret"
+  elseif type(et) == "number" then
+    local tl = plainNum(G("UnitLevel"), "target")
+    if not tl then tgt = "target level unknown"
+    else
+      if tl <= 0 then tl = L + 3 end
+      local e2 = plainNum(eff, armor, tl)
+      tgt = (e2 and math.abs(e2 - et) < 0.0005) and "same as by level" or "differs from by level"
+    end
+  end
+  return "ok", format("levels=%d/4 classic=%d tbc=%d maxGap=%.2fpp vsTarget=%s", got, classic, tbc, gap * 100, tgt)
+end }
+
+-- CS-15: Blizzard's pane reads Defense with UnitDefenseSkill; Character Stats with the skill line (C_SkillInfo, id 95).
+-- Do they agree? Out of combat.
+FUNCS[#FUNCS + 1] = { "CS-15 defense two ways", function()
+  local uds = G("UnitDefenseSkill")
+  if type(uds) ~= "function" then return "missing", "UnitDefenseSkill" end
+  local ok, base, mod = pcall(uds, "player")
+  if not ok then return "error", "UnitDefenseSkill" end
+  if W.isSecret(base) or W.isSecret(mod) then return "ok", "secret now (in combat?)" end
+  local S = G("C_SkillInfo")
+  local byID = type(S) == "table" and S.GetSkillLineInfoByID or nil
+  if type(byID) ~= "function" then return "missing", "C_SkillInfo.GetSkillLineInfoByID" end
+  local okS, line = pcall(byID, 95)
+  if not okS or type(line) ~= "table" then return "ok", "no Defense line" end
+  if W.isSecret(line.rank) or W.isSecret(line.modifier) then return "ok", "skill line secret now" end
+  local a = (tonumber(base) or 0) + (tonumber(mod) or 0)
+  local b = (tonumber(line.rank) or 0) + (tonumber(line.modifier) or 0)
+  return "ok", a == b and "same" or format("differs by %d", a - b)
+end }
+
 -- FM-16: own-character mail. Farmer reads the sender of the mail whose money is taken and the amount on the send
 -- form when SendMail is called. Existence only (the mailbox needn't be open).
 FUNCS[#FUNCS + 1] = { "FM-16 mail API", function()
@@ -1609,6 +1719,125 @@ function ns.RunProbes()
   return ok, fail
 end
 
+---------------------------------------------------------------------------
+-- CS-15 (2026-12-03, for 0.5.0-beta4): the events readings against a target would listen to, and two passive
+-- tallies kept across loads in HardCountersDiagDB.probes.cs15:
+--   flips    a target turning attackable (a duel's countdown ending, a neutral mob turning): which event said so
+--   outcomes UNIT_COMBAT (the floating combat text's event: not the combat log, which is forbidden) for you and your
+--            target, counted by what happened (MISS, DODGE, PARRY, BLOCK, WOUND, ...), its flag (CRITICAL, CRUSHING,
+--            GLANCING) and the level difference: [unit][solo|group][diff][event][flag]. The amount is secret by the
+--            docs and never read. Hits on you count against your target's level only when it targets you; hits on
+--            your target are everyone's (solo counts are yours). Over weeks this measures miss, dodge, crit and
+--            crushing rates against levels (CS-7) where nothing else can.
+-- Counts and words only. If Forever forbids UNIT_COMBAT as it does the combat log, registering it is refused (once,
+-- possibly with Blizzard's "blocked" notice) and missingEvents says so.
+---------------------------------------------------------------------------
+
+local CS15_EVENTS = { "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "DUEL_REQUESTED", "DUEL_FINISHED" }
+local CS15_UNIT_EVENTS = {
+  { "UNIT_TARGET", "target", "focus" }, { "UNIT_LEVEL", "target", "focus" },
+  { "UNIT_CLASSIFICATION_CHANGED", "target", "focus" }, { "UNIT_FACTION", "target", "focus" },
+  { "UNIT_FLAGS", "target", "focus" }, { "UNIT_COMBAT", "player", "target" },
+}
+ns.CS15_EVENTS, ns.CS15_UNIT_EVENTS = CS15_EVENTS, CS15_UNIT_EVENTS
+
+local cs15                                     -- HardCountersDiagDB.probes.cs15
+local wasAttackable                            -- the target's UnitCanAttack at the last look (nil: unknown)
+
+--- f(...) when plain, else nil (missing, an error or a secret).
+local function plainOr(f, ...)
+  if type(f) ~= "function" then return nil end
+  local ok, v = pcall(f, ...)
+  if not ok or W.isSecret(v) then return nil end
+  return v
+end
+
+local function attackable(unit)
+  if plainOr(G("UnitExists"), unit) ~= true then return false end
+  return plainOr(G("UnitCanAttack"), "player", unit) == true
+end
+
+--- The level-difference key of a unit: -3 … 3, "low", "high", "boss" (a skull that is a boss), "?" (unknown).
+local function diffKey(unit)
+  local lvl, mine = plainOr(G("UnitLevel"), unit), plainOr(G("UnitLevel"), "player")
+  if type(lvl) ~= "number" or type(mine) ~= "number" then return "?" end
+  if lvl <= 0 then
+    if plainOr(G("UnitClassification"), unit) == "worldboss" or plainOr(G("UnitIsBossMob"), unit) == true then
+      return "boss"
+    end
+    return "high"
+  end
+  local d = lvl - mine
+  if d < -3 then return "low" elseif d > 3 then return "high" end
+  return d
+end
+
+local function bump(t, ...)
+  local n = select("#", ...)
+  for i = 1, n - 1 do
+    local k = select(i, ...)
+    local sub = t[k]
+    if type(sub) ~= "table" then sub = {}; t[k] = sub end
+    t = sub
+  end
+  local last = select(n, ...)
+  t[last] = (t[last] or 0) + 1
+end
+
+local function onUnitCombat(unit, what, flag)
+  if W.isSecret(unit) then bump(cs15.outcomes, "secret"); return end
+  if unit ~= "player" and unit ~= "target" then return end
+  local key
+  if unit == "target" then
+    key = diffKey("target")
+  elseif attackable("target") and plainOr(G("UnitIsUnit"), "targettarget", "player") == true then
+    key = diffKey("target")                    -- (your target is hitting you)
+  else
+    key = "?"
+  end
+  local side = plainOr(G("IsInGroup")) == true and "group" or "solo"
+  if W.isSecret(what) or type(what) ~= "string" then what = "secret" end
+  if W.isSecret(flag) then flag = "secret" elseif type(flag) ~= "string" or flag == "" then flag = "-" end
+  bump(cs15.outcomes, unit, side, key, what, flag)
+end
+
+local function onCs15(event, unit, ...)
+  if event == "PLAYER_TARGET_CHANGED" then
+    wasAttackable = attackable("target")
+  elseif (event == "UNIT_FACTION" or event == "UNIT_FLAGS") and unit == "target" then
+    local now = attackable("target")
+    if wasAttackable == false and now then
+      bump(cs15.flips, event, plainOr(G("UnitIsPlayer"), "target") == true and "player" or "npc")
+    end
+    wasAttackable = now
+  elseif event == "UNIT_COMBAT" then
+    onUnitCombat(unit, ...)
+  end
+end
+
+ns.Cs15Event = onCs15                          -- (tests: the fake client has no RegisterUnitEvent)
+
+local function startCs15(p)
+  if type(p.cs15) ~= "table" then p.cs15 = {} end
+  cs15 = p.cs15
+  cs15.flips = type(cs15.flips) == "table" and cs15.flips or {}
+  cs15.outcomes = type(cs15.outcomes) == "table" and cs15.outcomes or {}
+  local f = CreateFrame("Frame")
+  for _, ev in ipairs(CS15_EVENTS) do
+    if not pcall(f.RegisterEvent, f, ev) then p.missingEvents[ev] = true end
+  end
+  for _, e in ipairs(CS15_UNIT_EVENTS) do
+    -- only for these units: UNIT_FLAGS and UNIT_COMBAT fire for every unit around you otherwise
+    if not (f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, e[1], e[2], e[3])) then p.missingEvents[e[1]] = true end
+  end
+  f:SetScript("OnEvent", function(_, event, ...)
+    local ok, err = pcall(recordEvent, event, ...)
+    if not ok then B.Log("warn", "Diag", "probe %s failed: %s", event, tostring(err)) end
+    local ok2, err2 = pcall(onCs15, event, ...)
+    if not ok2 then B.Log("warn", "Diag", "CS-15 probe %s failed: %s", event, tostring(err2)) end
+  end)
+end
+
 function ns.StartProbes()
   local db = HardCountersDiagDB
   db.probes = type(db.probes) == "table" and db.probes or {}
@@ -1625,6 +1854,8 @@ function ns.StartProbes()
   if not okT6 then B.Log("warn", "Diag", "TR-6 probes failed to start: %s", tostring(errT6)) end
   local okT, errT = pcall(startTravel, p)
   if not okT then B.Log("warn", "Diag", "travel sampler failed to start: %s", tostring(errT)) end
+  local okC, errC = pcall(startCs15, p)
+  if not okC then B.Log("warn", "Diag", "CS-15 probes failed to start: %s", tostring(errC)) end
   local f = CreateFrame("Frame")
   for _, ev in ipairs(EVENTS) do
     local ok
