@@ -17,7 +17,24 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   last ones read before the fight; the target is live.
 
 Developer notes: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member
-(`HC:Supports("computeInapplicable")`). Diagnostics has a "CS-15 target calls" probe (types only).
+(`HC:Supports("computeInapplicable")`).
+
+## 0.5.0-beta4 (2026-12-03)
+
+A beta, **still experimental**. New checks in Diagnostics for what your stats mean against an enemy's level; no
+change to what you see without Diagnostics.
+
+**Saved data:** kept. **Updating:** `/reload` is enough after 0.5.0-beta3 (no new addon files); from an older version,
+restart the game client.
+
+### Diagnostics
+- **Checks against your target** (for readings planned in Character Stats): whether the level, kind and flags of
+  your target, its target, your focus and its target can be read in a fight; whether the game's armor reduction
+  follows Classic's formula at your level up to three levels above; whether the two sources of your Defense agree.
+  Types, words and match counts only, never a level, a name or a value.
+- **Hit tallies:** while you play, misses, dodges, parries, blocks, crits, crushing blows and glancing blows on you
+  and on your target are counted by the enemy's level difference (counts only, kept across loads), plus which event
+  makes a duel opponent attackable. They let us check the hit tables against Forever without the combat log.
 
 ## 0.5.0-beta3 (2026-11-29)
 
