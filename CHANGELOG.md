@@ -3,7 +3,10 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## Next
+## 0.5.0-beta5 (2026-12-04)
+
+A beta, **still experimental**. Hard Counters says less in chat, and what it says matters: one line at login,
+first-time hints once, and a word when history can't be saved. New in Options: a **Chat** group.
 
 ### Chat: informed, not spammed
 - **One line at login:** the version, then any news in the same line (a pack loaded, new trackers, a run you left
