@@ -200,7 +200,7 @@ local PAGES = {
       item(format(L["%s shows or hides the button. The AddOns menu entry is always there."], gold("/hc minimap"))),
       item(L["Titan Panel, ElvUI and other data broker bars get a Hard Counters feed with the same clicks."]),
       head(L["Options"]),
-      item(format(L["%s opens the Options tab (also the game's options under AddOns): what This week means, the data broker feed, recording dungeons, boards, tab labels, the window's scale, history and storage, when the day ends, profiles."], gold("/hc options"))),
+      item(format(L["%s opens the Options tab (also the game's options under AddOns): what This week means, the data broker feed, recording dungeons, boards, tab labels, the window's scale, what Hard Counters says in chat (the login line, the chat window, first-time hints), history and storage, when the day ends, profiles."], gold("/hc options"))),
       item(L["With the BlizzMove addon, Ctrl + mouse wheel scales the window and any board."]),
     })
   end },

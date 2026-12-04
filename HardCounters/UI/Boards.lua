@@ -1649,7 +1649,8 @@ end
 
 --- The trackers a board's tiles read, switched on with their history (ns.ActivateTracker; 0.4.0, the user: a pack's
 --- trackers go on as soon as one of their tiles is placed, with history). force: the player's own act (a tile added,
---- a board made). Says once in chat what it switched on. Returns the titles.
+--- a board made). The first time ever, a hint says what that means (2026-12-04: once per account, not at every tile;
+--- the Explorer lists what counts). Returns the titles.
 function Boards.ActivateTrackers(board, force, only)
   local seen, titles = {}, {}
   if not ns.ActivateTracker then return titles end
@@ -1664,8 +1665,9 @@ function Boards.ActivateTrackers(board, force, only)
       end
     end
   end
-  if #titles > 0 and ns.Print then
-    ns.Print(L["Counting now, with daily history: %s (Explorer tab: change or switch off)."], table.concat(titles, ", "))
+  if #titles > 0 and ns.Hint then
+    ns.Hint("counting", L["Counting now, with daily history: %s. A tile you place switches its tracker on; the Explorer "
+      .. "tab lists every tracker, what it keeps and what it takes on disk."], table.concat(titles, ", "))
   end
   return titles
 end
@@ -2355,7 +2357,9 @@ function Boards.Created(b, empty)
   Boards.RefreshAll(true)
   if b.shown then Boards.Flash(b.id) end
   if ns.Print then
-    if b.shown then ns.Print(L["Board %s made, on your HUD: /hc board %s takes it off or puts it back."], b.name, b.name:lower())
+    -- (2026-12-04) on the HUD it is in sight, with a flash: a first-time hint only
+    if b.shown then
+      if ns.Hint then ns.Hint("boardMade", L["Board %s made, on your HUD: /hc board %s takes it off or puts it back."], b.name, b.name:lower()) end
     else ns.Print(L["Board %s made, in the Boards tab only. Its On HUD switch there, or /hc board %s, puts it on screen."], b.name, b.name:lower()) end
   end
   if ns.RefreshBoards then ns.RefreshBoards() end

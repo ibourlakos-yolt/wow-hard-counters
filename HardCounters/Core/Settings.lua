@@ -25,6 +25,12 @@ ns.SETTINGS_DEFAULTS = {
     autoInstanceRuns = true,   -- entering an instance starts a run, leaving saves it (HC-2a, DESIGN §16.3)
     boardMoveKey = "CTRL",     -- held over a locked board on the HUD: drag it. "SHIFT", "CTRL", "ALT" or "NONE"
     tabLabels = "both",       -- the Hard Counters window's bottom tabs: "both" (icon and title), "title", "icon" (HC-69)
+    -- (2026-12-04) chat lines, Options, Chat (UI/Slash.lua): the login line "full" (version and news) or "news" (only
+    -- when there is some); a dungeon's run kept; first-time hints; the chat window (1 = the first; 2, the combat log, never)
+    loginLine = "full",
+    chatRuns = true,
+    chatHints = true,
+    chatFrame = 1,
   },
 }
 

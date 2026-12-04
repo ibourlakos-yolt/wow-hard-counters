@@ -80,9 +80,7 @@ local function switch(t, on)
   if on then
     local function go()
       HC:SetTrackerOn(t.id, true)
-      if t.needsHistory and ns.Print then
-        ns.Print(L["%s keeps %s history; it starts now: nothing before today can be filled in."], t.title, t.needsHistory)
-      end
+      if t.needsHistory and ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
       refresh()
     end
     if t.needsHistory and t.chosenHistory ~= t.needsHistory then
@@ -104,7 +102,8 @@ local function setHistory(t, preset, days)
   local before = ns.HISTORY_PRESETS[t.history] or 0
   HC:SetTrackerHistory(t.id, preset, days)
   local after = ns.HISTORY_PRESETS[preset] or 0
-  if after > before and ns.Print then ns.Print(L["History starts now; nothing before today can be filled in."]) end
+  -- (a first-time hint since 2026-12-04)
+  if after > before and ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
   refresh()
 end
 
@@ -140,7 +139,7 @@ local function toggleHistory(t)
     return
   end
   HC:SetTrackerKeepHistory(t.id, true)
-  if ns.Print then ns.Print(L["History starts now; nothing before today can be filled in."]) end
+  if ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
   refresh()
 end
 
@@ -189,12 +188,11 @@ local function addToBoard(readingId, anchor, given)
       local board = getBoard()
       ns.Boards.AddReading(board, readingId, nil, arg, function(tile)
         ns.Boards.Reveal(board, tile)
-        if ns.Print and r then
-          if board.shown then
-            ns.Print(L["%s added to the board %s, on your HUD (hover it, Edit, to arrange it)."], ns.ReadingTitle(r, arg), board.name)
-          else
-            ns.Print(L["%s added to the board %s. It is in the Boards tab; the board is not on your HUD."], ns.ReadingTitle(r, arg), board.name)
-          end
+        -- (2026-12-04) on the HUD the tile is in sight: a first-time hint only; off it, where it went
+        if r and board.shown then
+          if ns.Hint then ns.Hint("tileOnHud", L["Tile added on your HUD: hover its board, Edit, to arrange it."]) end
+        elseif r and ns.Print then
+          ns.Print(L["%s added to the board %s. It is in the Boards tab; the board is not on your HUD."], ns.ReadingTitle(r, arg), board.name)
         end
       end)
     end
@@ -525,25 +523,21 @@ local owner = {}
 HC.RegisterCallback(owner, "HC_TRACKERS_CHANGED", function() refresh() end)
 HC.RegisterCallback(owner, "HC_HISTORY_DELETED", function() refresh() end)
 
--- First use: a line about history, once (§3.4); a new pack's trackers: the Explorer opens once on them, marked New
--- (§2.3)
+-- A new pack's trackers: said once in the login line, marked New in the Explorer (§2.3). (2026-12-04: the Explorer
+-- no longer opens by itself at login, and the first-use line about history went: the tutorial and the Packs tab say it.)
 ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin, isReload)
   if not ns.ready or not ns.settings then return end
   local s = ns.settings
-  s.tips = type(s.tips) == "table" and s.tips or {}
-  if not s.tips.history and ns.Print then
-    s.tips.history = true
-    ns.Print(L["A tile you place switches its tracker on, with daily history. The Explorer tab (/hc explorer) lists "
-      .. "every tracker, what it keeps and what it takes on disk."])
-  end
   if not (isInitialLogin or isReload) then return end
   s.trackersAnnounced = type(s.trackersAnnounced) == "table" and s.trackersAnnounced or {}
-  local fresh = false
+  local fresh = 0
   for _, t in ipairs(HC:Trackers()) do
     if t.new and not s.trackersAnnounced[t.id] then
       s.trackersAnnounced[t.id] = true
-      fresh = true
+      fresh = fresh + 1
     end
   end
-  if fresh then ns.ShowTrackers(true) end
+  if fresh > 0 and ns.LoginNews then
+    ns.LoginNews(fresh == 1 and L["a new tracker (Explorer tab)"] or format(L["%d new trackers (Explorer tab)"], fresh))
+  end
 end, "Trackers")

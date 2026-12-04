@@ -1523,14 +1523,14 @@ describe("a new character", function()
     end, { newCharacter = true, settings = altSettings() })
   end)
 
-  it("after the account's first one, gets a chat line saying where boards are made, no window", function()
+  it("after the account's first one, gets the login line saying where boards are made, no window", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local printed
       ns.Print = function(fmt) printed = fmt end
       ctx.env:advance(3)
       assert.is_nil(ns.TutorialFrame())
-      assert.truthy(printed and printed:find("no boards yet", 1, true))
+      assert.truthy(printed and printed:find("no boards on this character yet", 1, true))
       assert.are.equal(0, #ns.BoardModel.Store().list)
       assert.are.same({}, ctx.env.errors)
     end, { newCharacter = true, settings = altSettings({ introSeen = true, tutorialSeen = true }) })

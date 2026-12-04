@@ -710,7 +710,24 @@ end)
 
 local owner = {}
 HC.RegisterCallback(owner, "HC_RUN_STARTED", function() refresh() end)
-HC.RegisterCallback(owner, "HC_RUN_STOPPED", function() refresh() end)
+-- (2026-12-04) a dungeon's run, kept by itself as the player left: one line (Options, Chat). A run stopped by hand or
+-- by a board already gets its reply; a run too short to keep is dropped quietly.
+local function sayKept(id)
+  local rec = ns.Notify and HC:GetRunRecord(id)
+  if not (rec and rec.src == "instance") then return end
+  ns.Notify("run", L["%s: kept as run #%d (%s active). /hc runs"], rec.label or L["Dungeon"], rec.id,
+    U.duration(rec.activeSeconds or 0))
+end
+HC.RegisterCallback(owner, "HC_RUN_STOPPED", function(_, id) refresh(); sayKept(id) end)
+
+-- (2026-12-04) a run started by hand and left open: said in the login line, so it isn't forgotten for days
+ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin)
+  if not (isInitialLogin and ns.ready and ns.LoginNews) then return end
+  local run = HC:GetRun({ live = false })
+  if not run or run.auto then return end
+  ns.LoginNews(format(run.state == "paused" and L["run %s still open, paused"] or L["run %s still open"],
+    run.label and ("\"" .. run.label .. "\"") or ("#" .. run.id)))
+end, "Runs")
 HC.RegisterCallback(owner, "HC_RUN_DELETED", function() refresh() end)
 
 -- (0.5.0, H1) "runs" again; "stints" (0.4's word) still answers, unlisted. The window id stays "stints".

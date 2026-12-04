@@ -2188,3 +2188,33 @@ call by the user (G3's key). Written before building; "As built" notes follow wh
 - **D0:** `Widgets.RightMenu(frame, itemsFn)` (OnMouseUp, so a button's OnClick is never touched); status pills,
   column headings, tabs (`Win.TabMenuItems`), tree nodes, Overview rows, the Boards tab's clock buttons, strip and
   footer, the HUD's tabs and Alt+right-click. `Widgets.rightMenus` counts them.
+
+### 17.17 As built (2026-12-04): chat lines
+
+The user: the player should "feel informed and not spammed"; their focus is the HUD's boards, then the window. A
+review of every chat line (about 50 sites, a dozen unasked) found bursts at the worst moments (a login, a reload
+after ticking a pack, every tile placed) and one silent loss (history not saved). All chat output now goes through
+`UI/Slash.lua`; nothing else calls `AddMessage`.
+
+- **Replies and receipts** (`ns.Print`): a command's answer, a click's result or refusal, how to get back what was
+  hidden (a board off the HUD, the minimap button). Never switched off.
+- **The login line** (`ns.LoginNews(text)`): for 2.5 s after a login or a reload, news is gathered into one line.
+  A login leads with the version (Options, Chat, `loginLine`: `full` or `news`); after an update, always
+  "updated to X (from Y)" (`globalSettings.lastVersion`, account-wide); a reload has no head and says nothing without
+  news. Its pieces: packs loaded after a reload (`Packs.FinishPending`), a pack's new trackers (the Explorer no longer
+  opens by itself), a run started by hand and left open, a character with no boards. News after the window is a line
+  of its own.
+- **Unasked lines** (`ns.Notify(kind, ...)`): `important` (storage read-only at load, a refused write when not
+  read-only, the first caught error of a session when there is no `BugGrabber` and `scriptErrors` is off) and `run`
+  (a dungeon's run kept, `HC_RUN_STOPPED` with `src = "instance"`; `chatRuns`). Held until the login line is out, and
+  through combat (`PLAYER_REGEN_ENABLED` flushes).
+- **First-time hints** (`ns.Hint(key, ...)`): once per account (`globalSettings.hints[key]`), unless `chatHints` is
+  off; `ns.ResetHints()` behind Options' **Show hints again**. Keys: `counting` (a tile's tracker switched on, which
+  said itself at every tile before), `historyNow`, `tileOnHud`, `boardMade` (the on-HUD versions only: off the HUD,
+  where the tile or board went is still said every time).
+- **Gone:** the first-use line about history (the tutorial and the Packs tab say it), the Explorer opening at login,
+  the long second sentences of the pack-loaded and no-boards lines.
+- **The chat window** (`chatFrame`, Options, Chat): every line, replies too; the combat log (2) is never offered; a
+  window closed later falls back to the first.
+- **Not built:** records in chat (`HC_NEW_RECORD` has no listener; the tiles should show records first), moving
+  dialogs' validation messages from chat into the dialogs. Tips by tab are queued (HC-82).

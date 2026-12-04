@@ -124,9 +124,9 @@ end
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 -- luacheck: push no max line length
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "Options holds every setting of Hard Counters, the same as /hc options and the game's own options under AddOns: the window, boards and the move key, the minimap button, history and storage, Diagnostics, and profiles.",
+  what = "Options holds every setting of Hard Counters, the same as /hc options and the game's own options under AddOns: the window, boards and the move key, the minimap button, what it says in chat, history and storage, Diagnostics, and profiles.",
   can = {
-    "{General}: what \"this week\" means, the data broker feed, dungeon runs, the move key for boards, tab labels, the window's scale, the minimap button, automatic field notes.",
+    "{General}: what \"this week\" means, the data broker feed, dungeon runs, the move key for boards, tab labels, the window's scale, the minimap button, chat (the login line, the chat window, a dungeon's run kept, first-time hints), automatic field notes.",
     "{History}: how many runs are kept, how many days, hours and weeks of history, and when your day ends.",
     "{Profiles}: share settings between characters, or keep one set each.",
   },

@@ -3,6 +3,24 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next
+
+### Chat: informed, not spammed
+- **One line at login:** the version, then any news in the same line (a pack loaded, new trackers, a run you left
+  open, a new character with no boards yet). After an update it says what you updated from. A `/reload` with no news
+  says nothing. Options, Chat: **Version and news** or **Only news**.
+- **The Explorer no longer opens by itself** at login when a pack adds trackers: the login line says so, and the
+  Explorer marks them New.
+- **First-time hints:** what a tile placed, a board made or history switched on means is said the first time only,
+  once for the whole account, instead of at every tile. Options, Chat: switch hints off, or **Show hints again**.
+- **Leaving a dungeon** says the run was kept, with its active time (Options, Chat, can switch it off).
+- **If history can't be saved** this session (the storage is read-only or refused a write), one line says so. It
+  used to be silent.
+- **A caught error** gets one line a session pointing to `/hc report`, only when nothing else would show it (no
+  BugSack, the game's Lua errors off).
+- Lines that come by themselves wait for the end of a fight. **Options, Chat, Chat window:** pick the chat tab
+  Hard Counters writes to.
+
 ## 0.5.0-beta4 (2026-12-03)
 
 A beta, **still experimental**. New checks in Diagnostics for what your stats mean against an enemy's level; no

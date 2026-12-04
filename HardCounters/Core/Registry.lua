@@ -401,6 +401,11 @@ local function storageRefused(c)
   if ns.db and ns.db.IsReadOnly then ro, why = ns.db:IsReadOnly() end
   ns.Log("warn", "HC", "storage refused a write to %s%s: live numbers keep counting, history isn't saved this session",
     tostring(c.id), ro and (" (read-only: " .. tostring(why) .. ")") or "")
+  -- (2026-12-04) said once; a read-only store was already said at load (Core/Engine.lua)
+  if not ro and ns.Notify then
+    ns.Notify("important", ns.L["History stopped saving this session (the storage refused a write). Live numbers "
+      .. "still count. /hc report helps us find out why."])
+  end
 end
 
 --- Add v to a flow counter. Dimensions in declared order. Returns true when counted, false when refused (secret

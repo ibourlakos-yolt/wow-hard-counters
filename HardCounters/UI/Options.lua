@@ -98,6 +98,54 @@ local function options()
         },
       },
     },
+    -- (2026-12-04, the user: "informed and not spammed") what Hard Counters says in chat by itself. Replies to your
+    -- commands and clicks, and the warning that history can't be saved, are never switched off (UI/Slash.lua).
+    chat = {
+      type = "group", name = L["Chat"], order = 80, inline = true,
+      args = {
+        loginLine = {
+          type = "select", order = 1, name = L["Login line"],
+          desc = L["One line at login: the version, then any news (a pack loaded, new trackers, a run left open). \"Only news\" stays quiet when there is none. An update is always news."],
+          values = { full = L["Version and news"], news = L["Only news"] },
+          sorting = { "full", "news" },
+          get = function() return s().loginLine == "news" and "news" or "full" end,
+          set = function(_, v) s().loginLine = v end,
+        },
+        chatFrame = {
+          type = "select", order = 2, name = L["Chat window"],
+          desc = L["Where Hard Counters writes: replies to /hc too. A window you close later sends it back to the first one."],
+          values = function() return ns.ChatFrameChoices and ns.ChatFrameChoices() or { [1] = L["General"] } end,
+          get = function()
+            local n = tonumber(s().chatFrame) or 1
+            local c = ns.ChatFrameChoices and ns.ChatFrameChoices() or {}
+            return c[n] and n or 1
+          end,
+          set = function(_, v) s().chatFrame = v end,
+        },
+        chatRuns = {
+          type = "toggle", order = 3, name = L["Say when a dungeon's run is kept"], width = "full",
+          desc = L["Leaving a dungeon keeps its run in the Runs tab; one line says so, with its active time."],
+          disabled = function() return s().autoInstanceRuns == false end,
+          get = function() return s().chatRuns ~= false end,
+          set = function(_, v) s().chatRuns = v and true or false end,
+        },
+        chatHints = {
+          type = "toggle", order = 4, name = L["First-time hints"], width = "full",
+          desc = L["The first time you do something new (a board made, a tile placed, history switched on), one line says what it means. Each hint comes once, for the whole account."],
+          get = function() return s().chatHints ~= false end,
+          set = function(_, v) s().chatHints = v and true or false end,
+        },
+        resetHints = {
+          type = "execute", order = 5, name = L["Show hints again"],
+          desc = L["Every first-time hint comes once more."],
+          disabled = function() return s().chatHints == false end,
+          func = function()
+            if ns.ResetHints then ns.ResetHints() end
+            if ns.Print then ns.Print(L["Hints come again, each once."]) end
+          end,
+        },
+      },
+    },
     diagnostics = {
       type = "group", name = L["Diagnostics"], order = 3, inline = true,
       args = {
@@ -113,7 +161,7 @@ local function options()
   }
   -- (0.4.0) three tabs, the same in the Options tab of the Hard Counters window and in the game's AddOns options:
   -- General (the groups every UI file adds: boards, the window, the minimap button), History, Profiles
-  local general = { general = args.general, diagnostics = args.diagnostics }
+  local general = { general = args.general, chat = args.chat, diagnostics = args.diagnostics }
   local order = 10
   local keys = {}
   for key in pairs(optionGroups) do keys[#keys + 1] = key end

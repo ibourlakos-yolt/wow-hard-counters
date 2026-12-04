@@ -294,7 +294,7 @@ STEPS = {
       return lines(
         L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the open run, how much history is kept. Anything that needs a look is listed first, amber, with the click that fixes it."],
         "",
-        bullet(L["Options (along the bottom too) holds every setting: the window, boards, history and storage, profiles. /hc options opens it."]),
+        bullet(L["Options (along the bottom too) holds every setting: the window, boards, chat lines, history and storage, profiles. /hc options opens it."]),
         bullet(L["Options, History: how many runs are kept, how many days, hours and weeks of history, and when your day ends (midnight by default)."]))
     end },
 
@@ -461,9 +461,8 @@ function Tutorial.Check()
   local B = M.Store()
   if not B.welcome then return nil end
   B.welcome = nil
-  if ns.Print then
-    ns.Print(L["This character has no boards yet: /hc, the Boards tab, New board... makes one (ready-made, empty, or a copy of another character's). (/hc tutorial: the tutorial again)"])
-  end
+  -- (2026-12-04) one piece of the login line
+  if ns.LoginNews then ns.LoginNews(L["no boards on this character yet: /hc, Boards, New board..."]) end
   return "line"
 end
 

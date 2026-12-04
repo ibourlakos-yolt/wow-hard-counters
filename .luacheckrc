@@ -44,7 +44,7 @@ files["HardCounters/Basics/**"] = {
 
 files["HardCounters/UI/CopyBox.lua"] = { read_globals = { "CreateFrame", "UIParent", "ChatFontNormal", "UISpecialFrames", "tinsert" } }
 files["HardCounters/UI/Slash.lua"] = {
-  read_globals = { "DEFAULT_CHAT_FRAME" },
+  read_globals = { "DEFAULT_CHAT_FRAME", "C_Timer", "GetChatWindowInfo", "NUM_CHAT_WINDOWS", "GetCVar" },
   globals = { "SLASH_HARDCOUNTERS1", "SLASH_HARDCOUNTERS2", "SlashCmdList" },
 }
 files["HardCounters/UI/Options.lua"] = { read_globals = AL }
