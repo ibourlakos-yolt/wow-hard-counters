@@ -3,6 +3,14 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next
+
+### Boards
+- **Edit mode lasts through a fight.** A board you're editing stays in edit mode when combat starts, so you can
+  finish: drag it by its name bar, change its width, add or change tiles. Before, a stun, a fear, a death or Escape
+  in a fight could end it. In a fight Escape is the game's again (your target); use **Done**, or Escape after the
+  fight.
+
 ## 0.5.0-beta5 (2026-12-04)
 
 A beta, **still experimental**. Hard Counters says less in chat, and what it says matters: one line at login,

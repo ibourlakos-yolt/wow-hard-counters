@@ -445,6 +445,16 @@ dropdown templates differ between clients).
     without `EventRegistry` nothing mirrors (`Boards.mirrorsEditMode` is false). Our boards are not Edit Mode
     systems: they don't appear in its list, snap to its grid or save in its layouts (that would need a third-party
     library: ask first).
+  - *Edit mode through a fight (the user, 2026-12-04):* a board in edit mode stays in it when combat starts, so the
+    player can finish; its name bar, drag, width grip, `+` and menus all work in combat (boards are not protected
+    frames). Before, edit mode could end mid-fight: Forever's `PLAYER_CONTROL_LOST` (a stun, a fear) and
+    `PLAYER_DEAD` call `CloseAllWindows`, which hides every `UISpecialFrames` frame, the escaper with them, and an
+    Escape pressed to drop a target did the same. Now `PLAYER_REGEN_DISABLED` hides the escaper itself (a hide of
+    ours ends nothing) and `PLAYER_REGEN_ENABLED` shows it again while a board is edited: in a fight Escape is the
+    game's, Done ends edit mode, and the tip on Done says Escape works after the fight. A hide that isn't ours is
+    judged a frame later (a stun that opens a fight can come before `PLAYER_REGEN_DISABLED`): in combat edit mode
+    stays, out of it the hide was an Escape and ends it. Blizzard's `EditMode.Exit` in combat ends nothing either.
+    The hover Edit tab still stays hidden in combat (it starts an edit; this is about finishing one).
   - *The probe (Diagnostics "HC-42 Edit Mode", answered 2026-11-20 07:07):* `EditMode.Enter` and `EditMode.Exit`
     reach addons, once per visit, with no error or taint; the manager frame shows and hides twice in one visit, so
     (c) mirrors on the callbacks. The probe stays (counts in `HardCountersDiagDB.probes.editMode`).

@@ -992,6 +992,10 @@ local function buildEditChrome(f)
   bar.done:SetHeight(NAMEBAR_H - 2)
   bar.done:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
   Wd.Tip(bar.done, function()
+    if state.combat then   -- (2026-12-04) edit mode stays through a fight; Escape is the game's until it ends
+      return editAll and L["Stop editing boards (Escape does it after the fight)"]
+        or L["Stop editing this board (Escape does it after the fight)"]
+    end
     return editAll and L["Stop editing boards (Escape does it too)"] or L["Stop editing this board (Escape does it too)"]
   end)
   bar.text = text(bar, "GameFontNormalSmall")
@@ -1502,13 +1506,29 @@ end
 
 -- Escape leaves edit mode: an invisible frame in UISpecialFrames, shown while any board is edited. The game hides
 -- the shown special frames on Escape; hiding it ends edit mode everywhere.
+-- (the user, 2026-12-04: a board in edit mode stays in it through a fight, so the player can finish what they were
+-- doing) The game also hides every special frame when the player loses control (a stun, a fear: Forever's
+-- PLAYER_CONTROL_LOST calls CloseAllWindows_WithExceptions) or dies, and Escape in a fight is for the target. So
+-- in combat the frame is out of UISpecialFrames' way (hidden by us, which ends nothing) and back after the fight;
+-- Done on the name bar still ends edit mode in combat. A hide that isn't ours is judged on the next frame: a stun
+-- that starts the fight can come before PLAYER_REGEN_DISABLED.
+local quietHide = false        -- SyncEscape is hiding it: not an Escape
+
+local function inCombatNow() return state.combat or ns.wow.inCombat() end
+
 local function ensureEscaper()
   if escaper then return escaper end
   local e = CreateFrame("Frame", "HardCountersBoardEdit", UIParent)
   e:SetSize(1, 1)
   e:SetPoint("TOP", 0, 0)
   e:Hide()                                             -- created shown: hide before the handler is set
-  e:SetScript("OnHide", function() if anyEditing() then Boards.SetEditing(false) end end)
+  e:SetScript("OnHide", function()
+    if quietHide or not anyEditing() then return end
+    C_Timer.After(0, function()
+      if not anyEditing() then return end
+      if inCombatNow() then Boards.SyncEscape() else Boards.SetEditing(false) end
+    end)
+  end)
   tinsert(UISpecialFrames, "HardCountersBoardEdit")
   escaper = e
   return e
@@ -1516,10 +1536,12 @@ end
 
 function Boards.SyncEscape()
   local e = ensureEscaper()
-  if anyEditing() then
+  if anyEditing() and not state.combat then
     if not e:IsShown() then e:Show() end
   elseif e:IsShown() then
+    quietHide = true
     e:Hide()
+    quietHide = false
   end
 end
 
@@ -1542,8 +1564,10 @@ end
 -- mode on every board (also one edited before). Its EventRegistry callbacks reach addons on Forever (probe, 2026-11-20:
 -- once per visit; the manager frame shows and hides twice, so not that). Our work runs on the next frame, outside
 -- Blizzard's call, so nothing of ours runs inside its secure code path.
+-- (2026-12-04) Leaving it in combat ends nothing: a stun closes Blizzard's Edit Mode too, and the boards stay edited
+-- through the fight (Done ends it, or Escape after the fight).
 function Boards.OnBlizzardEditMode(entering)
-  if entering then Boards.SetEditing(true, true) else Boards.SetEditing(false) end
+  if entering then Boards.SetEditing(true, true) elseif not inCombatNow() then Boards.SetEditing(false) end
 end
 
 local function mirrorLater(entering)
@@ -2496,9 +2520,14 @@ end, "Boards")
 ns.On("PLAYER_REGEN_DISABLED", function()
   state.combat = true
   if ns.Synopsis and ns.Synopsis.IsShown("tip") then ns.Synopsis.Hide() end   -- (G3) a fight starts: the tooltip goes
+  Boards.SyncEscape()          -- edit mode stays through the fight; Escape, a stun or a death can't end it
   Boards.RefreshAll()
 end, "Boards")
-ns.On("PLAYER_REGEN_ENABLED", function() state.combat = false; Boards.RefreshAll() end, "Boards")
+ns.On("PLAYER_REGEN_ENABLED", function()
+  state.combat = false
+  Boards.SyncEscape()          -- the fight is over: Escape leaves edit mode again
+  Boards.RefreshAll()
+end, "Boards")
 
 local owner = {}
 local function onRun(event)

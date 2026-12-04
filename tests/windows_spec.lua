@@ -654,8 +654,9 @@ describe("boards on screen", function()
       assert.is_true(fa:IsMouseEnabled())
       assert.is_false(fb:IsMouseEnabled())
       assert.are.equal(0, B.Hover(1))
-      -- Escape: the game hides the special frames
+      -- Escape: the game hides the special frames (judged on the next frame: a stun can come before the fight's start)
       esc:Hide()
+      ctx.env:advance(0.1)
       assert.is_false(B.IsEditing())
       assert.is_false(fa:IsMouseEnabled())
       -- the cursor leaves: the handle goes
@@ -709,6 +710,70 @@ describe("boards on screen", function()
       B.RefreshAll()
       assert.is_false(B.IsEditing())
       assert.is_false(esc:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  -- (the user, 2026-12-04) a fight doesn't end edit mode. Forever's PLAYER_CONTROL_LOST (stun, fear) and PLAYER_DEAD
+  -- call CloseAllWindows, which hides every UISpecialFrames frame: the escaper with them.
+  it("keeps edit mode through a fight: stuns, death and Escape end nothing; Done does; the board still moves", function()
+    UI.with(function(ctx)
+      local B, M = ctx.hc.Boards, ctx.hc.BoardModel
+      local a = M.Store().list[1]
+      a.mini = false
+      a.show = { combat = "hide" }                       -- even a board that hides in combat stays up while edited
+      B.Refresh(a.id, true)
+      local fa = B.Frame(a.id)
+      B.EditBoard(a.id, true)
+      local esc = _G.HardCountersBoardEdit
+      assert.is_true(esc:IsShown())
+      -- the fight starts: the escaper steps aside, edit mode stays
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      assert.is_false(esc:IsShown())
+      ctx.env:advance(0.1)
+      assert.is_true(B.IsEditing(a.id))
+      assert.is_true(fa:IsShown())
+      assert.is_true(fa:IsMouseEnabled())
+      assert.is_true(fa.nameBar:IsShown())
+      assert.is_true(fa.addBtn:IsShown())
+      assert.is_true(fa.grip:IsShown())
+      -- the name bar still drags the board, and the drop is saved
+      local moved, stopped = 0, 0
+      fa.StartMoving = function() moved = moved + 1 end
+      fa.StopMovingOrSizing = function() stopped = stopped + 1 end
+      fa.nameBar:GetScript("OnDragStart")(fa.nameBar)
+      fa.nameBar:GetScript("OnDragStop")(fa.nameBar)
+      assert.are.equal(1, moved)
+      assert.are.equal(1, stopped)
+      fa:GetScript("OnDragStart")(fa)                    -- the board itself drags too
+      assert.are.equal(2, moved)
+      -- another board edited in combat: still no escaper (Escape is the game's in a fight)
+      local b = M.Store().list[2] or B.NewBoard(nil)
+      B.EditBoard(b.id, true)
+      assert.is_false(esc:IsShown())
+      B.EditBoard(b.id, false)
+      -- Blizzard's Edit Mode closing in combat (a stun closes it too) ends nothing
+      B.OnBlizzardEditMode(false)
+      assert.is_true(B.IsEditing(a.id))
+      -- the fight ends: Escape leaves again
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(esc:IsShown())
+      assert.is_true(B.IsEditing(a.id))
+      -- a stun that opens a fight hides the escaper before PLAYER_REGEN_DISABLED, in the same frame
+      esc:Hide()
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      ctx.env:advance(0.1)
+      assert.is_true(B.IsEditing(a.id))
+      -- Done ends it in combat
+      fa.nameBar.done:GetScript("OnClick")(fa.nameBar.done)
+      assert.is_false(B.IsEditing())
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_false(esc:IsShown())
+      -- out of combat a hide is an Escape, as before
+      B.EditBoard(a.id, true)
+      esc:Hide()
+      ctx.env:advance(0.1)
+      assert.is_false(B.IsEditing())
       assert.are.same({}, ctx.env.errors)
     end)
   end)
