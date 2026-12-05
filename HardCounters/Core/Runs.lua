@@ -15,6 +15,8 @@
 -- LibGranaryDB. An open run is saved continuously, so it survives /reload, and logout too (user, 2026-11-18): it
 -- is banked at the next login and carries on when its own character logs in; the time offline is not on its clock.
 -- Nobody is asked anything. (Builds before HC-30 kept one run for the account in runs.open.)
+-- runs.parked = { [character] = <run> } (2026-12-05): a PAUSED run started by hand, set aside while a dungeon records
+-- itself; it comes back, still paused, when that character's open run closes (unpark).
 local ADDON, ns = ...
 
 local HC, U, W, Win = ns.HC, ns.U, ns.wow, ns.Win
@@ -30,6 +32,7 @@ local function store()
   R.list = type(R.list) == "table" and R.list or {}
   R.nextId = R.nextId or 1
   R.opens = type(R.opens) == "table" and R.opens or {}
+  R.parked = type(R.parked) == "table" and R.parked or {}
   if type(R.open) == "table" then                    -- the single open run of builds before HC-30
     local key = R.open.char or "?"
     if not R.opens[key] then R.opens[key] = R.open end
@@ -44,6 +47,22 @@ local function openRun()
   return store().opens[ns.guid]
 end
 ns.OpenRun = openRun
+
+local startingAuto = false     -- (instanceCheck starting a dungeon's run: a parked run doesn't refuse it)
+
+--- The character's run closed: a paused run set aside for a dungeon comes back (still paused).
+local function unpark(R)
+  local p = R.parked[ns.guid]
+  if p and not R.opens[ns.guid] then
+    R.opens[ns.guid], R.parked[ns.guid] = p, nil
+  end
+end
+
+--- The logged-in character's paused run set aside while a dungeon records itself (the saved table), or nil.
+function ns.ParkedRun()
+  if not (ns.SV and ns.guid) then return nil end
+  return store().parked[ns.guid]
+end
 
 --- Active seconds under which a window or an automatic run is not worth a record (DESIGN §16.3).
 ns.RECORD_MIN_ACTIVE = 300
@@ -222,6 +241,10 @@ function HC:StartRun(label)
   if ns.db:IsReadOnly() then return fail("storage is read-only") end
   local R = store()
   local cur = R.opens[ns.guid]
+  -- (2026-12-05) the player's own paused run is set aside for this dungeon: it is still the open one
+  if R.parked[ns.guid] and not startingAuto then
+    return fail("a paused run waits outside this dungeon")
+  end
   if cur and cur.auto then
     -- the player starts a run inside a dungeon: the automatic one ends here (saved if it is worth a record)
     if Win.Active(cur) >= ns.RECORD_MIN_ACTIVE then HC:StopRun() else HC:DiscardRun() end
@@ -305,6 +328,7 @@ function HC:StopRun()
     end
   end
   R.opens[ns.guid] = nil
+  unpark(R)                                             -- (before the callbacks: they see the run back)
   keep(R, rec)
   return rec.id
 end
@@ -315,6 +339,7 @@ function HC:DiscardRun()
   local run = R.opens[ns.guid]
   if not run then return fail("no open run") end
   R.opens[ns.guid] = nil
+  unpark(R)
   ns.Fire("HC_RUN_DELETED", run.id)
   return run.id
 end
@@ -461,8 +486,10 @@ end)
 
 ---------------------------------------------------------------------------
 -- Dungeon runs by themselves (HC-2a, DESIGN 16.3): entering an instance starts a run named after it, leaving
--- stops and saves it. A run the player started is never touched. Too short (under RECORD_MIN_ACTIVE) leaves no
--- record. Never outdoors: junk runs would fill the list.
+-- stops and saves it. A run the player started and left running is never touched (the dungeon is part of it); one
+-- left PAUSED is set aside for the dungeon and comes back, paused, when it ends (2026-12-05: a run paused on 11-14
+-- had silently kept every dungeon of one character out of the Runs tab for three weeks). Too short (under
+-- RECORD_MIN_ACTIVE) leaves no record. Never outdoors: junk runs would fill the list.
 ---------------------------------------------------------------------------
 
 local function finishAuto(run)
@@ -476,12 +503,20 @@ local function instanceCheck()
   local run = openRun()
   if run and run.auto and run.auto ~= z then
     finishAuto(run)
+    run = openRun()                                   -- (a paused run of the player's may be back)
+  end
+  if inside and run and not run.auto and run.state == "paused" and not ns.db:IsReadOnly() then
+    local R = store()
+    R.parked[ns.guid], R.opens[ns.guid] = run, nil
     run = nil
   end
   if inside and not run then
-    local id = HC:StartRun(HC:ZoneName(z))
-    local started = id and openRun()
-    if started then started.auto = z end
+    startingAuto = true
+    local ok, id = pcall(HC.StartRun, HC, HC:ZoneName(z))
+    startingAuto = false
+    local started = ok and id and openRun()
+    if started then started.auto = z else unpark(store()) end
+    if not ok then ns.Error(id) end
   end
 end
 

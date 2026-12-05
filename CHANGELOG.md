@@ -11,6 +11,12 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   in a fight could end it. In a fight Escape is the game's again (your target); use **Done**, or Escape after the
   fight.
 
+### Runs
+- **A paused run no longer stops dungeons from recording themselves.** A run you started and paused waits
+  outside while the dungeon records its own run, and comes back, still paused, when you leave. Before, it kept
+  every dungeon out of the Runs tab until you stopped it. A run you left running still carries on through the
+  dungeon, as before.
+
 ## 0.5.0-beta5 (2026-12-04)
 
 A beta, **still experimental**. Hard Counters says less in chat, and what it says matters: one line at login,

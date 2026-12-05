@@ -843,7 +843,10 @@ Runs become transparent: the player never has to start one to see a number.
   they carry no item list. Their zone is where the player stood when saving.
 - **Dungeons record themselves** (HC-2a): entering an instance starts a run named after it, leaving stops and saves
   it; under 5 active minutes it leaves nothing. That run is a full one (every counter, item lists). A run the
-  player started is never touched; `/hc run start` inside a dungeon ends the automatic one. Option: "Record dungeon
+  player started and left running is never touched; one left **paused** is set aside (`runs.parked[character]`)
+  while the dungeon records itself and comes back, still paused, when the automatic run closes (2026-12-05: a run
+  paused on 11-14 had kept one character's dungeons out of the Runs tab for three weeks). `/hc run start` inside a
+  dungeon ends the automatic one, unless a paused run waits: then it is refused (that run is still the open one). Option: "Record dungeon
   runs by themselves" (on).
 - **Runs are per character** (`runs.opens[character]`) and carry on across logout like any window: the login
   prompt and its option are gone. "Run" stays the player's word for a record in the Runs tab; the comparison line

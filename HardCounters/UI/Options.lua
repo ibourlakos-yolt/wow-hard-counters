@@ -36,7 +36,8 @@ local function options()
         autoInstanceRuns = {
           type = "toggle", order = 3, name = L["Record dungeons as runs by themselves"], width = "full",
           desc = L["Entering an instance starts a run named after it; leaving saves it to the Runs tab "
-            .. "(5 active minutes or more). Runs you start yourself are never touched."],
+            .. "(5 active minutes or more). A run you started and left running carries on through it; "
+            .. "one you paused waits, and comes back paused when you leave."],
           get = function() return s().autoInstanceRuns ~= false end,
           set = function(_, v) s().autoInstanceRuns = v and true or false end,
         },

@@ -252,7 +252,7 @@ describe("runs", function()
     assert.are.equal(500, rec.deltas["t:gold"].sum)
     assert.are.equal(1200, rec.activeSeconds)
     assert.are.equal(100036, rec.mainZone)
-    -- a run the player started is never touched, and the option switches it off
+    -- a run the player started and left running is never touched, and the option switches it off
     r.HC:StartRun("mine")
     r.zone = 100033
     r:fire("ZONE_CHANGED_NEW_AREA")
@@ -264,6 +264,60 @@ describe("runs", function()
     r.zone = 100033
     r:fire("ZONE_CHANGED_NEW_AREA")
     assert.is_nil(r.HC:GetRun())
+  end)
+
+  it("sets a paused run of the player's aside while a dungeon records itself, then gives it back paused", function()
+    local env = boot()
+    local HC = env.HC
+    local mine = HC:StartRun("mine")
+    HC:Emit("t:gold", 30, "loot", 1429)
+    env:advance(60)
+    HC:PauseRun()
+    env.zone = 100036
+    env:fire("ZONE_CHANGED_NEW_AREA")
+    local run = assert(HC:GetRun())
+    assert.is_true(run.auto)                        -- the dungeon's own run, not "mine"
+    assert.are.equal(mine, env.ns.ParkedRun().id)
+    local ok, err = HC:StartRun("another")          -- refused while "mine" waits (it is still the open one)
+    assert.is_nil(ok)
+    assert.are.equal("a paused run waits outside this dungeon", err)
+    HC:Emit("t:gold", 500, "loot", 100036)
+    env:advance(600)
+    local r = reload(env)                           -- a /reload inside keeps both
+    assert.is_true(r.HC:GetRun().auto)
+    assert.are.equal(mine, r.ns.ParkedRun().id)
+    r.zone = 1429
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    local back = assert(r.HC:GetRun())
+    assert.are.equal(mine, back.id)
+    assert.are.equal("paused", back.state)
+    assert.are.equal(30, r.HC:GetRunTotal("t:gold"))   -- the dungeon's gold went to the dungeon's run only
+    assert.is_nil(r.ns.ParkedRun())
+    local rec = r.HC:Runs()[1]
+    assert.are.equal("instance", rec.src)
+    assert.are.equal(500, rec.deltas["t:gold"].sum)
+    -- a short visit: nothing kept, the paused run comes back all the same
+    r.zone = 100033
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    r:advance(30)
+    r.zone = 1429
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    assert.are.equal(mine, r.HC:GetRun().id)
+    assert.are.equal(1, #r.HC:Runs())
+    -- one dungeon straight into another: each records itself, the paused run waits through both
+    r.zone = 100033
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    r:advance(400)
+    r.zone = 100036
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    assert.is_true(r.HC:GetRun().auto)
+    assert.are.equal(mine, r.ns.ParkedRun().id)
+    r:advance(400)
+    r.zone = 1429
+    r:fire("ZONE_CHANGED_NEW_AREA")
+    assert.are.equal(mine, r.HC:GetRun().id)
+    assert.are.equal(3, #r.HC:Runs())
+    assert.are.same({}, r.errors or {})
   end)
 
   it("keeps the newest runs up to the cap, filters and deletes", function()

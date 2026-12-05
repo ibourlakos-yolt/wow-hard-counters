@@ -8,6 +8,7 @@ local HC, L, U = ns.HC, ns.L, ns.U
 -- them in the player's
 local REASON = {
   ["a run is already open"] = "a run is already open: /hc run stop keeps it",
+  ["a paused run waits outside this dungeon"] = "your paused run waits until you leave this dungeon, then comes back",
   ["no open run"] = "no run open: /hc run start [name]",
   ["the run is not running"] = "the run is paused already",
   ["the run is not paused"] = "the run is not paused",

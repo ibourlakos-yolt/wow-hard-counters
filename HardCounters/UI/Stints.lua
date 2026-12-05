@@ -747,7 +747,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   effect = "Runs are your yardstick: a big per-hour tile on a board compares what you do now with your past runs in the same place. Deleting a run only removes that record; your counters and history are untouched.",
   tour = {
     { title = "One row per run", text = "Each row is a run: {When} it started, its {Name}, {Where} you spent most of it and how long you were {Active}; the last column is your headline number. A dungeon names its run after itself." },
-    { title = "Where runs come from", text = "Three ways: walk into a dungeon (it records itself and keeps the run when you leave), a board with a timer of its own (its menu keeps the stretch its clock counted), or {Start run} here and {Stop and keep} when you are done." },
+    { title = "Where runs come from", text = "Three ways: walk into a dungeon (it records itself and keeps the run when you leave; a run of yours left paused waits outside and comes back paused), a board with a timer of its own (its menu keeps the stretch its clock counted), or {Start run} here and {Stop and keep} when you are done." },
     { title = "Look inside one", text = "Click a run and its numbers fill the bottom of the tab: per hour and totals, what dropped, the best single values, the splits. {Copy as text} shows all of it there as text, selected, to paste anywhere." },
   },
 })
