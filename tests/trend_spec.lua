@@ -187,11 +187,13 @@ describe("the trend badge on screen (HC-53)", function()
 end)
 
 describe("trend against past runs", function()
-  local function pastRuns(env, HC)
+  -- secs: each run's length (an hour unless given). A run counts toward the average from ns.RATE_SETTLE (300 s);
+  -- with the UI loaded, a board's 0.5 s ticker fires through every simulated second, so the UI test keeps it short.
+  local function pastRuns(env, HC, secs)
     for i = 1, 3 do
       HC:StartRun("R" .. i)
       HC:Emit("hc:money.in", i * 1000, "none", 1429)
-      env:advance(3600)
+      env:advance(secs or 3600)
       HC:StopRun()
     end
   end
@@ -211,7 +213,7 @@ describe("trend against past runs", function()
     UI.with(function(ctx)
       local HC, ns, env = ctx.HC, ctx.hc, ctx.env
       local M, B = ns.BoardModel, ns.Boards
-      pastRuns(env, HC)
+      pastRuns(env, HC, 600)
       ns.currentZone = 1429
       local b = M.Create(nil, { name = "Pocket", shown = true })
       local t = M.AddReading(b, "hc:gold", { calc = "perHour", size = "large" })
