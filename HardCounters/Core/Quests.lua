@@ -1,8 +1,8 @@
 -- Playtest quests (the user, 2026-12-07: "a call for friends and other players to pick up playtests as quests";
 -- then "make it look really cool an easter egg of our addon"). The quests are the feedback site's own list
--- (site/data/quests.json), copied into Core/QuestData.lua by tools\gen-quests.ps1. A player who finds the quest log
--- (/hc quests, UI/Quests.lua) accepts quests there; from then on /hc report says which quests it is for, so a
--- turned-in report names its quests itself:
+-- (site/data/quests.json), copied into Core/QuestData.lua by tools\gen-quests.ps1. A player accepts quests in the
+-- Problems & Feedback tab's Quests view (UI/Quests.lua; /hc quests); from then on /hc report says which quests it
+-- is for, so a turned-in report names its quests itself:
 --   body.quests = { { id, rev, t, seen }, ... }    in the order they were accepted
 --     id    "Q-12"
 --     rev   the quest's revision in this version's list (0: a quest this version doesn't know)
@@ -42,9 +42,9 @@ end
 
 local function number(id) return tonumber(tostring(id):sub(3)) or 0 end
 
---- The saved state, to write to: { found, accepted = { [id] = { t, rev, seen } }, done = { [id] = { t, rev, hc } } }.
---- Made on the first write only (finding the log, accepting a quest): a player who never touches the quests has
---- nothing of them in their saved settings.
+--- The saved state, to write to: { accepted = { [id] = { t, rev, seen } }, done = { [id] = { t, rev, hc } } }.
+--- Made on the first write only (accepting a quest): a player who never takes one has nothing of them in their
+--- saved settings.
 local function state()
   local G = ns.globalSettings
   if type(G) ~= "table" then return { accepted = {}, done = {} } end
@@ -62,7 +62,7 @@ local function peek()
   local G = ns.globalSettings
   local s = type(G) == "table" and G.quests
   if type(s) ~= "table" then return { accepted = NOTHING, done = NOTHING } end
-  return { found = s.found, accepted = type(s.accepted) == "table" and s.accepted or NOTHING,
+  return { accepted = type(s.accepted) == "table" and s.accepted or NOTHING,
     done = type(s.done) == "table" and s.done or NOTHING }
 end
 
@@ -83,14 +83,6 @@ function Q.ByCategory()
     if #list > 0 then out[#out + 1] = { category = c, quests = list } end
   end
   return out
-end
-
---- Has the player found the quest log? (The tab stays hidden until then.)
-function Q.Found() return peek().found == true end
-
-function Q.SetFound(on)
-  if not on and not Q.Found() then return end           -- (nothing to forget, nothing to write)
-  state().found = on and true or nil
 end
 
 --- "accepted", "done" (turned in, not accepted again), "soon", "retired" or "available"; nil for an unknown id.

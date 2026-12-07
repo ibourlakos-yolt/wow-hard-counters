@@ -359,12 +359,12 @@
       ]
     },
     {
-      "id": "Q-34", "category": "first-steps", "title": "The secret door", "status": "soon", "proof": "both",
+      "id": "Q-34", "category": "first-steps", "title": "Quest giver", "status": "soon", "proof": "both",
       "rev": 1, "needs": ["diagnostics"],
       "who": "Anyone on a Hard Counters newer than 0.5.0-beta6",
-      "why": "There is a quest log hidden inside Hard Counters. It is new, and nobody but us has seen it draw.",
+      "why": "The quests are inside the game now, in the Problems & Feedback tab. That part is new, and nobody but us has seen it draw.",
       "steps": [
-        "Opens with the next beta. A hint for then: /hc quests."
+        "Opens with the next beta: the Quests button in the Problems & Feedback tab."
       ]
     }
   ]

@@ -6,11 +6,11 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 ## Next
 
 ### Playtest quests
-- **A quest log: `/hc quests`.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
-  from the feedback site, inside the game: accept one, play it, turn in your report. The tab is not there until
-  you open it once (the command, or its tutorial by name); then it stays, and `/hc quests hide` puts it away. The
-  Guide's Problems & Feedback page says so too. The log warns when a quest needs a pack that isn't loaded or a
-  tracker that is switched off.
+- **A quest log, in Problems & Feedback.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
+  from the feedback site, inside the game: the tab has a **Quests** button now (or type `/hc quests`). Accept a
+  quest, play it, turn in your report; **Back to the report** returns to the report. While a quest is accepted the
+  tab wears a yellow "?". The log warns when a quest needs a pack that isn't loaded or a tracker that is switched
+  off.
 - **A report says which quests it is for.** Quests you accepted are named in the report, with how often each
   tracker fired since you accepted (counts only, as always). Nothing to pick on the site's form, and no way to
   pick the wrong quest. The Problems & Feedback tab lists it under "What is in it", and so does the site's checker.

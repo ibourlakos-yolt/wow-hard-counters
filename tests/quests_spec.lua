@@ -1,21 +1,11 @@
--- Playtest quests (Core/Quests.lua, Core/QuestData.lua, UI/Quests.lua): the list's data, the hidden quest log tab
--- and how it is found, accepting and turning in, and what a report says about the quests (body.quests).
+-- Playtest quests (Core/Quests.lua, Core/QuestData.lua, UI/Quests.lua): the list's data, the quests' face of the
+-- Problems & Feedback tab and the line that calls to it, accepting and turning in, and what a report says about the
+-- quests (body.quests).
 package.path = "tests/helpers/?.lua;" .. package.path
 local UI = require("ui_boot")
 
 -- a fresh saved-settings table for each test (AceDB keeps the one it is given)
 local function seen() return { settings = { global = { tutorialSeen = true, introSeen = true } } } end
-
-local function capture()
-  local lines = {}
-  _G.DEFAULT_CHAT_FRAME.AddMessage = function(_, text) lines[#lines + 1] = text end
-  return lines
-end
-
-local function has(lines, text)
-  for _, l in ipairs(lines) do if l:find(text, 1, true) then return true end end
-  return false
-end
 
 local function contains(list, v)
   for _, x in ipairs(list) do if x == v then return true end end
@@ -92,77 +82,102 @@ describe("playtest quests", function()
     end, seen())
   end)
 
-  it("hides the quest log until /hc quests finds it, and hides it again on /hc quests hide", function()
+  -- (the user, 2026-12-08) no tab of its own: "part of the problems and feedback tab", a playful call and a button
+  it("calls to the quests from Problems & Feedback: one line, a button, and the tab's other face", function()
     UI.with(function(ctx)
       local ns = ctx.hc
-      local Win, Q = ns.Windows, ns.Quests
-      local lines = capture()
+      local Win, Log = ns.Windows, ns.QuestLog
       ctx.env:advance(3)
-      Win.ShowMain(true)
-      local main = _G.HardCountersMain
-      assert.is_false(Q.Found())
-      assert.is_false(contains(main.sideList, "quests"))
-      for _, c in ipairs(ns.SlashList()) do assert.are_not.equal("quests", c.name) end
-      -- reading and drawing wrote nothing: a player who never touches the quests has none of it saved
-      ns.BuildReport({})
+      -- no tab of its own, and the command is in the list like any other
+      assert.is_nil(Win.Def("quests"))
+      local listed = false
+      for _, c in ipairs(ns.SlashList()) do if c.name == "quests" then listed = true end end
+      assert.is_true(listed)
+
+      _G.SlashCmdList.HARDCOUNTERS("report")
+      local f = Win.Content("report")
+      assert.are.equal("report", Win.Selected())
+      assert.are.equal("report", ns.ReportFace())
+      assert.is_true(f.reportFace:IsShown())
+      assert.is_false(f.questsFace:IsShown())
+      assert.truthy(f.questCall:GetText():find("Take a playtest quest", 1, true))
+      assert.are.equal("Quests", f.questBtn:GetText())
+      assert.is_nil(Log.Content())                              -- the panel isn't built until it is asked for
+
+      click(f.questBtn)
+      assert.are.equal("quests", ns.ReportFace())
+      assert.is_false(f.reportFace:IsShown())
+      assert.is_true(f.questsFace:IsShown())
+      assert.are.equal(f.questsFace, Log.Content())
+      assert.are.equal("report", Win.Selected())                -- still the same tab
+
+      click(Log.Content().back)
+      assert.are.equal("report", ns.ReportFace())
+      assert.is_true(f.reportFace:IsShown())
+      assert.is_false(f.questsFace:IsShown())
+      assert.truthy(f.text and f.text:match("^!HCReport:1!"))   -- and the report is built again
+
+      -- reading and drawing wrote nothing: a player who never takes a quest has none of it saved
       ctx.env:fire("PLAYER_LOGOUT")
       assert.is_nil(ns.globalSettings.quests)
-      Win.Show("quests", false)                                -- (hiding a hidden tab finds nothing)
-      assert.is_false(Q.Found())
-      assert.is_false(Win.IsShown("quests"))
-
-      _G.SlashCmdList.HARDCOUNTERS("quests")
-      assert.is_true(Q.Found())
-      assert.is_true(contains(main.sideList, "quests"))
-      assert.are.equal("quests", main.sideList[#main.sideList])   -- last down the side, after the Guide
-      assert.is_true(Win.IsShown("quests"))
-      assert.truthy(has(lines, "You found the quest log"))
-      local listed = false
-      for _, c in ipairs(ns.SlashList()) do if c.name == "quests" then listed = true end end
-      assert.is_true(listed)
-      local n = #lines
-      _G.SlashCmdList.HARDCOUNTERS("quests")                    -- found already: no second fanfare
-      assert.are.equal(n, #lines)
-
-      _G.SlashCmdList.HARDCOUNTERS("quests hide")
-      assert.is_false(Q.Found())
-      assert.is_false(contains(main.sideList, "quests"))
-      assert.is_false(Win.IsShown("quests"))
-      assert.are_not.equal("quests", Win.Selected())
+      assert.are.same({}, ctx.env.errors)
     end, seen())
   end)
 
-  -- (the user, 2026-12-08) it is a secret only until the player reads what they would read anyway: asking for the
-  -- tab by any road finds it, and its tutorial never runs over another tab
-  it("is found by asking for it: its tutorial by name opens the tab, with the one line", function()
+  it("opens on the face that was asked for, and comes back on the one it was left on", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Win = ns.Windows
+      _G.SlashCmdList.HARDCOUNTERS("quests")                    -- straight to the quests
+      assert.is_true(Win.IsShown("report"))
+      assert.are.equal("quests", ns.ReportFace())
+      Win.Show("boards", true)                                  -- another tab, and back by its tab button
+      Win.Show("report", true)
+      assert.are.equal("quests", ns.ReportFace())
+      _G.SlashCmdList.HARDCOUNTERS("report")                    -- asking for the report gets the report
+      assert.are.equal("report", ns.ReportFace())
+      _G.SlashCmdList.HARDCOUNTERS("quests")                    -- and with the tab already open
+      assert.are.equal("quests", ns.ReportFace())
+      click(ns.QuestLog.Content().turnin)                       -- (disabled with nothing accepted, but it is the way back too)
+      assert.are.equal("report", ns.ReportFace())
+    end, seen())
+  end)
+
+  it("names the quests being turned in on the report's face, and puts a ? on the tab while one is accepted", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local Win, Q = ns.Windows, ns.Quests
-      local lines = capture()
-      ctx.env:advance(3)
-      Win.ShowMain(true)
-      assert.is_false(Q.Found())
-      assert.is_true(ns.Help.TutorialByName("quest log"))
-      assert.is_true(Q.Found())
-      assert.is_true(Win.IsShown("quests"))
-      assert.are.equal("quests", Win.Selected())
-      assert.truthy(has(lines, "You found the quest log"))
-      local mode, cur = ns.Help.State()
-      assert.are.equal("tour", mode); assert.are.equal("quests", cur)
-      ns.Help.Hide()
+      local LETTER, MARK = "Interface\\Icons\\INV_Letter_15", "Interface\\GossipFrame\\ActiveQuestIcon"
+      ns.ShowQuests()
+      local f = Win.Content("report")
+      local log = ns.QuestLog.Content()
+      assert.are.equal(LETTER, Win.Def("report").icon)
+      click(log.accept)
+      local first = ns.QuestLog.Current()
+      assert.are.equal("accepted", Q.State(first))
+      assert.are.equal(MARK, Win.Def("report").icon)
+      click(log.turnin)
+      assert.are.equal("report", ns.ReportFace())
+      assert.truthy(f.questCall:GetText():find("Turning in " .. first .. " " .. Q.Get(first).title, 1, true))
+      assert.truthy(f.summary:GetText():find("Playtest quests you accepted: " .. first, 1, true))
+      -- two quests: their numbers, so the line stays one line
+      _G.SlashCmdList.HARDCOUNTERS("quests accept Q-999")
+      assert.truthy(f.questCall:GetText():find("Turning in " .. first .. ", Q-999", 1, true))
+      _G.SlashCmdList.HARDCOUNTERS("quests sent Q-999")
+      ns.ShowQuests()
+      ns.QuestLog.Select(first)
+      click(log.sent)
+      assert.are.equal(LETTER, Win.Def("report").icon)
+      click(log.back)
+      assert.truthy(f.questCall:GetText():find("Take a playtest quest", 1, true))
     end, seen())
   end)
 
-  it("stays found across a reload: the tab is there at the next login", function()
+  it("wears the ? from the login on when a quest was accepted in an earlier session", function()
     UI.with(function(ctx)
-      local ns = ctx.hc
-      assert.is_true(ns.Quests.Found())
-      ns.Windows.ShowMain(true)
-      assert.is_true(contains(_G.HardCountersMain.sideList, "quests"))
-      local listed = false
-      for _, c in ipairs(ns.SlashList()) do if c.name == "quests" then listed = true end end
-      assert.is_true(listed)
-    end, { settings = { global = { tutorialSeen = true, introSeen = true, quests = { found = true } } } })
+      assert.are.equal("Interface\\GossipFrame\\ActiveQuestIcon", ctx.hc.Windows.Def("report").icon)
+    end, { settings = { global = { tutorialSeen = true, introSeen = true,
+      quests = { accepted = { ["Q-1"] = { t = 1794650000, rev = 1, seen = {} } }, done = {} } } } })
   end)
 
   it("lists every open and coming quest by category, and shows the chosen one on the parchment", function()
@@ -421,19 +436,6 @@ describe("playtest quests", function()
       assert.is_nil(least.note)
       assert.are.equal("Q-1", least.quests[1].id)
       assert.is_nil(least.quests[1].seen)
-    end, seen())
-  end)
-
-  it("hints at the quest log once, in a beta, when Problems & Feedback opens", function()
-    UI.with(function(ctx)
-      local lines = capture()
-      ctx.env:advance(3)
-      _G.SlashCmdList.HARDCOUNTERS("report")
-      assert.truthy(has(lines, "/hc quests"))
-      local n = #lines
-      ctx.hc.Windows.ShowMain(false)
-      _G.SlashCmdList.HARDCOUNTERS("report")
-      assert.are.equal(n, #lines)
     end, seen())
   end)
 end)

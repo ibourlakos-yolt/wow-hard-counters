@@ -1,12 +1,13 @@
--- The quest log: Hard Counters' easter egg (the user, 2026-12-07: playtests as quests, and "make it look really
--- cool an easter egg of our addon"). A tab that is not there until the player finds it: /hc quests opens it the
--- first time, and from then on it sits last down the side with the game's own yellow "!" for an icon
--- (/hc quests hide puts it away again). It reads like the game's quest log: the quests down the left by category
--- ("!" to take, "?" taken, a tick turned in, grey for the ones still to come), the chosen quest on parchment on the
--- right: what to do, how we'll know, what it earns.
---   Accept    takes the quest (five at most): from then on /hc report names it (Core/Quests.lua, body.quests)
---   Turn in   opens Problems & Feedback: the report to copy, and the site's address
---   I sent it marks it turned in (the player's word: nothing is sent or checked from here)
+-- The playtest quests, as a quest log (the user, 2026-12-07: playtests as quests, and "make it look really cool an
+-- easter egg of our addon"; 2026-12-08: no tab of its own, "part of the problems and feedback tab"). It is the
+-- second face of the Problems & Feedback tab (UI/ReportTab.lua: the Quests button there, or /hc quests), drawn over
+-- the whole tab. It reads like the game's quest log: the quests down the left by category ("!" to take, "?" taken,
+-- a tick turned in, grey for the ones still to come), the chosen quest on parchment on the right: what to do, how
+-- we'll know, what it earns.
+--   Accept              takes the quest (five at most): from then on /hc report names it (Core/Quests.lua)
+--   Turn in             back to the report's face: the report to copy, and the site's address
+--   I sent it           marks it turned in (the player's word: nothing is sent or checked from here)
+--   Back to the report  the tab's other face
 -- The quests are the site's (site/data/quests.json) as of this version, in Core/QuestData.lua. Plain frames only:
 -- buttons, font strings, two scroll frames and Widgets.VScroll, as the Guide tab.
 -- luacheck: no max line length (prose: one sentence, one string)
@@ -15,7 +16,6 @@ local ADDON, ns = ...
 local L, Wd, Q, W = ns.L, ns.Widgets, ns.Quests, ns.wow
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 
-local ID = "quests"
 local LEFT_W, TOP_H, ROW_H, HEAD_H, FOOT_H = 236, 34, 20, 26, 62
 local PAPER = { 0.87, 0.79, 0.62 }                 -- parchment, and the ink on it
 local INK, HEAD, WARN, FAINT = "|cff2e1c0a", "|cff5c1a00", "|cff8c0000", "|cff6b5a3e"
@@ -189,6 +189,7 @@ local function onAccept()
       or L[REASONS[why] or REASONS.unknown])
   end
   refresh()
+  if ns.RefreshQuestCall then ns.RefreshQuestCall() end   -- (the report's line, and the tab's "?")
 end
 
 local function onSent()
@@ -196,6 +197,7 @@ local function onSent()
   if not (id and Q.TurnedIn(id)) then return end
   say(L["Thank you. We read every report ourselves, so points can take a few days."])
   refresh()
+  if ns.RefreshQuestCall then ns.RefreshQuestCall() end
 end
 
 --- One row of the list: a category's name, or a quest (icon, title, minutes).
@@ -334,7 +336,14 @@ local function build(f)
   content = f
   f.title = Wd.Text(f, "GameFontNormalLarge", "TOPLEFT", 8, -8)
   f.title:SetText(L["Quest log"])
-  f.count = Wd.Text(f, "GameFontDisableSmall", "TOPRIGHT", -8, -12, nil, "RIGHT")
+  f.back = Wd.Button(f, L["Back to the report"], 150, function() if ns.ShowReportBox then ns.ShowReportBox() end end)
+  f.back:SetHeight(22)
+  f.back:SetPoint("TOPRIGHT", -8, -5)
+  Wd.RichTip(f.back, function() return { title = L["Back to the report"],
+    text = L["The other face of this tab: the report to copy, and where to send it."] } end)
+  f.count = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.count:SetPoint("RIGHT", f.back, "LEFT", -12, 0)
+  f.count:SetJustifyH("RIGHT")
 
   -- left: the quests, by category
   f.list = CreateFrame("ScrollFrame", nil, f)
@@ -399,7 +408,7 @@ local function build(f)
   f.turnin:SetHeight(22)
   f.turnin:SetPoint("LEFT", f.accept, "RIGHT", 8, 0)
   Wd.RichTip(f.turnin, function() return { title = L["Turn in"],
-    text = L["Opens Problems & Feedback: copy the report there and paste it into the site's Diagnostics form. One report carries every quest you have accepted."] } end)
+    text = L["Back to the report: copy it there and paste it into the site's Diagnostics form. One report carries every quest you have accepted."] } end)
   f.sent = Wd.Button(f, L["I sent it"], 110, onSent)
   f.sent:SetHeight(22)
   f.sent:SetPoint("LEFT", f.turnin, "RIGHT", 8, 0)
@@ -410,66 +419,35 @@ local function build(f)
   refresh()
 end
 
-local reveal                                              -- (below: it names the slash command)
-
-ns.Windows.Register(ID, {
-  title = L["Quest log"], icon = ICON.available, tabOrder = 6,
-  about = "Playtests as quests: play one, turn in your report, earn a place in the Hall of supporters.",
-  hidden = function() return not Q.Found() end,
-  reveal = function() reveal() end,                       -- asked for while hidden (its tutorial, /hc quests): found
-  width = 720, height = 440, minWidth = 600, minHeight = 384,
-  build = build,
-  onShow = function()
-    refresh()
-    C_Timer.After(0, layout)                            -- once the panes have their size
-  end,
-})
-
 ---------------------------------------------------------------------------
--- Finding it, and /hc quests
+-- The panel for UI/ReportTab.lua, and /hc quests
 ---------------------------------------------------------------------------
 
 local Log = {}
 ns.QuestLog = Log
+
+--- Build the panel into a frame of the Problems & Feedback tab (once), and return that frame.
+function Log.Attach(frame)
+  if not content then build(frame) end
+  return content
+end
+
+--- The panel has just come on screen: draw it, and measure once its panes have their size.
+function Log.Shown()
+  refresh()
+  C_Timer.After(0, layout)
+end
+
 function Log.Content() return content end
 function Log.Rows() return rows end
 function Log.Current() return current end
 function Log.Select(id) if known(id) then show(id) end end
 function Log.Refresh() refresh() end
 
-local run
-
--- /hc help and the Guide's Commands page list the command only once the log is found
-local function slash()
-  ns.AddSlash("quests", run, Q.Found()
-    and L["the quest log: playtests as quests (accept Q-12, abandon Q-12, sent Q-12, hide)"] or nil)
-end
-
--- The log is found: the tab is there from now on, and one line says so. Anything that asks for the tab while it is
--- hidden finds it (Windows.Show calls this): /hc quests, the tab's tutorial by name.
-function reveal()
-  if Q.Found() then return end
-  Q.SetFound(true)
-  slash()
-  ns.Print(L["You found the quest log: playtests we can't run ourselves, as quests. It stays as a tab (the yellow !); /hc quests hide puts it away."])
-end
-
---- Open the quest log (show nil: open it). The first time, it is found: the tab appears and stays.
-function ns.ShowQuests(showIt)
-  if showIt == nil then showIt = true end
-  return ns.Windows.Show(ID, showIt)
-end
-
-function run(rest)
+ns.AddSlash("quests", function(rest)
   local cmd, arg = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
-  if cmd == "hide" then
-    if ns.Windows.IsShown(ID) then ns.Windows.ShowMain(false) end
-    Q.SetFound(false)
-    slash()
-    ns.Windows.RefreshTabs()
-    ns.Print(L["The quest log is hidden again. /hc quests brings it back; the quests you accepted stay accepted."])
-  elseif cmd == "accept" or cmd == "abandon" or cmd == "sent" then
+  if cmd == "accept" or cmd == "abandon" or cmd == "sent" then
     local id = (arg or ""):upper()
     if cmd == "accept" then
       local ok, why = Q.Accept(id)
@@ -480,27 +458,8 @@ function run(rest)
       ns.Print(Q.Abandon(id) and format(L["%s abandoned."], id) or L["You haven't accepted that quest."])
     end
     refresh()
-  else
-    ns.ShowQuests(true)
+    if ns.RefreshQuestCall then ns.RefreshQuestCall() end
+  elseif ns.ShowQuests then
+    ns.ShowQuests()
   end
-end
-
-slash()
-if ns.OnReady then ns.OnReady(slash) end                 -- (the saved "found" is read once the settings are)
-
--- This tab's help and tutorial (UI/Help.lua): change them with the tab.
-local _ = ns.Help and ns.Help.Register(ID, {
-  what = "The quest log lists playtests as quests: short things to play that we can't check by ourselves, a mount we don't have, a class we don't play. Accept one, play it, and your report says which quest it is for. Reports that teach us something earn points in the Hall of supporters on the feedback site.",
-  can = {
-    "Pick a quest on the left: a yellow ! is open, a ? is one you accepted, a tick is one you turned in, grey ones open in a later beta.",
-    "{Accept} takes it (five at most); {Abandon} drops it.",
-    "{Turn in} opens Problems & Feedback, where you copy the report and find the site's address. One report carries every quest you accepted.",
-    "{I sent it} marks the quest turned in. It is your word: nothing is sent or checked from here.",
-    "From chat: /hc quests opens the log, /hc quests hide puts the tab away. A quest newer than your version can be taken by its number: /hc quests accept Q-40, then /hc quests sent Q-40.",
-  },
-  effect = "Accepting a quest changes one thing: your report then names the quests you accepted and counts how often each tracker fired since, counts only. Nothing leaves your computer unless you copy the report and post it yourself.",
-  tour = {
-    { title = "Quests on the left, the quest on the right", text = "Each entry is a playtest. The parchment says what to do, how we'll know, and what the quest needs ticked in the Packs tab." },
-    { title = "Accept, play, turn in", text = "{Accept} the quest and play it as the objectives say. Then {Turn in}: copy the report, paste it into the site's Diagnostics form, and click {I sent it} here." },
-  },
-})
+end, L["the playtest quests, in the Problems & Feedback tab (also: accept Q-12, abandon Q-12, sent Q-12)"])

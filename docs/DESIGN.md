@@ -2246,13 +2246,15 @@ after ticking a pack, every tile placed) and one silent loss (history not saved)
 - **Not built:** records in chat (`HC_NEW_RECORD` has no listener; the tiles should show records first), moving
   dialogs' validation messages from chat into the dialogs. Tips by tab are queued (HC-82).
 
-### 17.18 As built (2026-12-07): playtest quests and the quest log
+### 17.18 As built (2026-12-07, in Problems & Feedback since 2026-12-08): playtest quests
 
 The user: playtests as quests that friends and players pick up, with points and a Hall of supporters; then
 "make it look really cool an easter egg of our addon". Not seen in game yet. **Not a secret** (the user,
 2026-12-08): "it will be a secret for as long as a player hasn't read what they are supposed to read at some point
-anyway". So the tab is absent until asked for, and everything a player reads says plainly how to ask: the Guide,
-the changelog, the tab's own help, the site once a release has it.
+anyway". **And no tab of its own** (the user, the same day): "can we make it part of the problems and feedback tab?
+call the player to participate to something more playful and give them the option to tap a button for the quests".
+The first build had a tab that was hidden until `/hc quests` found it (`Windows.Register` took `hidden` and
+`reveal`); that went before anyone saw it.
 
 - **One list, two readers.** `site/data/quests.json` is the list (the feedback site's Quests page draws it).
   `tools\gen-quests.ps1` writes it to `Core/QuestData.lua` for the game; `-Check` and the site's tests fail when the
@@ -2273,25 +2275,28 @@ the changelog, the tab's own help, the site once a release has it.
   the tally is folded at `PLAYER_LOGOUT`. Sources that poll are left out of `seen`: one reading four times a
   second counts time, not things done. `Quests.Missing(id)` names the packs a quest needs that aren't loaded,
   `Quests.TrackersOff(id)` its trackers that are switched off. Reading the state creates nothing: `global.quests`
-  appears in the saved settings at the first write (finding the log, accepting a quest). The report takes the
+  appears in the saved settings at the first write (accepting a quest). The report takes the
   stamp through `pcall`: a fault in the quests is logged as a warning and the report is still built.
-- **The quest log** (`UI/Quests.lua`, window `quests`): a tab that is **hidden until found**. `Windows.Register`
-  takes `hidden = function() ... end` and `reveal = function() ... end`: a hidden tab has no button and takes no
-  room, and **asking for it finds it**: `Windows.Show(id, true)` calls `reveal` first and refuses only if the tab is
-  still hidden after. `Windows.RefreshTabs()` redraws after the answer changes. So `/hc quests` finds it, and so
-  does `/hc tutorial quest log` (one chat line, once); from then on it is the last side tab, with the game's
-  yellow `!` for an icon; `/hc quests hide` puts it away, and the command is in `/hc help` and the Guide's Commands
-  page only while found. Also `/hc quests accept Q-n`, `abandon Q-n` and `sent Q-n`. Left: the quests by category,
-  `!` open, `?` accepted, a tick turned in, grey for the ones to come; first of all, a group for accepted quests
-  the categories don't show (one that retired since, one taken by a number this version doesn't know), so each can
-  be read, abandoned or marked as sent.
+- **Two faces of one tab** (`UI/ReportTab.lua`, window `report`). The report's face is the tab as it was, plus
+  **one line and a button** under the site's address: "! Nothing broke? Take a playtest quest..." and **Quests**.
+  Never more than that line: the tab's first job is a player with a problem. The quests' face is the quest log
+  (`UI/Quests.lua`, `QuestLog.Attach(frame)`: a panel, not a window), built the first time it is asked for and
+  drawn over the whole tab, with **Back to the report**. The report's widgets live on a frame of their own
+  (`content.reportFace`) so one face hides while the other shows. The tab comes back on the face it was left on;
+  `/hc report` and **Turn in** ask for the report, `/hc quests` for the quests (`ns.ShowQuests`). While a quest is
+  accepted the line reads "? Turning in Q-9 Saddle up: the report below names it." and the tab's icon is the
+  game's yellow `?` (`Windows.RefreshTabs()` redraws the tabs after a `def.icon` changed), from the login on.
+- **The quest log.** Also from chat: `/hc quests accept Q-n`, `abandon Q-n` and `sent Q-n`. Left: the quests by
+  category, `!` open, `?` accepted, a tick turned in, grey for the ones to come; first of all, a group for
+  accepted quests the categories don't show (one that retired since, one taken by a number this version doesn't
+  know), so each can be read, abandoned or marked as sent.
   Right, on parchment: the quest's title, who it is for and how long it takes, why, the objectives, the stop line,
   how we'll know, what it needs (in red when a needed pack isn't loaded or a needed tracker is switched off), the
   rewards, and when it was accepted or turned in. A retired quest keeps only its number and title in the list: the
-  parchment says it has retired and that a turn-in still counts. **Accept** / **Abandon**, **Turn in** (opens Problems & Feedback), **I sent it**.
-- **Said plainly, where a player reads.** The Guide's Problems & Feedback page names `/hc quests`. In a
-  pre-release build, the first time the Problems & Feedback tab opens, one first-time hint names it too
-  (`ns.Hint`, once per account, off with Options, Chat). Nothing at login.
+  parchment says it has retired and that a turn-in still counts. **Accept** / **Abandon**, **Turn in** (back to the report), **I sent it**.
+- **Said plainly, where a player reads.** The line in the tab itself; the tab's help and tutorial (a step of its
+  own); the Guide's Problems & Feedback page; the changelog. No chat hint and nothing at login: the line is there
+  every time the tab opens.
 - **Not built:** objectives that tick themselves (the game could tell a flight was taken), quests fetched from the
   site (addons have no network: a new quest reaches the game with the next version), points in game (they are
   awarded by hand on the site, after a report is read).
