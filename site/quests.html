@@ -43,39 +43,51 @@
         in the box, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
       <li><a href="report.html">Check it</a>, then open the
         <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics
-        form</a>, pick the quest and paste.
+        form</a>, pick the quest and paste. Where the quest says <strong>Tell us</strong>, answer under
+        <strong>What did you see?</strong>; a screenshot helps (drag it into the box).
         Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
     </ol>
 
     <h2 id="points">Points</h2>
+    <p class="prose"><strong>Every report that teaches us something earns points, not only the first.</strong> A
+      quest stays open after its first finisher: another class, another client or another set of addons still tells
+      us something new, and earns its points too.</p>
     <table class="hall points">
       <thead><tr><th scope="col">Your report</th><th scope="col">Points</th></tr></thead>
       <tbody>
         <tr><td><strong>New insight:</strong> it answers something we didn't know</td><td>3</td></tr>
         <tr><td><strong>Confirmed:</strong> it shows the same thing on another class, client or set of addons</td><td>1</td></tr>
         <tr><td><strong>Bug found:</strong> it shows a bug, and we fix it</td><td>5</td></tr>
-        <tr><td>The first report that finishes a quest gets an honorable mention</td><td>&nbsp;</td></tr>
+        <tr><td>The first report that finishes a quest also gets an honorable mention</td><td>&nbsp;</td></tr>
       </tbody>
     </table>
-    <p class="note">We read every report ourselves before we award anything, so points can take a few days. A quest
-      stays open after its first finisher: a second class or a different setup still teaches us something.</p>
+    <p class="note">We read every report ourselves before we award anything, so points can take a few days. The same
+      thing sent again from the same setup earns nothing more. When we know enough, a quest retires: everyone who
+      earned points on it moves to the <a href="#hall-of-legends">Hall of legends</a>, for good.</p>
 
     <h2 id="open">Open quests</h2>
-    <div class="cards" id="quests"><p class="note">Loading the quests…</p></div>
+    <div id="quests"><p class="note">Loading the quests…</p></div>
 
-    <section id="quests-done" hidden>
-      <h2>Finished quests</h2>
-      <div class="cards"></div>
+    <section id="future" hidden>
+      <h2>Coming next: future features</h2>
+      <p class="prose">We ship a feature's checks before the feature itself, so the game tells us what it allows
+        before we build on it. These quests open the beta their checks ship in.</p>
+      <div id="quests-soon"></div>
     </section>
 
     <h2 id="hall-of-supporters">Hall of supporters</h2>
+    <p class="note">Points earned on open quests, and bugs found anywhere.</p>
     <div id="hall"><p class="note">Loading…</p></div>
+
+    <h2 id="hall-of-legends">Hall of legends</h2>
+    <p class="note">Points earned on quests that have retired: the checks that got us where we are.</p>
+    <div id="legends"><p class="note">Loading…</p></div>
 
     <h2 id="honorable-mentions">Honorable mentions</h2>
     <div id="mentions"><p class="note">Loading…</p></div>
 
     <div class="callout">
-      <p><strong>The Hall shows your GitHub name and nothing else,</strong> and only if you tick the box. No character
+      <p><strong>The Halls show your GitHub name and nothing else,</strong> and only if you tick the box. No character
         names, ever. Want off the list? Say so on your issue and we take you off.
         <a href="privacy.html#hall">More on your data</a>.</p>
       <p>Points are thanks, not currency: nothing to buy, nothing in game. Testing without a GitHub account? Send the

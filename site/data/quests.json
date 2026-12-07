@@ -1,21 +1,28 @@
 {
-  "version": 1,
+  "version": 2,
+  "categories": [
+    { "id": "first-steps", "title": "First steps", "blurb": "New to Hard Counters, or just updated? These need nothing but a look around." },
+    { "id": "boards", "title": "Boards and tiles", "blurb": "Make boards, put numbers on them, change how they look and count." },
+    { "id": "on-the-road", "title": "On the road", "blurb": "Traveler counts how you move. These need Traveler ticked in the Packs tab." },
+    { "id": "farming", "title": "Farming and fishing", "blurb": "Loot, gold and the long fishing session." },
+    { "id": "danger", "title": "Fights, dungeons and deaths", "blurb": "What happens to your numbers when things get rough." },
+    { "id": "character", "title": "Your character", "blurb": "Character Stats against the game's own character pane. Tick Character Stats in the Packs tab." },
+    { "id": "alts-runs", "title": "Alts, runs and history", "blurb": "More than one character, runs you start yourself, and history over days." },
+    { "id": "future", "title": "Future features", "blurb": "Checks that ship before the feature does. Your report decides what we can build." }
+  ],
   "quests": [
     {
-      "id": "Q-1",
-      "title": "Saddle up",
-      "status": "open",
+      "id": "Q-9", "category": "on-the-road", "title": "Saddle up", "status": "open", "proof": "both",
       "who": "Any character with a mount",
       "why": "We have never seen a mount's speed on Forever. Traveler guesses at it, and the guess decides what counts as Mounted.",
       "steps": [
-        "Run on foot for a minute, then mount up and ride for a few minutes: roads, hills, a river if there is one.",
-        "Get off and run again for a bit before you copy the report."
+        "Put a Trip board on your screen (New board... ▸ Activity ▸ Trip).",
+        "Run on foot for a minute, then mount up and ride for a few minutes: roads, hills, a river if there is one. Get off and run again.",
+        "Tell us: did On foot and Mounted split the distance, and did Speed now follow you, in a fight too?"
       ]
     },
     {
-      "id": "Q-2",
-      "title": "Need for speed",
-      "status": "open",
+      "id": "Q-10", "category": "on-the-road", "title": "Need for speed", "status": "open", "proof": "report",
       "who": "A rogue, druid or hunter, or anyone with a Swiftness Potion",
       "why": "Traveler doesn't count speed boosts yet. Your report shows us what a boost looks like to an addon.",
       "steps": [
@@ -24,9 +31,7 @@
       ]
     },
     {
-      "id": "Q-3",
-      "title": "Home, sweet hearth",
-      "status": "open",
+      "id": "Q-11", "category": "on-the-road", "title": "Home, sweet hearth", "status": "open", "proof": "report",
       "who": "Anyone",
       "why": "A hearth or a teleport should count as instant travel, not as thousands of yards walked.",
       "steps": [
@@ -35,9 +40,7 @@
       ]
     },
     {
-      "id": "Q-4",
-      "title": "Frequent flyer",
-      "status": "open",
+      "id": "Q-12", "category": "on-the-road", "title": "Frequent flyer", "status": "open", "proof": "report",
       "who": "Anyone who knows two flight masters",
       "why": "Flights should count once each, with the time in the air under Flight paths. Never seen in game yet.",
       "steps": [
@@ -46,20 +49,16 @@
       ]
     },
     {
-      "id": "Q-5",
-      "title": "Leap of faith",
-      "status": "open",
+      "id": "Q-13", "category": "on-the-road", "title": "Leap of faith", "status": "open", "proof": "report",
       "who": "A mage or a warrior",
       "why": "A Blink or a Charge moves you without walking. We want to see it counted as instant travel, not as a jump.",
       "steps": [
-        "Out of combat or in a fight, Blink or Charge a few times.",
+        "Blink or Charge a few times.",
         "Spacebar jumps around it are fine; they help us tell the two apart."
       ]
     },
     {
-      "id": "Q-6",
-      "title": "Shapeshifter",
-      "status": "open",
+      "id": "Q-14", "category": "on-the-road", "title": "Shapeshifter", "status": "open", "proof": "report",
       "who": "A druid with Travel or Aquatic Form, or a shaman with Ghost Wolf",
       "why": "Travel forms should count as Travel form, not as Running. Nobody has tried it with Traveler on.",
       "steps": [
@@ -68,26 +67,261 @@
       ]
     },
     {
-      "id": "Q-7",
-      "title": "Back from the dead",
-      "status": "open",
+      "id": "Q-19", "category": "danger", "title": "Back from the dead", "status": "open", "proof": "both",
       "who": "A normal character, never a Hardcore one",
       "stop": "Never on a Hardcore character. Don't accept a resurrection from another player for this quest.",
       "why": "Corpse runs should be counted once, with the yards back to your body. We have seen them only in one tester's report.",
       "steps": [
         "Die, a long fall will do, and release your spirit.",
-        "Run back as a ghost and take your body back. Or use the spirit healer, then tell us you did."
+        "Run back as a ghost and take your body back. Or use the spirit healer, then tell us you did.",
+        "Tell us: while you were a ghost, did a Corpse tile count down the yards to your body?"
       ]
     },
     {
-      "id": "Q-8",
-      "title": "Into the deep",
-      "status": "open",
+      "id": "Q-20", "category": "danger", "title": "Into the deep", "status": "open", "proof": "both",
       "who": "Anyone in a 5-player dungeon",
-      "why": "Inside dungeons the game hides your position, so Traveler estimates the distance. We want to see how far off it is.",
+      "why": "Inside dungeons the game hides your position, so Traveler estimates the distance, and the dungeon records itself as a run.",
       "steps": [
-        "Play a dungeon for 10 minutes or more.",
-        "Copy the report after you leave."
+        "Play a dungeon for 10 minutes or more, then leave.",
+        "Tell us: when you left, did chat say the dungeon was kept as a run (or right after the fight, if you left in one)?"
+      ]
+    },
+    {
+      "id": "Q-1", "category": "first-steps", "title": "Settling in", "status": "open", "proof": "you",
+      "who": "Anyone, any session",
+      "why": "The everyday basics: numbers that survive a reload, gold shown at once, boards that never get in your way.",
+      "steps": [
+        "Log in and read the one gold Hard Counters line in chat. Then type /reload.",
+        "Tell us: did a session number (Gold in, XP gained) keep its value across the reload? Did Gold owned show at once, not \"-\"?",
+        "Tell us: can you click through a board to the world behind it? Do tile labels stay plain (\"Gold/h\", no clock in them)? Are dungeons named in the Runs tab and tooltips?"
+      ]
+    },
+    {
+      "id": "Q-2", "category": "first-steps", "title": "Window shopping", "status": "open", "proof": "you",
+      "who": "Anyone",
+      "why": "The Hard Counters window has to behave like a game window: raise on click, close on Escape, never hide behind a board.",
+      "steps": [
+        "Open the window from the minimap button, then from the game's AddOns menu. Try shift-click and ctrl-click on the minimap button, and hover it.",
+        "Click a board, then the window. Press Escape. Switch every tab along the bottom and the side.",
+        "Tell us: did the window raise on click and draw above boards? Did Escape close the window and never a board? Is the text readable at its size? Did the minimap tooltip show your session?"
+      ]
+    },
+    {
+      "id": "Q-3", "category": "first-steps", "title": "Every tab once", "status": "open", "proof": "both",
+      "who": "Anyone",
+      "why": "Every tab should open at once, draw cleanly and say what it is for.",
+      "steps": [
+        "Open each tab once: Overview, Boards, Explorer, Packs, Runs, Guide, Options, Problems & Feedback, and Diagnostics if you have it on. On each, try Help and Tab tour at the top.",
+        "In the Explorer press Ctrl+K and fold a group of the list. In Options, open the Chat settings. In Runs, open a run and use Copy as text.",
+        "Tell us: did any tab freeze, overflow or draw wrong? Did the Packs tab show the right state and version for each pack? Was anything in Help or the Guide confusing?"
+      ]
+    },
+    {
+      "id": "Q-4", "category": "first-steps", "title": "New here", "status": "open", "proof": "both",
+      "who": "A player installing Hard Counters for the first time, or a brand-new character",
+      "why": "The first minutes decide whether anyone keeps an addon. We play it with years of habits; you don't.",
+      "steps": [
+        "Install, log in, and follow the tutorial that opens. On step 3 (Character Stats on) look for a board for your class.",
+        "Make your first board and add your first tile; watch for the one-time hints in chat.",
+        "Tell us: where did you get stuck or bored? Did the tutorial name your class's board? Were the hints helpful, or noise?"
+      ]
+    },
+    {
+      "id": "Q-16", "category": "farming", "title": "Loot goblin", "status": "open", "proof": "both",
+      "who": "Anyone who loots and sells",
+      "why": "Gold and loot numbers are the heart of Hard Counters. They must move at once and count only what they say.",
+      "steps": [
+        "Put a Farming board on screen, or add Gold in, Items looted and an item \"in bags\" with a target.",
+        "Kill a few mobs fast, then play slowly for 5 minutes. Sell at a vendor. Change a tile's Includes (Loot only) and Showing (one item, typed by name).",
+        "Tell us: did numbers move at once? Did Recent and Trend make sense as your pace changed? Did the item goal read like \"7 / 20\"?"
+      ]
+    },
+    {
+      "id": "Q-17", "category": "farming", "title": "Gone fishing", "status": "open", "proof": "both",
+      "who": "Anyone with a fishing pole",
+      "why": "Farmer's Fishing basket counts casts, catches and the wait for a bite. It has seen one angler so far.",
+      "steps": [
+        "Tick Farmer's Fishing tracker, then New board... ▸ Activity ▸ Fishing basket.",
+        "Fish for 15 minutes or more, including a few casts that get away.",
+        "Tell us: did every cast count once, and every catch land in its row?"
+      ]
+    },
+    {
+      "id": "Q-18", "category": "farming", "title": "Coffee break", "status": "open", "proof": "you",
+      "who": "Anyone who goes AFK anyway",
+      "why": "Time away shouldn't count as active time, or every per-hour number lies.",
+      "steps": [
+        "Type /hc diag mark, go AFK for 6 minutes or more, come back and type /hc diag mark again.",
+        "Tell us the time you left and came back."
+      ]
+    },
+    {
+      "id": "Q-21", "category": "danger", "title": "Boards under fire", "status": "open", "proof": "both",
+      "who": "Anyone who fights",
+      "why": "In a fight the game hides many values. Boards have to keep their looks and never break your controls.",
+      "steps": [
+        "Set a board to fade in combat (its menu, Visibility). Put a crit or dodge tile on a board.",
+        "Start editing a board (its Edit tab), then pull a mob. Open the Hard Counters window for the first time in a fight once.",
+        "Tell us: did the board fade and come back? Did percents read \"5.2%\", not \"5.20%\"? Did edit mode last through the fight? Did BugSack or the game report a blocked action?"
+      ]
+    },
+    {
+      "id": "Q-5", "category": "boards", "title": "Board builder", "status": "open", "proof": "you",
+      "who": "Anyone",
+      "why": "Making and editing boards is the main thing you do in Hard Counters. It has to be obvious.",
+      "steps": [
+        "Make a board with New board... (from the Boards tab, a board's +, or the minimap menu). Try a ready-made one for your class and an empty one, on and off your HUD.",
+        "Hover a board: use Move, Edit and Hide. Edit one board, then every board at once (/hc edit). Right-click a name bar for the board's menu.",
+        "Tell us: was it clear which board you were editing? Did Done or Escape end it? Did the Boards tab say where each board is?"
+      ]
+    },
+    {
+      "id": "Q-6", "category": "boards", "title": "Tile tinkerer", "status": "open", "proof": "you",
+      "who": "Anyone",
+      "why": "A tile can show a total, a rate, a trend, a bar or a gauge. Every one of those choices needs a player's eyes.",
+      "steps": [
+        "On a tile, try Show as (Total, Per hour, Recent, Trend), Display (Number, Bar, Gauge, Odometer on XP), the sizes, and Set a target....",
+        "Try the board's Look menu, Move to another board, Alt+click a number, and drop an item from your bags on a board.",
+        "Tell us: which choice was confusing, greyed without a reason, or drew wrong?"
+      ]
+    },
+    {
+      "id": "Q-7", "category": "boards", "title": "Clock watcher", "status": "open", "proof": "you",
+      "who": "Anyone",
+      "why": "Each board keeps its own clock and scope: session, today, its own timer, or your whole account.",
+      "steps": [
+        "Set a board's Scope to session, then today (it may offer to turn history on). Pause and Reset a board on its own timer. Try the mini strip.",
+        "Give one tile its own scope, and one tile the whole account.",
+        "Tell us: did the top row say which clock the board is on? Did Pause stop every tile? Did the account tile say so in its label?"
+      ]
+    },
+    {
+      "id": "Q-8", "category": "boards", "title": "Planner", "status": "open", "proof": "you",
+      "who": "Anyone with two boards or more",
+      "why": "Boards can be planned in the window without touching your screen: Overview, + Tile, the Explorer's Add tile, your own presets.",
+      "steps": [
+        "In Overview, use + Tile and edit a card. In the Explorer, use Add tile on a reading.",
+        "Save a board as a preset, then make a new board from it.",
+        "Tell us: did each tile land on the board you meant? Did your preset come back as you saved it?"
+      ]
+    },
+    {
+      "id": "Q-15", "category": "on-the-road", "title": "Hopscotch", "status": "open", "proof": "report",
+      "who": "Anyone",
+      "why": "Jumps and falls are counted from the spacebar and the ground. Water and mid-air presses mustn't count.",
+      "steps": [
+        "Jump on the spot ten times, press space again in mid-air a few times, and jump in water.",
+        "Walk off a ledge once without jumping."
+      ]
+    },
+    {
+      "id": "Q-25", "category": "alts-runs", "title": "Family business", "status": "open", "proof": "both",
+      "who": "Anyone with an alt that has run Hard Counters",
+      "why": "Mail between your characters counts on both sides, and account-wide tiles add your characters up.",
+      "steps": [
+        "Mail gold to your own alt and take it there.",
+        "Put an account-wide Gold in tile on a board, switch characters, and copy a board from the other character (Boards tab ▸ Other characters).",
+        "Tell us: did the money book as \"Your characters\"? Did the account tile add both? Did the alt start its session at 0?"
+      ]
+    },
+    {
+      "id": "Q-26", "category": "alts-runs", "title": "History buff", "status": "open", "proof": "both",
+      "who": "Anyone",
+      "why": "History is how a number becomes a record. It has to be one clear switch.",
+      "steps": [
+        "In the Explorer's Trackers, use the filters, open History... on XP per hour, and turn history on.",
+        "Try to turn a tracker off (Gold, Loot or Reputation) and read what it asks.",
+        "Tell us: did chat say history starts now? Was anything greyed without a reason?"
+      ]
+    },
+    {
+      "id": "Q-22", "category": "character", "title": "Know thyself", "status": "open", "proof": "you",
+      "who": "Anyone with Character Stats on",
+      "why": "Character Stats has to agree with the game's character pane, for every class.",
+      "steps": [
+        "Type /hc stats and open the game's character pane beside it. Make one of your class's boards.",
+        "Compare a few numbers: attack power, crit, weapon damage and speed, a weapon skill, health regen out of combat.",
+        "Right-click a stat in /hc stats and add it to a board. Then, in the Explorer's Trackers, turn every Character Stats section off.",
+        "Tell us your class and level, any number that disagrees with the character pane, and anything of Character Stats still showing once it was all off."
+      ]
+    },
+    {
+      "id": "Q-23", "category": "character", "title": "School's in", "status": "open", "proof": "both",
+      "who": "A mage, warlock, priest, shaman or druid",
+      "why": "Spell power and crit can differ by school. We have checked it only on classes that barely cast.",
+      "steps": [
+        "Make your class's caster board (New board... ▸ Your class).",
+        "Cast for a while, and watch the five-second rule bar after a cast.",
+        "Tell us: do the schools side by side match your talents and gear? Did the five-second bar start only when you spent mana?"
+      ]
+    },
+    {
+      "id": "Q-24", "category": "character", "title": "Blessed", "status": "open", "proof": "both",
+      "who": "A mana user with a paladin's Blessing of Wisdom or a shaman's Mana Spring nearby",
+      "why": "Those two buffs raise mana regen in a way the game reports differently from gear.",
+      "steps": [
+        "Put Mana regen on a board, then get Blessing of Wisdom or stand in a Mana Spring.",
+        "Tell us: did Mana regen rise, and by about how much?"
+      ]
+    },
+    {
+      "id": "Q-28", "category": "future", "title": "En garde", "status": "open", "proof": "report",
+      "who": "Two players who agree to a duel",
+      "why": "Readings against a target need to know when a duel starts. We have never seen one.",
+      "steps": [
+        "Target your opponent and duel. Win or lose, either is fine.",
+        "Copy the report afterwards (Diagnostics on)."
+      ]
+    },
+    {
+      "id": "Q-27", "category": "alts-runs", "title": "Run keeper", "status": "open", "proof": "both",
+      "who": "Anyone who uses /hc run",
+      "why": "A run you start yourself has to survive a reload, a pause and a logout, and keep only its own gold.",
+      "steps": [
+        "Type /hc run start, loot or sell, /reload, loot again. Pause, sell something, resume. Log out and back in. Stop it.",
+        "Also save a run from a board (its Save as run) after 5 active minutes.",
+        "Tell us: did the Runs tab keep everything but the paused sale? Did the run card open above the window?"
+      ]
+    },
+    {
+      "id": "Q-29", "category": "future", "title": "Know your enemy", "status": "open", "proof": "report",
+      "who": "Anyone who fights mobs",
+      "why": "Readings against your target come next: your chance to miss it, its chance to crit you, by its level. This check tells us whether the game hands an addon those numbers for the mob you target.",
+      "steps": [
+        "Out of combat, target a mob of your level for a few seconds, then one a few levels above you, then an elite if one is near.",
+        "Fight one of them, then copy the report (Diagnostics on)."
+      ]
+    },
+    {
+      "id": "Q-30", "category": "future", "title": "Quest log", "status": "soon", "proof": "report",
+      "who": "Anyone who quests",
+      "why": "For a questing pack: what the game tells an addon about your quests and their objectives.",
+      "steps": [
+        "Opens when the quest checks ship in Diagnostics."
+      ]
+    },
+    {
+      "id": "Q-31", "category": "future", "title": "Battle-tested", "status": "soon", "proof": "report",
+      "who": "PvP players",
+      "why": "For a PvP pack: what the game tells an addon about kills, deaths, honor and battlegrounds.",
+      "steps": [
+        "Opens when the PvP checks ship in Diagnostics."
+      ]
+    },
+    {
+      "id": "Q-32", "category": "future", "title": "Spellbook", "status": "soon", "proof": "report",
+      "who": "Any class, a few fights",
+      "why": "For an Abilities pack: casts, cost and cast time, and whether damage per spell can be read after a fight.",
+      "steps": [
+        "Opens when the ability checks ship in Diagnostics."
+      ]
+    },
+    {
+      "id": "Q-33", "category": "future", "title": "Tick tock", "status": "soon", "proof": "report",
+      "who": "Anyone, a crafter with a long cooldown best",
+      "why": "For a Countdowns pack: buffs, cooldowns, transmutes and resets, and what the game hides in a fight.",
+      "steps": [
+        "Opens when the countdown checks ship in Diagnostics."
       ]
     }
   ]

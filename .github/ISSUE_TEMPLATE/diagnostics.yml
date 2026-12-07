@@ -10,7 +10,8 @@ body:
         text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
         [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it holds
         before you post: everything here is public.
-  # The quest list must match site/data/quests.json's open quests: tests/site/quests.test.mjs checks it.
+  # The quest list must be site/data/quests.json's open quests, by category then id (formOrder in
+  # site/js/quests.js): tests/site/quests.test.mjs checks it.
   - type: dropdown
     id: quest
     attributes:
@@ -18,14 +19,35 @@ body:
       description: Pick none if we asked you for a check by name.
       options:
         - "None: a check we asked for"
-        - "Q-1 Saddle up"
-        - "Q-2 Need for speed"
-        - "Q-3 Home, sweet hearth"
-        - "Q-4 Frequent flyer"
-        - "Q-5 Leap of faith"
-        - "Q-6 Shapeshifter"
-        - "Q-7 Back from the dead"
-        - "Q-8 Into the deep"
+        - "Q-1 Settling in"
+        - "Q-2 Window shopping"
+        - "Q-3 Every tab once"
+        - "Q-4 New here"
+        - "Q-5 Board builder"
+        - "Q-6 Tile tinkerer"
+        - "Q-7 Clock watcher"
+        - "Q-8 Planner"
+        - "Q-9 Saddle up"
+        - "Q-10 Need for speed"
+        - "Q-11 Home, sweet hearth"
+        - "Q-12 Frequent flyer"
+        - "Q-13 Leap of faith"
+        - "Q-14 Shapeshifter"
+        - "Q-15 Hopscotch"
+        - "Q-16 Loot goblin"
+        - "Q-17 Gone fishing"
+        - "Q-18 Coffee break"
+        - "Q-19 Back from the dead"
+        - "Q-20 Into the deep"
+        - "Q-21 Boards under fire"
+        - "Q-22 Know thyself"
+        - "Q-23 School's in"
+        - "Q-24 Blessed"
+        - "Q-25 Family business"
+        - "Q-26 History buff"
+        - "Q-27 Run keeper"
+        - "Q-28 En garde"
+        - "Q-29 Know your enemy"
       default: 0
   - type: input
     id: check
@@ -48,11 +70,12 @@ body:
   - type: textarea
     id: notes
     attributes:
-      label: Anything you noticed while playing it (optional)
+      label: What did you see?
+      description: Where the quest says "Tell us", answer here. Anything else you noticed is welcome too, and a screenshot helps (drag it into this box).
   - type: checkboxes
     id: hall
     attributes:
       label: Hall of supporters
-      description: If this report earns points, we can list your GitHub name in the Hall of supporters. Nothing else about you goes there.
+      description: If this report earns points, we can list your GitHub name in the Halls (supporters, and legends once the quest retires). Nothing else about you goes there.
       options:
         - label: List me in the Hall of supporters
