@@ -1,5 +1,5 @@
 name: Diagnostics
-description: The report we asked you for, with Hard Counters: Diagnostics loaded. Nothing to write.
+description: "The report we asked you for, with Hard Counters: Diagnostics loaded. Nothing to write."
 labels: ["diagnostics"]
 body:
   - type: markdown
