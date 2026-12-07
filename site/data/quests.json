@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "quests": [
+    {
+      "id": "Q-1",
+      "title": "Saddle up",
+      "status": "open",
+      "who": "Any character with a mount",
+      "why": "We have never seen a mount's speed on Forever. Traveler guesses at it, and the guess decides what counts as Mounted.",
+      "steps": [
+        "Run on foot for a minute, then mount up and ride for a few minutes: roads, hills, a river if there is one.",
+        "Get off and run again for a bit before you copy the report."
+      ]
+    },
+    {
+      "id": "Q-2",
+      "title": "Need for speed",
+      "status": "open",
+      "who": "A rogue, druid or hunter, or anyone with a Swiftness Potion",
+      "why": "Traveler doesn't count speed boosts yet. Your report shows us what a boost looks like to an addon.",
+      "steps": [
+        "Out of combat, use a speed boost: Sprint, Dash, Aspect of the Cheetah or a Swiftness Potion.",
+        "Run in a straight line while it lasts. Twice is better than once."
+      ]
+    },
+    {
+      "id": "Q-3",
+      "title": "Home, sweet hearth",
+      "status": "open",
+      "who": "Anyone",
+      "why": "A hearth or a teleport should count as instant travel, not as thousands of yards walked.",
+      "steps": [
+        "Use your Hearthstone (a mage can teleport instead).",
+        "Walk a few steps after you arrive."
+      ]
+    },
+    {
+      "id": "Q-4",
+      "title": "Frequent flyer",
+      "status": "open",
+      "who": "Anyone who knows two flight masters",
+      "why": "Flights should count once each, with the time in the air under Flight paths. Never seen in game yet.",
+      "steps": [
+        "Take a flight path from start to landing.",
+        "Walk a few steps after you land."
+      ]
+    },
+    {
+      "id": "Q-5",
+      "title": "Leap of faith",
+      "status": "open",
+      "who": "A mage or a warrior",
+      "why": "A Blink or a Charge moves you without walking. We want to see it counted as instant travel, not as a jump.",
+      "steps": [
+        "Out of combat or in a fight, Blink or Charge a few times.",
+        "Spacebar jumps around it are fine; they help us tell the two apart."
+      ]
+    },
+    {
+      "id": "Q-6",
+      "title": "Shapeshifter",
+      "status": "open",
+      "who": "A druid with Travel or Aquatic Form, or a shaman with Ghost Wolf",
+      "why": "Travel forms should count as Travel form, not as Running. Nobody has tried it with Traveler on.",
+      "steps": [
+        "Shift into your travel form and move for a minute or two.",
+        "Shift back and run a little."
+      ]
+    },
+    {
+      "id": "Q-7",
+      "title": "Back from the dead",
+      "status": "open",
+      "who": "A normal character, never a Hardcore one",
+      "stop": "Never on a Hardcore character. Don't accept a resurrection from another player for this quest.",
+      "why": "Corpse runs should be counted once, with the yards back to your body. We have seen them only in one tester's report.",
+      "steps": [
+        "Die, a long fall will do, and release your spirit.",
+        "Run back as a ghost and take your body back. Or use the spirit healer, then tell us you did."
+      ]
+    },
+    {
+      "id": "Q-8",
+      "title": "Into the deep",
+      "status": "open",
+      "who": "Anyone in a 5-player dungeon",
+      "why": "Inside dungeons the game hides your position, so Traveler estimates the distance. We want to see how far off it is.",
+      "steps": [
+        "Play a dungeon for 10 minutes or more.",
+        "Copy the report after you leave."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hard Counters Playtest quests</title>
+  <meta name="description" content="Play a bit of WoW Forever with Hard Counters, send the report, and earn a place in the Hall of supporters.">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/questspage.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./">Feedback</a>
+        <a href="quests.html" aria-current="page">Quests</a>
+        <a href="report.html">Check a report</a>
+        <a href="privacy.html">Your data</a>
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <img src="img/logo.png" alt="Hard Counters logo" width="112" height="112">
+      <div>
+        <h1>Playtest quests</h1>
+        <p>Some things we can't check by ourselves: a mount we don't have, a class we don't play, a dungeon we
+          haven't run. Pick a quest, play it the way you would anyway, and send us the report. If it teaches us
+          something, you earn points and a place in the Hall of supporters.</p>
+      </div>
+    </section>
+
+    <h2 id="how">How to turn one in</h2>
+    <ol class="prose">
+      <li>In the game's Hard Counters window, open the <strong>Packs</strong> tab and make sure
+        <strong>Diagnostics</strong> and <strong>Traveler</strong> are ticked. Diagnostics is on in every beta.</li>
+      <li>Play the quest. No need to do anything else in Hard Counters while you do.</li>
+      <li>Open the <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>) and copy the report: click
+        in the box, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+      <li><a href="report.html">Check it</a>, then open the
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics
+        form</a>, pick the quest and paste.
+        Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
+    </ol>
+
+    <h2 id="points">Points</h2>
+    <table class="hall points">
+      <thead><tr><th scope="col">Your report</th><th scope="col">Points</th></tr></thead>
+      <tbody>
+        <tr><td><strong>New insight:</strong> it answers something we didn't know</td><td>3</td></tr>
+        <tr><td><strong>Confirmed:</strong> it shows the same thing on another class, client or set of addons</td><td>1</td></tr>
+        <tr><td><strong>Bug found:</strong> it shows a bug, and we fix it</td><td>5</td></tr>
+        <tr><td>The first report that finishes a quest gets an honorable mention</td><td>&nbsp;</td></tr>
+      </tbody>
+    </table>
+    <p class="note">We read every report ourselves before we award anything, so points can take a few days. A quest
+      stays open after its first finisher: a second class or a different setup still teaches us something.</p>
+
+    <h2 id="open">Open quests</h2>
+    <div class="cards" id="quests"><p class="note">Loading the quests…</p></div>
+
+    <section id="quests-done" hidden>
+      <h2>Finished quests</h2>
+      <div class="cards"></div>
+    </section>
+
+    <h2 id="hall-of-supporters">Hall of supporters</h2>
+    <div id="hall"><p class="note">Loading…</p></div>
+
+    <h2 id="honorable-mentions">Honorable mentions</h2>
+    <div id="mentions"><p class="note">Loading…</p></div>
+
+    <div class="callout">
+      <p><strong>The Hall shows your GitHub name and nothing else,</strong> and only if you tick the box. No character
+        names, ever. Want off the list? Say so on your issue and we take you off.
+        <a href="privacy.html#hall">More on your data</a>.</p>
+      <p>Points are thanks, not currency: nothing to buy, nothing in game. Testing without a GitHub account? Send the
+        report to whoever asked you, and tell them the name you'd like us to use.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">source</a></p>
+      <p>Designed, directed and play-tested by Yolt Labs, with most of the code and text written with Claude, Anthropic's AI.
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters#how-its-made">How it's made</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>

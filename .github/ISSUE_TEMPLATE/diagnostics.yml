@@ -1,14 +1,32 @@
 name: Diagnostics
-description: The report we asked you for, with Hard Counters: Diagnostics loaded. Nothing to write.
+description: The report we asked you for, or a playtest quest you finished, with Hard Counters: Diagnostics loaded.
 labels: ["diagnostics"]
 body:
   - type: markdown
     attributes:
       value: |
         Thanks for testing! Load **Hard Counters: Diagnostics** (tick it in the Packs tab), play the bit we asked
-        about, then copy the text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
+        about or a [playtest quest](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html), then copy the
+        text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
         [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it holds
         before you post: everything here is public.
+  # The quest list must match site/data/quests.json's open quests: tests/site/quests.test.mjs checks it.
+  - type: dropdown
+    id: quest
+    attributes:
+      label: Which playtest quest?
+      description: Pick none if we asked you for a check by name.
+      options:
+        - "None: a check we asked for"
+        - "Q-1 Saddle up"
+        - "Q-2 Need for speed"
+        - "Q-3 Home, sweet hearth"
+        - "Q-4 Frequent flyer"
+        - "Q-5 Leap of faith"
+        - "Q-6 Shapeshifter"
+        - "Q-7 Back from the dead"
+        - "Q-8 Into the deep"
+      default: 0
   - type: input
     id: check
     attributes:
@@ -26,8 +44,15 @@ body:
     id: version
     attributes:
       label: Hard Counters version
-      placeholder: 0.5.0-beta2
+      placeholder: 0.5.0-beta6
   - type: textarea
     id: notes
     attributes:
       label: Anything you noticed while playing it (optional)
+  - type: checkboxes
+    id: hall
+    attributes:
+      label: Hall of supporters
+      description: If this report earns points, we can list your GitHub name in the Hall of supporters. Nothing else about you goes there.
+      options:
+        - label: List me in the Hall of supporters

@@ -147,6 +147,21 @@ details pre { margin: 0; padding: 12px; overflow: auto; max-height: 420px; borde
 .prose { max-width: 720px; }
 .prose li { margin: 4px 0; }
 
+/* quests and the Hall of supporters (quests.html) */
+.quest .quest-id { margin: 0 0 4px; font-family: var(--mono); font-size: 0.85rem; color: var(--accent); }
+.quest .stop { border-left: 3px solid var(--bad-border); background: var(--bad-bg); padding: 6px 10px; border-radius: 0 6px 6px 0; }
+.quest .why { color: var(--muted); font-size: 0.95rem; }
+.quest .first { font-weight: 600; }
+.quest.done { opacity: 0.8; }
+table.hall { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+table.hall th, table.hall td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+table.hall th { color: var(--muted); font-weight: 600; font-size: 0.9rem; background: var(--surface-2); }
+table.hall tbody tr:last-child td { border-bottom: none; }
+table.hall td:nth-child(2) { font-weight: 600; }
+table.points { max-width: 720px; }
+.mentions { padding-left: 1.2em; }
+.mentions li { margin: 4px 0; }
+
 /* footer: painted in Yolt Labs' colours (yoltlabs.com), a dedication. It stays dark in both themes, a floor under
    the page; the line on top runs from the page's gold into Yolt's coral and green so the two meet without a seam. */
 .site-footer {
