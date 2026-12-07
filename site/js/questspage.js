@@ -52,7 +52,9 @@ function questCard(q, first, reports) {
   if (open) {
     const tally = reports ? (reports === 1 ? "1 report so far" : `${reports} reports so far`) : "No report yet: be the first";
     foot.append(el("p", { class: "tally" }, tally, first ? " · first to finish: " : null, first ? person(first) : null));
-    foot.append(el("a", { class: "button secondary", href: DIAG_FORM }, "Turn it in"));
+    // the issue's title comes filled in, so the player has none to think up
+    const form = `${DIAG_FORM}&title=${encodeURIComponent(`Quest turn-in: ${q.id} ${q.title}`)}`;
+    foot.append(el("a", { class: "button secondary", href: form }, "Turn it in"));
   }
   if (foot.children.length) body.append(foot);
   card.append(body);

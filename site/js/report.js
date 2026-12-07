@@ -1,7 +1,7 @@
 // The report helper page: paste, decode in the browser (hcreport.js), show what the report holds, then copy it and
-// open a GitHub form. Nothing is sent anywhere; the forms get only the player's note and the version in the link
+// open a GitHub form. Nothing is sent anywhere; the forms get only a title, the player's note and the version in the link
 // (a report is far longer than a link can carry, so the player pastes it).
-import { decodeReport, summarize, ReportError } from "./hcreport.js";
+import { decodeReport, summarize, issueTitle, ReportError } from "./hcreport.js";
 import { fromReport } from "./quests.js";
 
 const REPO = "https://github.com/ibourlakos-yolt/wow-hard-counters";
@@ -120,10 +120,9 @@ async function copy() {
 function formLink(template) {
   const b = current.body;
   const p = new URLSearchParams({ template });
-  if (template === "bug.yml" && b.note) {
-    p.set("title", b.note.length > 80 ? b.note.slice(0, 77) + "..." : b.note);
-    p.set("what", b.note);
-  }
+  // the title is always filled in: nobody should have to think one up to post a report
+  p.set("title", issueTitle(template, b));
+  if (template === "bug.yml" && b.note) p.set("what", b.note);
   if (b.hc) p.set("version", String(b.hc));
   return `${REPO}/issues/new?${p}`;
 }

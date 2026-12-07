@@ -1,5 +1,6 @@
 name: Bug report
 description: Something in Hard Counters doesn't work or shows a wrong number.
+title: "Bug report"
 labels: ["bug"]
 body:
   - type: markdown

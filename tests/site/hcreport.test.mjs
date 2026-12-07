@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  adler32, base64Decode, cborDecode, decodeReport, findReport, summarize, ReportError,
+  adler32, base64Decode, cborDecode, decodeReport, findReport, summarize, issueTitle, ReportError,
 } from "../../site/js/hcreport.js";
 
 const fixture = (name, ext) => readFile(new URL(`./fixtures/${name}.${ext}`, import.meta.url), "utf8");
@@ -44,6 +44,28 @@ test("a quest turn-in names its quests, in the order they were accepted, with wh
   assert.deepEqual(body.quests[1].seen, { "hctravel:taxi": 1, "hc:money": 3 });
   const lines = summarize(body).map((l) => l.text);
   assert.ok(lines.includes("Playtest quests you accepted: Q-9, Q-12 (and how often each tracker fired since: counts only)"));
+});
+
+// GitHub won't post an issue without a title: the checker's link always carries one, and each form has a default
+test("the issue's title is filled in: the note, the quests, or what kind of report it is", async () => {
+  const quest = (await decodeReport(await fixture("quest", "txt"))).body;
+  assert.equal(issueTitle("diagnostics.yml", quest), `Quest turn-in: Q-9, Q-12 (${quest.hc}, mage)`);
+  assert.equal(issueTitle("bug.yml", quest), `Bug report (${quest.hc}, mage)`);
+  const full = (await decodeReport(await fixture("full", "txt"))).body;
+  assert.equal(issueTitle("bug.yml", full), full.note.length > 80 ? full.note.slice(0, 77) + "..." : full.note);
+  assert.equal(issueTitle("diagnostics.yml", full), `Diagnostics report (${full.hc}, mage)`);
+  assert.equal(issueTitle("bug.yml", { note: "x".repeat(200) }).length, 80);
+  assert.equal(issueTitle("bug.yml", { note: "   " }), "Bug report");
+  assert.equal(issueTitle("diagnostics.yml", {}), "Diagnostics report");
+  assert.equal(issueTitle("diagnostics.yml", null), "Diagnostics report");
+  // only what looks like a quest number goes into a link, once each, six at most
+  const odd = { hc: "0.5.0", who: { class: "<b>" }, quests: [{ id: "Q-3" }, { id: "Q-3" }, { id: "<script>" }, null, { id: "Q-0" },
+    ...[11, 12, 13, 14, 15, 16, 17].map((n) => ({ id: `Q-${n}` }))] };
+  assert.equal(issueTitle("diagnostics.yml", odd), "Quest turn-in: Q-3, Q-11, Q-12, Q-13, Q-14, Q-15 (0.5.0)");
+  for (const file of [".github/ISSUE_TEMPLATE/bug.yml", ".github/ISSUE_TEMPLATE/diagnostics.yml", ".github/DISCUSSION_TEMPLATE/feedback.yml"]) {
+    const form = await readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+    assert.match(form, /^title: "[^"]{8,}"\s*$/m, `${file} needs a default title`);
+  }
 });
 
 test("a report wrapped over several lines still decodes", async () => {
