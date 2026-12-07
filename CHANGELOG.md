@@ -3,7 +3,7 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## Next
+## 0.5.0-beta6 (2026-12-07)
 
 ### Boards
 - **Edit mode lasts through a fight.** A board you're editing stays in edit mode when combat starts, so you can
