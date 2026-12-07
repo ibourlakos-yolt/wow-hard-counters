@@ -34,27 +34,32 @@
       </div>
     </section>
 
-    <aside class="egg" aria-label="The quest log in the game">
+    <!-- Everything with class "log-only" speaks of the game's quest log (/hc quests). It stays hidden until a
+         release has the log: quests.json "logSince" names that version, and questspage.js then shows these. -->
+    <aside class="egg log-only" aria-label="The quest log in the game" hidden>
       <span class="quest-mark" aria-hidden="true">!</span>
       <div>
-        <p><strong>Psst. There is a quest log hidden inside Hard Counters.</strong> In any version newer than
-          0.5.0-beta6, type <code>/hc quests</code>. Accept a quest there and your report names it by itself: no
+        <p><strong>Hard Counters has a quest log of its own.</strong> From version <span class="log-since"></span>
+          on, type <code>/hc quests</code> in the game. Accept a quest there and your report names it by itself: no
           quest to pick in the form, and no way to pick the wrong one.</p>
-        <p class="note">The tab stays once you've found it. <code>/hc quests hide</code> puts it away.</p>
+        <p class="note">The tab isn't there until you open it once; then it stays. <code>/hc quests hide</code> puts
+          it away.</p>
       </div>
     </aside>
 
     <h2 id="how">How to turn one in</h2>
     <ol class="prose">
       <li>In the game's Hard Counters window, open the <strong>Packs</strong> tab and tick what the quest needs.
-        <strong>Diagnostics</strong> is on in every beta.</li>
-      <li>Play the quest. With the quest log: <strong>Accept</strong> it first, play, then <strong>Turn in</strong>.
-        Without it: just play.</li>
+        <strong>Diagnostics</strong> is on in every beta. A pack's trackers start switched off: switch on the one
+        the quest is about (the <strong>Explorer</strong> tab, under Trackers), or put its board on your screen.</li>
+      <li>Play the quest.<span class="log-only" hidden> With the quest log: <strong>Accept</strong> it first, play,
+        then <strong>Turn in</strong>.</span></li>
       <li>Open the <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>) and copy the report: click
         in the box, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
       <li><a href="report.html">Check it</a>, then open the
         <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics
-        form</a> and paste. Pick the quests there if you didn't accept them in the game. Where a quest says
+        form</a> and paste. Pick the quests there<span class="log-only" hidden> if you didn't accept them in the
+        game</span>. Where a quest says
         <strong>Tell us</strong>, answer under <strong>What did you see?</strong>; a screenshot helps (drag it into
         the box). Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
     </ol>
@@ -102,8 +107,8 @@
       </details>
       <details>
         <summary>How much one report can carry</summary>
-        <p>One report can turn in several quests: up to five accepted in the quest log, or as many as you pick in the
-          form. The report itself is capped at 24,000 characters. When it would be longer it leaves out its oldest
+        <p>One report can turn in several quests: as many as you pick in the form<span class="log-only" hidden>, or
+          up to five accepted in the game's quest log</span>. The report itself is capped at 24,000 characters. When it would be longer it leaves out its oldest
           and least useful parts and says <strong>Shortened to fit</strong>; a turn-in keeps the part a quest is
           judged by the longest. A whole GitHub issue holds about 65,000 characters, so the report and your notes
           fit. Screenshots are attachments and don't count.</p>

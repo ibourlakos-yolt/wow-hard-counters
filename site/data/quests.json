@@ -1,5 +1,6 @@
 {
-  "version": 3,
+  "version": 4,
+  "logSince": "",
   "categories": [
     { "id": "first-steps", "title": "First steps", "blurb": "New to Hard Counters, or just updated? These need nothing but a look around." },
     { "id": "boards", "title": "Boards and tiles", "blurb": "Make boards, put numbers on them, change how they look and count." },
@@ -13,7 +14,7 @@
   "quests": [
     {
       "id": "Q-9", "category": "on-the-road", "title": "Saddle up", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "Any character with a mount",
       "why": "We have never seen a mount's speed on Forever. Traveler guesses at it, and the guess decides what counts as Mounted.",
       "steps": [
@@ -24,7 +25,7 @@
     },
     {
       "id": "Q-10", "category": "on-the-road", "title": "Need for speed", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "A rogue, druid or hunter, or anyone with a Swiftness Potion",
       "why": "Traveler doesn't count speed boosts yet. Your report shows us what a boost looks like to an addon.",
       "steps": [
@@ -34,7 +35,7 @@
     },
     {
       "id": "Q-11", "category": "on-the-road", "title": "Home, sweet hearth", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "Anyone",
       "why": "A hearth or a teleport should count as instant travel, not as thousands of yards walked.",
       "steps": [
@@ -44,7 +45,7 @@
     },
     {
       "id": "Q-12", "category": "on-the-road", "title": "Frequent flyer", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 5, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 5, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance", "hctravel:flights"],
       "who": "Anyone who knows two flight masters",
       "why": "Flights should count once each, with the time in the air under Flight paths. Never seen in game yet.",
       "steps": [
@@ -54,7 +55,7 @@
     },
     {
       "id": "Q-13", "category": "on-the-road", "title": "Leap of faith", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "A mage or a warrior",
       "why": "A Blink or a Charge moves you without walking. We want to see it counted as instant travel, not as a jump.",
       "steps": [
@@ -64,7 +65,7 @@
     },
     {
       "id": "Q-14", "category": "on-the-road", "title": "Shapeshifter", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "A druid with Travel or Aquatic Form, or a shaman with Ghost Wolf",
       "why": "Travel forms should count as Travel form, not as Running. Nobody has tried it with Traveler on.",
       "steps": [
@@ -74,7 +75,7 @@
     },
     {
       "id": "Q-19", "category": "danger", "title": "Back from the dead", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "A normal character, never a Hardcore one",
       "stop": "Never on a Hardcore character. Don't accept a resurrection from another player for this quest.",
       "why": "Corpse runs should be counted once, with the yards back to your body. We have seen them only in one tester's report.",
@@ -86,7 +87,7 @@
     },
     {
       "id": "Q-20", "category": "danger", "title": "Into the deep", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 15, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 15, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "Anyone in a 5-player dungeon",
       "why": "Inside dungeons the game hides your position, so Traveler estimates the distance, and the dungeon records itself as a run.",
       "steps": [
@@ -140,7 +141,7 @@
     },
     {
       "id": "Q-16", "category": "farming", "title": "Loot goblin", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 15, "needs": ["diagnostics", "farmer"],
+      "rev": 1, "minutes": 15, "needs": ["diagnostics", "farmer"], "trackers": ["hcfarm:ledger", "hcfarm:loot"],
       "who": "Anyone who loots and sells",
       "why": "Gold and loot numbers are the heart of Hard Counters. They must move at once and count only what they say.",
       "steps": [
@@ -151,7 +152,7 @@
     },
     {
       "id": "Q-17", "category": "farming", "title": "Gone fishing", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 20, "needs": ["diagnostics", "farmer"],
+      "rev": 1, "minutes": 20, "needs": ["diagnostics", "farmer"], "trackers": ["hcfarm:fishing"],
       "who": "Anyone with a fishing pole",
       "why": "Farmer's Fishing basket counts casts, catches and the wait for a bite. It has seen one angler so far.",
       "steps": [
@@ -227,7 +228,7 @@
     },
     {
       "id": "Q-15", "category": "on-the-road", "title": "Hopscotch", "status": "open", "proof": "report",
-      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"], "trackers": ["hctravel:distance"],
       "who": "Anyone",
       "why": "Jumps and falls are counted from the spacebar and the ground. Water and mid-air presses mustn't count.",
       "steps": [
@@ -237,7 +238,7 @@
     },
     {
       "id": "Q-25", "category": "alts-runs", "title": "Family business", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 10, "needs": ["diagnostics", "farmer"],
+      "rev": 1, "minutes": 10, "needs": ["diagnostics", "farmer"], "trackers": ["hcfarm:ledger"],
       "who": "Anyone with an alt that has run Hard Counters",
       "why": "Mail between your characters counts on both sides, and account-wide tiles add your characters up.",
       "steps": [
@@ -271,7 +272,7 @@
     },
     {
       "id": "Q-23", "category": "character", "title": "School's in", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 8, "needs": ["diagnostics", "stats"],
+      "rev": 1, "minutes": 8, "needs": ["diagnostics", "stats"], "trackers": ["hcstats:spell"],
       "who": "A mage, warlock, priest, shaman or druid",
       "why": "Spell power and crit can differ by school. We have checked it only on classes that barely cast.",
       "steps": [
@@ -282,7 +283,7 @@
     },
     {
       "id": "Q-24", "category": "character", "title": "Blessed", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 4, "needs": ["diagnostics", "stats"],
+      "rev": 1, "minutes": 4, "needs": ["diagnostics", "stats"], "trackers": ["hcstats:spell"],
       "who": "A mana user with a paladin's Blessing of Wisdom or a shaman's Mana Spring nearby",
       "why": "Those two buffs raise mana regen in a way the game reports differently from gear.",
       "steps": [

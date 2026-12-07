@@ -61,6 +61,37 @@ describe("playtest quests", function()
     end, seen())
   end)
 
+  -- Core/QuestData.lua is written from site/data/quests.json by tools\gen-quests.ps1. This is what stops a release
+  -- from shipping a stale copy: it runs with every other spec, here and in CI.
+  it("ships the site's list: QuestData.lua says what quests.json says (else run tools\\gen-quests.ps1)", function()
+    local site = require("json").decode(require("files").read("site/data/quests.json"))
+    local function game(text) return (text:gsub("\226\150\184", ">")) end   -- the menu arrow, as the generator writes it
+    local function list(t)
+      local out = {}
+      for i, v in ipairs(t or {}) do out[i] = game(v) end
+      return out
+    end
+    UI.with(function(ctx)
+      local data = ctx.hc.QuestData
+      assert.are.equal(site.version, data.version)
+      assert.are.same(site.categories, data.categories)
+      table.sort(site.quests, function(a, b) return tonumber(a.id:sub(3)) < tonumber(b.id:sub(3)) end)
+      assert.are.equal(#site.quests, #data.quests)
+      for i, want in ipairs(site.quests) do
+        local got = data.quests[i]
+        local expected = { id = want.id, category = want.category, title = game(want.title), status = want.status,
+          rev = want.rev or 1 }
+        if want.status ~= "retired" then
+          expected.proof, expected.minutes = want.proof, want.minutes
+          expected.who, expected.why, expected.stop = game(want.who), game(want.why), want.stop and game(want.stop)
+          expected.needs, expected.steps = list(want.needs), list(want.steps)
+          expected.trackers = want.trackers and #want.trackers > 0 and list(want.trackers) or nil
+        end
+        assert.are.same(expected, got, want.id)
+      end
+    end, seen())
+  end)
+
   it("hides the quest log until /hc quests finds it, and hides it again on /hc quests hide", function()
     UI.with(function(ctx)
       local ns = ctx.hc
@@ -71,8 +102,14 @@ describe("playtest quests", function()
       local main = _G.HardCountersMain
       assert.is_false(Q.Found())
       assert.is_false(contains(main.sideList, "quests"))
-      assert.is_false(Win.Show("quests", true))                -- nothing to select while it is hidden
       for _, c in ipairs(ns.SlashList()) do assert.are_not.equal("quests", c.name) end
+      -- reading and drawing wrote nothing: a player who never touches the quests has none of it saved
+      ns.BuildReport({})
+      ctx.env:fire("PLAYER_LOGOUT")
+      assert.is_nil(ns.globalSettings.quests)
+      Win.Show("quests", false)                                -- (hiding a hidden tab finds nothing)
+      assert.is_false(Q.Found())
+      assert.is_false(Win.IsShown("quests"))
 
       _G.SlashCmdList.HARDCOUNTERS("quests")
       assert.is_true(Q.Found())
@@ -92,6 +129,27 @@ describe("playtest quests", function()
       assert.is_false(contains(main.sideList, "quests"))
       assert.is_false(Win.IsShown("quests"))
       assert.are_not.equal("quests", Win.Selected())
+    end, seen())
+  end)
+
+  -- (the user, 2026-12-08) it is a secret only until the player reads what they would read anyway: asking for the
+  -- tab by any road finds it, and its tutorial never runs over another tab
+  it("is found by asking for it: its tutorial by name opens the tab, with the one line", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Win, Q = ns.Windows, ns.Quests
+      local lines = capture()
+      ctx.env:advance(3)
+      Win.ShowMain(true)
+      assert.is_false(Q.Found())
+      assert.is_true(ns.Help.TutorialByName("quest log"))
+      assert.is_true(Q.Found())
+      assert.is_true(Win.IsShown("quests"))
+      assert.are.equal("quests", Win.Selected())
+      assert.truthy(has(lines, "You found the quest log"))
+      local mode, cur = ns.Help.State()
+      assert.are.equal("tour", mode); assert.are.equal("quests", cur)
+      ns.Help.Hide()
     end, seen())
   end)
 
@@ -189,6 +247,101 @@ describe("playtest quests", function()
       ctx.hc.ShowQuests()
       ctx.hc.QuestLog.Select(travel)
       assert.truthy(ctx.hc.QuestLog.Content().text:GetText():find("Not loaded now: Traveler", 1, true))
+    end, seen())
+  end)
+
+  it("warns when a tracker the quest needs is switched off (a pack's trackers start off)", function()
+    UI.with(function(ctx)
+      if not ctx.farmer then return end
+      local ns = ctx.hc
+      local Q = ns.Quests
+      local fishing
+      for _, q in ipairs(ns.QuestData.quests) do
+        if q.status == "open" and contains(q.trackers or {}, "hcfarm:fishing") then fishing = q.id; break end
+      end
+      assert.truthy(fishing)
+      ctx.HC:SetTrackerOn("hcfarm:fishing", false)
+      assert.are.same({ "Fishing" }, Q.TrackersOff(fishing))
+      ns.ShowQuests()
+      ns.QuestLog.Select(fishing)
+      local text = ns.QuestLog.Content().text
+      assert.truthy(text:GetText():find("Switched off now: Fishing", 1, true))
+      ctx.HC:SetTrackerOn("hcfarm:fishing", true)
+      assert.are.same({}, Q.TrackersOff(fishing))
+      ns.QuestLog.Refresh()
+      assert.is_nil(text:GetText():find("Switched off now", 1, true))
+      -- a tracker whose pack isn't loaded is the pack's line, not this one
+      local travel
+      for _, q in ipairs(ns.QuestData.quests) do
+        if contains(q.trackers or {}, "hctravel:distance") then travel = q.id; break end
+      end
+      assert.are.same({}, Q.TrackersOff(travel))
+    end, seen())
+  end)
+
+  it("shows an accepted quest the list doesn't have: one that retired, one newer than this version", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Q, Log = ns.Quests, ns.QuestLog
+      local old
+      for _, q in ipairs(ns.QuestData.quests) do if q.status == "open" then old = q; break end end
+      assert.is_true(Q.Accept(old.id))
+      -- the quest retires in a later version: only its number, category and title are left in the list
+      local title = old.title
+      for k in pairs(old) do if k ~= "id" and k ~= "category" and k ~= "title" then old[k] = nil end end
+      old.status, old.rev = "retired", 1
+      _G.SlashCmdList.HARDCOUNTERS("quests accept Q-999")
+      ns.ShowQuests()                                           -- (it used to throw here, on the retired quest's text)
+      assert.are.same({}, ctx.env.errors)
+      local f = Log.Content()
+      assert.are.equal(old.id, Log.Current())                   -- the oldest accepted quest opens first
+      assert.truthy(f.text:GetText():find("has retired", 1, true))
+      assert.are.equal(title, f.qTitle:GetText())
+      local rows, found = Log.Rows(), {}
+      for i = 1, f.rowCount do if rows[i].questId then found[#found + 1] = rows[i].questId end end
+      assert.are.equal(old.id, found[1])                        -- both lead the list, in a group of their own
+      assert.are.equal("Q-999", found[2])
+      assert.truthy(f.count:GetText():find("2 of 5 accepted", 1, true))
+      Log.Select("Q-999")
+      assert.are.equal("Q-999", f.qTitle:GetText())
+      assert.truthy(f.text:GetText():find("isn't in this version's list", 1, true))
+      assert.is_true(f.sent.hcEnabled)
+      click(f.sent)
+      assert.is_nil(Q.State("Q-999"))
+      assert.truthy(Q.Done("Q-999"))
+      -- and from chat
+      _G.SlashCmdList.HARDCOUNTERS("quests sent " .. old.id:lower())
+      assert.are.equal(0, #Q.Accepted())
+      assert.are.equal("retired", Q.State(old.id))
+      assert.are.same({}, ctx.env.errors)
+    end, seen())
+  end)
+
+  it("leaves polling sources out of what fired since: they count time, not things done", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local n = { poll = 10, event = 1 }
+      ns.SourceStats = function()
+        return { { id = "x:position", mode = "poll", events = n.poll }, { id = "x:taxi", mode = "hook", events = n.event } }
+      end
+      assert.is_true(ns.Quests.Accept("Q-1"))
+      n.poll, n.event = 2410, 2
+      local _, body = ns.BuildReport({})
+      assert.are.same({ ["x:taxi"] = 1 }, body.quests[1].seen)
+    end, seen())
+  end)
+
+  it("builds the report even when the quests fail, and says so in its warnings", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      assert.is_true(ns.Quests.Accept("Q-1"))
+      ns.Quests.Stamp = function() error("boom") end
+      local str, body = ns.BuildReport({})
+      assert.truthy(str:match("^!HCReport:1!"))
+      assert.is_nil(body.quests)
+      local said = false
+      for _, w in ipairs(body.warn) do if tostring(w[4]):find("the report's quests failed", 1, true) then said = true end end
+      assert.is_true(said)
     end, seen())
   end)
 

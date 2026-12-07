@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   POINTS, MAX_PER_QUEST, RANKS, rank, check, tally, halls, firstBy, reportsBy, fromReport, byQuest, byCategory, formOrder,
+  logSince,
 } from "../../site/js/quests.js";
 import { summarize } from "../../site/js/hcreport.js";
 
@@ -245,4 +246,35 @@ test("the award rules: the team doesn't score, caps per quest, one report one pe
 
   const late = [award({ handle: "a", kind: "new", quest: "Q-1", date: "2026-12-09" }), award({ handle: "b", kind: "new", quest: "Q-1", first: true, date: "2026-12-10" })];
   assert.ok(errs(late).some((e) => e.includes("first goes to the earliest award")));
+
+  // an unnamed player's one report may cover several quests; it still can't also score for a named person
+  const unnamed = [award({ anon: true, kind: "new", quest: "Q-1", report: "0a1b2c3d" }), award({ anon: true, kind: "confirm", quest: "Q-10", report: "0a1b2c3d" })];
+  assert.deepEqual(errs(unnamed), []);
+  assert.ok(errs([...unnamed, award({ handle: "b", kind: "confirm", quest: "Q-3", report: "0a1b2c3d" })])
+    .some((e) => e.includes("already earned points for someone else")));
+});
+
+test("a quest may name the trackers it needs, and the page speaks of the game's quest log only once a release has it", () => {
+  const withTrackers = (trackers) => check({ ...QUESTS, quests: [quest("Q-1", "roads", "open", { trackers })] }, none);
+  assert.deepEqual(withTrackers(["hcfarm:fishing", "hctravel:distance"]), []);
+  for (const bad of [[], ["Fishing"], "hcfarm:fishing", ["hcfarm:"], [7]]) {
+    assert.ok(withTrackers(bad).some((e) => e.includes("trackers must list")), JSON.stringify(bad));
+  }
+  assert.equal(logSince(QUESTS), "");
+  assert.equal(logSince({ ...QUESTS, logSince: "" }), "");
+  assert.equal(logSince({ ...QUESTS, logSince: " 0.5.0-beta7 " }), "0.5.0-beta7");
+  assert.deepEqual(check({ ...QUESTS, logSince: "0.5.0-beta7" }, none), []);
+  assert.ok(check({ ...QUESTS, logSince: 7 }, none).some((e) => e.includes("logSince")));
+});
+
+// the page: nothing of /hc quests shows until quests.json names the version that has it
+test("the Quests page keeps every word about the in-game log behind logSince", async () => {
+  const page = await read("site/quests.html");
+  for (const m of page.matchAll(/<[^>]*>[^<]*\/hc quests[^<]*/g)) {
+    const before = page.slice(0, m.index);
+    const open = before.lastIndexOf('class="egg log-only"');
+    assert.ok(open >= 0 && before.indexOf("</aside>", open) < 0, `"/hc quests" outside the log-only block: ${m[0].slice(0, 60)}`);
+  }
+  assert.match(page, /<aside class="egg log-only"[^>]*hidden>/);
+  for (const m of page.matchAll(/class="log-only"[^>]*>/g)) assert.match(m[0], /hidden/);
 });

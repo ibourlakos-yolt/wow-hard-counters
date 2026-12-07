@@ -16,7 +16,7 @@ body:
     id: quest
     attributes:
       label: Which playtest quests?
-      description: Every quest this report covers. Skip it if you accepted them in the game's quest log (the report then names them itself), or if we asked you for a check by name.
+      description: Every quest this report covers. Skip it if the report names its quests itself (Check your report says so), or if we asked you for a check by name.
       multiple: true
       options:
         - "Q-1 Settling in"

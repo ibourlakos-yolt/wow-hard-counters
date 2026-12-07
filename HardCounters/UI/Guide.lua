@@ -307,7 +307,7 @@ local PAGES = {
       item(L["Load Diagnostics, play the bit we asked about, copy the report as above, and use Send diagnostics on the site: say which check, paste, done."]),
       head(L["Playtest quests"]),
       item(L["The site's Quests page lists short things to play that we can't check by ourselves: a mount, a flight, a dungeon. Play one and send the report as above. Reports that teach us something earn points and a place in the Hall of supporters."]),
-      item(L["Rumour has it Hard Counters keeps a quest log of its own. They say its command starts with /hc q."]),
+      item(L["Hard Counters has a quest log of its own: type /hc quests. Accept a quest there, play it, and your report names the quest by itself. The tab is not there until you open it once; then it stays."]),
       head(L["No GitHub account?"]),
       item(L["The site's forms post on GitHub, which needs a free account. If you'd rather not, leave a comment on the Hard Counters page on CurseForge, or send the report to whoever asked you for it."]),
       head(L["What a report holds"]),

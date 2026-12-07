@@ -45,18 +45,31 @@ local function head(s) return "\n" .. HEAD .. s .. "|r" end
 -- The chosen quest, as text for the parchment
 ---------------------------------------------------------------------------
 
+-- an accepted quest this version's list doesn't have (taken from chat by its number: newer than the addon)
+local function unknownDetail()
+  return INK .. L["This quest isn't in this version's list: it is newer than your Hard Counters. Its objectives are on the site's Quests page. Your report names it all the same."] .. "|r"
+end
+
 local function detail(q)
   local state = Q.State(q.id)
-  local out = { INK .. L[q.why] .. "|r" }
-  out[#out + 1] = head(L["Objectives"])
-  for i, s in ipairs(q.steps or {}) do out[#out + 1] = format("%s%d. %s|r", INK, i, L[s]) end
+  local retired = q.status == "retired"
+  local out = {}
+  -- (a retired quest keeps only its number and title in the list: every other field may be missing)
+  if q.why then out[#out + 1] = INK .. L[q.why] .. "|r" end
+  if retired then
+    out[#out + 1] = INK .. L["This quest has retired: we know enough. Played it already? Turn it in all the same: what it shows still counts, in the Hall of legends."] .. "|r"
+  end
+  if #(q.steps or {}) > 0 then
+    out[#out + 1] = head(L["Objectives"])
+    for i, s in ipairs(q.steps) do out[#out + 1] = format("%s%d. %s|r", INK, i, L[s]) end
+  end
   if q.stop then out[#out + 1] = "\n" .. WARN .. L["Stop:"] .. " " .. L[q.stop] .. "|r" end
-  if state ~= "soon" then
+  if state ~= "soon" and not retired then
     out[#out + 1] = head(L["How we'll know"])
     out[#out + 1] = INK .. L[PROOF[q.proof] or PROOF.both] .. "|r"
-    local needs = Q.Needs(q.id)
+    local needs, off = Q.Needs(q.id), Q.TrackersOff(q.id)
+    if #needs > 0 or #off > 0 then out[#out + 1] = head(L["You'll need"]) end
     if #needs > 0 then
-      out[#out + 1] = head(L["You'll need"])
       out[#out + 1] = INK .. format(L["%s, ticked in the Packs tab."], table.concat(needs, ", ")) .. "|r"
       local missing = Q.Missing(q.id)
       if #missing > 0 then
@@ -64,7 +77,12 @@ local function detail(q)
           table.concat(missing, ", ")) .. "|r"
       end
     end
+    if #off > 0 then
+      out[#out + 1] = WARN .. format(L["Switched off now: %s. Switch it on in the Explorer, under Trackers, or the report can't show this quest."],
+        table.concat(off, ", ")) .. "|r"
+    end
   end
+  if retired then return table.concat(out, "\n") end
   out[#out + 1] = head(L["Rewards"])
   out[#out + 1] = INK .. format(L["%d points if it teaches us something new, %d if it confirms it on another class or setup, %d for a bug we can see. And your name in the Hall of supporters, if you want it there."],
     Q.POINTS.new, Q.POINTS.confirm, Q.POINTS.bug) .. "|r"
@@ -83,7 +101,7 @@ end
 local function meta(q)
   local parts = { q.id }
   if q.minutes then parts[#parts + 1] = format(L["about %d minutes"], q.minutes) end
-  parts[#parts + 1] = L[q.who]
+  if q.who then parts[#parts + 1] = L[q.who] end
   return table.concat(parts, "  ·  ")
 end
 
@@ -197,58 +215,83 @@ local function row(f, i)
   r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
   r:SetScript("OnClick", function(self) if self.questId then show(self.questId) end end)
   Wd.RichTip(r, function(self)
-    local q = self.questId and Q.Get(self.questId)
-    if not q then return nil end
-    return { title = q.id .. " " .. L[q.title], text = L[q.who], click = L["Click to read it."] }
+    if not self.questId then return nil end
+    local q = Q.Get(self.questId)
+    return { title = q and (q.id .. " " .. L[q.title]) or self.questId, text = q and q.who and L[q.who] or nil,
+      click = L["Click to read it."] }
   end)
   rows[i] = r
   return r
 end
 
+--- The accepted quests the list's categories don't show: one that retired since, or one taken from chat by a
+--- number this version doesn't know. They get a group of their own, first, so each can be read, abandoned or
+--- turned in.
+local function elsewhere()
+  local out = {}
+  for _, e in ipairs(Q.Accepted()) do
+    local status = e.quest and e.quest.status
+    if status ~= "open" and status ~= "soon" then out[#out + 1] = e end
+  end
+  return out
+end
+
 local function fillList(f)
   local n, y = 0, 4
-  for _, g in ipairs(Q.ByCategory()) do
+  local function header(text)
     n = n + 1
     local r = row(f, n)
     r.questId = nil
     r.icon:Hide()
     r.label:SetPoint("LEFT", 6, 0)
-    r.label:SetText("|cffffd200" .. L[g.category.title] .. "|r")
+    r.label:SetText("|cffffd200" .. text .. "|r")
     r:EnableMouse(false)
     r:UnlockHighlight()
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -(y + HEAD_H - ROW_H))
     r:Show()
     y = y + HEAD_H
-    for _, q in ipairs(g.quests) do
-      n = n + 1
-      r = row(f, n)
-      local state = Q.State(q.id) or "available"
-      r.questId = q.id
-      r.state = state
-      r.icon:SetTexture(ICON[state] or ICON.available)
-      if r.icon.SetDesaturated then r.icon:SetDesaturated(state == "soon") end
-      r.icon:SetAlpha(state == "soon" and 0.5 or 1)
-      r.icon:Show()
-      r.label:SetPoint("LEFT", 24, 0)
-      local tint = TINT[state] or TINT.available
-      r.label:SetTextColor(tint[1], tint[2], tint[3])
-      r.label:SetText(L[q.title])
-      r:EnableMouse(true)
-      if q.id == current then r:LockHighlight() else r:UnlockHighlight() end
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 0, -y)
-      r:Show()
-      y = y + ROW_H
-    end
+  end
+  local function quest(id, title, state)
+    n = n + 1
+    local r = row(f, n)
+    r.questId = id
+    r.state = state
+    r.icon:SetTexture(ICON[state] or ICON.available)
+    if r.icon.SetDesaturated then r.icon:SetDesaturated(state == "soon") end
+    r.icon:SetAlpha(state == "soon" and 0.5 or 1)
+    r.icon:Show()
+    r.label:SetPoint("LEFT", 24, 0)
+    local tint = TINT[state] or TINT.available
+    r.label:SetTextColor(tint[1], tint[2], tint[3])
+    r.label:SetText(title)
+    r:EnableMouse(true)
+    if id == current then r:LockHighlight() else r:UnlockHighlight() end
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r:Show()
+    y = y + ROW_H
+  end
+  local extra = elsewhere()
+  if #extra > 0 then
+    header(L["Accepted, not in the list"])
+    for _, e in ipairs(extra) do quest(e.id, e.quest and L[e.quest.title] or e.id, "accepted") end
+  end
+  for _, g in ipairs(Q.ByCategory()) do
+    header(L[g.category.title])
+    for _, q in ipairs(g.quests) do quest(q.id, L[q.title], Q.State(q.id) or "available") end
   end
   for i = n + 1, #rows do rows[i]:Hide() end
   f.rowCount, f.listHeight = n, y + 4
   f.listChild:SetSize(LEFT_W, max(f.listHeight, 1))
 end
 
+--- A quest the log can show: one in this version's list, or one that is accepted (whatever its number).
+local function known(id) return id ~= nil and (Q.Get(id) ~= nil or Q.State(id) == "accepted") end
+
 local function firstQuest()
-  for _, e in ipairs(Q.Accepted()) do if e.quest then return e.id end end
+  local accepted = Q.Accepted()
+  if accepted[1] then return accepted[1].id end
   for _, g in ipairs(Q.ByCategory()) do
     for _, q in ipairs(g.quests) do if q.status == "open" then return q.id end end
   end
@@ -258,7 +301,7 @@ end
 function refresh()
   local f = content
   if not f then return end
-  if not (current and Q.Get(current)) then current = firstQuest() end
+  if not known(current) then current = firstQuest() end
   fillList(f)
   local accepted = Q.Accepted()
   local open = 0
@@ -269,12 +312,16 @@ function refresh()
     f.qTitle:SetText(L[q.title])
     f.qMeta:SetText(FAINT .. meta(q) .. "|r")
     f.text:SetText(detail(q))
+  elseif current then                                   -- accepted, and not in this version's list
+    f.qTitle:SetText(current)
+    f.qMeta:SetText("")
+    f.text:SetText(unknownDetail())
   else
     f.qTitle:SetText(L["No quests in this version"])
     f.qMeta:SetText("")
     f.text:SetText("")
   end
-  local state = q and Q.State(q.id)
+  local state = current and Q.State(current)
   f.accept:SetText(state == "accepted" and L["Abandon"] or L["Accept"])
   enable(f.accept, state == "accepted" or state == "available" or state == "done")
   enable(f.turnin, #accepted > 0)
@@ -363,10 +410,13 @@ local function build(f)
   refresh()
 end
 
+local reveal                                              -- (below: it names the slash command)
+
 ns.Windows.Register(ID, {
   title = L["Quest log"], icon = ICON.available, tabOrder = 6,
   about = "Playtests as quests: play one, turn in your report, earn a place in the Hall of supporters.",
   hidden = function() return not Q.Found() end,
+  reveal = function() reveal() end,                       -- asked for while hidden (its tutorial, /hc quests): found
   width = 720, height = 440, minWidth = 600, minHeight = 384,
   build = build,
   onShow = function()
@@ -384,7 +434,7 @@ ns.QuestLog = Log
 function Log.Content() return content end
 function Log.Rows() return rows end
 function Log.Current() return current end
-function Log.Select(id) if Q.Get(id) then show(id) end end
+function Log.Select(id) if known(id) then show(id) end end
 function Log.Refresh() refresh() end
 
 local run
@@ -392,17 +442,20 @@ local run
 -- /hc help and the Guide's Commands page list the command only once the log is found
 local function slash()
   ns.AddSlash("quests", run, Q.Found()
-    and L["the quest log: playtests as quests (accept Q-12, abandon Q-12, hide)"] or nil)
+    and L["the quest log: playtests as quests (accept Q-12, abandon Q-12, sent Q-12, hide)"] or nil)
+end
+
+-- The log is found: the tab is there from now on, and one line says so. Anything that asks for the tab while it is
+-- hidden finds it (Windows.Show calls this): /hc quests, the tab's tutorial by name.
+function reveal()
+  if Q.Found() then return end
+  Q.SetFound(true)
+  slash()
+  ns.Print(L["You found the quest log: playtests we can't run ourselves, as quests. It stays as a tab (the yellow !); /hc quests hide puts it away."])
 end
 
 --- Open the quest log (show nil: open it). The first time, it is found: the tab appears and stays.
 function ns.ShowQuests(showIt)
-  if not Q.Found() then
-    Q.SetFound(true)
-    slash()
-    ns.Windows.RefreshTabs()
-    ns.Print(L["You found the quest log: playtests we can't run ourselves, as quests. It stays as a tab (the yellow !); /hc quests hide puts it away."])
-  end
   if showIt == nil then showIt = true end
   return ns.Windows.Show(ID, showIt)
 end
@@ -416,11 +469,13 @@ function run(rest)
     slash()
     ns.Windows.RefreshTabs()
     ns.Print(L["The quest log is hidden again. /hc quests brings it back; the quests you accepted stay accepted."])
-  elseif cmd == "accept" or cmd == "abandon" then
+  elseif cmd == "accept" or cmd == "abandon" or cmd == "sent" then
     local id = (arg or ""):upper()
     if cmd == "accept" then
       local ok, why = Q.Accept(id)
       ns.Print(ok and format(L["%s accepted: your next report will carry its name."], id) or L[REASONS[why] or REASONS.unknown])
+    elseif cmd == "sent" then
+      ns.Print(Q.TurnedIn(id) and format(L["%s marked as turned in. Thank you."], id) or L["You haven't accepted that quest."])
     else
       ns.Print(Q.Abandon(id) and format(L["%s abandoned."], id) or L["You haven't accepted that quest."])
     end
@@ -441,7 +496,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{Accept} takes it (five at most); {Abandon} drops it.",
     "{Turn in} opens Problems & Feedback, where you copy the report and find the site's address. One report carries every quest you accepted.",
     "{I sent it} marks the quest turned in. It is your word: nothing is sent or checked from here.",
-    "From chat: /hc quests opens the log, /hc quests hide puts the tab away.",
+    "From chat: /hc quests opens the log, /hc quests hide puts the tab away. A quest newer than your version can be taken by its number: /hc quests accept Q-40, then /hc quests sent Q-40.",
   },
   effect = "Accepting a quest changes one thing: your report then names the quests you accepted and counts how often each tracker fired since, counts only. Nothing leaves your computer unless you copy the report and post it yourself.",
   tour = {

@@ -42,7 +42,9 @@ end
 
 local function number(id) return tonumber(tostring(id):sub(3)) or 0 end
 
---- The saved state: { found, accepted = { [id] = { t, rev, seen } }, done = { [id] = { t, rev, hc } } }.
+--- The saved state, to write to: { found, accepted = { [id] = { t, rev, seen } }, done = { [id] = { t, rev, hc } } }.
+--- Made on the first write only (finding the log, accepting a quest): a player who never touches the quests has
+--- nothing of them in their saved settings.
 local function state()
   local G = ns.globalSettings
   if type(G) ~= "table" then return { accepted = {}, done = {} } end
@@ -51,6 +53,17 @@ local function state()
   if type(s.accepted) ~= "table" then s.accepted = {} end
   if type(s.done) ~= "table" then s.done = {} end
   return s
+end
+
+local NOTHING = {}
+
+--- The saved state, to read: the same shape, and nothing is created.
+local function peek()
+  local G = ns.globalSettings
+  local s = type(G) == "table" and G.quests
+  if type(s) ~= "table" then return { accepted = NOTHING, done = NOTHING } end
+  return { found = s.found, accepted = type(s.accepted) == "table" and s.accepted or NOTHING,
+    done = type(s.done) == "table" and s.done or NOTHING }
 end
 
 function Q.Get(id) return index()[id] end
@@ -73,13 +86,16 @@ function Q.ByCategory()
 end
 
 --- Has the player found the quest log? (The tab stays hidden until then.)
-function Q.Found() return state().found == true end
+function Q.Found() return peek().found == true end
 
-function Q.SetFound(on) state().found = on and true or nil end
+function Q.SetFound(on)
+  if not on and not Q.Found() then return end           -- (nothing to forget, nothing to write)
+  state().found = on and true or nil
+end
 
 --- "accepted", "done" (turned in, not accepted again), "soon", "retired" or "available"; nil for an unknown id.
 function Q.State(id)
-  local s = state()
+  local s = peek()
   if s.accepted[id] then return "accepted" end
   local q = Q.Get(id)
   if not q then return nil end
@@ -90,7 +106,23 @@ function Q.State(id)
 end
 
 --- When it was turned in: { t, rev, hc } or nil.
-function Q.Done(id) return state().done[id] end
+function Q.Done(id) return peek().done[id] end
+
+--- The trackers a quest needs that are switched off now, by their titles ("Fishing"): a pack's trackers start off,
+--- and a quest played with its tracker off leaves nothing in the report. A tracker whose pack isn't loaded is left
+--- to Q.Missing.
+function Q.TrackersOff(id)
+  local out = {}
+  local q = Q.Get(id)
+  for _, tid in ipairs(q and q.trackers or {}) do
+    local ok, t = pcall(HC.GetTracker, HC, tid)
+    if ok and type(t) == "table" then
+      local okOn, on = pcall(HC.IsTrackerOn, HC, tid)
+      if not (okOn and on) then out[#out + 1] = tostring(t.title or tid) end
+    end
+  end
+  return out
+end
 
 --- The packs a quest needs that aren't loaded now: a list of their names ("Traveler"), empty when all are.
 function Q.Missing(id)
@@ -120,10 +152,13 @@ function Q.Needs(id)
   return out
 end
 
+-- How often each source has fired this session. Sources that poll are left out: one that reads four times a second
+-- counts time, not things done (Traveler's position). An event source also fires at a loading screen when it
+-- listens for one (hc:money does): a count of 1 or 2 can be just that.
 local function counts()
   local out = {}
   for _, s in ipairs(ns.SourceStats and ns.SourceStats() or {}) do
-    if type(s.events) == "number" and s.events > 0 then out[s.id] = s.events end
+    if s.mode ~= "poll" and type(s.events) == "number" and s.events > 0 then out[s.id] = s.events end
   end
   return out
 end
@@ -131,8 +166,10 @@ end
 --- The accepted quests, oldest first: { { id, rev, t, quest } } (quest is nil for an id this version doesn't know).
 function Q.Accepted()
   local out = {}
-  for id, a in pairs(state().accepted) do
-    if type(a) == "table" then out[#out + 1] = { id = id, rev = a.rev or 0, t = a.t or 0, quest = Q.Get(id) } end
+  for id, a in pairs(peek().accepted) do
+    if type(a) == "table" then
+      out[#out + 1] = { id = id, rev = tonumber(a.rev) or 0, t = tonumber(a.t) or 0, quest = Q.Get(id) }
+    end
   end
   table.sort(out, function(x, y)
     if x.t ~= y.t then return x.t < y.t end
@@ -196,7 +233,7 @@ end
 function Q.Stamp()
   local list = Q.Accepted()
   if #list == 0 then return nil end
-  local now, s = counts(), state()
+  local now, s = counts(), peek()
   local out = {}
   for i, e in ipairs(list) do
     local seen = seenSince(e.id, s.accepted[e.id], now)
@@ -217,7 +254,7 @@ end
 -- The sources count from 0 again after a reload or a login: keep what fired this session with the quest.
 ns.On("PLAYER_LOGOUT", function()
   if not ns.ready then return end
-  local now, s = counts(), state()
+  local now, s = counts(), peek()
   for id, a in pairs(s.accepted) do
     if type(a) == "table" then
       local seen = seenSince(id, a, now)

@@ -2,7 +2,7 @@
 // from site/data/*.json. Builds every element with textContent (the data is ours, but nothing is ever parsed as
 // HTML). The rules are in quests.js.
 import {
-  POINTS, KIND_WORDS, PROOF_WORDS, NEEDS_WORDS, RANKS, check, halls, firstBy, reportsBy, byCategory,
+  POINTS, KIND_WORDS, PROOF_WORDS, NEEDS_WORDS, RANKS, check, halls, firstBy, reportsBy, byCategory, logSince,
 } from "./quests.js";
 
 const DIAG_FORM = "https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml";
@@ -121,6 +121,10 @@ async function main() {
   const open = groups(quests, "open", firsts, reports);
   fill("quests", open.length ? open : [el("p", { class: "note" }, "No open quests right now. Check back after the next beta.")]);
   fill("jump", jumpNav(quests));
+  // the game's quest log: said only once a release has it (quests.json "logSince")
+  const since = logSince(quests);
+  for (const node of document.querySelectorAll(".log-since")) node.textContent = since;
+  for (const node of document.querySelectorAll(".log-only")) node.hidden = since === "";
   const soon = groups(quests, "soon", firsts, reports);
   document.getElementById("future").hidden = soon.length === 0;
   fill("quests-soon", soon);

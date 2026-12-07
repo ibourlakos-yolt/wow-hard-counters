@@ -96,8 +96,10 @@ local function setEscape(name, on)
 end
 
 --- A tab that is listed: docked, and not hidden. def.hidden() (the quest log, UI/Quests.lua: a tab that is not
---- there until the player finds it) is asked each time the tabs are drawn; a hidden tab has no button, takes no
---- room and can't be shown (Win.Show refuses).
+--- there until the player finds it) is asked each time the tabs are drawn; a hidden tab has no button and takes no
+--- room. Asking for it finds it: Win.Show calls def.reveal() first (the tab's own "found" step), and refuses only
+--- if the tab is still hidden after that (the user, 2026-12-08: it is a secret only until the player reads what
+--- they would read anyway: its help, its tutorial, the Guide).
 local function listed(id)
   if not isDocked(id) then return false end
   local hidden = defs[id].hidden
@@ -944,7 +946,11 @@ function Win.Show(id, show)
   local def = defs[id]
   if not def then return false end
   if show == nil then show = not Win.IsShown(id) end
-  if show and isDocked(id) and not listed(id) then return false end      -- (a hidden tab: nothing to select)
+  if show and isDocked(id) and not listed(id) then                      -- a hidden tab: asking for it finds it
+    safe(def.reveal)
+    if not listed(id) then return false end                             -- (still hidden: nothing to select)
+    refreshTabs()
+  end
   if def.remember then conf(id).shown = show and true or false end
   if show then
     attach(id)

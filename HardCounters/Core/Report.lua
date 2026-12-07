@@ -49,6 +49,12 @@ function ns.ReportBody(opts)
   opts = opts or {}
   local GDB = ns.GDB
   local version, build, interface = W.build()
+  -- (a fault in the quests must not stop the report that would tell us of it: logged, so it rides in the warnings)
+  local okQ, quests = pcall(function() return ns.Quests and ns.Quests.Stamp() or nil end)
+  if not okQ then
+    ns.Log("warn", "Quests", "the report's quests failed: %s", tostring(quests))
+    quests = nil
+  end
   local body = {
     fmt = 1,
     hc = HC.VERSION, api = HC.API_VERSION, at = W.now(),
@@ -61,7 +67,7 @@ function ns.ReportBody(opts)
     runs = ns.RunSummary and ns.RunSummary() or nil,
     readOnly = ns.db and (ns.db:IsReadOnly()) or nil,
     note = ns.ReportNote(opts.note),
-    quests = ns.Quests and ns.Quests.Stamp() or nil,
+    quests = quests,
   }
   for _, w in ipairs(ns.RecentWarnings(50)) do
     body.warn[#body.warn + 1] = { w.t, w.level, w.origin, w.msg }

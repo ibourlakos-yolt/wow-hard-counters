@@ -70,6 +70,16 @@ const CATEGORY_ID = /^[a-z][a-z-]*$/;
 const HANDLE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 const DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
 const CHECKSUM = /^[0-9a-f]{8}$/;
+// a tracker's id in the game: its pack's namespace, a colon, its name ("hctravel:distance")
+const TRACKER_ID = /^[a-z][a-z0-9]*:[a-z][a-z0-9.]*$/;
+
+/**
+ * The first version of Hard Counters with the quest log in it, or "" while no release has it. The page says
+ * nothing of /hc quests until then: a command nobody can type is no help (quests.json "logSince").
+ */
+export function logSince(quests) {
+  return typeof quests?.logSince === "string" ? quests.logSince.trim() : "";
+}
 
 const text = (v) => typeof v === "string" && v.trim() !== "";
 
@@ -110,6 +120,9 @@ export function check(quests, hall) {
     if (!text(c?.title) || !text(c?.blurb)) errs.push(`${at}: needs a title and a blurb`);
   }
   if (!cats.size) errs.push("quests.json needs a categories list");
+  if (quests?.logSince !== undefined && typeof quests.logSince !== "string") {
+    errs.push('quests.json: logSince is the first version with the quest log ("0.5.0-beta7"), or "" until one is out');
+  }
 
   const status = {};
   if (!quests || !Array.isArray(quests.quests)) errs.push("quests.json needs a quests list");
@@ -132,6 +145,9 @@ export function check(quests, hall) {
         errs.push(`${at}: a quest the report shows needs diagnostics`);
       }
       if (q.status === "open" && !(Number.isInteger(q.minutes) && q.minutes > 0)) errs.push(`${at}: an open quest says how many minutes it takes`);
+      if (q.trackers !== undefined && !(Array.isArray(q.trackers) && q.trackers.length && q.trackers.every((t) => TRACKER_ID.test(String(t))))) {
+        errs.push(`${at}: trackers must list tracker ids like hcfarm:fishing (or be left out)`);
+      }
     }
     if (q?.stop !== undefined && !text(q.stop)) errs.push(`${at}: an empty stop line`);
   }
@@ -163,7 +179,8 @@ export function check(quests, hall) {
     if (a?.report !== undefined) {
       if (!CHECKSUM.test(String(a.report))) errs.push(`${at}: report is the checksum in the report string, eight letters of 0-9 a-f`);
       else {
-        const owner = id ? id.key : `anon ${i}`;
+        // an unnamed player is one owner per report: their one report may cover several quests
+        const owner = id ? id.key : "unnamed";
         if (reports.has(a.report) && reports.get(a.report) !== owner) errs.push(`${at}: report ${a.report} already earned points for someone else`);
         else reports.set(a.report, owner);
       }

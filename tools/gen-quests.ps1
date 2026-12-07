@@ -37,7 +37,8 @@ foreach ($q in ($data.quests | Sort-Object { [int]$_.id.Substring(2) })) {
     [void]$out.Append("    { id = $(Q $q.id), category = $(Q $q.category), title = $(Q $q.title), status = $(Q $q.status), rev = $rev,$nl")
     if ($q.status -ne 'retired') {
         $mins = if ($q.minutes) { " minutes = $([int]$q.minutes)," } else { '' }
-        [void]$out.Append("      proof = $(Q $q.proof),$mins needs = $(QList $q.needs),$nl")
+        $trackers = if (@($q.trackers | Where-Object { $_ }).Count) { " trackers = $(QList $q.trackers)," } else { '' }
+        [void]$out.Append("      proof = $(Q $q.proof),$mins needs = $(QList $q.needs),$trackers$nl")
         [void]$out.Append("      who = $(Q $q.who),$nl")
         [void]$out.Append("      why = $(Q $q.why),$nl")
         if ($q.stop) { [void]$out.Append("      stop = $(Q $q.stop),$nl") }

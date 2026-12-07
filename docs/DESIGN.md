@@ -2249,32 +2249,49 @@ after ticking a pack, every tile placed) and one silent loss (history not saved)
 ### 17.18 As built (2026-12-07): playtest quests and the quest log
 
 The user: playtests as quests that friends and players pick up, with points and a Hall of supporters; then
-"make it look really cool an easter egg of our addon". Not seen in game yet.
+"make it look really cool an easter egg of our addon". Not seen in game yet. **Not a secret** (the user,
+2026-12-08): "it will be a secret for as long as a player hasn't read what they are supposed to read at some point
+anyway". So the tab is absent until asked for, and everything a player reads says plainly how to ask: the Guide,
+the changelog, the tab's own help, the site once a release has it.
 
 - **One list, two readers.** `site/data/quests.json` is the list (the feedback site's Quests page draws it).
   `tools\gen-quests.ps1` writes it to `Core/QuestData.lua` for the game; `-Check` and the site's tests fail when the
   two disagree. A quest: `id` (`Q-n`, never reused), `category`, `title`, `status` (`soon`, `open`, `retired`),
   `proof` (where the answer shows: the report, what the player tells us, or both), `rev` (add 1 when the steps
   change), `minutes`, `needs` (what must be ticked in the Packs tab: `diagnostics`, `traveler`, `farmer`, `stats`),
-  `who`, `why`, `steps`, an optional `stop` line. The game's fonts have no menu arrow: the generator writes `>`.
+  `who`, `why`, `steps`, an optional `stop` line, and optional `trackers` (tracker ids such as `hcfarm:fishing`
+  that must be switched on: a pack's trackers start off). The game's fonts have no menu arrow: the generator writes
+  `>`. `tests/quests_spec.lua` reads quests.json (`tests/helpers/json.lua`) and fails when QuestData.lua says
+  anything else, so no release ships a stale list. `logSince` at the top of quests.json is the first version with
+  the quest log, `""` while no release has it: until then the site's page keeps every word about `/hc quests`
+  hidden (elements of class `log-only`).
 - **The rules** (`Core/Quests.lua`; saved under the account's `global.quests`, one log for every character): at
   most five quests accepted at once; accepting notes the time and the quest's revision; abandoning drops it;
   **I sent it** marks it turned in on the player's word (date, version) and it can be accepted again. An id this
   version doesn't list (a quest newer than the addon) can be accepted from chat. While a quest is accepted the
   count of each source's fires since is kept (`seen`), across reloads: the sources count from 0 each session, so
-  the tally is folded at `PLAYER_LOGOUT`. `Quests.Missing(id)` names the packs a quest needs that aren't loaded.
+  the tally is folded at `PLAYER_LOGOUT`. Sources that poll are left out of `seen`: one reading four times a
+  second counts time, not things done. `Quests.Missing(id)` names the packs a quest needs that aren't loaded,
+  `Quests.TrackersOff(id)` its trackers that are switched off. Reading the state creates nothing: `global.quests`
+  appears in the saved settings at the first write (finding the log, accepting a quest). The report takes the
+  stamp through `pcall`: a fault in the quests is logged as a warning and the report is still built.
 - **The quest log** (`UI/Quests.lua`, window `quests`): a tab that is **hidden until found**. `Windows.Register`
-  takes `hidden = function() ... end`: a hidden tab has no button, takes no room and can't be shown;
-  `Windows.RefreshTabs()` redraws after the answer changes. `/hc quests` finds it (one chat line, once), and from
-  then on it is the last side tab, with the game's yellow `!` for an icon; `/hc quests hide` puts it away, and the
-  command is in `/hc help` and the Guide's Commands page only while found. Also `/hc quests accept Q-n` and
-  `abandon Q-n`. Left: the quests by category, `!` open, `?` accepted, a tick turned in, grey for the ones to come.
+  takes `hidden = function() ... end` and `reveal = function() ... end`: a hidden tab has no button and takes no
+  room, and **asking for it finds it**: `Windows.Show(id, true)` calls `reveal` first and refuses only if the tab is
+  still hidden after. `Windows.RefreshTabs()` redraws after the answer changes. So `/hc quests` finds it, and so
+  does `/hc tutorial quest log` (one chat line, once); from then on it is the last side tab, with the game's
+  yellow `!` for an icon; `/hc quests hide` puts it away, and the command is in `/hc help` and the Guide's Commands
+  page only while found. Also `/hc quests accept Q-n`, `abandon Q-n` and `sent Q-n`. Left: the quests by category,
+  `!` open, `?` accepted, a tick turned in, grey for the ones to come; first of all, a group for accepted quests
+  the categories don't show (one that retired since, one taken by a number this version doesn't know), so each can
+  be read, abandoned or marked as sent.
   Right, on parchment: the quest's title, who it is for and how long it takes, why, the objectives, the stop line,
-  how we'll know, what it needs (in red when a needed pack isn't loaded), the rewards, and when it was accepted or
-  turned in. **Accept** / **Abandon**, **Turn in** (opens Problems & Feedback), **I sent it**.
-- **Two hints, no more.** The Guide's Problems & Feedback page says a rumour. In a pre-release build, the first time
-  the Problems & Feedback tab opens, one first-time hint names `/hc quests` (`ns.Hint`, once per account, off with
-  Options, Chat). Nothing at login.
+  how we'll know, what it needs (in red when a needed pack isn't loaded or a needed tracker is switched off), the
+  rewards, and when it was accepted or turned in. A retired quest keeps only its number and title in the list: the
+  parchment says it has retired and that a turn-in still counts. **Accept** / **Abandon**, **Turn in** (opens Problems & Feedback), **I sent it**.
+- **Said plainly, where a player reads.** The Guide's Problems & Feedback page names `/hc quests`. In a
+  pre-release build, the first time the Problems & Feedback tab opens, one first-time hint names it too
+  (`ns.Hint`, once per account, off with Options, Chat). Nothing at login.
 - **Not built:** objectives that tick themselves (the game could tell a flight was taken), quests fetched from the
   site (addons have no network: a new quest reaches the game with the next version), points in game (they are
   awarded by hand on the site, after a report is read).
