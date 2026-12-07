@@ -17,6 +17,12 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   every dungeon out of the Runs tab until you stopped it. A run you left running still carries on through the
   dungeon, as before.
 
+### The window
+- **No more "blocked action" error when you first open the window in a fight.** Opening Hard Counters for the
+  first time in a session during combat (the minimap button, say) made the game report that the addon tried to
+  call a protected function. The window now waits for the fight to end before it listens for Ctrl+K; until then
+  the key is the game's, as it always is in combat.
+
 ## 0.5.0-beta5 (2026-12-04)
 
 A beta, **still experimental**. Hard Counters says less in chat, and what it says matters: one line at login,

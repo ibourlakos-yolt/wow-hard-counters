@@ -1616,3 +1616,76 @@ describe("a new character", function()
     end, { settings = { global = { tutorialSeen = true } } })
   end)
 end)
+
+-- BugGrabber, 2026-12-06, in a dungeon: the window built for the first time in a fight called the two keyboard
+-- functions the game blocks in combat ([ADDON_ACTION_BLOCKED], UI/Windows.lua ensureMain)
+describe("the window's keys in combat", function()
+  it("first opened in a fight: no keyboard call until the fight ends, then both, once", function()
+    UI.with(function(ctx)
+      local ns, Win = ctx.hc, ctx.hc.Windows
+      assert.is_nil(Win.Host("_main"))                             -- not built before it is first opened
+      local fighting = true
+      ns.wow.inCombat = function() return fighting end
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      assert.is_true(main:IsShown())                               -- the window opens all the same
+      assert.is_nil(main._keyCalls)
+      assert.is_nil(main:GetScript("OnKeyDown"))
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(main._keyboard)
+      assert.is_true(main._propagate)                              -- every key passes on to the game
+      assert.truthy(main:GetScript("OnKeyDown"))
+      assert.are.equal(2, main._keyCalls)
+      fighting = true                                              -- the next fight changes nothing
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.are.equal(2, main._keyCalls)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("first opened out of combat: both calls at once, as before", function()
+    UI.with(function(ctx)
+      local Win = ctx.hc.Windows
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      assert.is_true(main._keyboard)
+      assert.is_true(main._propagate)
+      assert.truthy(main:GetScript("OnKeyDown"))
+      assert.are.equal(2, main._keyCalls)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("a key kept by Ctrl+K passes on again when a fight starts before the next frame", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      ns.ShowExplorer(true, "readings")
+      local main = ns.Windows.Host("_main")
+      ns.ExplorerBrowser.searchBox.SetFocus = function() end
+      _G.IsControlKeyDown = function() return true end
+      local fighting = false
+      ns.wow.inCombat = function() return fighting end
+      -- the fight starts in the same frame: PLAYER_REGEN_DISABLED comes before the game locks frames
+      main:GetScript("OnKeyDown")(main, "K")
+      assert.is_false(main._propagate)
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      assert.is_true(main._propagate)
+      -- locked already when the next frame comes: no call in the fight, the fight's end passes keys on
+      main:GetScript("OnKeyDown")(main, "K")
+      local calls = main._keyCalls
+      fighting = true
+      ctx.env:advance(0.1)
+      assert.is_false(main._propagate)
+      assert.are.equal(calls, main._keyCalls)
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(main._propagate)
+      _G.IsControlKeyDown = nil
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+end)

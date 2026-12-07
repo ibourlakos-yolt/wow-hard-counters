@@ -784,6 +784,26 @@ local function arrowButton(parent, dir, onClick)
   return b
 end
 
+-- (0.5.0, A3; the user: "when ctrl+k is entered the control should jump to search box") the window listens to keys
+-- and passes every one on to the game, except Ctrl+K when the open tab has a search box. Out of combat only: the game
+-- blocks both keyboard calls in a fight (BugGrabber, 2026-12-06: the window built for the first time in a dungeon
+-- fight; `pcall` doesn't stop the game's report). Built in combat, the window waits for PLAYER_REGEN_ENABLED.
+local keysWaiting = false
+local function hookKeys()
+  if not (main and main.EnableKeyboard and main.SetPropagateKeyboardInput) then return end
+  if ns.wow.inCombat() then keysWaiting = true; return end
+  keysWaiting = false
+  pcall(main.EnableKeyboard, main, true)
+  pcall(main.SetPropagateKeyboardInput, main, true)
+  main:SetScript("OnKeyDown", function(self, key) Win.OnKey(self, key) end)
+end
+
+--- Pass keys on again after Ctrl+K kept one (out of combat only; see hookKeys).
+local function passKeys()
+  if not (main and main.keyHeld) or ns.wow.inCombat() then return end
+  if pcall(main.SetPropagateKeyboardInput, main, true) then main.keyHeld = nil end
+end
+
 local function ensureMain()
   if main then return main end
   main = newHost(MAIN_NAME, MAIN, {
@@ -816,14 +836,7 @@ local function ensureMain()
   buildHeader()
   layoutMain()
   refreshTabs()
-  -- (0.5.0, A3; the user: "when ctrl+k is entered the control should jump to search box") the window listens to keys
-  -- and passes every one on to the game, except Ctrl+K when the open tab has a search box. Out of combat only: the
-  -- game refuses to change a frame's key passing in a fight, so in combat Ctrl+K is the game's.
-  if main.EnableKeyboard and main.SetPropagateKeyboardInput then
-    pcall(main.EnableKeyboard, main, true)
-    pcall(main.SetPropagateKeyboardInput, main, true)
-    main:SetScript("OnKeyDown", function(self, key) Win.OnKey(self, key) end)
-  end
+  hookKeys()
   return main
 end
 
@@ -841,9 +854,11 @@ function Win.OnKey(self, key)
   if key ~= "K" or not (ctrl and ctrl()) or not (ns.Browser and ns.Browser.SearchKeyOn()) or ns.wow.inCombat() then return end
   local box = searchBox()
   if not (box and box:IsShown()) then return end
-  -- keep this one key from the game, then pass keys on again at once
+  -- keep this one key from the game, then pass keys on again at once (a fight starting in between: at its start,
+  -- before the game locks frames, or else at its end)
   if pcall(self.SetPropagateKeyboardInput, self, false) then
-    C_Timer.After(0, function() if not ns.wow.inCombat() then pcall(self.SetPropagateKeyboardInput, self, true) end end)
+    self.keyHeld = true
+    C_Timer.After(0, passKeys)
   end
   box:SetFocus()
   if box.HighlightText then box:HighlightText() end
@@ -1035,6 +1050,13 @@ ns.OnReady(function()
     if defs[id].remember and conf(id).shown then Win.Show(id, true) end
   end
 end)
+
+-- the window's keys (hookKeys): a fight's start can still pass a held key on; its end makes the calls a fight put off
+ns.On("PLAYER_REGEN_DISABLED", function() passKeys() end, "Windows")
+ns.On("PLAYER_REGEN_ENABLED", function()
+  if keysWaiting then hookKeys() end
+  passKeys()
+end, "Windows")
 
 -- keep BlizzMove (Ctrl+wheel) scales across sessions
 ns.On("PLAYER_LOGOUT", function()

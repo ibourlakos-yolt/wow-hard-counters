@@ -2165,6 +2165,10 @@ call by the user (G3's key). Written before building; "As built" notes follow wh
 - **A3:** the shared frame has `EnableKeyboard` and passes every key on (`SetPropagateKeyboardInput(true)`), except
   Ctrl+K out of combat when the open tab has a search box (`Browser.For(content).searchBox`, or `content.searchBox`
   for the Boards tab): one key kept, passing back on the next frame. `settings.searchKey = false` turns it off.
+  Both keyboard calls are made out of combat only (`hookKeys`): the game blocks them in a fight (BugGrabber,
+  2026-12-06, the window first built in a dungeon fight), so a window built in combat gets them, and its
+  `OnKeyDown`, at `PLAYER_REGEN_ENABLED`. A key kept when a fight starts before the next frame passes on again at
+  `PLAYER_REGEN_DISABLED` (before the game locks frames) or else at the fight's end (`passKeys`).
   Unseen: whether `SetPropagateKeyboardInput` is refused out of combat on Forever.
 - **B1, B2** (`UI/BoardModel.lua`, `UI/Boards.lua`): `M.PAD_HEAD = 2`, `M.HEIGHT.run = 20`; `M.Layout` returns the top
   padding as a third value. Half-width rows keep `kind = "grid"` and carry `cells = { foot, foot }`; `buildRow`
