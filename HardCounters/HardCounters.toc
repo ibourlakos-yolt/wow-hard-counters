@@ -35,6 +35,8 @@ Core\Runs.lua
 Core\Views.lua
 Core\Readings.lua
 Core\Migrations.lua
+Core\QuestData.lua
+Core\Quests.lua
 Core\Report.lua
 Core\FieldNotes.lua
 Core\DiagBridge.lua
@@ -63,6 +65,7 @@ UI\ReportTab.lua
 UI\BoardDialog.lua
 UI\Packs.lua
 UI\Guide.lua
+UI\Quests.lua
 UI\Welcome.lua
 UI\Stints.lua
 UI\Broker.lua

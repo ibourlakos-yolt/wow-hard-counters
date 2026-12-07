@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "categories": [
     { "id": "first-steps", "title": "First steps", "blurb": "New to Hard Counters, or just updated? These need nothing but a look around." },
     { "id": "boards", "title": "Boards and tiles", "blurb": "Make boards, put numbers on them, change how they look and count." },
@@ -13,6 +13,7 @@
   "quests": [
     {
       "id": "Q-9", "category": "on-the-road", "title": "Saddle up", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"],
       "who": "Any character with a mount",
       "why": "We have never seen a mount's speed on Forever. Traveler guesses at it, and the guess decides what counts as Mounted.",
       "steps": [
@@ -23,6 +24,7 @@
     },
     {
       "id": "Q-10", "category": "on-the-road", "title": "Need for speed", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
       "who": "A rogue, druid or hunter, or anyone with a Swiftness Potion",
       "why": "Traveler doesn't count speed boosts yet. Your report shows us what a boost looks like to an addon.",
       "steps": [
@@ -32,6 +34,7 @@
     },
     {
       "id": "Q-11", "category": "on-the-road", "title": "Home, sweet hearth", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"],
       "who": "Anyone",
       "why": "A hearth or a teleport should count as instant travel, not as thousands of yards walked.",
       "steps": [
@@ -41,6 +44,7 @@
     },
     {
       "id": "Q-12", "category": "on-the-road", "title": "Frequent flyer", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 5, "needs": ["diagnostics", "traveler"],
       "who": "Anyone who knows two flight masters",
       "why": "Flights should count once each, with the time in the air under Flight paths. Never seen in game yet.",
       "steps": [
@@ -50,6 +54,7 @@
     },
     {
       "id": "Q-13", "category": "on-the-road", "title": "Leap of faith", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 2, "needs": ["diagnostics", "traveler"],
       "who": "A mage or a warrior",
       "why": "A Blink or a Charge moves you without walking. We want to see it counted as instant travel, not as a jump.",
       "steps": [
@@ -59,6 +64,7 @@
     },
     {
       "id": "Q-14", "category": "on-the-road", "title": "Shapeshifter", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
       "who": "A druid with Travel or Aquatic Form, or a shaman with Ghost Wolf",
       "why": "Travel forms should count as Travel form, not as Running. Nobody has tried it with Traveler on.",
       "steps": [
@@ -68,6 +74,7 @@
     },
     {
       "id": "Q-19", "category": "danger", "title": "Back from the dead", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 6, "needs": ["diagnostics", "traveler"],
       "who": "A normal character, never a Hardcore one",
       "stop": "Never on a Hardcore character. Don't accept a resurrection from another player for this quest.",
       "why": "Corpse runs should be counted once, with the yards back to your body. We have seen them only in one tester's report.",
@@ -79,6 +86,7 @@
     },
     {
       "id": "Q-20", "category": "danger", "title": "Into the deep", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 15, "needs": ["diagnostics", "traveler"],
       "who": "Anyone in a 5-player dungeon",
       "why": "Inside dungeons the game hides your position, so Traveler estimates the distance, and the dungeon records itself as a run.",
       "steps": [
@@ -88,6 +96,7 @@
     },
     {
       "id": "Q-1", "category": "first-steps", "title": "Settling in", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 3, "needs": [],
       "who": "Anyone, any session",
       "why": "The everyday basics: numbers that survive a reload, gold shown at once, boards that never get in your way.",
       "steps": [
@@ -98,6 +107,7 @@
     },
     {
       "id": "Q-2", "category": "first-steps", "title": "Window shopping", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 3, "needs": [],
       "who": "Anyone",
       "why": "The Hard Counters window has to behave like a game window: raise on click, close on Escape, never hide behind a board.",
       "steps": [
@@ -108,6 +118,7 @@
     },
     {
       "id": "Q-3", "category": "first-steps", "title": "Every tab once", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 10, "needs": ["diagnostics"],
       "who": "Anyone",
       "why": "Every tab should open at once, draw cleanly and say what it is for.",
       "steps": [
@@ -118,6 +129,7 @@
     },
     {
       "id": "Q-4", "category": "first-steps", "title": "New here", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 10, "needs": ["diagnostics"],
       "who": "A player installing Hard Counters for the first time, or a brand-new character",
       "why": "The first minutes decide whether anyone keeps an addon. We play it with years of habits; you don't.",
       "steps": [
@@ -128,6 +140,7 @@
     },
     {
       "id": "Q-16", "category": "farming", "title": "Loot goblin", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 15, "needs": ["diagnostics", "farmer"],
       "who": "Anyone who loots and sells",
       "why": "Gold and loot numbers are the heart of Hard Counters. They must move at once and count only what they say.",
       "steps": [
@@ -138,6 +151,7 @@
     },
     {
       "id": "Q-17", "category": "farming", "title": "Gone fishing", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 20, "needs": ["diagnostics", "farmer"],
       "who": "Anyone with a fishing pole",
       "why": "Farmer's Fishing basket counts casts, catches and the wait for a bite. It has seen one angler so far.",
       "steps": [
@@ -148,6 +162,7 @@
     },
     {
       "id": "Q-18", "category": "farming", "title": "Coffee break", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 8, "needs": ["diagnostics"],
       "who": "Anyone who goes AFK anyway",
       "why": "Time away shouldn't count as active time, or every per-hour number lies.",
       "steps": [
@@ -157,6 +172,7 @@
     },
     {
       "id": "Q-21", "category": "danger", "title": "Boards under fire", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 6, "needs": ["diagnostics"],
       "who": "Anyone who fights",
       "why": "In a fight the game hides many values. Boards have to keep their looks and never break your controls.",
       "steps": [
@@ -167,6 +183,7 @@
     },
     {
       "id": "Q-5", "category": "boards", "title": "Board builder", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 8, "needs": [],
       "who": "Anyone",
       "why": "Making and editing boards is the main thing you do in Hard Counters. It has to be obvious.",
       "steps": [
@@ -177,6 +194,7 @@
     },
     {
       "id": "Q-6", "category": "boards", "title": "Tile tinkerer", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 10, "needs": [],
       "who": "Anyone",
       "why": "A tile can show a total, a rate, a trend, a bar or a gauge. Every one of those choices needs a player's eyes.",
       "steps": [
@@ -187,6 +205,7 @@
     },
     {
       "id": "Q-7", "category": "boards", "title": "Clock watcher", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 8, "needs": [],
       "who": "Anyone",
       "why": "Each board keeps its own clock and scope: session, today, its own timer, or your whole account.",
       "steps": [
@@ -197,6 +216,7 @@
     },
     {
       "id": "Q-8", "category": "boards", "title": "Planner", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 6, "needs": [],
       "who": "Anyone with two boards or more",
       "why": "Boards can be planned in the window without touching your screen: Overview, + Tile, the Explorer's Add tile, your own presets.",
       "steps": [
@@ -207,6 +227,7 @@
     },
     {
       "id": "Q-15", "category": "on-the-road", "title": "Hopscotch", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 3, "needs": ["diagnostics", "traveler"],
       "who": "Anyone",
       "why": "Jumps and falls are counted from the spacebar and the ground. Water and mid-air presses mustn't count.",
       "steps": [
@@ -216,6 +237,7 @@
     },
     {
       "id": "Q-25", "category": "alts-runs", "title": "Family business", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 10, "needs": ["diagnostics", "farmer"],
       "who": "Anyone with an alt that has run Hard Counters",
       "why": "Mail between your characters counts on both sides, and account-wide tiles add your characters up.",
       "steps": [
@@ -226,6 +248,7 @@
     },
     {
       "id": "Q-26", "category": "alts-runs", "title": "History buff", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 6, "needs": ["diagnostics"],
       "who": "Anyone",
       "why": "History is how a number becomes a record. It has to be one clear switch.",
       "steps": [
@@ -236,6 +259,7 @@
     },
     {
       "id": "Q-22", "category": "character", "title": "Know thyself", "status": "open", "proof": "you",
+      "rev": 1, "minutes": 8, "needs": ["stats"],
       "who": "Anyone with Character Stats on",
       "why": "Character Stats has to agree with the game's character pane, for every class.",
       "steps": [
@@ -247,6 +271,7 @@
     },
     {
       "id": "Q-23", "category": "character", "title": "School's in", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 8, "needs": ["diagnostics", "stats"],
       "who": "A mage, warlock, priest, shaman or druid",
       "why": "Spell power and crit can differ by school. We have checked it only on classes that barely cast.",
       "steps": [
@@ -257,6 +282,7 @@
     },
     {
       "id": "Q-24", "category": "character", "title": "Blessed", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 4, "needs": ["diagnostics", "stats"],
       "who": "A mana user with a paladin's Blessing of Wisdom or a shaman's Mana Spring nearby",
       "why": "Those two buffs raise mana regen in a way the game reports differently from gear.",
       "steps": [
@@ -266,6 +292,7 @@
     },
     {
       "id": "Q-28", "category": "future", "title": "En garde", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 5, "needs": ["diagnostics"],
       "who": "Two players who agree to a duel",
       "why": "Readings against a target need to know when a duel starts. We have never seen one.",
       "steps": [
@@ -275,6 +302,7 @@
     },
     {
       "id": "Q-27", "category": "alts-runs", "title": "Run keeper", "status": "open", "proof": "both",
+      "rev": 1, "minutes": 12, "needs": ["diagnostics"],
       "who": "Anyone who uses /hc run",
       "why": "A run you start yourself has to survive a reload, a pause and a logout, and keep only its own gold.",
       "steps": [
@@ -285,6 +313,7 @@
     },
     {
       "id": "Q-29", "category": "future", "title": "Know your enemy", "status": "open", "proof": "report",
+      "rev": 1, "minutes": 4, "needs": ["diagnostics"],
       "who": "Anyone who fights mobs",
       "why": "Readings against your target come next: your chance to miss it, its chance to crit you, by its level. This check tells us whether the game hands an addon those numbers for the mob you target.",
       "steps": [
@@ -294,6 +323,7 @@
     },
     {
       "id": "Q-30", "category": "future", "title": "Quest log", "status": "soon", "proof": "report",
+      "rev": 1, "needs": ["diagnostics"],
       "who": "Anyone who quests",
       "why": "For a questing pack: what the game tells an addon about your quests and their objectives.",
       "steps": [
@@ -302,6 +332,7 @@
     },
     {
       "id": "Q-31", "category": "future", "title": "Battle-tested", "status": "soon", "proof": "report",
+      "rev": 1, "needs": ["diagnostics"],
       "who": "PvP players",
       "why": "For a PvP pack: what the game tells an addon about kills, deaths, honor and battlegrounds.",
       "steps": [
@@ -310,6 +341,7 @@
     },
     {
       "id": "Q-32", "category": "future", "title": "Spellbook", "status": "soon", "proof": "report",
+      "rev": 1, "needs": ["diagnostics"],
       "who": "Any class, a few fights",
       "why": "For an Abilities pack: casts, cost and cast time, and whether damage per spell can be read after a fight.",
       "steps": [
@@ -318,10 +350,20 @@
     },
     {
       "id": "Q-33", "category": "future", "title": "Tick tock", "status": "soon", "proof": "report",
+      "rev": 1, "needs": ["diagnostics"],
       "who": "Anyone, a crafter with a long cooldown best",
       "why": "For a Countdowns pack: buffs, cooldowns, transmutes and resets, and what the game hides in a fight.",
       "steps": [
         "Opens when the countdown checks ship in Diagnostics."
+      ]
+    },
+    {
+      "id": "Q-34", "category": "first-steps", "title": "The secret door", "status": "soon", "proof": "both",
+      "rev": 1, "needs": ["diagnostics"],
+      "who": "Anyone on a Hard Counters newer than 0.5.0-beta6",
+      "why": "There is a quest log hidden inside Hard Counters. It is new, and nobody but us has seen it draw.",
+      "steps": [
+        "Opens with the next beta. A hint for then: /hc quests."
       ]
     }
   ]

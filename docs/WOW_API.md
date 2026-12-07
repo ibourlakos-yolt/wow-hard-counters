@@ -40,6 +40,11 @@ Status: first in-game run read 2026-11-14 (outdoors only): Farmer's events and s
 `GameTooltip`, `C_Item.GetItemInfo` / `GetItemInfo`, `C_Item.RequestLoadItemDataByID`, `IsShiftKeyDown`, `GetCursorPosition` (which tile of a grid row was clicked; HC-30's Alt + right-click and its `IsAltKeyDown` / `MODIFIER_STATE_CHANGED` went with HC-41), the event `CURSOR_CHANGED` and the frame script `OnReceiveDrag` (an item dropped on a board, HC-34: the event fires on Forever, the drop is unseen), fonts
 `GameFontNormal*`, `GameFontHighlight`, `GameFontHighlightSmall`, `GameFontDisableSmall`, `ChatFontNormal`; Ace3 (`AceDB`, `AceConfig`, `AceConfigDialog` →
 Blizzard `Settings`), `LibDataBroker-1.1`.
+The quest log (`UI/Quests.lua`, 2026-12-07, all ❓ until seen in game): the textures
+`Interface\GossipFrame\AvailableQuestIcon` and `ActiveQuestIcon`, `Interface\RaidFrame\ReadyCheck-Ready`,
+`Interface\QuestFrame\UI-QuestTitleHighlight` (`SetHighlightTexture`, `ADD`); the fonts `QuestTitleFont` and
+`QuestFont` (read with `rawget`; `GameFontNormalLarge` and `GameFontHighlight` when missing); `SetDesaturated` and
+`SetWordWrap` when present; `SetColorTexture` for the parchment (no game art).
 Window host (`UI/Windows.lua`, every window and popup): frame `SetResizable`, `SetResizeBounds` (falls back to
 `SetMinResize`/`SetMaxResize`), `StartSizing`, `StopMovingOrSizing`, `GetScale`/`SetScale`, `SetParent` +
 `SetAllPoints` (content moves between its own frame and the shared frame's tab body), `SetFrameLevel`, the

@@ -95,9 +95,20 @@ local function setEscape(name, on)
   if on then tinsert(UISpecialFrames, name) end
 end
 
+--- A tab that is listed: docked, and not hidden. def.hidden() (the quest log, UI/Quests.lua: a tab that is not
+--- there until the player finds it) is asked each time the tabs are drawn; a hidden tab has no button, takes no
+--- room and can't be shown (Win.Show refuses).
+local function listed(id)
+  if not isDocked(id) then return false end
+  local hidden = defs[id].hidden
+  if type(hidden) ~= "function" then return true end
+  local ok, hide = pcall(hidden)
+  return not (ok and hide)
+end
+
 local function dockedIds()
   local out = {}
-  for _, id in ipairs(order) do if isDocked(id) then out[#out + 1] = id end end
+  for _, id in ipairs(order) do if listed(id) then out[#out + 1] = id end end
   return out
 end
 
@@ -119,7 +130,7 @@ end
 local function bottomIds()
   local out = {}
   for i, id in ipairs(order) do
-    if isDocked(id) and isBottom(id) then out[#out + 1] = { id = id, i = i } end
+    if listed(id) and isBottom(id) then out[#out + 1] = { id = id, i = i } end
   end
   table.sort(out, function(a, b)
     local oa, ob = bottomOrder(a.id), bottomOrder(b.id)
@@ -140,7 +151,7 @@ end
 --- Hard Counters' own tabs down the right edge, in their fixed order (def.tabOrder: Boards, Explorer, Packs, Stints, Guide).
 local function sideList()
   local out = {}
-  for i, id in ipairs(order) do if isDocked(id) and not isBottom(id) then out[#out + 1] = { id = id, i = i } end end
+  for i, id in ipairs(order) do if listed(id) and not isBottom(id) then out[#out + 1] = { id = id, i = i } end end
   table.sort(out, function(a, b)
     local oa, ob = defs[a.id].tabOrder or 100, defs[b.id].tabOrder or 100
     if oa ~= ob then return oa < ob end
@@ -933,6 +944,7 @@ function Win.Show(id, show)
   local def = defs[id]
   if not def then return false end
   if show == nil then show = not Win.IsShown(id) end
+  if show and isDocked(id) and not listed(id) then return false end      -- (a hidden tab: nothing to select)
   if def.remember then conf(id).shown = show and true or false end
   if show then
     attach(id)
@@ -1010,6 +1022,14 @@ function Win.ShowMain(show)
 end
 
 function Win.HasDocked() return #dockedIds() > 0 end
+
+--- Draw the tabs again after a tab's def.hidden() changed its answer (a tab found, or hidden again).
+function Win.RefreshTabs()
+  if not main then return end
+  refreshTabs()
+  layoutMain()
+  syncAll()
+end
 --- The packs' windows (and Diagnostics, last): the tabs along the bottom, in order. The tutorial and the Guide name them.
 function Win.PackWindows() return packWindowIds() end
 --- Every tab along the bottom, in order (Overview, the packs' windows, Options, Diagnostics).

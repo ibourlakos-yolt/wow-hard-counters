@@ -575,6 +575,16 @@ It has its own SavedVariable, so debug data never mixes with statistics.
   characters. Decoding is unchanged (`tools\decode-report.ps1` takes any file holding the string, a chat paste
   included). Not built from HC-61: the decoder's merge mode across reports and a "Diagnostics report" GitHub issue
   template.
+- **As built (2026-12-07): a report names its playtest quests** (§17.18). `body.quests` is the list of quests
+  accepted in the quest log, oldest first: `{ id, rev, t, seen }` (the quest's revision in this version's list, when
+  it was accepted, and how often each source fired since, by source id: counts only). The summary says so in one
+  line, and the site's checker reads the same line. A report that carries quests sheds differently over the cap:
+  warnings, field notes, the addon list and the storage report as before, then the probes' strings, events, **the
+  function results, and only then the samplers** (a quest is judged by the samplers; the function results read the
+  same on every client of a build), the section, the note, and last each quest's `seen`. The ids always stay.
+  Measured the same day on the maintainer's own probe data: a report of 17,700 characters before the storage report
+  and a real addon list, of which the function results are 7,600 and the samplers 7,000 (TR-6 alone 5,900). The
+  cap is close, and a plain report over it drops the samplers first: the part a turn-in needs most.
 - **As built (0.5.0, §17.16 F1, F2): the Report a problem tab.** The report window is gone; the report is a tab
   along the bottom (`report`, `UI/ReportTab.lua`, `bottomOrder` 950: after Options, before Diagnostics), registered
   by the core so it is there without Diagnostics. Left: an optional one-line note (`What went wrong?`, 200 letters,
@@ -2235,3 +2245,36 @@ after ticking a pack, every tile placed) and one silent loss (history not saved)
   window closed later falls back to the first.
 - **Not built:** records in chat (`HC_NEW_RECORD` has no listener; the tiles should show records first), moving
   dialogs' validation messages from chat into the dialogs. Tips by tab are queued (HC-82).
+
+### 17.18 As built (2026-12-07): playtest quests and the quest log
+
+The user: playtests as quests that friends and players pick up, with points and a Hall of supporters; then
+"make it look really cool an easter egg of our addon". Not seen in game yet.
+
+- **One list, two readers.** `site/data/quests.json` is the list (the feedback site's Quests page draws it).
+  `tools\gen-quests.ps1` writes it to `Core/QuestData.lua` for the game; `-Check` and the site's tests fail when the
+  two disagree. A quest: `id` (`Q-n`, never reused), `category`, `title`, `status` (`soon`, `open`, `retired`),
+  `proof` (where the answer shows: the report, what the player tells us, or both), `rev` (add 1 when the steps
+  change), `minutes`, `needs` (what must be ticked in the Packs tab: `diagnostics`, `traveler`, `farmer`, `stats`),
+  `who`, `why`, `steps`, an optional `stop` line. The game's fonts have no menu arrow: the generator writes `>`.
+- **The rules** (`Core/Quests.lua`; saved under the account's `global.quests`, one log for every character): at
+  most five quests accepted at once; accepting notes the time and the quest's revision; abandoning drops it;
+  **I sent it** marks it turned in on the player's word (date, version) and it can be accepted again. An id this
+  version doesn't list (a quest newer than the addon) can be accepted from chat. While a quest is accepted the
+  count of each source's fires since is kept (`seen`), across reloads: the sources count from 0 each session, so
+  the tally is folded at `PLAYER_LOGOUT`. `Quests.Missing(id)` names the packs a quest needs that aren't loaded.
+- **The quest log** (`UI/Quests.lua`, window `quests`): a tab that is **hidden until found**. `Windows.Register`
+  takes `hidden = function() ... end`: a hidden tab has no button, takes no room and can't be shown;
+  `Windows.RefreshTabs()` redraws after the answer changes. `/hc quests` finds it (one chat line, once), and from
+  then on it is the last side tab, with the game's yellow `!` for an icon; `/hc quests hide` puts it away, and the
+  command is in `/hc help` and the Guide's Commands page only while found. Also `/hc quests accept Q-n` and
+  `abandon Q-n`. Left: the quests by category, `!` open, `?` accepted, a tick turned in, grey for the ones to come.
+  Right, on parchment: the quest's title, who it is for and how long it takes, why, the objectives, the stop line,
+  how we'll know, what it needs (in red when a needed pack isn't loaded), the rewards, and when it was accepted or
+  turned in. **Accept** / **Abandon**, **Turn in** (opens Problems & Feedback), **I sent it**.
+- **Two hints, no more.** The Guide's Problems & Feedback page says a rumour. In a pre-release build, the first time
+  the Problems & Feedback tab opens, one first-time hint names `/hc quests` (`ns.Hint`, once per account, off with
+  Options, Chat). Nothing at login.
+- **Not built:** objectives that tick themselves (the game could tell a flight was taken), quests fetched from the
+  site (addons have no network: a new quest reaches the game with the next version), points in game (they are
+  awarded by hand on the site, after a report is read).

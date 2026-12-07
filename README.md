@@ -106,7 +106,8 @@ needed. **Asked to run a check?** Use the
 
 **Want to help us test?** Pick a **[playtest quest](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)**
 (ride a mount, take a flight, run a dungeon...), play it, and turn the report in on the diagnostics form. Reports
-that teach us something earn points and a place in the Hall of supporters, if you want one.
+that teach us something earn points and a place in the Hall of supporters, if you want one. Rumour has it the game
+keeps a quest log of its own somewhere in the Hard Counters window.
 
 No GitHub account? Leave a comment on the [CurseForge page](https://www.curseforge.com/wow/addons/hard-counters) and
 we'll take it from there.

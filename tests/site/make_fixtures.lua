@@ -120,4 +120,14 @@ fixture("full", function(_, ns)
   ns.Log("warn", "fixture", "a warning from the fixture: %d", 42)
 end, { note = "Boards vanished after a reload — \"Gold/h\" stayed at 0, café", name = true, class = true, addons = true })
 
+-- 3. a quest turn-in: two quests accepted in the quest log (Core/Quests.lua), money changing hands since
+fixture("quest", function(env, ns)
+  ns.globalSettings = ns.globalSettings or {}
+  assert(ns.Quests.Accept("Q-9"))
+  env:advance(60)
+  assert(ns.Quests.Accept("Q-12"))
+  -- what fired since, as an earlier session would have left it (the plain test client loads no pack)
+  ns.globalSettings.quests.accepted["Q-12"].seen = { ["hctravel:taxi"] = 1, ["hc:money"] = 3 }
+end, { class = true })
+
 io.write("wrote ", table.concat(made, ", "), " to ", OUT, "\n")

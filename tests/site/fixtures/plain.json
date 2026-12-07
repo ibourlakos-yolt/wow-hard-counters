@@ -19,14 +19,14 @@
         "m": "login",
         "t": 1794657600,
         "trk": 1,
-        "v": "0.5.0-beta1",
+        "v": "0.5.0-beta6",
         "w": 0,
         "z": 1429
       }
     ],
     "fmt": 1,
     "granary": "!GranaryDBReport:1!n:ab146160:pmNhcGkEYmF0Gmr4TUBjZm10AWVob3N0c4GoZWJ5dGVzGQTFaGNvdW50ZXJzAWdlbnRyaWVzGDlkaG9zdGxIYXJkQ291bnRlcnNicm/0ZnNjaGVtYQFlc3RhdHOrbWJ1Y2tldHNDbG9zZWQAZmJ1ZGdldABlZHJvcHMAa2xhdGVEcm9wcGVkAGttYWludGVuYW5jZQBqbWlncmF0aW9ucwBtb3RoZXJPdmVyZmxvdwBlcGFja3MAbXJlYWRPbmx5RHJvcHMAb3JlamVjdGVkSW52YWxpZABvcmVqZWN0ZWRTZWNyZXRzAGR3YXJugGNsaWIFZnNjaGVtYQE=!End:GranaryDBReport:1!",
-    "hc": "0.5.0-beta1",
+    "hc": "0.5.0-beta6",
     "health": {
       "lifetime": [],
       "session": []

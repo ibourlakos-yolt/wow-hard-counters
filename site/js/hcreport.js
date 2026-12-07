@@ -246,6 +246,9 @@ export function summarize(body) {
   const out = [];
   const line = (text, flag) => out.push({ text, flag: flag || null });
   if (body.note != null) line("Your note on what went wrong");
+  if (Array.isArray(body.quests) && body.quests.length > 0) {
+    line(`Playtest quests you accepted: ${body.quests.map((q) => String(q.id)).join(", ")} (and how often each tracker fired since: counts only)`);
+  }
   const c = body.client || {};
   line(`Versions: Hard Counters ${body.hc}, game client ${c.version} (${c.build}), ${c.locale}`);
   line(`Error and warning counts, and the last ${(body.warn || []).length} warnings`);

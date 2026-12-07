@@ -285,6 +285,11 @@ ns.Windows.Register(ID, {
     f.noteBox:SetText(note)
     f.edit:SetWidth(textWidth(f))
     rebuild()
+    -- (playtest quests) the one hint at the quest log, in a pre-release build, to a player who opened this tab:
+    -- they are the ones who might take a quest. Once per account, like every hint (Options, Chat).
+    if ns.Quests and not ns.Quests.Found() and ns.FieldNotes and ns.FieldNotes.PreRelease() then
+      ns.Hint("quests", L["Psst. This beta has a quest log: playtests we can't run ourselves, as quests. /hc quests"])
+    end
   end,
   onHide = function(f)
     f.noteBox:ClearFocus()           -- (keeps the note: the box's focus-lost handler)

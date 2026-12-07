@@ -34,46 +34,106 @@
       </div>
     </section>
 
+    <aside class="egg" aria-label="The quest log in the game">
+      <span class="quest-mark" aria-hidden="true">!</span>
+      <div>
+        <p><strong>Psst. There is a quest log hidden inside Hard Counters.</strong> In any version newer than
+          0.5.0-beta6, type <code>/hc quests</code>. Accept a quest there and your report names it by itself: no
+          quest to pick in the form, and no way to pick the wrong one.</p>
+        <p class="note">The tab stays once you've found it. <code>/hc quests hide</code> puts it away.</p>
+      </div>
+    </aside>
+
     <h2 id="how">How to turn one in</h2>
     <ol class="prose">
-      <li>In the game's Hard Counters window, open the <strong>Packs</strong> tab and make sure
-        <strong>Diagnostics</strong> and <strong>Traveler</strong> are ticked. Diagnostics is on in every beta.</li>
-      <li>Play the quest. No need to do anything else in Hard Counters while you do.</li>
+      <li>In the game's Hard Counters window, open the <strong>Packs</strong> tab and tick what the quest needs.
+        <strong>Diagnostics</strong> is on in every beta.</li>
+      <li>Play the quest. With the quest log: <strong>Accept</strong> it first, play, then <strong>Turn in</strong>.
+        Without it: just play.</li>
       <li>Open the <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>) and copy the report: click
         in the box, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
       <li><a href="report.html">Check it</a>, then open the
         <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics
-        form</a>, pick the quest and paste. Where the quest says <strong>Tell us</strong>, answer under
-        <strong>What did you see?</strong>; a screenshot helps (drag it into the box).
-        Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
+        form</a> and paste. Pick the quests there if you didn't accept them in the game. Where a quest says
+        <strong>Tell us</strong>, answer under <strong>What did you see?</strong>; a screenshot helps (drag it into
+        the box). Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
     </ol>
+
+    <h2 id="open">Open quests</h2>
+    <nav class="jump" id="jump" aria-label="Quest categories"></nav>
+    <div id="quests"><p class="note">Loading the quests…</p></div>
+
+    <section id="future" hidden>
+      <h2>Coming next</h2>
+      <p class="prose">We ship a feature's checks before the feature itself, so the game tells us what it allows
+        before we build on it. These quests open in the beta their checks ship in.</p>
+      <div id="quests-soon"></div>
+    </section>
 
     <h2 id="points">Points</h2>
     <p class="prose"><strong>Every report that teaches us something earns points, not only the first.</strong> A
       quest stays open after its first finisher: another class, another client or another set of addons still tells
-      us something new, and earns its points too.</p>
+      us something new, and earns its points too. Points reward what we learn, not the minutes it took.</p>
     <table class="hall points">
       <thead><tr><th scope="col">Your report</th><th scope="col">Points</th></tr></thead>
       <tbody>
         <tr><td><strong>New insight:</strong> it answers something we didn't know</td><td>3</td></tr>
         <tr><td><strong>Confirmed:</strong> it shows the same thing on another class, client or set of addons</td><td>1</td></tr>
-        <tr><td><strong>Bug found:</strong> it shows a bug, and we fix it</td><td>5</td></tr>
+        <tr><td><strong>Bug found:</strong> it shows a bug we can see or make happen again</td><td>5</td></tr>
         <tr><td>The first report that finishes a quest also gets an honorable mention</td><td>&nbsp;</td></tr>
       </tbody>
     </table>
-    <p class="note">We read every report ourselves before we award anything, so points can take a few days. The same
-      thing sent again from the same setup earns nothing more. When we know enough, a quest retires: everyone who
-      earned points on it moves to the <a href="#hall-of-legends">Hall of legends</a>, for good.</p>
+    <p class="prose">Points add up to a rank beside your name:</p>
+    <ul class="ranks" id="ranks"></ul>
 
-    <h2 id="open">Open quests</h2>
-    <div id="quests"><p class="note">Loading the quests…</p></div>
-
-    <section id="future" hidden>
-      <h2>Coming next: future features</h2>
-      <p class="prose">We ship a feature's checks before the feature itself, so the game tells us what it allows
-        before we build on it. These quests open the beta their checks ship in.</p>
-      <div id="quests-soon"></div>
-    </section>
+    <h2 id="rules">What happens to your report</h2>
+    <div class="prose rules">
+      <details open>
+        <summary>After you send it</summary>
+        <p>We read every report ourselves, usually within a week. Then we answer on your issue: what it earned and
+          why, or a question. Points show here at the next site update. If we ask and hear nothing for 30 days we
+          close the issue; answer any time and we look again.</p>
+      </details>
+      <details>
+        <summary>What earns nothing</summary>
+        <p>The same thing sent again from the same setup. A quest that needs Diagnostics, played with it off. A
+          "Tell us" left empty. A report from an old version, when the quest's steps changed since. We say which
+          it was, so you can send it again.</p>
+      </details>
+      <details>
+        <summary>How much one report can carry</summary>
+        <p>One report can turn in several quests: up to five accepted in the quest log, or as many as you pick in the
+          form. The report itself is capped at 24,000 characters. When it would be longer it leaves out its oldest
+          and least useful parts and says <strong>Shortened to fit</strong>; a turn-in keeps the part a quest is
+          judged by the longest. A whole GitHub issue holds about 65,000 characters, so the report and your notes
+          fit. Screenshots are attachments and don't count.</p>
+      </details>
+      <details>
+        <summary>Doing a quest again</summary>
+        <p>Welcome, when something is different: another class, another client language, another set of addons, a
+          new beta. One person can score up to three times on one quest. Bugs aren't capped.</p>
+      </details>
+      <details>
+        <summary>Two people, one finding</summary>
+        <p>The earlier issue gets the new insight and the first. The later one confirms it, for a point, when it
+          comes from another setup. A report scores for one person only: the one whose game made it.</p>
+      </details>
+      <details>
+        <summary>Staying unnamed</summary>
+        <p>Leave the Hall box unticked. Your report still counts for the quest, and if it was the first, the quest
+          says "a supporter who stays unnamed". Change your mind either way on your issue.</p>
+      </details>
+      <details>
+        <summary>When a quest retires</summary>
+        <p>A quest retires when we know enough, or when the feature changed. Everyone who earned points on it moves
+          to the <a href="#hall-of-legends">Hall of legends</a>, for good. Quest numbers are never used again.</p>
+      </details>
+      <details>
+        <summary>Who can't score, and mistakes</summary>
+        <p>We don't score: Yolt Labs' own reports earn nothing. If we got an award wrong, say so on your issue.
+          Every award is a line in a public file, with its history.</p>
+      </details>
+    </div>
 
     <h2 id="hall-of-supporters">Hall of supporters</h2>
     <p class="note">Points earned on open quests, and bugs found anywhere.</p>

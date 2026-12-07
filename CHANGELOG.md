@@ -3,6 +3,18 @@
 What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
 so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next
+
+### Playtest quests
+- **There is a quest log in here somewhere.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
+  from the feedback site, inside the game: accept one, play it, turn in your report. The tab is hidden until you
+  find it; one command opens it, and the Guide drops a hint.
+- **A report says which quests it is for.** Quests you accepted are named in the report, with how often each
+  tracker fired since you accepted (counts only, as always). Nothing to pick on the site's form, and no way to
+  pick the wrong quest. The Problems & Feedback tab lists it under "What is in it", and so does the site's checker.
+- **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
+  now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
+
 ## 0.5.0-beta6 (2026-12-07)
 
 ### Boards

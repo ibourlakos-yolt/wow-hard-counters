@@ -1,5 +1,5 @@
 name: Diagnostics
-description: The report we asked you for, or a playtest quest you finished, with Hard Counters: Diagnostics loaded.
+description: "The report we asked you for, or a playtest quest you finished, with Hard Counters: Diagnostics loaded."
 labels: ["diagnostics"]
 body:
   - type: markdown
@@ -15,10 +15,10 @@ body:
   - type: dropdown
     id: quest
     attributes:
-      label: Which playtest quest?
-      description: Pick none if we asked you for a check by name.
+      label: Which playtest quests?
+      description: Every quest this report covers. Skip it if you accepted them in the game's quest log (the report then names them itself), or if we asked you for a check by name.
+      multiple: true
       options:
-        - "None: a check we asked for"
         - "Q-1 Settling in"
         - "Q-2 Window shopping"
         - "Q-3 Every tab once"
@@ -48,7 +48,6 @@ body:
         - "Q-27 Run keeper"
         - "Q-28 En garde"
         - "Q-29 Know your enemy"
-      default: 0
   - type: input
     id: check
     attributes:

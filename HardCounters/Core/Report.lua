@@ -7,6 +7,9 @@
 -- (0.5.0) opts.note: the player's own words on what went wrong (one line, REPORT_NOTE_MAX letters), body.note.
 -- With HardCounters_Diagnostics loaded, its probe results ride along (body.diag: types, counts, statuses
 -- and game IDs, never coordinates, names or chat text). Decode offline with tools\decode-report.ps1.
+-- (Playtest quests, Core/Quests.lua) body.quests: the quests accepted in the quest log, each with how often Hard
+-- Counters' sources fired since (counts only). Such a report is a turn-in: when it is over its cap it keeps what a
+-- quest is judged by (Diagnostics' samplers) longer than the API checks, which read the same on every client.
 local ADDON, ns = ...
 
 local W, HC, U = ns.wow, ns.HC, ns.U
@@ -37,6 +40,9 @@ end
 -- table; parts of it are dropped in this order when the report is over its cap, then the whole section
 ns.reportSection = nil
 local DIAG_DROP = { "samplers", "events", "strings" }
+-- a quest turn-in (body.quests): the samplers are the evidence, so they go last; the API checks (funcs, about 40%
+-- of a report with Diagnostics, measured 2026-12-07) go before them
+local DIAG_DROP_QUEST = { "strings", "events", "funcs", "samplers" }
 
 --- The report body as a plain table (pure apart from the adapters it reads).
 function ns.ReportBody(opts)
@@ -55,6 +61,7 @@ function ns.ReportBody(opts)
     runs = ns.RunSummary and ns.RunSummary() or nil,
     readOnly = ns.db and (ns.db:IsReadOnly()) or nil,
     note = ns.ReportNote(opts.note),
+    quests = ns.Quests and ns.Quests.Stamp() or nil,
   }
   for _, w in ipairs(ns.RecentWarnings(50)) do
     body.warn[#body.warn + 1] = { w.t, w.level, w.origin, w.msg }
@@ -90,19 +97,24 @@ local function wrap(body)
 end
 
 -- the next thing to leave an over-size report: oldest warnings, the addon list, the storage report, then the
--- Diagnostics section's parts (samplers, events, strings), the section itself, and last the player's note
+-- Diagnostics section's parts (samplers, events, strings; in a quest turn-in strings, events, the API checks, then
+-- the samplers), the section itself, the player's note, and last what fired since each quest was accepted. The
+-- quests' ids always stay.
 local function shed(body)
   if #body.warn > 0 then table.remove(body.warn, 1); return true end
   if type(body.field) == "table" and #body.field > 0 then table.remove(body.field, 1); return true end
   if body.addons then body.addons = nil; return true end
   if body.granary then body.granary = nil; return true end
   if type(body.diag) == "table" then
-    for _, k in ipairs(DIAG_DROP) do
+    for _, k in ipairs(body.quests and DIAG_DROP_QUEST or DIAG_DROP) do
       if body.diag[k] ~= nil then body.diag[k] = nil; return true end
     end
   end
   if body.diag then body.diag = nil; return true end
   if body.note then body.note = nil; return true end
+  for _, q in ipairs(type(body.quests) == "table" and body.quests or {}) do
+    if q.seen then q.seen = nil; return true end
+  end
   return false
 end
 
@@ -128,6 +140,12 @@ function ns.ReportSummary(body)
   local L = ns.L
   local out = {}
   if body.note then out[#out + 1] = L["Your note on what went wrong"] end
+  if type(body.quests) == "table" and #body.quests > 0 then
+    local ids = {}
+    for i, q in ipairs(body.quests) do ids[i] = tostring(q.id) end
+    out[#out + 1] = string.format(L["Playtest quests you accepted: %s (and how often each tracker fired since: counts only)"],
+      table.concat(ids, ", "))
+  end
   local c = body.client or {}
   out[#out + 1] = string.format(L["Versions: Hard Counters %s, game client %s (%s), %s"], tostring(body.hc),
     tostring(c.version), tostring(c.build), tostring(c.locale))

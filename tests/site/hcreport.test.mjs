@@ -12,7 +12,7 @@ import {
 const fixture = (name, ext) => readFile(new URL(`./fixtures/${name}.${ext}`, import.meta.url), "utf8");
 const bytes = (...b) => new Uint8Array(b);
 
-for (const name of ["plain", "full"]) {
+for (const name of ["plain", "full", "quest"]) {
   test(`decodes the ${name} report exactly as the addon built it`, async () => {
     const expected = JSON.parse(await fixture(name, "json"));
     const r = await decodeReport(await fixture(name, "txt"));
@@ -34,6 +34,16 @@ test("the summary says what the game's Problems & Feedback tab says, and flags t
   const plain = summarize((await decodeReport(await fixture("plain", "txt"))).body).map((l) => l.text);
   assert.ok(plain.includes("No character name, realm or class"));
   assert.ok(plain.includes("No addon list"));
+});
+
+test("a quest turn-in names its quests, in the order they were accepted, with what fired since", async () => {
+  const { body } = await decodeReport(await fixture("quest", "txt"));
+  assert.deepEqual(body.quests.map((q) => q.id), ["Q-9", "Q-12"]);
+  assert.ok(body.quests[0].t < body.quests[1].t);
+  assert.equal(body.quests[0].seen, undefined);
+  assert.deepEqual(body.quests[1].seen, { "hctravel:taxi": 1, "hc:money": 3 });
+  const lines = summarize(body).map((l) => l.text);
+  assert.ok(lines.includes("Playtest quests you accepted: Q-9, Q-12 (and how often each tracker fired since: counts only)"));
 });
 
 test("a report wrapped over several lines still decodes", async () => {
