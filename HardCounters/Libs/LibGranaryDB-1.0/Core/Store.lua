@@ -383,6 +383,16 @@ local function resolveTids(db, rc, level, d1, d2, d3, d4, d5, d6)
     if tid == nil then tid = internTuple(db, rc, si) end
     tids[si] = tid
   end
+  local gsub = rc.gsub
+  if gsub then
+    -- r6 (LG-19): the grains some set skips get only the tuple ids of the sets that keep them
+    local gtids, gsl, gsn = rc.gtids, rc.gsl, rc.gsn
+    for i = 1, #gsub do
+      local gi = gsub[i]
+      local gt, sl = gtids[gi], gsl[gi]
+      for j = 1, gsn[gi] do gt[j] = tids[sl[j]] end
+    end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -431,11 +441,11 @@ end
 -- Applying a write to one bucket
 ---------------------------------------------------------------------------
 local function applyBucket(db, rc, ce, b, gi, t, v, ctx, late)
-  local tids, ns = rc.tids, rc.ns
+  local tids = rc.gtids[gi]
   local s, n, lo, hi, f, l = b.s, b.n, b.lo, b.hi, b.f, b.l
   local isLife = gi == rc.lifeGi
-  for si = 1, ns do
-    local tid = tids[si]
+  for j = 1, rc.gsn[gi] do
+    local tid = tids[j]
     if s then s[tid] = (s[tid] or 0) + v end
     if n then n[tid] = (n[tid] or 0) + 1 end
     if lo then
@@ -600,12 +610,13 @@ function S.write(h, observe, t, v, ctx, d1, d2, d3, d4, d5, d6)
   local ob = ce.ob
   if rc.fast then
     -- inlined path for plain flows (sum/count/min/max, no context): one call fewer per grain
-    local tids, ns, life = rc.tids, rc.ns, rc.lifeGi
+    local life, gtids, gsn = rc.lifeGi, rc.gtids, rc.gsn
     for gi = 1, rc.ng do
       local b = ob[gi]
       local s, n, lo, hi = b.s, b.n, b.lo, b.hi
-      for si = 1, ns do
-        local tid = tids[si]
+      local tids = gtids[gi]
+      for j = 1, gsn[gi] do
+        local tid = tids[j]
         if s then s[tid] = (s[tid] or 0) + v end
         if n then n[tid] = (n[tid] or 0) + 1 end
         if hi then
@@ -687,6 +698,10 @@ function S.buildRuntime(db, nd, saved, internal)
     tupleSet = {}, tupleByKey = {}, tupleMembers = {}, ntup = 0,
     ents = {}, gen = 0, lifeGi = 0, colsByGrain = {},
     hasCtx = next(nd.context) ~= nil,
+    -- the pending extreme and secret rejection (Store.flush): set here, so the first one of a session doesn't grow
+    -- this table on the write path (P1; r6 found it when three more fields tipped the rehash past 1 KB)
+    xPend = false, xLast = false, xMeasure = false, xValue = false, xPrev = false, xTid = false, xCtx = false,
+    sPend = false, sLast = false,
   }
   rc.fast = not rc.isStock and not rc.hasCtx and not nd.cset.f and not nd.cset.l
   for gi, gid in ipairs(nd.grains) do
@@ -701,6 +716,24 @@ function S.buildRuntime(db, nd, saved, internal)
     local set = { key = s.key, n = s.n, root = {} }
     for k = 1, s.n do set[k] = s[k] end
     rc.sets[si] = set
+  end
+  -- r6 (LG-19): per grain, the tuple ids a write touches (gtids[gi], gsn[gi] of them), so a set never gets a row in
+  -- a grain it doesn't keep. A grain every set keeps shares rc.tids itself: no extra work per write. Only a grain some
+  -- set skips gets its own array, refilled after each resolve from gsl[gi] (the sets that keep it); gsub lists those.
+  rc.gtids, rc.gsn, rc.gsl = {}, {}, {}
+  for gi, gid in ipairs(nd.grains) do
+    local list = {}
+    for si, s in ipairs(nd.sets) do
+      if not s.gset or s.gset[gid] then list[#list + 1] = si end
+    end
+    rc.gsn[gi] = #list
+    if #list == rc.ns then
+      rc.gtids[gi] = rc.tids
+    else
+      rc.gtids[gi], rc.gsl[gi] = {}, list
+      rc.gsub = rc.gsub or {}
+      rc.gsub[#rc.gsub + 1] = gi
+    end
   end
   for i = 1, rc.nd do
     rc.memIdx[i] = {}

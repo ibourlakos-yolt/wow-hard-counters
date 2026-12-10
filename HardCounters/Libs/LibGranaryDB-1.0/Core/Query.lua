@@ -162,8 +162,19 @@ local function setNames(nd, set)
   return "{" .. concat(names, ",") .. "}"
 end
 
---- Choose the smallest declared set that contains all needed dimensions.
-local function plan(src, q)
+local function setKeeps(set, gid) return gid == nil or not set.gset or set.gset[gid] == true end
+
+local function keptGrains(nd, set)
+  local names = {}
+  for _, g in ipairs(nd.grains) do
+    if setKeeps(set, g) then names[#names + 1] = Cal.GRAINS[g] end
+  end
+  return concat(names, ", ")
+end
+
+--- Choose the smallest declared set that contains all needed dimensions and keeps grain `gid` (r6, LG-19: a set may
+--- keep only some grains).
+local function plan(src, q, gid)
   local nd = src.def
   local need, needList = {}, {}
   local groupBy = q.groupBy
@@ -182,7 +193,7 @@ local function plan(src, q)
     fdims[#fdims + 1] = { di = di, value = value }
     if not need[di] then need[di] = true; needList[#needList + 1] = name end
   end
-  local best
+  local best, notKept
   for si, set in ipairs(nd.sets) do
     local ok = true
     for di in pairs(need) do
@@ -190,7 +201,16 @@ local function plan(src, q)
       for k = 1, set.n do if set[k] == di then found = true end end
       if not found then ok = false; break end
     end
+    if ok and not setKeeps(set, gid) then
+      if not notKept or set.n < nd.sets[notKept].n then notKept = si end
+      ok = false
+    end
     if ok and (not best or set.n < nd.sets[best].n) then best = si end
+  end
+  if not best and notKept then
+    local set = nd.sets[notKept]
+    return nil, format("'%s' doesn't keep %s by %s: that set keeps %s only", nd.id,
+      set.n == 0 and "its grand total" or setNames(nd, set), Cal.GRAINS[gid], keptGrains(nd, set))
   end
   if not best then
     local declared = {}
@@ -425,7 +445,7 @@ function Q.run(db, q, cp)
   end
   local merr = checkMeasure(nd, measure, base)
   if merr then return nil, merr end
-  local pl, perr = plan(src, q)
+  local pl, perr = plan(src, q, gid)
   if not pl then return nil, perr end
   local from, to = resolveRange(src, q, gid)
   local entities = entityList(src, q.entity)
@@ -458,7 +478,7 @@ function Q.run(db, q, cp)
   if measure == "rate" or measure == "rate_active" then
     local wsrc = src.sibling(measure == "rate" and "@wall" or "@active")
     if wsrc and wsrc.def.gset[gid] then
-      local wpl = plan(wsrc, {})
+      local wpl = plan(wsrc, {}, gid)
       local wg = accumulate(wsrc, wpl, entities, gid, from, to, cp)
       divisor = wg["*"] and valueOf(wg["*"], "sum")
     end
@@ -624,7 +644,7 @@ function Q.series(db, q, cp)
   if measure == "share" or measure == "change" then return nil, "Series supports stored measures, avg, rate and rate_active" end
   local merr = checkMeasure(nd, measure, measure)
   if merr then return nil, merr end
-  local pl, perr = plan(src, q)
+  local pl, perr = plan(src, q, gid)
   if not pl then return nil, perr end
   local from, to = resolveRange(src, q, gid)
   local res = { keys = {}, values = {}, measure = measure, grain = gname, from = from, to = to }

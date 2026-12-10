@@ -110,8 +110,8 @@ describe("toolchain", function()
     end
   end)
 
-  it("the embedded LibGranaryDB has API_VERSION >= 2 (item caps of 4096)", function()
+  it("the embedded LibGranaryDB has API_VERSION >= 5 (item caps of 4096; set grains, HC-87)", function()
     local src = F.read("HardCounters/Libs/LibGranaryDB-1.0/LibGranaryDB-1.0.lua")
-    assert.is_true(tonumber(src:match("lib%.API_VERSION = (%d+)")) >= 2)
+    assert.is_true(tonumber(src:match("lib%.API_VERSION = (%d+)")) >= 5)
   end)
 end)
