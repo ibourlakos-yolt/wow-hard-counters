@@ -19,8 +19,9 @@ local TIP_LIVE = "No history: these numbers cover this session and your runs, an
 local HISTORY_TIP = {
   off = "Live only: this session and your runs. Nothing on disk.",
   lifetime = "All-time totals and records.",
-  daily = "Today, this week, month, year and lifetime, and the Ledger. Days are kept for the number of days you choose.",
-  detailed = "All of Daily plus the last 48 hours by hour.",
+  daily = "Today, this week, month, year and lifetime, and the Ledger. Days are kept for the number of days you choose. "
+    .. "Long lists (every item, every route, a breakdown by zone) are kept by week, not by day.",
+  detailed = "All of Daily plus the last 48 hours by hour, and every list by day.",
 }
 
 ---------------------------------------------------------------------------
@@ -234,18 +235,33 @@ local function categoryOf(t) return t.category or packOf(t) end
 local function liveOnly(t) return #(t.counters or {}) == 0 end
 
 local function scopeChips(r)
-  local parts = {}
+  local parts, coarser = {}, nil
   for _, s in ipairs(r.scopes) do
-    local g = ns.ScopeGrain(s)
-    local ok = true
-    if g and r.counter then
-      local c = ns.counters[r.counter]
-      ok = c and ns.ServesGrain(c, g) or false
-    end
-    parts[#parts + 1] = ok and s or ("|cff707070" .. s .. "\194\183|r")    -- "·" marks "needs history"
+    -- "·" marks "needs history"; "*" (HC-87) a member's list that is kept less fine than the scope asks
+    local gap, finest = ns.ScopeGap(r, s)
+    if gap == "needs history" then parts[#parts + 1] = "|cff707070" .. s .. "\194\183|r"
+    elseif gap then parts[#parts + 1] = "|cff707070" .. s .. "*|r"; coarser = finest
+    else parts[#parts + 1] = s end
   end
-  return table.concat(parts, "  ")
+  return table.concat(parts, "  "), coarser
 end
+
+--- (HC-87) What a tracker's history keeps, in words: "By day: totals, quality, zone. By week: item, category + zone."
+--- Empty when every set goes as deep as the preset says (the preset's own words cover it).
+local GRAIN_WORD = { hour = "By hour", day = "By day", week = "By week", month = "By month", year = "By year",
+  lifetime = "Lifetime only" }
+local function keepsText(t)
+  local keeps = ns.TrackerKeeps and ns.TrackerKeeps(t.id)
+  if not (keeps and keeps.mixed) then return nil end
+  local parts = {}
+  for _, e in ipairs(keeps) do
+    local names = {}
+    for i, name in ipairs(e.sets) do names[i] = name == "totals" and L["totals"] or name end
+    parts[#parts + 1] = format("%s: %s.", L[GRAIN_WORD[e.grain] or e.grain], table.concat(names, ", "))
+  end
+  return table.concat(parts, " ")
+end
+ns.TrackerKeepsText = keepsText
 
 --- A tracker this character has no use for: every reading it offers says so (HC-28's `applies`).
 local function usable(readings)
@@ -352,6 +368,9 @@ local function detail(row)
     state[#state + 1] = format(L["%s on disk"], ns.TrackerSizeText(HC:TrackerSize(t.id, sizes)))
   end
   lines[#lines + 1] = table.concat(state, "  \194\183  ")
+  -- (HC-87) what each breakdown keeps, when some keep less than the preset's days
+  local keeps = not liveOnly(t) and t.on and keepsText(t)
+  if keeps then lines[#lines + 1] = "|cff808080" .. keeps .. "|r" end
   if not usable(row.readings) then lines[#lines + 1] = "|cff808080" .. L["Not used by this character."] .. "|r" end
   -- (0.5.0, G1) "what does it cost me and what do I get": who uses it
   local BM = ns.BoardModel
@@ -375,8 +394,10 @@ local function detail(row)
           items[#items + 1] = { text = L["Not used by this character"], grey = true }
           unusedHead = true
         end
-        items[#items + 1] = { text = listTitle(r) .. "     " .. scopeChips(r), grey = pass == 2, reading = r.id,
-          tip = (r.description and (r.description .. "\n") or "") .. L["Grey scopes need history (History...)."],
+        local chips, coarser = scopeChips(r)
+        items[#items + 1] = { text = listTitle(r) .. "     " .. chips, grey = pass == 2, reading = r.id,
+          tip = (r.description and (r.description .. "\n") or "") .. L["Grey scopes need history (History...)."]
+            .. (coarser and ("\n" .. format(L["* this list is %s: a long list keeps no days."], L[ns.KeptText(coarser)])) or ""),
           button = { text = L["Add tile"], func = function(btn) addToBoard(r.id, btn) end, tip = addTip } }
       end
     end

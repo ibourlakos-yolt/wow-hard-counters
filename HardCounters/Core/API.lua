@@ -26,6 +26,8 @@ local FEATURES = {
 function HC:Supports(feature)
   -- dimensions with caps up to 4096 (LibGranaryDB API_VERSION 2; only the newest embedded copy runs)
   if feature == "bigDimensions" then return (ns.GDB and ns.GDB.API_VERSION or 0) >= 2 end
+  -- (HC-87) history by shape: an aggregation set's own `grains`, the reading state "coarser" (LibGranaryDB r6)
+  if feature == "setGrains" then return (ns.GDB and ns.GDB.Supports and ns.GDB:Supports("setGrains")) == true end
   return FEATURES[feature] == true
 end
 

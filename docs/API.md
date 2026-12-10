@@ -35,7 +35,7 @@ local today = HC:Query({ counter = "mypack:fish", grain = "day" }).total
 | Call | Notes |
 |---|---|
 | `HC:RegisterPack(name, { namespace, version, title })` → pack | Required before counters/sources. `hc` is reserved (Hard Counters Basic, §4.2). The pack object has `:Log(level, fmt, ...)` (tagged `[Pack:<name>]`) and `:Count(name[, n])` (health counters in `/hc report`). |
-| `HC:RegisterCounter(def)` → id | LibGranaryDB fields (`id, version, kind, unit, measures, dimensions, aggregations, grains, retention, context, contextGrains, scope, maxGap, budget, onIncompatible`; see `../LibGranaryDB/docs/API.md` §3) plus Hard Counters fields below. Default grains: hour, day, week, resetweek, month, year, lifetime. May be called before Hard Counters has loaded its saved data: it attaches at `ADDON_LOADED`. |
+| `HC:RegisterCounter(def)` → id | LibGranaryDB fields (`id, version, kind, unit, measures, dimensions, aggregations, grains, retention, context, contextGrains, scope, maxGap, budget, onIncompatible`; see `../LibGranaryDB/docs/API.md` §3) plus Hard Counters fields below. Default grains: hour, day, week, resetweek, month, year, lifetime. An aggregation set may name its own grains (`{ "item", grains = { "day", "week", "month", "year", "lifetime" } }`, `HC:Supports("setGrains")`): see History by shape in §4.1. May be called before Hard Counters has loaded its saved data: it attaches at `ADDON_LOADED`. |
 | `HC:RegisterSource(id, def)` → id | `mode = "event"` (`events`, `handler(event, ...)`), `"poll"` (`interval` ≥ 0.1 s, `read()`: the scheduler pauses it during loading screens), `"hook"` (`hook = "GlobalFunction"`, `handler(...)`, a secure post-hook). Handlers run isolated: an error is logged, counted and sent to BugSack; other handlers keep running. `feeds = { counterId, ... }`: the source runs only while one of those counters is active (§4.1; declare it). |
 | `HC:SetSourceInterval(id, seconds)` | Adaptive polling. |
 | `HC:RegisterView(id, def)` | A saved query; see §4. |
@@ -138,6 +138,7 @@ HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" },
 | Active counter | Some tracker that is on lists it (a counter may be in several). `hc:time.active` is active whenever any tracker is on. A counter in no tracker never counts (`counterWithoutTracker` warning). Emits to an inactive counter return `false` quietly |
 | Active source | Some counter in its `feeds` is active (no `feeds`: always). Inactive: events unregistered, poll paused, hook calls ignored |
 | History | Per tracker: `off` (default: **Live only**), `lifetime`, `daily` (day retention 14, 30, 90 or 365 days), `detailed` (hours 48 h, days 90 d, weeks 2 y). A counter keeps the most any active tracker asks for; `needsHistory` raises a tracker's own |
+| History by shape | (HC-87, DESIGN §18; `HC:Supports("setGrains")`) At `daily`, a flow's aggregation set with a dimension whose `cap` is above 500, or with more than one dimension, keeps week, month, year and lifetime and **no days**; the grand total, sets of one small dimension and every set of a stock keep days. `lifetime` and `detailed` derive nothing. To decide for a set yourself, give it `grains`: they hold at every preset, limited to what the preset keeps, and `"week"` means the player's week. A reading of one member over a set that isn't kept as fine as the scope has no value and the state `"coarser"` (§5.1) |
 | Live only | No storage at all: its odometer still counts (saved, survives `/reload` and logout), so the session scope and runs are exact; storage scopes read "needs history" |
 | Freeze, never lose | History lowered or a tracker off: data is frozen (LibGranaryDB r3 `removed = "keep"`, or simply not registered), resumes with a gap. Storage registration can't be undone within a session: switching off stops writes at once and takes full effect at the next `/reload` |
 | Delete | The only removal: `HC:DeleteTrackerHistory(id[, "hourly"|"daily"])`, `HC:DeleteCounterData(counterId)` (LibGranaryDB `DropCounter`); both return the estimated bytes freed |
@@ -281,8 +282,10 @@ the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its cou
 (the counter keeps no such grain, or for a member: no aggregation set holds that dimension), `"unknown"`, `"error"`
 (a compute failed; counted as `readingErrors`), `"noarg"` (a reading with `param` asked without `arg`), `"capped"`
 (the member is past a cap and was counted under "other"; the text is "over the limit", never 0),
-`"inapplicable"` (HC-28 `applies` said no; the text is "n/a"). One state comes **with** a value: `"stale"` (HC-28
-`stale` said so); `note` is then the pack's word for why, else nil.
+`"inapplicable"` (HC-28 `applies` said no; the text is "n/a"), `"coarser"` (HC-87: history is on, but the member's
+aggregation set isn't kept as fine as the scope asks, such as one item by day; the text is "kept by week" and
+`note` is the finest grain the set keeps: `"week"`, `"month"`, `"year"` or `"lifetime"`). One state comes **with**
+a value: `"stale"` (HC-28 `stale` said so); `note` is then the pack's word for why. Otherwise `note` is nil.
 
 **One member:** small dimensions (declared `cap` up to 500) are kept per member for every active counter, with or
 without history. A big dimension (items) is kept only for members somebody asked for, from the first ask on; the
@@ -320,7 +323,7 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 
 ## 7. Helpers
 
-`HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
+`HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
 survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c)`, `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.

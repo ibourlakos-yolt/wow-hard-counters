@@ -211,7 +211,8 @@ HardCounters:RegisterSource("hc:position", {
   the event frame, poll jobs paused (`Job:Pause`), hook wrappers return early.
 - **History presets per tracker**, a counter keeping the most any active tracker asks for: `off` (Live only),
   `lifetime`, `daily` (day, the player's week grain, month, year, lifetime; day retention 14/30/90/365 d),
-  `detailed` (hour 48 h, day 90 d or more, week and reset week 2 y). The preset's grains are intersected with what
+  `detailed` (hour 48 h, day 90 d or more, week and reset week 2 y). At `daily`, long and crossed aggregation sets
+  keep no days (§18, HC-87). The preset's grains are intersected with what
   the counter declares; run-tracked counters always keep lifetime when they keep anything (runs subtract it).
 - **Live only** (history off, the default): no LibGranaryDB registration. Emits validate the number themselves and
   feed the counter's odometer (§16.2, HC-29) and the rate window. Runs and the login scope are windows over the
@@ -2300,3 +2301,79 @@ The first build had a tab that was hidden until `/hc quests` found it (`Windows.
 - **Not built:** objectives that tick themselves (the game could tell a flight was taken), quests fetched from the
   site (addons have no network: a new quest reaches the game with the next version), points in game (they are
   awarded by hand on the site, after a report is read).
+
+## 18. History by a counter's shape (agreed 2026-12-08, settled 2026-12-10; built 2026-12-10, HC-87)
+
+The user's intent 3, reworded after the test account's saved file was read: **history follows use, and how deep it
+goes depends on each breakdown's shape.** Three decisions (E1 to E3 of the review).
+
+**What was true.** Since 0.4.0 a tile placed turns its tracker on with Daily history, so "history is off by
+default" had stopped being the rule: every tracker that ever had a tile kept days. After 3.5 weeks the test
+account's history took 292 KB of a 669 KB file, and most of it was one thing: **the day grain of long or crossed
+breakdowns** (every item by day, mode by zone by day, every flight route by day). The storage library kept every
+grain for every aggregation set, so the only lever was the whole counter's grains, which would have cost "items
+looted today" to save "Linen Cloth by day".
+
+- **E1. History follows use.** A tile placed turns its tracker's history on, as since 0.4.0. History never makes
+  a counter run by itself.
+- **E2. The mechanism: grains per aggregation set**, in LibGranaryDB r6 (`Supports("setGrains")`): a set may keep
+  only some of its counter's grains. Writes skip the rest; a query for a grain a set doesn't keep fails like a
+  query for a set that was never declared, unless a bigger set keeps that grain.
+- **E3. The default, derived by the engine from the definition when the preset is Daily:**
+
+  | Kept by day (the player's days, 90 by default) | Kept by week, month, year and lifetime (no day) |
+  |---|---|
+  | the grand total | a set with a **big** dimension: a cap above `ODO_MEMBER_CAP` (500) |
+  | a set of one small dimension | a **crossed** set: more than one dimension |
+  | every set of a stock | |
+
+  "Big" is the engine's own line between small and big dimensions (the one the odometers already use), with no
+  second threshold. Only day goes: a week is one bucket a week and a year one a year, so they stay. Today that
+  means Farmer's `{item}` (cap 4096), `{category, zone}` and `{fish, zone}`, and Traveler's `{mode, zone}` and
+  `{from, to}`. Farmer's `{fish}` (200) and Traveler's `{zone}` (400), `{from}` and `{to}` (300) keep days, with
+  every cap-64 set.
+- **Lifetime** keeps one grain for every set, as before. **Detailed** (hours, and every set by day) stays the
+  player's choice per tracker: nothing is derived there.
+- **A pack may say otherwise per set**, in the library's own form:
+  `aggregations = { {}, { "zone" }, { "item", grains = { "day", "week", "month", "year", "lifetime" } } }`.
+  A set's own grains hold at every preset, limited to what the preset keeps (as a counter's own `grains` are);
+  `"week"` stands for whichever week the player counts by. If none of them is kept at a preset, the set keeps
+  that preset's coarsest grain.
+
+**What a player loses:** a member tile over one of those sets, on **today** only: "Linen Cloth looted today", a
+fish in one zone today, one route today. The tile reads **"kept by week"**, greyed, and its Scope menu greys
+today with the same words; "this week" and longer, the board's timer and the session count as before. The total
+("Items looted today") and short breakdowns (by quality, by zone) are untouched.
+
+**Not "needs history".** "Needs history" means the tracker's history is off or lower than the scope asks, and one
+click turns it on. "Kept by week" means history is on and this list keeps no days: there is nothing to turn on
+but Detailed. Two states, told apart before the query is sent (`ns.DimServes`): `"needs history"` and
+`"coarser"`, the second with the finest grain the set keeps (`HC:Reading`'s fifth return).
+
+**Days already saved** for those sets are not deleted (every registration says `removed = "keep"`). They sit in
+their day chunks, and retention drops whole day chunks, so they leave within the player's days. The saving grows
+over that time instead of arriving at once.
+
+### 18.1 As built (2026-12-10)
+
+- `Core/Registry.lua`: a counter keeps its sets (`c.sets`: dimensions, `big`, the pack's own grains). Storage is
+  handed the plain lists plus, per registration, the grains each set keeps. `RegisterCounter` checks a set's
+  `grains` at the call (a non-empty array of grain names). The registration's shape string carries the sets'
+  grains, so a preset change or the player's week choice re-registers the counter in the session.
+- `Core/Trackers.lua`: `ns.SetShape(counter, level, grains)` is the rule above; `ns.DimServes(counter, dim,
+  grain)` answers "is this dimension kept this fine?" without a query; `ns.TrackerKeeps(id)` lists a tracker's
+  sets under the finest grain each keeps.
+- **Only with r6 running** (`GDB:Supports("setGrains")`): with an older copy of the library loaded by another
+  addon, every set keeps every grain, as before. `HC:Supports("setGrains")` says which.
+- `Core/Readings.lua`: `rawMember` returns `"coarser"` and the grain; `ns.ScopeGap(reading, scope, arg)` gives
+  the same answer to menus and lists before anything is read; the text is "kept by week" (`ns.KeptText`).
+- **Where it is said:** the tile ("kept by week", grey); the tile's Scope menu ("today (kept by week)", with a
+  tooltip, and no offer to turn history on); Alt+click and the Explorer's tile details (a Note line); the
+  Explorer's Trackers detail, one grey line under the size ("By day: totals, quality, category, zone. By week:
+  item, category + zone."), shown when some set keeps less than its counter; a reading's periods there and under
+  Readings (a starred period, with what the list is kept by); the History tooltip for Daily and Detailed; the
+  Guide's Concepts and "Trackers and history" pages.
+- **Tests:** `tests/shape_spec.lua` (the rule at each preset, stocks, a pack's own grains, the reset week, an
+  older library, the tile's state and menu, a change of preset in the session, data written before the change).
+- **Not built:** a facet for "history kept" in the Explorer (HC-97); stocks with a time of observation keeping no
+  history (HC-85); Character Stats over time (E4: later).

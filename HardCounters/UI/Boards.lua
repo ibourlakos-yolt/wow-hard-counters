@@ -58,7 +58,7 @@ local function labelColor(fs) fs:SetTextColor(C_LABEL[1], C_LABEL[2], C_LABEL[3]
 
 local function valueColor(fs, settled, stateWord, tile, board)
   if stateWord == "off" or stateWord == "missing" or stateWord == "needs history" or stateWord == "stale"
-      or stateWord == "inapplicable" then fs:SetTextColor(0.5, 0.5, 0.5)
+      or stateWord == "inapplicable" or stateWord == "coarser" then fs:SetTextColor(0.5, 0.5, 0.5)
   elseif settled == false then fs:SetTextColor(0.5, 0.5, 0.5)
   elseif tile then fs:SetTextColor(M.TileColor(tile, board))
   else fs:SetTextColor(1, 1, 1) end
@@ -2005,9 +2005,13 @@ function Boards.TileSettingsItems(tile, board, anchor)
       local word = c.scope == "run" and L["the board's timer"] or c.scope
       -- (HC-55) the board's own scope: picking it makes the tile follow the board
       if c.board and c.scope ~= "run" then word = word .. "  (" .. L["the board's"] .. ")" end
-      local item = { text = word .. (c.ok and "" or ("  (" .. L["needs history"] .. ")")), checked = tile.scope == c.scope,
+      local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
         func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok }
-      if not c.ok then
+      if c.kept then
+        -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
+        item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
+          .. "lifetime, not by day. Detailed history keeps it by day."]
+      elseif not c.ok then
         local r = ns.readings[tile.reading]
         local tr = r and r.tracker and HC:GetTracker(r.tracker)
         item.onDisabled = tr and function()

@@ -297,9 +297,14 @@ local function readingDetail(row)
       tip = { title = t.title, state = t.on and L["Now: on, counting"] or L["Now: off"], on = t.on,
         text = L["A tile of this reading switches its tracker on."], click = L["Click: open it under Trackers."] },
       func = function() browser:Select(t.id, "trackers") end } or nil },
-    { text = L["Periods"], value = TC().ScopeChips(r) },
+    { text = L["Periods"], value = (TC().ScopeChips(r)) },
     { text = L["Grey periods need history; a tile placed turns daily history on."], grey = true },
   }
+  -- (HC-87) history is on, but this reading's list keeps no days: the starred period says what it is kept by
+  local _, coarser = TC().ScopeChips(r)
+  if coarser then
+    items[#items + 1] = { text = format(L["* this list is %s: a long list keeps no days."], L[ns.KeptText(coarser)]), grey = true }
+  end
   -- (0.5.0, G1) "what is this number, and is it what I want before I add it?"
   local function ctitle(id) local c = id and ns.counters[id]; return c and c.title or id end
   local from

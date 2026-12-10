@@ -596,7 +596,8 @@ local MEMBER_TTL = 10
 local memberCache = {}
 
 --- One member's number of a counter over a scope (DESIGN §16.4): value, or nil and a state ("norun", "needs
---- history", "unknown", "capped" = past a cap, counted in "other"). v1: sums only in our windows.
+--- history", "unknown", "capped" = past a cap, counted in "other", "coarser" = its set isn't kept this fine, with
+--- the finest grain it keeps as a third value). v1: sums only in our windows.
 local function rawMember(counterId, measure, scope, w, dim, key)
   local c = ns.counters[counterId]
   if not c or not c.dimIndex[dim] then return nil, "unknown" end
@@ -630,6 +631,10 @@ local function rawMember(counterId, measure, scope, w, dim, key)
   end
   local grain = ns.ScopeGrain(scope)
   if not servesGrain(c, grain) then return nil, "needs history" end
+  -- (HC-87) history is on, but the sets with this dimension keep nothing this fine (items by day): say what they
+  -- keep ("kept by week"), never "needs history"
+  local kept, finest = ns.DimServes(c, dim, grain)
+  if not kept and finest then return nil, "coarser", finest end
   local ck = counterId .. "|" .. measure .. "|" .. grain .. "|" .. dim .. "|" .. tostring(key) .. (curWho and "|account" or "")
   local hit = memberCache[ck]
   local now = ns.wow.now()
@@ -671,7 +676,7 @@ local function counterValue(id, measure, scope, w, dim, arg)
     end
     return rawMember(id, measure, scope, w, dim, arg)
   end
-  local v, state = raw(id, measure, scope, w)
+  local v, state = raw(id, measure, scope, w)   -- (a member's "coarser" comes with its grain: rawMember's third)
   if ex and type(v) == "number" then
     for i = 1, #ex do
       local x = rawMember(id, "sum", scope, w, ex[i][1], ex[i][2])
@@ -686,9 +691,9 @@ end
 local function setValue(id, measure, scope, w, dim, set)
   local sum, any, capped = 0, false, 0
   for i = 1, #set do
-    local v, state = counterValue(id, measure, scope, w, dim, set[i])
+    local v, state, note = counterValue(id, measure, scope, w, dim, set[i])
     if state == "capped" then capped = capped + 1
-    elseif state then return nil, state
+    elseif state then return nil, state, note
     elseif type(v) == "number" then sum, any = sum + v, true end
   end
   if capped > 0 and capped == #set then return nil, "capped" end
@@ -833,8 +838,10 @@ end
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
 --- "scope" = not offered, "norun", "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
 --- without an argument, "capped" = the member is past a cap, "inapplicable" = the reading's `applies` says it
---- isn't used by this character, "calc" = the calc isn't one the reading allows). A value can also come with the
---- state "stale" (readValue: the reading's `stale` says it is the last value read, not the current one).
+--- isn't used by this character, "calc" = the calc isn't one the reading allows, "coarser" = history is on but the
+--- member's set isn't kept this fine (HC-87: an item by day), with the finest grain it keeps as a fourth value).
+--- A value can also come with the state "stale" (readValue: the reading's `stale` says it is the last value read,
+--- not the current one).
 local function readInner(r, scope, w, arg, calc)
   if not r.scopeSet[scope] then return nil, true, "scope" end
   if not ns.CalcAllowed(r, calc) or not ns.CalcFits(r, calc, scope, curWho, arg) then return nil, true, "calc" end
@@ -904,16 +911,16 @@ local function readInner(r, scope, w, arg, calc)
   end
   local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
   if r.param and r.param.multi and not set then dim = nil end    -- everything: the whole total
-  local v, state
-  if set then v, state = setValue(r.counter, measure, scope, w, dim, set)
-  else v, state = counterValue(r.counter, measure, scope, w, dim, arg) end
-  if state then return nil, true, state end
+  local v, state, note
+  if set then v, state, note = setValue(r.counter, measure, scope, w, dim, set)
+  else v, state, note = counterValue(r.counter, measure, scope, w, dim, arg) end
+  if state then return nil, true, state, note end
   if v == nil then return nil, true end
   if r.minus then
-    local m, mstate
-    if set then m, mstate = setValue(r.minus, measure, scope, w, dim, set)
-    else m, mstate = counterValue(r.minus, measure, scope, w, dim, arg) end
-    if mstate then return nil, true, mstate end
+    local m, mstate, mnote
+    if set then m, mstate, mnote = setValue(r.minus, measure, scope, w, dim, set)
+    else m, mstate, mnote = counterValue(r.minus, measure, scope, w, dim, arg) end
+    if mstate then return nil, true, mstate, mnote end
     v = v - (m or 0)
   end
   local settled = true
@@ -933,8 +940,9 @@ end
 function readValue(r, scope, w, arg, who, calc)
   local saved = curWho
   curWho = who
-  local v, settled, state = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r))
+  local v, settled, state, note = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r))
   curWho = saved
+  if state == "coarser" then return nil, settled, state, note end   -- (HC-87) note: the finest grain its set keeps
   if v ~= nil and state == nil and r.stale then
     -- (HC-28) the pack says the value is the last one read: shown, marked, with the pack's word for why
     local ok, isStale, why = pcall(r.stale, arg)
@@ -975,9 +983,41 @@ function ns.FormatReading(r, v, calc)
   return text
 end
 
+--- (HC-87) What a set keeps, for a tile that asked for less: "kept by week" (note: the finest grain it keeps).
+local KEPT_TEXT = { hour = "kept by hour", day = "kept by day", week = "kept by week", month = "kept by month",
+  year = "kept by year", lifetime = "lifetime only" }
+function ns.KeptText(grain) return KEPT_TEXT[grain] or "not kept" end
+
+--- The dimension a reading asks storage for with this argument, or nil for the whole counter (as readInner reads).
+local function readingDim(r, arg)
+  local p = r.param
+  if not (p and p.dim) then return nil end
+  if arg == nil and (p.optional or (p.multi and not p.defaultSet)) then return nil end
+  if p.multi and not ns.ReadingSet(r, arg) then return nil end
+  return p.dim
+end
+
+--- (HC-87) Why a reading can't count a calendar scope, before anyone asks it to: nil (it can, or the scope isn't a
+--- calendar one), "needs history" (its counter keeps no such grain: history is off or lower), or "coarser" and the
+--- finest grain the member's set keeps (history is on; an item is kept by week, not by day). arg: the tile's member;
+--- nil reads the whole counter where the reading allows that, else it stands for "some member".
+function ns.ScopeGap(r, scope, arg)
+  local g = ns.ScopeGrain(scope)
+  if not (g and r and r.counter) then return nil end
+  local c = ns.counters[r.counter]
+  if not (c and servesGrain(c, g)) then return "needs history" end
+  local dim = readingDim(r, arg)
+  if dim then
+    local kept, finest = ns.DimServes(c, dim, g)
+    if not kept and finest then return "coarser", finest end
+  end
+  return nil
+end
+
 local function answer(r, calc, v, settled, state, note)
   if state == "off" then return nil, "off", true, state end
   if state == "capped" then return nil, "over the limit", true, state end
+  if state == "coarser" then return nil, ns.KeptText(note), true, state, note end
   if state == "inapplicable" then return nil, "n/a", true, state end
   return v, ns.FormatReading(r, v, calc), settled, state, note
 end

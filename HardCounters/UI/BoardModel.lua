@@ -1624,10 +1624,11 @@ local function needsHistory(r, s)
   return not (c and ns.ServesGrain(c, g))
 end
 
---- Scopes a tile can pick: { { scope, ok, why, board } } in order. Greyed ones need history (§3.4) or aren't
---- offered. With its board (HC-55): `board = true` marks the board's own scope (picking it makes the tile follow
---- the board), and off the board's timer the timer isn't offered (it would have no Pause). A collection tile that is
---- on no board (Window only, HC-67) has no timer to offer either.
+--- Scopes a tile can pick: { { scope, ok, why, kept, board } } in order. Greyed ones need history (§3.4), or their
+--- member isn't kept that fine (`kept`: the grain it is kept by, HC-87). With its board (HC-55): `board = true`
+--- marks the board's own scope (picking it makes the tile follow the board), and off the board's timer the timer
+--- isn't offered (it would have no Pause). A collection tile that is on no board (Window only, HC-67) has no timer
+--- to offer either.
 function M.ScopeChoices(tile, board)
   local r = ns.readings[tile.reading]
   local out = {}
@@ -1640,9 +1641,13 @@ function M.ScopeChoices(tile, board)
   local bs = board and M.BoardScope(board)
   for _, s in ipairs(r.scopes) do
     if not (s == "run" and (windowOnly or (bs and bs ~= "run"))) then
-      local ok, why = true, nil
-      if needsHistory(r, s) then ok, why = false, "needs history" end
-      out[#out + 1] = { scope = s, ok = ok, why = why, board = (bs == s) or nil }
+      -- (HC-87) "needs history" (one click turns it on), or `kept`: history is on but this tile's member is kept
+      -- by week, not by day ("kept by week"; nothing to turn on)
+      local ok, why, kept = true, nil, nil
+      local gap, finest = ns.ScopeGap(r, s, tile.arg)
+      if gap == "needs history" then ok, why = false, gap
+      elseif gap then ok, why, kept = false, ns.KeptText(finest), finest end
+      out[#out + 1] = { scope = s, ok = ok, why = why, kept = kept, board = (bs == s) or nil }
     end
   end
   return out
@@ -2083,6 +2088,11 @@ function M.Explain(tile, board, out)
   if late then add(L["Note"], format(L["Counted since %s, not since the period began."], clockAt(late)), true) end
   if st == "stale" then
     add(L["Note"], note and format(L["%s: the last value read before."], note) or L["The game hides this now: it is the last value read."], true)
+  end
+  if st == "coarser" then
+    -- (HC-87) history is on; a long list or a crossed breakdown keeps no days
+    add(L["Note"], format(L["History is on, but this list is %s: a long list (every item, every route, a breakdown by zone) "
+      .. "keeps no days. Pick a longer scope, or Detailed history for its tracker."], L[ns.KeptText(note)]), true)
   end
   if tile.who == "account" then
     add(L["Note"], tile.scope == "now" and L["The sum of what each character last had when it logged out."]

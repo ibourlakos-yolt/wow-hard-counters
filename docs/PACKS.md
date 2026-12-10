@@ -42,6 +42,7 @@ Packs are **collections of counters** built **only on Hard Counters' public API*
   - accuracy
   - **feasibility status**, linked to [`api-surface.md`](api-surface.md)
 - **Storage limits come from LibGranaryDB** (see [`DESIGN.md`](DESIGN.md) §4): `dimensions` as an ordered array, `cap` ≤ 4096 (LibGranaryDB r2) with first-N-then-`other`, ≤ 16,384 tuples, ≤ 6 dimensions, ≤ 8 aggregation sets.
+- **How deep a set's history goes follows its shape** ([`DESIGN.md`](DESIGN.md) §18): with Daily history, a set with a dimension capped above 500 or with more than one dimension keeps week, month, year and lifetime, and no days. So a reading of one item, or of one kind in one zone, has no "today" from storage: its tile says "kept by week". Declare a crossed set only for a question you will ask by week or longer; give a set its own `grains` only when its days are worth their room.
 
 ### 1.2 Feasibility policy
 

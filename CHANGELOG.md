@@ -5,6 +5,24 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 
 ## Next
 
+### History
+- **History takes less room.** With Daily history, long lists are now kept by week, month, year and lifetime
+  instead of day by day: every item you loot, every flight route, and breakdowns crossed with zones (a fish in
+  one zone, a way of moving in one zone). Totals and short breakdowns (by source, by quality, by zone) are kept
+  by day as before. On our test character those long lists by day were most of what history took.
+- **What changes on a board:** a tile for **one** item, one route or one kind in one zone no longer counts
+  **today**. It reads "kept by week", and its Scope menu says the same. This week, this month, lifetime, the
+  board's timer and the session count as before, and so does every total ("Items looted today").
+- **Days you already have stay** until they are older than the days you keep, then go as days always did. The
+  file shrinks over that time, not at once.
+- **Want those by day?** Explorer, Trackers, History..., Advanced, **Detailed** keeps every list by day (and
+  takes more room).
+- **The Explorer says what is kept.** A tracker's details list what it keeps by day and what by week; a
+  reading's periods mark the one its list doesn't keep.
+- **You can't go back to an older version over this data and keep writing history.** After this version has
+  run, an older Hard Counters stops adding to your history, and may not show it, until you update again. Nothing
+  is lost.
+
 ### Playtest quests
 - **A quest log, in Problems & Feedback.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
   from the feedback site, inside the game: the tab has a **Quests** button now (or type `/hc quests`). Accept a
@@ -16,6 +34,10 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   pick the wrong quest. The Problems & Feedback tab lists it under "What is in it", and so does the site's checker.
 - **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
   now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
+
+### For pack authors
+- Storage is LibGranaryDB r6. `HC:Supports("setGrains")`; an aggregation set may name its own `grains`; the
+  new reading state `"coarser"` with the grain as `note` (docs/API.md §4.1, §5.1; docs/DESIGN.md §18).
 
 ## 0.5.0-beta6 (2026-12-07)
 

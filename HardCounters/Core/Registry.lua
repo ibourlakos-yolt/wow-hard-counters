@@ -23,6 +23,9 @@ local STORAGE_FIELDS = {
   onIncompatible = true,
 }
 local DEFAULT_GRAINS = { "hour", "day", "week", "resetweek", "month", "year", "lifetime" }
+-- (HC-87) from fine to coarse; the two weeks are one step (the player picks which "this week" means)
+local GRAIN_RANK = { hour = 1, day = 2, week = 3, resetweek = 3, month = 4, year = 5, version = 6, phase = 6, lifetime = 7 }
+ns.GRAIN_RANK = GRAIN_RANK
 local ACCURACY = { exact = true, estimate = true, baseline = true }
 local FEASIBILITY = { feasible = true, degraded = true, infeasible = true, unverified = true }
 
@@ -135,6 +138,27 @@ local function buildCounter(def)
   end
   if #small > 0 then c.memberDims = small end
   if #big > 0 then c.bigDims = big end
+  -- (HC-87) The aggregation sets, each with what decides how deep its history goes: `big` (a dimension past
+  -- ODO_MEMBER_CAP), crossed (more than one dimension), or the pack's own grains for it. Storage gets the plain
+  -- lists; the grains each set keeps are worked out per history level (ns.SetShape) at registration.
+  local isBig = {}
+  for _, name in ipairs(big) do isBig[name] = true end
+  local sets, plain, hasTotal = {}, {}, false
+  for i, set in ipairs(def.aggregations or {}) do
+    local s = { dims = {}, has = {}, own = set.grains and U.copy(set.grains) or nil }
+    for j, name in ipairs(set) do
+      s.dims[j] = name
+      s.has[name] = true
+      if isBig[name] then s.big = true end
+    end
+    if #s.dims == 0 then hasTotal = true end
+    sets[i] = s
+    plain[i] = U.copy(s.dims)
+  end
+  -- storage always adds the grand total: known here, never passed (storage puts it where it always did)
+  if not hasTotal then sets[#sets + 1] = { dims = {}, has = {}, implied = true } end
+  c.sets = sets
+  if def.aggregations then sdef.aggregations = plain end
   if def.runLive then
     local rl = def.runLive
     local idx = rl.member and dimIndex[rl.member]
@@ -158,16 +182,18 @@ local function reconcileCounter(c)
   end
   if active and not was then ns.Fire("HC_COUNTER_REGISTERED", c.id) end
   if not active or level == 0 or not ns.db then
-    c.h, c.grainSet, c.shape = nil, nil, nil
+    c.h, c.grainSet, c.shape, c.setKeep = nil, nil, nil, nil
     return
   end
   local grains, retention = ns.HistoryShape(level, days, c.sdef.grains)
+  local aggs, setKeep, setSig = ns.SetShape(c, level, grains)
   local shape = table.concat(grains, ",") .. "|" .. tostring(retention and retention.hour) .. ","
-    .. tostring(retention and retention.day) .. "," .. tostring(retention and retention.week)
+    .. tostring(retention and retention.day) .. "," .. tostring(retention and retention.week) .. "|" .. setSig
   if c.h and c.shape == shape then return end
   local sdef = {}
   for k, v in pairs(c.sdef) do sdef[k] = v end
   sdef.grains = grains
+  sdef.aggregations = aggs
   local ret = {}
   for k, v in pairs(c.sdef.retention or {}) do ret[k] = v end
   for k, v in pairs(retention or {}) do ret[k] = v end
@@ -176,11 +202,12 @@ local function reconcileCounter(c)
   local ok, err = pcall(ns.db.RegisterCounter, ns.db, sdef)
   if not ok then
     ns.Log("error", c.ownerTag or "HC", "counter %s rejected by storage: %s", c.id, tostring(err))
-    c.h, c.grainSet, c.shape = nil, nil, nil
+    c.h, c.grainSet, c.shape, c.setKeep = nil, nil, nil, nil
     return
   end
   c.h = ns.db:Handle(c.id)
   c.shape = shape
+  c.setKeep = setKeep
   if ns.RememberCounterName then ns.RememberCounterName(c) end   -- (HC-48) "Not loaded" names it when its pack is gone
   c.grainSet = {}
   for _, g in ipairs(grains) do c.grainSet[g] = true end
@@ -234,6 +261,21 @@ function HC:RegisterCounter(def)
   if def.accuracy ~= nil and not ACCURACY[def.accuracy] then misuse(2, "RegisterCounter('%s'): bad accuracy '%s'", def.id, tostring(def.accuracy)) end
   if def.feasibility ~= nil and (type(def.feasibility) ~= "table" or not FEASIBILITY[def.feasibility.status]) then
     misuse(2, "RegisterCounter('%s'): feasibility.status must be feasible, degraded, infeasible or unverified", def.id)
+  end
+  -- (HC-87) a set's own grains are read here, before storage sees the definition: say what is wrong at the call
+  if def.aggregations ~= nil then
+    if type(def.aggregations) ~= "table" then misuse(2, "RegisterCounter('%s'): aggregations must be an array of arrays", def.id) end
+    for _, set in ipairs(def.aggregations) do
+      if type(set) ~= "table" then misuse(2, "RegisterCounter('%s'): aggregations must be an array of arrays", def.id) end
+      if set.grains ~= nil then
+        if type(set.grains) ~= "table" or #set.grains == 0 then
+          misuse(2, "RegisterCounter('%s'): a set's grains must be a non-empty array, like { \"week\", \"month\", \"year\", \"lifetime\" }", def.id)
+        end
+        for _, g in ipairs(set.grains) do
+          if not GRAIN_RANK[g] then misuse(2, "RegisterCounter('%s'): a set's grains name unknown grain '%s'", def.id, tostring(g)) end
+        end
+      end
+    end
   end
   local c = buildCounter(def)
   c.pack, c.ownerTag, c.liveRate = pack, tag, def.liveRate and true or false
