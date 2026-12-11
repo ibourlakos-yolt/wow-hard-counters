@@ -103,16 +103,18 @@ describe("the trend calc (HC-53)", function()
 end)
 
 describe("trend on a board (HC-53)", function()
-  it("is a number tile of its own: only Number takes it", function()
+  it("is a number tile of its own, or a gauge's pace dial (HC-96); a bar takes no trend", function()
     local env = boot()
     local M = env.M
     local b = M.Create(nil, { name = "B", shown = true })
     local t = M.AddReading(b, "hc:gold", { calc = "trend" })
     assert.are.equal("trend", t.calc)
     assert.are.equal("Gold/h trend", M.TileTitle(t))
-    M.SetTarget(t, "1")
     M.SetDisplay(t, "gauge")
-    assert.are.equal("perHour", t.calc)                           -- a gauge takes no trend
+    assert.are.equal("trend", t.calc)                             -- (HC-96) the pace dial
+    M.SetTarget(t, "1")
+    M.SetDisplay(t, "bar")
+    assert.are.equal("perHour", t.calc)                           -- a bar takes no trend
     local ok, why
     for _, c in ipairs(M.CalcChoices(t)) do if c.calc == "trend" then ok, why = c.ok, c.why end end
     assert.are.same({ false, "display" }, { ok, why })

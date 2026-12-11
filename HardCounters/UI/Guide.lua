@@ -106,6 +106,7 @@ local PAGES = {
       head(L["How it looks (Display, Size)"]),
       term(L["Number"], L["the number itself: Big (with a small graph of the last minutes), Big half width, Medium half width, Line or Line half width."]),
       term(L["Bar, Gauge"], L["filling toward a target: the next level, a skill's cap, or a target you type."]),
+      term(L["Pace dial"], L["a gauge shown as Trend needs no target: on pace at the top, green to the right when you are faster, red to the left when slower."]),
       term(L["Odometer, Mix"], L["rolling digits for a total; one bar split by kind (gold by source, say)."]),
     })
   end },
@@ -154,7 +155,7 @@ local PAGES = {
       term(L["Counts"], L["this character, or the whole account."]),
       term(L["Scope"], L["its period: follow the board, or one of its own."]),
       term(L["Show as"], L["Total, Per hour, Recent or Trend; Change for a level such as your gold."]),
-      term(L["Display"], L["Number, Bar, Gauge, Odometer or Mix. A bar or a gauge asks for a target if the reading has none."]),
+      term(L["Display"], L["Number, Bar, Gauge, Odometer or Mix. A bar or a gauge asks for a target if the reading has none; a gauge shown as Trend is a pace dial and needs none."]),
       term(L["Size"], L["Big, Big half width, Medium half width, Line or Line half width. Half-width tiles next to each other share a row. Colour (in its menu) picks the number's colour; the board's Look sets its opacity, background and scale."]),
       term(L["Units"], L["for readings that have two, such as a speed in yards a second or as a percentage of run speed."]),
       term(L["Trend badge"], L["a small arrow and words on a big per-hour tile: faster, slower, on pace."]),

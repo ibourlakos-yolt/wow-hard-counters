@@ -104,3 +104,86 @@ describe("the calc change (HC-96, R1)", function()
     assert.are.equal("10g 7s 0c now: +7s 0c since the period began", found)
   end)
 end)
+
+--- an hour at `a` copper a minute, then `m` minutes at `b` (as trend_spec's pace)
+local function pace(env, a, m, b)
+  for _ = 1, 60 do env:advance(60); env.HC:Emit("hc:money.in", a, "none", 1429) end
+  for _ = 1, m do env:advance(60); env.HC:Emit("hc:money.in", b, "none", 1429) end
+end
+
+describe("trend on a gauge: the pace dial (HC-96, R9, R10)", function()
+  it("takes no target, centres on on pace and points the needle by the trend", function()
+    local env = boot()
+    local M, ns = env.M, env.ns
+    local b = M.Create(nil, { name = "B" })
+    local t = M.AddReading(b, "hc:gold", { calc = "trend" })
+    t.scope = "session"
+    assert.is_false(M.NeedsTarget(t, "gauge"))
+    assert.is_true(M.NeedsTarget(t, "bar"))
+    assert.is_true(M.SetDisplay(t, "gauge"))
+    assert.are.equal("trend", M.TileCalc(t))              -- the gauge keeps it (the bar would move it to per hour)
+    assert.are.equal("gauge", M.Footprint(t))             -- a dial with no target: not a line number
+    assert.is_nil(M.PaceDial(t, b))                       -- nothing settled yet
+    -- the engine's rules say the same: a gauge of trend needs no target, of per hour it does
+    local q = { reading = ns.readings["hc:gold"], display = "gauge", target = false, calc = "trend" }
+    assert.is_true(ns.Fits(q))
+    q.calc = "perHour"
+    local ok, why = ns.Fits(q)
+    assert.is_false(ok)
+    assert.are.equal("target", why)
+    pace(env, 100, 15, 300)                               -- three times the pace lately
+    local pos, st = M.PaceDial(t, b)
+    assert.are.equal("up", st)
+    assert.is_true(pos > 0.9)
+    assert.are.same({ 7, 13 }, { M.PaceDots(pos, 13) })
+    assert.are.same({ 7, 7 }, { M.PaceDots(0, 13) })
+    assert.are.same({ 1, 7 }, { M.PaceDots(-1, 13) })
+    assert.are.same({ 4, 7 }, { M.PaceDots(-0.5, 13) })
+    assert.is_nil(M.Progress(t, b))                       -- nothing fills toward a target
+    -- per hour on the same gauge needs a target again: without one it is a line number
+    assert.is_true(M.SetCalc(t, "perHour"))
+    assert.are.equal("row", M.Footprint(t))
+    assert.is_nil(M.PaceDial(t, b))
+  end)
+
+  it("is centred and neutral inside the ±10% band, and to the left when slower", function()
+    local env = boot()
+    local M = env.M
+    local b = M.Create(nil, { name = "B" })
+    local t = M.AddReading(b, "hc:gold", { calc = "trend", display = "gauge" })
+    t.scope = "session"
+    for _ = 1, 240 do env:advance(15); env.HC:Emit("hc:money.in", 25, "none", 1429) end
+    assert.are.same({ 0, "flat" }, { M.PaceDial(t, b) })
+    pace(env, 300, 15, 0)                                 -- then nothing for a quarter of an hour
+    local pos, st = M.PaceDial(t, b)
+    assert.are.equal("down", st)
+    assert.is_true(pos < 0)
+  end)
+
+  it("lights the dots from the centre in the trend's colour on a shown board", function()
+    local UI = require("ui_boot")
+    UI.with(function(ctx)
+      local HC, ns, env = ctx.HC, ctx.hc, ctx.env
+      local M, B = ns.BoardModel, ns.Boards
+      local b = M.Create(nil, { name = "Pace", shown = true })
+      local t = M.AddReading(b, "hc:gold", { calc = "trend", display = "gauge" })
+      t.scope = "session"
+      B.Refresh(b.id, true)
+      local f = B.Frame(b.id)
+      local w
+      for _, rf in ipairs(f.rowFrames) do if rf.row and rf.row.kind == "gauge" then w = rf end end
+      assert.truthy(w)
+      local colour = {}
+      for k, dot in ipairs(w.dots) do dot.SetColorTexture = function(_, r, g, bl, a) colour[k] = { r, g, bl, a } end end
+      for _ = 1, 30 do env:advance(60); HC:Emit("hc:money.in", 100, "none", 1429) end
+      for _ = 1, 10 do env:advance(60); HC:Emit("hc:money.in", 300, "none", 1429) end
+      B.Refresh(b.id, true)
+      local n = #w.dots
+      local centre = (n + 1) / 2
+      assert.are.same({ 0.38, 1, 0.38, 0.9 }, colour[centre])     -- faster: green from the centre
+      assert.are.same({ 1, 1, 1, 0.12 }, colour[1])                -- the slow side stays dark
+      assert.truthy(w.value:GetText():match(" faster$"))
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+end)

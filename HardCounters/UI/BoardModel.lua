@@ -59,7 +59,10 @@ M.DISPLAYS = {
     values = { number = true, member = true }, secretSafe = true },
   -- (HC-95) the bar takes recent, as the gauge does (R9's debt)
   bar = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
-  gauge = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
+  -- (HC-96) the gauge takes trend as a pace dial: centred on "on pace", no target (`targetFree`: the calcs it draws
+  -- without one)
+  gauge = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true, trend = true }, needsTarget = true,
+    targetFree = { trend = true } },
   odometer = { sizes = { "line" }, calcs = { total = true },
     fits = function(r) return r ~= nil and ODO_FORMATTERS[r.formatter or "number"] == true end },
   mix = { sizes = { "line" }, calcs = { total = true }, fits = smallEnum },
@@ -100,6 +103,15 @@ M.SIZES = { large = true, largeHalf = true, half = true, line = true, lineHalf =
 M.EXTRAS = { sparkline = true, vsUsual = true, trend = true }
 --- Displays drawn toward a target: choosing one for a tile without a target asks for one first (HC-33, statement 17b).
 M.NEEDS_TARGET = { bar = true, gauge = true }
+
+--- Does the tile, drawn with this display (its own when nil), need a target? A bar or a gauge does, except for the
+--- calcs the display draws without one (HC-96: a gauge of trend is a pace dial). calc: the tile's when nil.
+function M.NeedsTarget(tile, display, calc)
+  display = display or M.TileDisplay(tile)
+  if not M.NEEDS_TARGET[display] then return false end
+  local free = M.DISPLAYS[display] and M.DISPLAYS[display].targetFree
+  return not (free and free[calc or M.TileCalc(tile)])
+end
 --- The tile look before HC-51 (`style`), as display, size and extras. Packs' presets may still say `style`.
 M.STYLE_MAP = {
   hero = { display = "number", size = "large", extras = { sparkline = true, vsUsual = true } },
@@ -1642,6 +1654,32 @@ function M.TrendBadge(tile, board)
   return v, ns.TrendState(v)
 end
 
+--- (HC-96) The pace dial: a gauge showing trend, centred on "on pace". Its needle's place from -1 (stopped: -100%)
+--- through 0 (on pace) to 1 (twice the pace or more), and the state ("up", "down", "flat": inside the ±10% band the
+--- needle stays at the centre, neutral). nil when the tile is no pace dial or its pace isn't settled yet.
+M.PACE_SPAN = 100      -- % from the centre to either end
+function M.PaceDial(tile, board)
+  if M.TileDisplay(tile) ~= "gauge" or M.TileCalc(tile) ~= "trend" then return nil end
+  local v, _, settled = M.TileValue(tile, board)
+  if type(v) ~= "number" or settled == false then return nil end
+  local st = ns.TrendState(v)
+  if st == "flat" then return 0, st end
+  local pos = v / M.PACE_SPAN
+  if pos > 1 then pos = 1 elseif pos < -1 then pos = -1 end
+  return pos, st
+end
+
+--- The dots a pace dial of n dots lights: from the centre to the needle (lo, hi, 1-based, lo <= hi), or nil.
+function M.PaceDots(pos, n)
+  if type(pos) ~= "number" then return nil end
+  local c = (n + 1) / 2
+  local k = floor(c + pos * (c - 1) + 0.5)
+  if k < 1 then k = 1 elseif k > n then k = n end
+  local centre = floor(c + 0.5)
+  if k < centre then return k, centre end
+  return centre, k
+end
+
 --- Is the extra on? (Drawn only on a large number, and only where it applies: a stock has no sparkline.)
 function M.HasExtra(tile, name)
   return type(tile.extras) == "table" and tile.extras[name] and true or false
@@ -1754,7 +1792,7 @@ function M.Footprint(tile)
   local d = M.TileDisplay(tile)
   if d == "odometer" or d == "mix" then return d end
   if M.NEEDS_TARGET[d] then
-    if M.TileTarget(tile) then return d end
+    if not M.NeedsTarget(tile, d) or M.TileTarget(tile) then return d end
     return "row"
   end
   local s = M.TileSize(tile)
@@ -2567,6 +2605,7 @@ end
 function M.Progress(tile, board)
   local target = M.TileTarget(tile)
   if not target then return nil end
+  if M.TileCalc(tile) == "trend" then return nil end     -- (HC-96) a % against the average: nothing fills toward it
   local v, text = M.TileValue(tile, board)
   if type(v) ~= "number" then return nil, text end
   local r = ns.readings[tile.reading]

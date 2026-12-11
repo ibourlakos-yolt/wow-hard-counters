@@ -70,7 +70,7 @@ local function tileValue(e)
   local M = BM()
   local ok, v, text, settled = pcall(M.TileValue, e.tile, e.board)
   if not ok then return "?" end
-  if M.NEEDS_TARGET[M.TileDisplay(e.tile)] and M.TileTarget(e.tile) then
+  if M.NeedsTarget(e.tile) and M.TileTarget(e.tile) then
     local okP, _, ptext = pcall(M.Progress, e.tile, e.board)
     if okP and ptext then text = ptext end
   end
@@ -189,7 +189,7 @@ local function tileDetail(row)
       items[#items + 1] = { text = L[DISPLAY_WORD[d]], grey = d ~= cur, value = d == cur and L["(this one)"] or nil,
         button = d ~= cur and { text = L["Use"], tip = format(L["Draw this tile as a %s."], L[DISPLAY_WORD[d]]:lower()),
           func = function()
-            if M.NEEDS_TARGET[d] and not M.TileTarget(e.tile) then
+            if M.NeedsTarget(e.tile, d) and not M.TileTarget(e.tile) then
               -- a bar or a gauge needs a target: the tile's own Display menu asks for one
               local edit = Bo().TileSettingsItems(e.tile, e.board, content)
               if #edit > 0 then ns.Menu.Show(content, edit) end
@@ -395,7 +395,7 @@ end
 local DISPLAY_TEXT = {
   number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes every Show as.",
   bar = "A bar filling toward a target: the next level, a skill's cap, or a target you type. Total or per hour.",
-  gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent.",
+  gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent. Shown as Trend it is a pace dial with no target: on pace at the top, faster to the right, slower to the left.",
   odometer = "Rolling digits for a running total: counts and distances.",
   mix = "One bar split by kind: gold by source, loot by quality. For readings with a few members.",
 }
@@ -429,7 +429,8 @@ local function displayDetail(row)
   local items = {
     { text = L["Sizes"], value = row.cells.sizes },
     { text = L["Shows as"], value = table.concat(calcs, ", ") },
-    { text = L["Needs a target"], value = spec.needsTarget and L["yes: the reading's own, or one you type"] or L["no"] },
+    { text = L["Needs a target"], value = spec.needsTarget and (spec.targetFree and L["yes, except shown as Trend"]
+      or L["yes: the reading's own, or one you type"]) or L["no"] },
   }
   local mine = {}
   for _, e in ipairs(tileEntries()) do if M.TileDisplay(e.tile) == d then mine[#mine + 1] = e end end

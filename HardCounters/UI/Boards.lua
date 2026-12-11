@@ -825,6 +825,20 @@ local function drawRow(w, board)
       w.fill:Hide()                                   -- no target now (a reading's own went away): no empty bar
     end
     w.track:SetShown(frac ~= nil)
+  elseif row.kind == "gauge" and M.TileCalc(tile) == "trend" then
+    -- (HC-96) the pace dial: the centre dot is "on pace"; the dots from it to the needle light in the trend's colour
+    -- (green faster, red slower); inside the ±10% band only the centre lights, white. The words are the value's.
+    drawReading(board, i, w.label, w.value)
+    local pos, st = M.PaceDial(tile, board)
+    local lo, hi = M.PaceDots(pos, GAUGE_N)
+    local centre = floor((GAUGE_N + 1) / 2 + 0.5)
+    local c = TREND_RGB[st or "flat"]
+    for k = 1, GAUGE_N do
+      local dot = w.dots[k]
+      if lo and k >= lo and k <= hi then dot:SetColorTexture(c[1], c[2], c[3], 0.9)
+      elseif k == centre then dot:SetColorTexture(1, 1, 1, 0.35)          -- the mark: where "on pace" sits
+      else dot:SetColorTexture(1, 1, 1, 0.12) end
+    end
   elseif row.kind == "gauge" then
     drawReading(board, i, w.label, w.value)
     local frac, ptext, done = M.Progress(tile, board)
@@ -1939,7 +1953,7 @@ local CALC_TIP = { total = "Everything counted over the period.", perHour = "The
   trend = "Your pace now against your average over this period: faster, slower, or on pace (within 10%)." }
 local DISPLAY_NAME = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }
 local DISPLAY_TIP = { number = "The number itself.", bar = "A bar filling toward a target.",
-  gauge = "A half dial of dots filling toward a target.",
+  gauge = "A half dial of dots filling toward a target. Shown as Trend, a pace dial: on pace at the top, faster to the right, slower to the left.",
   odometer = "Rolling digits, like a car's odometer. The total only.",
   mix = "One bar split by kind: each part's share of the total, largest first." }
 local SIZE_NAME = { large = "Big", largeHalf = "Big, half width", half = "Medium, half width", line = "Line",
@@ -2043,7 +2057,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
     local curDisplay = M.TileDisplay(tile)
     for _, d in ipairs(M.DISPLAY_ORDER) do
       displays[#displays + 1] = { text = L[DISPLAY_NAME[d]], tip = L[DISPLAY_TIP[d]], checked = curDisplay == d, func = function()
-        if M.NEEDS_TARGET[d] and not M.TileTarget(tile) then
+        if M.NeedsTarget(tile, d) and not M.TileTarget(tile) then
           -- no empty bars or dials (statement 17b): ask what toward; cancelling keeps the old display
           local money = ns.readings[tile.reading] and ns.readings[tile.reading].formatter == "money"
           local ask = money and L["%s toward (gold):"] or L["%s toward:"]

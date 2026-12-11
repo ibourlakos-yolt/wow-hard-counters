@@ -107,11 +107,18 @@ ns.RULES = {
     end },
   -- What a display draws: its own declaration (BoardModel.DISPLAYS until HC-94)
   { id = "R9", binds = { "display", "calc" }, need = { "display", "calc" }, why = "display", text = "not on this display",
-    kind = "real", note = "Bar: total, per hour, recent; gauge: total, per hour, recent; odometer and mix: total.",
+    kind = "real", note = "Bar: total, per hour, recent; gauge: total, per hour, recent and trend (HC-96: a pace dial); "
+      .. "odometer and mix: total; number: all of them.",
     check = function(q) local d = spec(q); return not d or d.calcs[q.calc] == true end },
-  { id = "R10", binds = { "display", "target" }, need = { "display", "target" }, why = "target", text = "needs a target",
-    kind = "real", note = "A bar or a gauge fills toward a target: the tile's own or the reading's.",
-    check = function(q) local d = spec(q); return not (d and d.needsTarget) or q.target == true end },
+  { id = "R10", binds = { "display", "target", "calc" }, need = { "display", "target" }, why = "target",
+    text = "needs a target", kind = "real",
+    note = "A bar or a gauge fills toward a target: the tile's own or the reading's. Not a gauge of trend (HC-96): a "
+      .. "pace dial is centred on on pace.",
+    check = function(q)
+      local d = spec(q)
+      if not (d and d.needsTarget) or q.target == true then return true end
+      return d.targetFree ~= nil and q.calc ~= nil and d.targetFree[q.calc] == true
+    end },
   { id = "R11", binds = { "display", "size" }, need = { "display", "size" }, why = "size", text = "not in this size",
     kind = "debt", note = "Every size draws a number; the other displays draw on a full line only (HC-94's sizes).",
     check = function(q)

@@ -24,6 +24,7 @@ local FEATURES = {
   memberValues = true,            -- (HC-89) reading `value = "member"`, `memberLabel`: a member key as the value
   quality = true,                 -- (HC-88) HC:Reading's quality (opts.quality), HC:EmitEstimate
   change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
+  paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
   hist = false, autoRuns = false, journal = false,
 }
 
