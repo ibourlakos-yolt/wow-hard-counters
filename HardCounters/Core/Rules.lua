@@ -1,0 +1,168 @@
+-- What combines with what (ontology §10, HC-95; DESIGN §19.5): every rule between a tile's axes, in one table.
+--
+-- The axes: what (reading + arg), over when (scope), whose (who), which number (calc), drawn as (display), room
+-- (size); and two facts a display needs (target: the tile has one; secret: the value is the game's secret, CS-9).
+-- A rule binds some axes and refuses a combination with a reason: a key (`why`) and the words a menu shows (`text`).
+-- `state` is what HC:Reading answers when the rule refuses there ("calc", "scope", "unknown"; false: no value, no
+-- state). Rules between axes live here (R0 to R8, R15); what a display can draw (R9 to R14) is the display's own
+-- declaration, read from ns.displaySpecs (the board model hands its DISPLAYS over until HC-94 makes them registered
+-- displays). The ids follow the review's list (ontology §10.1); R3 was lifted by HC-86, R16 waits for HC-96.
+--
+-- Asked by HC:Reading (Readings.lua readInner), the tile menu (greyed, with the words) and the displays alike:
+--   local ok, why, rule = ns.Fits({ reading = r, calc = "recent", scope = "today" }, "calc")
+local ADDON, ns = ...
+
+local ipairs = ipairs
+
+local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock: the board's timer, the open run, the session
+
+local function rate(q) return q.calc == "recent" or q.calc == "trend" end
+local function spec(q) return ns.displaySpecs and ns.displaySpecs[q.display] end
+--- The tile reads one member of a big or small dimension, or a set of them (not the whole counter).
+local function part(q)
+  local p = q.reading and q.reading.param
+  if not p then return nil end
+  if p.multi then return ns.ReadingSet(q.reading, q.arg) ~= nil and "set" or nil end
+  return q.arg ~= nil and "member" or nil
+end
+
+--- need: the axes that must be given for the rule to apply (nil means "the default": this character, no member).
+--- binds: every axis the rule is about (for ns.Fits(q, axis): only the rules about that axis).
+ns.RULES = {
+  { id = "R0", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "scope", state = "scope",
+    text = "not for this reading", kind = "real",
+    note = "A reading lists the scopes it can be read over (a stock's now, a best's timer).",
+    check = function(q) return q.reading.scopeSet[q.scope] == true end },
+  { id = "R1", binds = { "reading", "calc" }, need = { "reading", "calc" }, why = "reading", state = "calc",
+    text = "not for this reading", kind = "real",
+    note = "A stock, a best, a min, max or average, a member value: total only (no rate of a level).",
+    check = function(q) return ns.CalcAllowed(q.reading, q.calc) end },
+  { id = "R2", binds = { "calc", "scope" }, need = { "calc", "scope" }, why = "scope", state = "calc",
+    text = "needs the board's timer or session", kind = "real",
+    note = "Recent and trend decay on active seconds: only a window with its own clock keeps them.",
+    check = function(q) return not rate(q) or CLOCK[q.scope] == true end },
+  { id = "R4", binds = { "calc", "reading" }, need = { "calc", "reading" }, why = "zone", state = "calc",
+    text = "not for a set of zones", kind = "real",
+    note = "Lifted by HC-95 for one zone (its own active time) and for a set of members (a rate per member). A set "
+      .. "of zones would need every zone's time weighed apart.",
+    check = function(q)
+      if not rate(q) then return true end
+      local p = q.reading.param
+      return not (p and p.dim == "zone" and part(q) == "set")
+    end },
+  { id = "R5", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "member", state = "unknown",
+    text = "sums only for one kind here", kind = "debt",
+    note = "Over our windows the odometer keeps a sum per member, no count, best or level (lifted when a tile asks).",
+    check = function(q)
+      if not (CLOCK[q.scope] and part(q)) then return true end
+      local r = q.reading
+      if r.compute or r.best then return true end
+      local c = r.counter and ns.counters and ns.counters[r.counter]
+      local m = r.measure or (c and c.kind == "stock" and "last" or "sum")
+      return m == "sum"
+    end },
+  { id = "R6", binds = { "who", "scope" }, need = { "scope" }, why = "scope", state = "scope",
+    text = "not for another character", kind = "real",
+    note = "Another character's windows move only while it plays: a named character reads now, lifetime and the "
+      .. "calendar (HC-84).",
+    check = function(q) return q.who == nil or q.who == "account" or not CLOCK[q.scope] end },
+  { id = "R7", binds = { "who", "reading", "scope" }, need = { "reading", "scope", "who" }, why = "level", state = false,
+    text = "no lowest or highest for the account", kind = "real",
+    note = "Over the account's window a stock's level is whoever plays: its lowest and highest mean nothing there.",
+    check = function(q)
+      if q.who ~= "account" or not CLOCK[q.scope] then return true end
+      local r = q.reading
+      local c = r.counter and ns.counters and ns.counters[r.counter]
+      return not (c and c.kind == "stock" and (r.measure == "min" or r.measure == "max"))
+    end },
+  { id = "R8", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "needs history", state = false,
+    kind = "real", read = false,
+    note = "A calendar scope reads storage: it needs the tracker's history, and a big or crossed list keeps no days "
+      .. "(HC-87). HC:Reading learns it from storage itself, with the grain kept.",
+    text = function(q, gap, finest) return gap == "coarser" and ns.KeptText(finest) or "needs history" end,
+    check = function(q)
+      local gap, finest = ns.ScopeGap(q.reading, q.scope, q.arg)
+      if gap == nil then return true end
+      return false, gap == "coarser" and "coarser" or "needs history", finest
+    end },
+  -- What a display draws: its own declaration (BoardModel.DISPLAYS until HC-94)
+  { id = "R9", binds = { "display", "calc" }, need = { "display", "calc" }, why = "display", text = "not on this display",
+    kind = "real", note = "Bar: total, per hour, recent; gauge: total, per hour, recent; odometer and mix: total.",
+    check = function(q) local d = spec(q); return not d or d.calcs[q.calc] == true end },
+  { id = "R10", binds = { "display", "target" }, need = { "display", "target" }, why = "target", text = "needs a target",
+    kind = "real", note = "A bar or a gauge fills toward a target: the tile's own or the reading's.",
+    check = function(q) local d = spec(q); return not (d and d.needsTarget) or q.target == true end },
+  { id = "R11", binds = { "display", "size" }, need = { "display", "size" }, why = "size", text = "not in this size",
+    kind = "debt", note = "Every size draws a number; the other displays draw on a full line only (HC-94's sizes).",
+    check = function(q)
+      local d = spec(q)
+      if not d then return true end
+      for _, s in ipairs(d.sizes) do if s == q.size then return true end end
+      return false
+    end },
+  { id = "R12", binds = { "display", "reading" }, need = { "display", "reading" }, why = "display",
+    text = "not for this reading", kind = "real", note = "An odometer counts (counts, distances); a mix needs a small "
+      .. "list of kinds.",
+    check = function(q) local d = spec(q); return not (d and d.fits) or d.fits(q.reading) and true or false end },
+  { id = "R13", binds = { "display", "reading" }, need = { "display", "reading" }, why = "display",
+    text = "a word, drawn as a number only", kind = "real", note = "A member value (HC-89) is a word: nothing fills.",
+    check = function(q)
+      local d = spec(q)
+      local kind = q.reading.value == "member" and "member" or "number"
+      return not d or (d.values or { number = true })[kind] == true
+    end },
+  { id = "R14", binds = { "display", "secret" }, need = { "display", "secret" }, why = "secret", text = "hidden in combat",
+    kind = "real", note = "The game's secret value only passes straight to a widget: a plain number of this "
+      .. "character's value now (HC-94's secretSafe may let a bar take it).",
+    check = function(q)
+      if not q.secret then return true end
+      local d = spec(q)
+      return d ~= nil and d.secretSafe == true and q.scope == "now" and q.who ~= "account"
+    end },
+  { id = "R15", binds = { "board" }, why = "board", text = "on one board at most", kind = "real",
+    note = "A tile follows its board's timer: on two boards it would have two. Kept by BoardModel.Place." },
+}
+
+local byAxis = {}
+for _, rule in ipairs(ns.RULES) do
+  for _, a in ipairs(rule.binds) do
+    byAxis[a] = byAxis[a] or {}
+    byAxis[a][#byAxis[a] + 1] = rule
+  end
+end
+
+local function applies(rule, q)
+  if not rule.check then return false end
+  for _, a in ipairs(rule.need) do if q[a] == nil then return false end end
+  return true
+end
+
+--- Does the combination in q hold? q = { reading (the reading table), arg, scope, who, calc, display, size,
+--- target (bool), secret (bool) }; give only the axes in question. axis: only the rules about that axis (a menu of
+--- calcs asks "calc"); nil: every rule. forRead: skip the rules HC:Reading learns from storage (R8).
+--- Returns true, or false, why (a key), the rule, and the rule's extra (R8: the grain kept).
+function ns.Fits(q, axis, forRead)
+  local list = axis and byAxis[axis] or ns.RULES
+  if not list then return true end
+  for i = 1, #list do
+    local rule = list[i]
+    if applies(rule, q) and not (forRead and rule.read == false) then
+      local ok, why, extra = rule.check(q)
+      if not ok then return false, why or rule.why, rule, extra end
+    end
+  end
+  return true
+end
+
+--- The words for a refusal ns.Fits gave: the rule's text (R8's says what is kept).
+function ns.RuleText(rule, q, why, extra)
+  if not rule then return nil end
+  if type(rule.text) == "function" then return rule.text(q, why, extra) end
+  return rule.text
+end
+
+--- A rule by id (tests, the Explorer later).
+function ns.Rule(id)
+  for _, rule in ipairs(ns.RULES) do if rule.id == id then return rule end end
+  return nil
+end

@@ -48,24 +48,45 @@ local function smallEnum(r)
   for _, d in ipairs(c and c.bigDims or {}) do if d == r.param.dim then return false end end
   return true
 end
+-- (HC-95) each display's own declaration, read by the engine's rules (Core/Rules.lua R9 to R14): `calcs` it takes,
+-- `sizes` it draws, `needsTarget`, `fits(reading)`, `values` (value kinds: a member value, HC-89, only on a number),
+-- `secretSafe` (may be handed the game's secret value as is, CS-9). HC-94 makes these registered displays.
 M.DISPLAYS = {
-  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" }, calcs = { total = true, perHour = true, recent = true, trend = true } },
-  bar = { sizes = { "line" }, calcs = { total = true, perHour = true }, needsTarget = true },
+  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" }, calcs = { total = true, perHour = true, recent = true, trend = true },
+    values = { number = true, member = true }, secretSafe = true },
+  -- (HC-95) the bar takes recent, as the gauge does (R9's debt)
+  bar = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
   gauge = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
   odometer = { sizes = { "line" }, calcs = { total = true },
     fits = function(r) return r ~= nil and ODO_FORMATTERS[r.formatter or "number"] == true end },
   mix = { sizes = { "line" }, calcs = { total = true }, fits = smallEnum },
 }
+ns.displaySpecs = M.DISPLAYS
 
 --- Can the tile's reading be drawn with this display? (HC-63: an odometer counts, a mix needs members; HC-89: a member
---- value is drawn as a number only.)
+--- value is drawn as a number only.) The engine's rules R12 and R13 (Core/Rules.lua), from the display's declaration.
+local fitQ = {}
 function M.DisplayFits(tile, display)
-  local d = M.DISPLAYS[display]
-  if not d then return false end
+  if not M.DISPLAYS[display] then return false end
   local r = ns.readings[tile.reading]
-  if r and r.value == "member" and display ~= "number" then return false end
-  if not d.fits then return true end
-  return d.fits(ns.readings[tile.reading]) and true or false
+  if not r then return not M.DISPLAYS[display].fits end
+  fitQ.reading, fitQ.display = r, display
+  local ok = ns.Fits(fitQ, "display")
+  fitQ.reading = nil
+  return ok and true or false
+end
+
+--- (HC-95, R14) May the tile be handed the game's secret value as is (CS-9)? A display that says it is safe, showing
+--- this character's value now.
+local secretQ = { secret = true }
+function M.SecretSafe(tile)
+  local r = tile.kind == "reading" and ns.readings[tile.reading]
+  if not r then return false end
+  local q = secretQ
+  q.reading, q.display, q.scope, q.who = r, M.TileDisplay(tile), tile.scope, tile.who
+  local ok = ns.Fits(q, "secret")
+  q.reading = nil
+  return ok and true or false
 end
 -- (0.5.0, the user: "Big half-width" and "Line half-width") five sizes: large (Big), largeHalf (Big, half width),
 -- half (Medium, half width), line (Line), lineHalf (Line, half width). The two new ones draw numbers only.
@@ -1520,18 +1541,28 @@ function M.TileDisplay(tile)
 end
 function M.TileSize(tile) return M.SIZES[tile.size] and tile.size or "line" end
 
---- Calcs the tile can pick: { { calc, ok, why } }, in menu order. Greyed, with why: "display" (a bar takes no
---- recent), "scope" (recent needs the board's timer or the session), "account" (recent is this character's),
---- "zone" (no recent for one zone).
+--- (HC-95) Does calc c fit the tile, display included? The engine's rules about the calc (Core/Rules.lua: R1, R2, R4,
+--- R9). Returns true, or false, why and the words for it.
+local calcQ = {}
+local function calcFits(tile, r, c)
+  local q = calcQ
+  q.reading, q.calc, q.scope, q.who, q.arg, q.display = r, c, tile.scope, tile.who, tile.arg, M.TileDisplay(tile)
+  local ok, why, rule, extra = ns.Fits(q, "calc")
+  local text = not ok and ns.RuleText(rule, q, why, extra) or nil
+  q.reading, q.arg = nil, nil
+  return ok, why, text
+end
+
+--- Calcs the tile can pick: { { calc, ok, why, text } }, in menu order. Greyed, with why and the words for it:
+--- "display" (an odometer takes the total only), "scope" (recent needs the board's timer or the session), "zone"
+--- (no recent for a set of zones).
 function M.CalcChoices(tile)
   local out = {}
   local r = ns.readings[tile.reading]
   if not r then return out end
-  local accepts = M.DISPLAYS[M.TileDisplay(tile)].calcs
   for _, c in ipairs(ns.ReadingCalcs(r)) do
-    local ok, why = ns.CalcFits(r, c, tile.scope, tile.who, tile.arg)
-    if ok and not accepts[c] then ok, why = false, "display" end
-    out[#out + 1] = { calc = c, ok = ok, why = why }
+    local ok, why, text = calcFits(tile, r, c)
+    out[#out + 1] = { calc = c, ok = ok, why = why, text = text }
   end
   return out
 end
@@ -1541,11 +1572,8 @@ end
 function M.FitCalc(tile)
   if tile.calc == nil then return false end
   local r = ns.readings[tile.reading]
-  local function fits(c)
-    return ns.CalcAllowed(r, c) and ns.CalcFits(r, c, tile.scope, tile.who, tile.arg) and M.DISPLAYS[M.TileDisplay(tile)].calcs[c]
-  end
-  if not r or fits(tile.calc) then return false end
-  tile.calc = fits("perHour") and "perHour" or nil
+  if not r or calcFits(tile, r, tile.calc) then return false end
+  tile.calc = calcFits(tile, r, "perHour") and "perHour" or nil
   return true
 end
 
@@ -1556,8 +1584,7 @@ end
 
 function M.SetCalc(tile, calc)
   local r = ns.readings[tile.reading]
-  if tile.kind ~= "reading" or not ns.CalcAllowed(r, calc) then return false end
-  if not M.DISPLAYS[M.TileDisplay(tile)].calcs[calc] or not ns.CalcFits(r, calc, tile.scope, tile.who, tile.arg) then return false end
+  if tile.kind ~= "reading" or not r or not calcFits(tile, r, calc) then return false end
   tile.calc = calc
   return true
 end
@@ -1627,11 +1654,13 @@ local function needsHistory(r, s)
   return not (c and ns.ServesGrain(c, g))
 end
 
---- Scopes a tile can pick: { { scope, ok, why, kept, board } } in order. Greyed ones need history (§3.4), or their
---- member isn't kept that fine (`kept`: the grain it is kept by, HC-87). With its board (HC-55): `board = true`
+--- Scopes a tile can pick: { { scope, ok, why, kept, history, board } } in order. Greyed ones need history (§3.4:
+--- `history`, one click turns it on), or their member isn't kept that fine (`kept`: the grain it is kept by, HC-87),
+--- or another rule of the engine's table says no (HC-95: `why` is its words). With its board (HC-55): `board = true`
 --- marks the board's own scope (picking it makes the tile follow the board), and off the board's timer the timer
 --- isn't offered (it would have no Pause). A collection tile that is on no board (Window only, HC-67) has no timer
 --- to offer either.
+local scopeQ = {}
 function M.ScopeChoices(tile, board)
   local r = ns.readings[tile.reading]
   local out = {}
@@ -1642,15 +1671,20 @@ function M.ScopeChoices(tile, board)
     windowOnly = board == nil
   end
   local bs = board and M.BoardScope(board)
+  local q = scopeQ
   for _, s in ipairs(r.scopes) do
     if not (s == "run" and (windowOnly or (bs and bs ~= "run"))) then
-      -- (HC-87) "needs history" (one click turns it on), or `kept`: history is on but this tile's member is kept
-      -- by week, not by day ("kept by week"; nothing to turn on)
-      local ok, why, kept = true, nil, nil
-      local gap, finest = ns.ScopeGap(r, s, tile.arg)
-      if gap == "needs history" then ok, why = false, gap
-      elseif gap then ok, why, kept = false, ns.KeptText(finest), finest end
-      out[#out + 1] = { scope = s, ok = ok, why = why, kept = kept, board = (bs == s) or nil }
+      -- (HC-95) the engine's rules about the scope (Core/Rules.lua). R8 (HC-87): "needs history" (one click turns
+      -- it on), or `kept`: history is on but this tile's member is kept by week, not by day (nothing to turn on)
+      q.reading, q.scope, q.who, q.arg = r, s, tile.who, tile.arg
+      local ok, why, rule, extra = ns.Fits(q, "scope")
+      local kept, history = nil, nil
+      if not ok then
+        if why == "coarser" then kept = extra elseif why == "needs history" then history = true end
+        why = ns.RuleText(rule, q, why, extra)
+      end
+      q.reading, q.arg = nil, nil
+      out[#out + 1] = { scope = s, ok = ok, why = why, kept = kept, history = history, board = (bs == s) or nil }
     end
   end
   return out

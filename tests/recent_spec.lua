@@ -218,8 +218,8 @@ describe("recent on a board (HC-52)", function()
     assert.is_true(M.SetCalc(t, "recent"))
     M.SetTarget(t, "1")
     M.SetDisplay(t, "bar")
-    assert.are.equal("perHour", t.calc)                                                  -- a bar takes no recent
-    assert.are.same({ false, "display" }, { why("recent") })
+    assert.are.equal("recent", t.calc)                                                   -- (HC-95) a bar takes recent
+    assert.is_true(why("recent"))
     M.SetDisplay(t, "gauge")
     assert.is_true(M.SetCalc(t, "recent"))                                               -- a gauge does
     M.SetWho(t, "account", b)

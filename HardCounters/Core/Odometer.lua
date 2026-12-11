@@ -513,8 +513,11 @@ local function entryOf(w, id, measure, dim, member, a)
   local e = w.ew
   if not e then e = {}; w.ew = e end
   if dim then
-    local m = e.m
-    if not m then m = {}; e.m = m end
+    -- (HC-95) a zone's members on their own clock: the time spent in that zone ("mz"), so they never mix with an
+    -- entry folded on the window's whole active time
+    local key = dim == "zone" and "mz" or "m"
+    local m = e[key]
+    if not m then m = {}; e[key] = m end
     local mi = m[id]
     if not mi then mi = {}; m[id] = mi end
     local md = mi[dim]
@@ -535,16 +538,18 @@ local function entryOf(w, id, measure, dim, member, a)
   return t, x
 end
 
---- The recent rate per hour of a counter (or of one member of a small dimension) over a window, and the gains it
---- counts toward "settled" (a counter: the writes in the window; a member: the gains seen since it was first asked).
---- nil under one active minute, like per hour.
+--- The recent rate per hour of a counter (or of one member of a small dimension) over a window, the gains it
+--- counts toward "settled" (a counter: the writes in the window; a member: the gains seen since it was first asked),
+--- and the active seconds it decays on. nil under one active minute, like per hour. (HC-95) One zone's rate decays
+--- only on the time spent in that zone (hc:time.active's member), as its per hour divides by it.
 function Win.Recent(w, id, measure, dim, member)
-  local a = Win.Active(w)
+  local a
+  if dim == "zone" then a = Win.MemberTotal(w, TIME(), "zone", member) else a = Win.Active(w) end
   local t, x = entryOf(w, id, measure, dim, member, a)
   fold(t, x, a)
-  if a < 60 then return nil, 0 end
+  if a < 60 then return nil, 0, a end
   local gains = dim and (t.n or 0) or Win.Total(w, id, "count")
-  return t.s / weightOf(a) * 3600, gains
+  return t.s / weightOf(a) * 3600, gains, a
 end
 
 --- The last minutes of a counter's recent rate over a window, oldest first, into `out` (reused); nil with fewer

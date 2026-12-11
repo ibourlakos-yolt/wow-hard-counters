@@ -47,6 +47,7 @@ ns.RATE_CALC = RATE_CALC
 --- Scopes that are windows with their own clock: `recent` is kept only there (HC-52; on a calendar period it would
 --- equal the session's).
 local CLOCK_SCOPES = { run = true, session = true }
+ns.CLOCK_SCOPES = CLOCK_SCOPES     -- (HC-95: Rules.lua's R2, R5 to R7)
 
 ns.SCOPE_ORDER = { "run", "session", "today", "week", "month", "year", "lifetime", "now" }
 local SCOPES = {}
@@ -136,18 +137,19 @@ function ns.CalcAllowed(r, calc)
   return false
 end
 
---- Does a calc the reading allows fit where it is asked? `recent` needs a window with its own clock (the board's
---- timer, the open run, the session) and no zone argument (its rate would need the time in that zone weighted the
---- same way). Returns true, or false and why: "scope", "zone". (HC-86: the account's windows keep it too.)
---- arg: the tile's member or set (a set reading reading everything, or an optional one with no member, keeps
---- recent: it is the whole counter).
+--- Does a calc fit where it is asked? The rules about the calc in Rules.lua (HC-95): the reading allows it (R1),
+--- `recent` and `trend` need a window with its own clock (R2), not a set of zones (R4). Returns true, or false, why
+--- ("reading", "scope", "zone") and the rule. (HC-86: the account's windows keep recent too; HC-95: one zone, with
+--- its own active time, and a set of members, a rate per member.)
+local calcQ = {}
 function ns.CalcFits(r, calc, scope, who, arg)
-  if calc ~= "recent" and calc ~= "trend" then return true end   -- (trend is made of recent)
-  if not CLOCK_SCOPES[scope] then return false, "scope" end
-  if r and r.param and r.param.dim == "zone" then return false, "zone" end
-  -- (HC-60: a set's recent rate, later; everything is the whole counter's)
-  if r and r.param and r.param.multi and ns.ReadingSet(r, arg) ~= nil then return false, "set" end
-  return true
+  if not r then return true end
+  local q = calcQ
+  q.reading, q.calc, q.scope, q.who, q.arg = r, calc, scope, who, arg
+  local ok, why, rule = ns.Fits(q, "calc")
+  q.reading, q.arg = nil, nil
+  if ok then return true end
+  return false, why, rule
 end
 
 --- Does the reading, with no member or set chosen, read its counter's whole total? (An optional single member, or
@@ -875,9 +877,17 @@ end
 --- member's set isn't kept this fine (HC-87: an item by day), with the finest grain it keeps as a fourth value).
 --- A value can also come with the state "stale" (readValue: the reading's `stale` says it is the last value read,
 --- not the current one).
+local readQ = {}
 local function readInner(r, scope, w, arg, calc)
-  if not r.scopeSet[scope] then return nil, true, "scope" end
-  if not ns.CalcAllowed(r, calc) or not ns.CalcFits(r, calc, scope, curWho, arg) then return nil, true, "calc" end
+  -- (HC-95) every rule between the axes asked here, from the one table (Rules.lua); storage answers R8 itself
+  local q = readQ
+  q.reading, q.scope, q.calc, q.who, q.arg = r, scope, calc, curWho, arg
+  local fits, _, rule = ns.Fits(q, nil, true)
+  q.reading, q.arg = nil, nil
+  if not fits then
+    if rule.state then return nil, true, rule.state end
+    return nil, true
+  end
   if r.applies and not ns.ReadingApplies(r) then return nil, true, "inapplicable" end
   if r.param and arg == nil and not r.param.multi and not r.param.optional then return nil, true, "noarg" end
   -- switched off (HC-19): its tracker is off, or nothing keeps its counter running. Shown as "off", never 0.
@@ -933,14 +943,27 @@ local function readInner(r, scope, w, arg, calc)
       if not win then return nil, true, "norun" end
     end
     if not win then return nil, true end
+    local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
+    if set then
+      -- (HC-95) a set of members: the sum of each member's rate (the same weights, so the rate of the sum)
+      local v, gains = 0, 0
+      for i = 1, #set do
+        local x, g = ns.Win.Recent(win, r.counter, measure, dim, set[i])
+        if x == nil then return nil, true end
+        v, gains = v + x, gains + g
+        if r.minus then v = v - (ns.Win.Recent(win, r.minus, measure, dim, set[i]) or 0) end
+      end
+      return v, ns.Win.Active(win) >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
+    end
     if dim and c and c.bigDims then ns.WatchMember(r.counter, dim, arg) end   -- a big dimension counts from the first ask
-    local v, gains = ns.Win.Recent(win, r.counter, measure, dim, arg)
+    -- (HC-95) one zone: its rate decays on the time spent in that zone (Win.Recent), and settles on it
+    local v, gains, active = ns.Win.Recent(win, r.counter, measure, dim, arg)
     if v == nil then return nil, true end
     if r.minus then
       local m = ns.Win.Recent(win, r.minus, measure, dim, arg)
       v = v - (m or 0)
     end
-    return v, ns.Win.Active(win) >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
+    return v, active >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
   end
   local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
   if r.param and r.param.multi and not set then dim = nil end    -- everything: the whole total

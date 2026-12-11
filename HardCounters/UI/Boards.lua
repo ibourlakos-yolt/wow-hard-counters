@@ -558,7 +558,7 @@ local function drawReading(board, i, fsLabel, fsValue)
   -- (CS-9) a stale value the game still gives, as a secret: handed straight to the font string, never touched.
   -- Only a plain number tile of the character's current value: bars, gauges and account sums need arithmetic.
   local live, fmt
-  if st == "stale" and tile.scope == "now" and tile.who ~= "account" and M.TileDisplay(tile) == "number" then
+  if st == "stale" and M.SecretSafe(tile) then                -- (HC-95: R14, from the engine's table)
     local r = ns.readings[tile.reading]
     fmt = ns.LiveFormat(r)
     live = fmt and ns.ReadingLive(r, tile.arg)
@@ -1931,8 +1931,6 @@ local CALC_NAME = { total = "Total", perHour = "Per hour", recent = "Recent", tr
 local CALC_TIP = { total = "Everything counted over the period.", perHour = "The total divided by your active hours in the period (AFK doesn't count).",
   recent = "Your pace now: per hour, with the last few minutes counting most (half of it is the last 5 minutes).",
   trend = "Your pace now against your average over this period: faster, slower, or on pace (within 10%)." }
-local CALC_WHY = { display = "not on this display", scope = "needs the board's timer or session", account = "this character only",
-  zone = "not for one zone" }
 local DISPLAY_NAME = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }
 local DISPLAY_TIP = { number = "The number itself.", bar = "A bar filling toward a target.",
   gauge = "A half dial of dots filling toward a target.",
@@ -2011,7 +2009,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
         -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
         item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
           .. "lifetime, not by day. Detailed history keeps it by day."]
-      elseif not c.ok then
+      elseif c.history then
         local r = ns.readings[tile.reading]
         local tr = r and r.tracker and HC:GetTracker(r.tracker)
         item.onDisabled = tr and function()
@@ -2030,7 +2028,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
     local calcs = {}
     local curCalc = M.TileCalc(tile)
     for _, c in ipairs(M.CalcChoices(tile)) do
-      calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[CALC_WHY[c.why] or "not here"] .. ")")),
+      calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[c.text or "not here"] .. ")")),
         tip = L[CALC_TIP[c.calc] or ""], checked = curCalc == c.calc, disabled = not c.ok,
         func = function() M.SetCalc(tile, c.calc); done() end }
     end

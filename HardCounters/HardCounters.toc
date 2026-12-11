@@ -34,6 +34,7 @@ Core\Phases.lua
 Core\Runs.lua
 Core\Views.lua
 Core\Readings.lua
+Core\Rules.lua
 Core\Migrations.lua
 Core\QuestData.lua
 Core\Quests.lua
