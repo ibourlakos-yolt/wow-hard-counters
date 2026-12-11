@@ -2375,5 +2375,113 @@ over that time instead of arriving at once.
   Guide's Concepts and "Trackers and history" pages.
 - **Tests:** `tests/shape_spec.lua` (the rule at each preset, stocks, a pack's own grains, the reset week, an
   older library, the tile's state and menu, a change of preset in the session, data written before the change).
-- **Not built:** a facet for "history kept" in the Explorer (HC-97); stocks with a time of observation keeping no
-  history (HC-85); Character Stats over time (E4: later).
+- **Not built:** a facet for "history kept" in the Explorer (HC-97); Character Stats over time (E4: later).
+  Stocks with a time of observation keeping no history: built with HC-85 (§19.1).
+
+## 19. Engine pieces, no migration (ontology step 2, agreed 2026-12-08; built 2026-12-11, HC-85 to HC-90, HC-95)
+
+Six small pieces from the ontology review (`ontology-2026-12-08` in the notes, decisions D4, D5, V1 to V4, O1,
+O2), built in the review's order: HC-95 before HC-88, so a refusal and a mark live in one place. None needs a
+migration: the new fields on odometers and windows are written from now on and read as absent before.
+
+### 19.1 A stock's time of observation (HC-85, D4)
+
+A stock's odometer keeps **when it was last observed**: `o.lt` beside `o.l`, and per member `o.lbt[dim][key]`.
+`HC:ObservedAt(counterId[, dim, member])` returns that time (UTC epoch seconds), nil if never observed or observed only before this was kept.
+
+A pack's per-character **fact** (a ready time, an expiry, the level a cooldown comes back) is a stock registered
+with `fact = true`: its odometer is the fact and its time, and storage keeps **no history** of it (day rows of a
+deadline mean nothing), unless the pack names the counter's own `grains`. `fact` on a flow is a misuse. A
+countdown is a ticking reading (§19.3) whose `compute` reads the fact and the clock. The pack's own store stays
+for lists and sets only. The "as of" mark (§19.6) reads this time.
+
+### 19.2 Account tiles get recent and trend (HC-86, D5)
+
+`recent` and `trend` are no longer refused for the whole account (R3 lifted). An account board window keeps its
+recent state like a character's: `foldWindow` folds account windows too, so the rate carries across logins on
+the same board and across characters (it decays only on active time, so the hours between logins cost
+nothing). A flow's best on account board windows was already kept (a test says so).
+
+### 19.3 Ticking readings (HC-90, V4)
+
+A reading may declare `ticks = true`: its value moves with the clock alone (a countdown, `deadline - now`). A
+shown board with a shown, on tile of such a reading redraws at least **once a second** (`BoardModel.TickRate`:
+otherwise 0.5 s while its clock runs and 5 s when stopped). A hidden board never ticks. Nothing in the engine
+uses it yet: Countdowns is its first user.
+
+### 19.4 A member as a reading's value (HC-89, V3)
+
+There are no text values. A reading may declare `value = "member"`: its `compute` returns a **member key** of a
+dimension (Traveler's `mode`: "swim"), and its text is `memberLabel(key)` (else the key as is). Such a reading
+takes `total` only (R1) and draws as a plain number only (R13): nothing fills, no target, no per hour. It needs a
+`compute`; `calcs`, `per`, `target`, `best`, `minus` and a parameter are misuses. It is not in a pack's reading
+order (no "a member" row in lists of numbers). "Ready", "Missing" and "Locked" are availability or the ends of a
+number, not values. No pack declares one yet (Traveler's "Moving now", TR-24, will).
+
+### 19.5 One table of what combines with what (HC-95, O1, O2)
+
+`Core/Rules.lua` holds **every rule between a tile's axes** in one table, `ns.RULES`, with the review's ids
+(ontology §10.1): each rule names the axes it binds, a check, a reason key, the words a menu shows, whether it is
+real or a debt, and a note. `ns.Fits(q, axis)` answers "may this combination be?" with the reason and the rule;
+`HC:Reading`, the tile's Scope, Calc and Display menus and the displays all ask it. **Every no carries its
+words**: the tile menu greys a refused choice and says why ("needs the board's timer or session", "not for
+another character", "kept by week"), as "needs history" already did.
+
+- **Rules between axes live in the table:** R0 (a reading's own scopes), R1 (a level, a best, a member value:
+  total only), R2 (rates need a clock: the board's timer, the run, the session), R4, R5, R6 (another character:
+  no window with a clock), R7 (no lowest or highest of an account stock), R8 (history: needs it, or kept by a
+  coarser grain), R15 (a tile on one board).
+- **What a display can draw is the display's own declaration**, read from `ns.displaySpecs` (the board model's
+  `DISPLAYS` until HC-94 makes them registered displays): R9 (calcs), R10 (needs a target), R11 (sizes), R12
+  (what fits), R13 (value kinds: `values`), R14 (`secretSafe`: the game's secret value passes as is).
+- **Debts lifted (O2):** R3 by HC-86; R4 for **one zone** (its rate counts the zone's own active time, so
+  "Gold looted per hour in Elwynn, lately" is honest) and for **a set of members** (the sum of each member's
+  rate); R9's bar now takes `recent`, like the gauge. Still refused: a set of zones (each zone's time would need
+  weighing apart). R5 and R11 stay debts, lifted when a tile or a preset asks. R16 (`toTarget`) waits for HC-96.
+
+### 19.6 A value's quality (HC-88, V1, V2)
+
+**value + availability + quality.** `HC:Reading(id, scope, { quality = true })` returns a sixth value: the marks
+that come **with** a value, each with its reason (a table, reused when one is passed). The five before it are
+unchanged, so nothing that reads five breaks; availability stays `state` (and `stale` stays in it too, for those
+readers).
+
+| Mark | When | HUD | Alt+click |
+|---|---|---|---|
+| `settling` | a rate still swinging (as `settled`) | grey, as before | as before |
+| `stale` | the pack's word (in combat) | grey with the word, as before | as before |
+| `estimate` | the counter's `accuracy = "estimate"`, or some writes were estimated | "~" before the number | "About 12% of it is estimated", or why |
+| `late` | a member counted from a time after the period began | "since 14:02", as before | as before |
+| `partial` | an account value some known character is not in | — | "Characters without history for this period are not in it." |
+| `asOf` | this character's stock from an earlier login (§19.1) | "as of 2 h ago" after the label | "As of 2 h ago (14:02): read at an earlier login, not since." |
+
+**Estimates come from both ends (V2).** A counter's `accuracy` marks every value of it. A **write** can be marked:
+`HC:EmitEstimate(id, v, ...)` is `HC:Emit` whose amount is an estimate, and the odometer keeps the estimated part
+beside the sum (`o.e`), so a window knows its whole counter's share exactly ("12% estimated"). A member or a set
+says "estimated in part" without a share. Storage periods carry only the counter's accuracy. **The first user:**
+Traveler's distance and time inside dungeons, where the map gives no position (it was declared `exact` and
+estimated anyway).
+
+`feasibility` (degraded, unverified) shows in the Explorer's reading details ("Quality") and as an Alt+click line;
+the Explorer's reading rows carry "~" for an estimate and "(degraded)" for a counter counted with known gaps.
+"Unverified" stays in the details only: most declared counters are still unverified, so a badge would be noise.
+
+The game's fonts have no "≈" (it is not Latin-1): the HUD and the Explorer write "~".
+
+### 19.7 As built (2026-12-11)
+
+- `Core/Registry.lua`: `fact`, `o.lt`, `o.lbt`, `HC:ObservedAt`, `HC:EmitEstimate`, `o.e`.
+- `Core/Odometer.lua`: account windows fold; a zone member's recent uses the zone's active time; windows carry
+  `est` (`Win.Total(w, id, "est")`).
+- `Core/Readings.lua`: `ticks`, `value = "member"`, `memberLabel`, `ns.CLOCK_SCOPES`, `ns.CalcFits` over
+  `ns.Fits`, the quality section (`ns.Quality`, `ns.WindowLate`, `ns.AgoText`), `HC:Reading`'s `quality` option,
+  `ns.ReadingOver`'s quality table.
+- `Core/Rules.lua` (new, after `Core/Readings.lua` in the TOC: a full client restart picks it up).
+- `UI/BoardModel.lua`: `TickRate`, `CalcChoices` and `ScopeChoices` with each choice's words, `DisplayFits`,
+  `SecretSafe`, `TileValue` with quality, `QualityMarks`, Explain's quality lines.
+- `UI/Boards.lua`, `UI/Explorer.lua`: the presenters above.
+- `HC:Supports`: `facts`, `ticks`, `memberValues`, `quality`.
+- **Tests:** `tests/facts_spec.lua`, `ticks_spec.lua`, `members_spec.lua`, `rules_spec.lua`, `quality_spec.lua`;
+  account, recent, trend, merges and sets specs follow the lifted debts; Traveler's spec checks a dungeon's "~".
+- **Not built:** a pack's member value (TR-24's "Moving now"); a countdown (Countdowns' first milestone);
+  `change`, the pace dial and `toTarget` (HC-96); the notifications (HC-72).

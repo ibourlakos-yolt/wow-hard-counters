@@ -78,5 +78,7 @@ Speed now, Flights taken) and **Flight log**, both in the New board dialog's **A
 ## 3. Not in this edition
 
 Speed boosts as a dimension, places and exploration (visits, discoveries, x of y), per-mode records ("longest
-swim"), mounted jumps, routes as a parameter, the hearthstone cooldown, keeping an open leg across `/reload`,
-marking estimated dungeon distance on the tile, and the fun lines (steps, marathons, moonwalk). They are queued.
+swim"), mounted jumps, routes as a parameter, the hearthstone cooldown, keeping an open leg across `/reload`, and
+the fun lines (steps, marathons, moonwalk). They are queued. Marking estimated dungeon distance on the tile came
+with Hard Counters' value quality (HC-88, 2026-12-11): dungeon yards and time are written with
+`HC:EmitEstimate`, and a tile with some of them puts "~" before its number.

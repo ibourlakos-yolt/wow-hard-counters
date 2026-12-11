@@ -35,7 +35,27 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
   now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
 
+### Tiles
+- **Recent and Trend for the whole account.** An account tile on a board can show your pace now and whether
+  you're faster or slower than usual. The pace carries across logins and characters on that board.
+- **Recent and Trend for one zone and for a filter.** "Gold looted in Elwynn, recent" counts only your time in
+  Elwynn; a set such as "On foot" adds up each kind's pace. Not yet for a set of zones.
+- **A bar can show Recent**, like the gauge.
+- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the board's timer or
+  session", "not for another character", "kept by week") instead of missing.
+- **"~" means estimated.** A number that is partly an estimate gets "~" before it, and Alt+click says how much.
+  First case: Traveler's distance and time inside dungeons, where the game gives no position.
+- **"as of 2 h ago".** A level read at an earlier login, not yet seen in this one, says when it was read.
+- **Alt+click says more**: how much of a number is estimated, a counter counted with known gaps or not yet
+  confirmed in game. The Explorer shows the same under a reading's **Quality**, and marks "~" or "(degraded)" on
+  its row.
+- **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
+
 ### For pack authors
+- DESIGN §19 (docs/API.md §2 to §7): `fact = true` stocks and `HC:ObservedAt`; `ticks = true` readings;
+  `value = "member"` readings with `memberLabel`; `HC:EmitEstimate` and `HC:Reading`'s `quality` option (a sixth
+  return); every rule between a tile's axes in `Core/Rules.lua` (`ns.Fits`). `HC:Supports("facts")`, `"ticks"`,
+  `"memberValues"`, `"quality"`.
 - Storage is LibGranaryDB r6. `HC:Supports("setGrains")`; an aggregation set may name its own `grains`; the
   new reading state `"coarser"` with the grain as `note` (docs/API.md §4.1, §5.1; docs/DESIGN.md §18).
 
