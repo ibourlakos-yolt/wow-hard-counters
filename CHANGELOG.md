@@ -36,6 +36,15 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
 
 ### Tiles
+- **Show as Change, for a level.** A Gold owned tile can show how much your gold went up or down over the
+  period: "+12g" this session, today, this week. Today's change counts from when your gold is first seen after updating.
+- **Show as Time to target.** Any tile with a target counts down to it at your pace: set a target of 200g on a
+  Gold in tile and see how long until you've made it. "Pace now" uses your recent pace. With no pace yet the tile
+  stays grey; past the target it says "reached".
+- **Time to level is now XP gained shown as Time to target.** Your Time to level tiles keep working and become
+  that; to add a new one, add XP gained and pick Time to target (or Time to target, pace now) in Show as.
+- **A pace dial.** A gauge shown as Trend needs no target: on pace at the top, it swings green to the right when
+  you are faster than your average and red to the left when slower.
 - **Recent and Trend for the whole account.** An account tile on a board can show your pace now and whether
   you're faster or slower than usual. The pace carries across logins and characters on that board.
 - **Recent and Trend for one zone and for a filter.** "Gold looted in Elwynn, recent" counts only your time in
@@ -52,6 +61,10 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
 
 ### For pack authors
+- DESIGN §20 (docs/API.md §5.1): the calcs `change` (a whole stock), `toTarget` and `toTargetRecent` (every flow;
+  a whole stock), a reading's `toward` and titles for them, `HC:Reading`'s `target` option, an alias's `calcMap`,
+  the rule R16 "needs a target"; every stock keeps storage's `first`. A gauge takes `trend` with no target.
+  `HC:Supports("change")`, `"paceDial"`, `"toTarget"`.
 - DESIGN §19 (docs/API.md §2 to §7): `fact = true` stocks and `HC:ObservedAt`; `ticks = true` readings;
   `value = "member"` readings with `memberLabel`; `HC:EmitEstimate` and `HC:Reading`'s `quality` option (a sixth
   return); every rule between a tile's axes in `Core/Rules.lua` (`ns.Fits`). `HC:Supports("facts")`, `"ticks"`,

@@ -2437,7 +2437,7 @@ another character", "kept by week"), as "needs history" already did.
 - **Debts lifted (O2):** R3 by HC-86; R4 for **one zone** (its rate counts the zone's own active time, so
   "Gold looted per hour in Elwynn, lately" is honest) and for **a set of members** (the sum of each member's
   rate); R9's bar now takes `recent`, like the gauge. Still refused: a set of zones (each zone's time would need
-  weighing apart). R5 and R11 stay debts, lifted when a tile or a preset asks. R16 (`toTarget`) waits for HC-96.
+  weighing apart). R5 and R11 stay debts, lifted when a tile or a preset asks. R16 (`toTarget`) came with HC-96 (§20).
 
 ### 19.6 A value's quality (HC-88, V1, V2)
 
@@ -2484,4 +2484,93 @@ The game's fonts have no "≈" (it is not Latin-1): the HUD and the Explorer wri
 - **Tests:** `tests/facts_spec.lua`, `ticks_spec.lua`, `members_spec.lua`, `rules_spec.lua`, `quality_spec.lua`;
   account, recent, trend, merges and sets specs follow the lifted debts; Traveler's spec checks a dungeon's "~".
 - **Not built:** a pack's member value (TR-24's "Moving now"); a countdown (Countdowns' first milestone);
-  `change`, the pace dial and `toTarget` (HC-96); the notifications (HC-72).
+  the notifications (HC-72). (`change`, the pace dial and `toTarget`: HC-96, §20.)
+
+## 20. Three new combinations (ontology step 3, agreed 2026-12-08; built 2026-12-11, HC-96)
+
+The ontology review's O3 (`ontology-2026-12-08` §10 in the notes): what a player can't pick today and should.
+Each is a choice on an axis a tile already has (Show as, Display), never a new reading, and each refusal is a rule
+in `Core/Rules.lua` (§19.5) with its words.
+
+### 20.1 The calc `change` (R1)
+
+A whole stock's level now minus its level when the scope began: "Gold owned: +12g this session". Signed in its
+text, "+" for up, "-" for down, 0 plain. Over a window (`run`, `session`, the board's timer) it is the window's
+last level less its start level. A stock first observed after the window opened starts there (`Odometer.extend`
+sets the start). Over a calendar period it is the period's last less its **first**: storage gains the measure
+`first` on every stock (added by `buildCounter`, a compatible re-registration: no migration, and a period's change
+counts from the first write after this version).
+
+- **Refused, with words (R1, R2, R7):** over `now` ("needs a period"); on a flow, whose total already is its
+  change; on one member of a stock (our windows keep no member's start); for the whole account, "no change for the
+  account" (the account's level over a window is whoever plays). R7 also refuses any whole-account stock over a
+  clock scope now that Gold owned has windows: "not for the account here".
+- **Gold owned** gains `run` and `session` scopes for it. A new Gold owned tile still starts on `today`, not the
+  board's timer (a paused timer would hold the level), and no stock joins the run list: a stock's total over a
+  window is its level, not a run's number.
+- **Displays:** a number only (R9). The tile's target, if any, is read as a level.
+
+### 20.2 Trend on a gauge: the pace dial (R9, R10)
+
+The gauge takes `trend` and draws it as a **pace dial**: the dots light from the centre ("on pace", always
+marked) to the needle, green to the right when faster, red to the left when slower, in the trend's colours.
+Within ±10% (the trend's flat band) the needle stays at the centre, neutral. The ends are ±100%
+(`BoardModel.PACE_SPAN`): twice the pace or nothing at all. Its value line reads as the trend's ("13% faster").
+
+- **No target (R10):** a display declares the calcs it draws without one, `targetFree = { trend = true }` on the
+  gauge; R10 asks it. `M.NeedsTarget(tile, display, calc)` replaces the board model's `NEEDS_TARGET`.
+- **Not settled:** no needle, as the trend has no value until recent and per hour are both settled.
+- **The bar** still takes no trend (a bar fills toward something; a signed percent has nothing to fill).
+
+### 20.3 The calc `toTarget` (R16; Countdowns' C1, in the engine)
+
+How long until the value reaches a target: what is left ÷ the rate, shown as a duration ("level 42 in 1:50:00").
+Two calcs, so today's "Time to level (current pace)" stays a choice: **`toTarget`** at the scope's average pace
+(per hour), **`toTargetRecent`** at the pace now (recent; only where recent is allowed).
+
+- **The target:** the tile's own (`HC:Reading`'s `opts.target`, in the reading's own units), else the reading's
+  natural one. A reading names where it is going with **`toward`**: XP gained moves toward XP this level's next
+  level, so its gap is that reading's target less its value, read over its own first scope with the same member.
+  Without `toward`, the reading's own `target`. With neither, **R16** refuses it: "needs a target". The account has
+  no natural target (whose level?); a tile's own target still serves it.
+- **A stock** counts down by its change over the scope ÷ the active time ("Gold owned: 200g in 3 h").
+- **No value** while the pace is young (`settled` false, and HC-88's `settling` mark: the tile greys), or at no
+  pace or a pace away from the target (`settled` true: the Alt+click says "at this pace it isn't getting any
+  closer"). At or past the target: 0, "reached". The target is taken as ascending.
+- **Displays:** a number only. Alt+click explains it: what is left, at what pace, and the time.
+
+**Basics' Time to level** is XP gained with `toTarget` (`toward = "hc:xplevel"`, titles "Time to level" and "Time
+to level (current pace)"). The old id `hc:ttl` stays, as an alias with a **`calcMap`** (`total` → `toTarget`,
+`recent` → `toTargetRecent`): to a caller it is still the reading it was, with calcs `total` and `recent` only,
+read and titled as XP gained's mapped calcs. Saved tiles and preset tiles on it fold into XP gained with the
+mapped calc. It leaves the catalog: Time to level is now found as XP gained's Show as.
+
+### 20.4 Choices made in the build (not in the review)
+
+- Two calc keys (`toTarget`, `toTargetRecent`) rather than one calc with a pace option: the calc axis is the only
+  place a tile keeps "which number", and today's "current pace" had to stay.
+- Every flow lists `toTarget` and `toTargetRecent`, refused with words where it has no target; a whole stock lists
+  `change` and `toTarget`. A pack's flow with a `target` of its own gets a natural one with no change; one whose
+  target lives on another reading needs `toward` (Farmer's "%s rep" toward "Standing progress: %s" would be "time to
+  the next standing": a Farmer change, not made here).
+- The target is ascending: a value past it reads "reached", a falling pace has no time. A descending target (gold
+  down to a floor) waits for a reading that asks.
+- A tile's own target for `change` and `toTarget` is typed and shown as the reading's total ("Target: 200g").
+- `HC:Supports("change")`, `"paceDial"`, `"toTarget"`.
+
+### 20.5 As built (2026-12-11)
+
+- `Core/Readings.lua`: `change`, `toTarget`, `toTargetRecent` in `ns.CALC_ORDER`; `ns.IsStockReading`; stock calcs;
+  `toward`, `changeTitle`, `toTargetTitle`, `toTargetRecentTitle`; `calcMap` on aliases; `stockChange`,
+  `ns.NaturalTarget`, the `target` option of `HC:Reading` and `ns.ReadingOver`; the `settling` mark for a value
+  that waits on its pace.
+- `Core/Rules.lua`: R1, R2, R7, R9, R10 follow; R16 added.
+- `Core/Registry.lua`: `first` on every stock. `Core/Odometer.lua`: a window's start for a stock first seen late.
+- `Basics/Basics.lua`: Gold owned's scopes; XP gained's `toward` and titles; `hc:ttl` an alias.
+- `UI/BoardModel.lua`: `CALC_NAME`, the displays' calcs and `targetFree`, `NeedsTarget`, `PaceDial`, `PaceDots`,
+  `OwnTarget`, `TargetGap`, Explain's lines. `UI/Boards.lua`: the pace dial's drawing, the Show as tips, the
+  target item. `UI/Guide.lua`, `UI/Explorer.lua`: the words. No new file: a `/reload` picks it up.
+- **Tests:** `tests/newcalcs_spec.lua`; calc, recent, trend, rules and boards specs follow; Farmer's spec lists
+  the new calcs.
+- **Not built:** Farmer's "time to the next standing" (`toward` on "%s rep"); a descending target; `change` for
+  one member of a stock.
