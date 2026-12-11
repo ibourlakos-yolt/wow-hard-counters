@@ -112,7 +112,7 @@ describe("the recent calc (HC-52)", function()
     assert.is_nil(select(4, HC:Reading("hc:gold", "session", { calc = "recent", who = "account" })))
     assert.are.equal("norun", select(4, recent(HC, "hc:gold", "run")))
     assert.are.equal("calc", select(4, recent(HC, "hc:owned", "now")))           -- a stock: total only
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hc:gold").calcs)
     assert.are.equal("Gold/h recent", env.ns.ReadingTitle(env.ns.readings["hc:gold"], nil, "recent"))
     HC:StartRun("r")
     env:advance(120); HC:Emit("hc:money.in", 300, "none", 1429)

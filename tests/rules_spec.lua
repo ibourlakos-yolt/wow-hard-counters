@@ -34,7 +34,7 @@ local function start(env)
 end
 
 describe("one table of what combines with what (HC-95)", function()
-  it("lists the review's rules once, with a reason each; R3 lifted, R16 not yet", function()
+  it("lists the review's rules once, with a reason each; R3 lifted, R16 added (HC-96)", function()
     local env = start(Env.new())
     local ns = env.ns
     local ids = {}
@@ -46,11 +46,11 @@ describe("one table of what combines with what (HC-95)", function()
       assert.truthy(rule.kind == "real" or rule.kind == "debt")
       assert.is_string(rule.note)
     end
-    for _, id in ipairs({ "R0", "R1", "R2", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15" }) do
+    for _, id in ipairs({ "R0", "R1", "R2", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15", "R16" }) do
       assert.is_true(ids[id], id)
     end
     assert.is_nil(ids.R3)
-    assert.is_nil(ids.R16)
+    assert.is_true(ids.R16)
   end)
 
   it("answers HC:Reading, the menus and the displays from the same rules", function()

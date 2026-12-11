@@ -34,13 +34,18 @@ local allIds = {}           -- every id, aliases included
 local aliasDefs = {}        -- alias id -> its def (rebuilt when its target is registered again)
 
 --- The calcs (DESIGN §16.9), in menu order.
-ns.CALC_ORDER = { "total", "change", "perHour", "recent", "trend" }
-local CALCS = { total = true, change = true, perHour = true, recent = true, trend = true }
+ns.CALC_ORDER = { "total", "change", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }
+local CALCS = { total = true, change = true, perHour = true, recent = true, trend = true, toTarget = true,
+  toTargetRecent = true }
 ns.CALCS = CALCS
 local ONLY_TOTAL = { "total" }
--- (HC-96) a stock's level: its total (the level), and its change over the scope
-local STOCK_CALCS = { "total", "change" }
-local FLOW_CALCS = { "total", "perHour", "recent", "trend" }
+-- (HC-96) a stock's level: its total (the level), its change over the scope, and the time to its target at the
+-- scope's pace (a level keeps no recent rate)
+local STOCK_CALCS = { "total", "change", "toTarget" }
+-- (HC-96) toTarget: (target - value) / the rate over the scope (per hour); toTargetRecent the same at the recent rate
+local FLOW_CALCS = { "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }
+local TO_TARGET = { toTarget = true, toTargetRecent = true }
+ns.TO_TARGET = TO_TARGET
 local ONLY_RATE = { "perHour", "recent", "trend" }
 --- trend (HC-53): inside this band (in %) it is shown neutral (user, 2026-11-19: ±10%)
 ns.TREND_BAND = 10
@@ -253,6 +258,8 @@ function ns.DefaultCalc(r)
   return ns.ReadingCalcs(r)[1]
 end
 
+local calcTitle
+
 --- Build (or rebuild) an alias's reading from its target's: same counters, scopes and rules, hidden from the
 --- catalog, read with its own calc by default.
 local function makeAlias(id, def)
@@ -260,8 +267,15 @@ local function makeAlias(id, def)
   local a = {}
   for k, v in pairs(t) do a[k] = v end
   a.id, a.aliasOf, a.defaultCalc = id, def.aliasOf, def.calc
+  a.calcMap = def.calcMap        -- (HC-96) the calcs of the reading it replaced, as the target's: hc:ttl's recent
+  if def.calcMap then
+    -- to a caller it is still the reading it replaced: those calcs only ("trend" of Time to level is no calc)
+    local list = {}
+    for _, c in ipairs(ns.CALC_ORDER) do if def.calcMap[c] then list[#list + 1] = c end end
+    a.calcs = list
+  end
   a.totalTitle = t.title
-  a.title = def.title or (def.calc == "perHour" and ns.RateTitle(t)) or t.title
+  a.title = def.title or (def.calc ~= ns.DefaultCalc(t) and calcTitle(t, def.calc)) or t.title
   a.headline = def.headline and true or false
   a.order = def.order or t.order
   a.description = def.description or t.description
@@ -276,8 +290,13 @@ end
 ---   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second),
 ---   value = "member" (HC-89: compute returns a member key, such as "swim", not a number; its text is
 ---   memberLabel(key); total only, drawn as a number only) }.
---- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order? } (registered after its
---- target). Returns the id.
+---   toward = readingId (HC-96: the reading whose natural target this one moves toward, read over its own first
+---   scope with the same member: XP gained moves toward XP this level's next level; its toTarget is then
+---   (that target - that value) / this reading's rate), toTargetTitle, toTargetRecentTitle, changeTitle (the titles
+---   for those calcs: "Time to level") }.
+--- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order?, calcMap? } (registered
+--- after its target; calcMap = { recent = "toTargetRecent" }: a calc asked of the alias, as the target's, for an
+--- alias that replaced a reading with calcs of its own, HC-96's hc:ttl). Returns the id.
 function HC:RegisterReading(id, def)
   if not U.validId(id) then misuse("RegisterReading: id must be \"namespace:name\", got %s", tostring(id)) end
   if type(def) ~= "table" then misuse("RegisterReading('%s', def): def must be a table", id) end
@@ -287,8 +306,14 @@ function HC:RegisterReading(id, def)
       misuse("RegisterReading('%s'): aliasOf must name a registered reading that is no alias", id)
     end
     if def.calc ~= nil and not CALCS[def.calc] then misuse("RegisterReading('%s'): unknown calc '%s'", id, tostring(def.calc)) end
+    if def.calcMap ~= nil then
+      if type(def.calcMap) ~= "table" then misuse("RegisterReading('%s'): calcMap must be a table of calcs", id) end
+      for k, v in pairs(def.calcMap) do
+        if not CALCS[v] then misuse("RegisterReading('%s'): calcMap names unknown calc '%s' for '%s'", id, tostring(v), tostring(k)) end
+      end
+    end
     local d = { aliasOf = def.aliasOf, calc = def.calc or ns.DefaultCalc(t), title = def.title, headline = def.headline,
-      order = def.order, description = def.description }
+      order = def.order, description = def.description, calcMap = def.calcMap and U.copy(def.calcMap) or nil }
     if not ns.readings[id] then allIds[#allIds + 1] = id end
     aliasDefs[id] = d
     ns.readings[id] = makeAlias(id, d)
@@ -412,6 +437,11 @@ function HC:RegisterReading(id, def)
   if def.rateTitle ~= nil and type(def.rateTitle) ~= "string" then misuse("RegisterReading('%s'): rateTitle must be a string", id) end
   if def.recentTitle ~= nil and type(def.recentTitle) ~= "string" then misuse("RegisterReading('%s'): recentTitle must be a string", id) end
   if def.mixList ~= nil and def.mixList ~= true then misuse("RegisterReading('%s'): mixList must be true", id) end
+  -- (HC-96) what toTarget moves toward, and the titles of the new calcs
+  if def.toward ~= nil and type(def.toward) ~= "string" then misuse("RegisterReading('%s'): toward must be a reading id", id) end
+  for _, k in ipairs({ "toTargetTitle", "toTargetRecentTitle", "changeTitle" }) do
+    if def[k] ~= nil and type(def[k]) ~= "string" then misuse("RegisterReading('%s'): %s must be a string", id, k) end
+  end
   local calcs
   if def.calcs ~= nil then
     if def.compute == nil then misuse("RegisterReading('%s'): only a computed reading lists its calcs", id) end
@@ -439,6 +469,8 @@ function HC:RegisterReading(id, def)
     ticks = def.ticks or nil,         -- (HC-90) moves with the clock: shown boards redraw it every second
     value = def.value == "member" and "member" or nil,   -- (HC-89) its value is a member key; nil: a number
     memberLabel = def.memberLabel,
+    toward = def.toward, toTargetTitle = def.toTargetTitle, toTargetRecentTitle = def.toTargetRecentTitle,
+    changeTitle = def.changeTitle,
     -- `per = "activeHour"` (before HC-51): per hour by default; with no rateTitle its title is the rate's, so it
     -- offers only perHour
     defaultCalc = per and "perHour" or nil, legacyPer = per and not calcs and def.rateTitle == nil or nil,
@@ -455,7 +487,7 @@ function HC:RegisterReading(id, def)
 end
 
 local function publicCopy(r)
-  local def = ns.DefaultCalc(r)
+  local def = r.calcMap and r.calcs[1] or ns.DefaultCalc(r)   -- (HC-96) hc:ttl is still read as "total"
   return { id = r.id, title = r.title, tracker = r.tracker, counter = r.counter, measure = r.measure, minus = r.minus,
     per = def == "perHour" and "activeHour" or nil,     -- (before HC-51; read `calc` now)
     calc = def, calcs = U.copy(ns.ReadingCalcs(r)), rateTitle = ns.RateTitle(r), aliasOf = r.aliasOf,
@@ -839,7 +871,9 @@ end
 
 --- The title for a calc: the reading's own for its default calc, the rate title for perHour, the total title for
 --- total (an alias's target's).
-local function calcTitle(r, calc)
+calcTitle = function(r, calc)
+  -- (HC-96) an alias that replaced a reading names those calcs as its target's: "Time to level (current pace)"
+  if r.calcMap and calc and calc ~= r.calcs[1] and r.calcMap[calc] then return calcTitle(ns.readings[r.aliasOf], r.calcMap[calc]) end
   if calc == nil or calc == ns.DefaultCalc(r) then return r.title end
   if calc == "perHour" then return ns.RateTitle(r) end
   if calc == "recent" then
@@ -854,6 +888,11 @@ local function calcTitle(r, calc)
   end
   -- (HC-96) "Gold owned change"; a reading may name its own
   if calc == "change" then return r.changeTitle or ((r.totalTitle or r.title) .. " change") end
+  -- (HC-96) "Time to level"; else "Gold owned (time to target)"
+  if calc == "toTarget" then return r.toTargetTitle or ((r.totalTitle or r.title) .. " (time to target)") end
+  if calc == "toTargetRecent" then
+    return r.toTargetRecentTitle or ((r.totalTitle or r.title) .. " (time to target, pace now)")
+  end
   return r.totalTitle or r.title
 end
 
@@ -878,7 +917,7 @@ function ns.ReadingTitle(r, arg, calc)
   return title .. ": " .. label
 end
 
-local readValue
+local readValue, readInner
 local curScope, curWin, curArg
 --- (inside a compute) another reading's value over the same scope, or another; calc: its default when nil
 local function get(id, scope, calc)
@@ -918,6 +957,66 @@ local function stockChange(c, scope, w)
   return b - a, true
 end
 
+--- (HC-96) The target a reading moves toward with no target of the tile's: its `toward` reading's natural target
+--- (XP this level's next level), else its own (a stock's). Returns the reading that holds it (to read its value)
+--- and the target; nil for the account (whose level would that be?).
+function ns.NaturalTarget(r, arg, who)
+  if not r or who == "account" then return nil end
+  if r.toward then
+    local t = ns.readings[r.toward]
+    if not t then return nil end
+    local tgt = ns.ReadingTarget(t, t.param and arg or nil)
+    if tgt then return t, tgt end
+    return nil
+  end
+  local tgt = ns.ReadingTarget(r, arg)
+  if tgt then return r, tgt end
+  return nil
+end
+
+--- (HC-96) What is left to the target: target - value. With the tile's own target (`target`), the reading's value
+--- over the scope (a flow's total: "200 Linen this session"; a stock's level). Without one, the natural target's
+--- reading over its own first scope (XP this level, now). nil when there is none.
+local function targetGap(r, scope, w, arg, target)
+  if target then
+    local v = readValue(r, scope, w, arg, curWho, "total")
+    if type(v) ~= "number" then return nil end
+    return target - v
+  end
+  local t, tgt = ns.NaturalTarget(r, arg, curWho)
+  if not t then return nil end
+  local s = t.scopes[1]
+  local v
+  if t == r then v = readValue(r, scope, w, arg, curWho, "total")
+  else v = readValue(t, s, s == "run" and w or nil, t.param and arg or nil, nil, nil) end
+  if type(v) ~= "number" then return nil end
+  return tgt - v
+end
+
+--- (HC-96) The calc toTarget: (target - value) / the rate over the scope, in seconds: per hour (toTarget) or the
+--- recent rate (toTargetRecent); a stock's rate is its change per active hour. 0 once the target is reached; none
+--- while the rate is not settled (the settling mark says so) or not toward the target (no gain, or a loss).
+local function toTarget(r, c, scope, w, arg, calc, target)
+  local gap = targetGap(r, scope, w, arg, target)
+  if gap == nil then return nil, true end
+  if gap <= 0 then return 0, true end
+  local rate, settled, state
+  if c and c.kind == "stock" then
+    local d, _, st = stockChange(c, scope, w)
+    if st then return nil, true, st end
+    local active = raw(TIME, "sum", scope, w)
+    if type(d) ~= "number" then return nil, true end
+    if type(active) ~= "number" or active <= 0 then return nil, false end    -- no pace yet: settling
+    rate, settled = d / active * 3600, active >= ns.RATE_SETTLE
+  else
+    rate, settled, state = readInner(r, scope, w, arg, calc == "toTargetRecent" and "recent" or "perHour")
+    if state then return nil, true, state end
+  end
+  if type(rate) ~= "number" or not settled then return nil, false end    -- no pace yet, or a young one
+  if rate <= 0 then return nil, true end
+  return gap / rate * 3600, true
+end
+
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
 --- "scope" = not offered, "norun", "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
 --- without an argument, "capped" = the member is past a cap, "inapplicable" = the reading's `applies` says it
@@ -926,12 +1025,13 @@ end
 --- A value can also come with the state "stale" (readValue: the reading's `stale` says it is the last value read,
 --- not the current one).
 local readQ = {}
-local function readInner(r, scope, w, arg, calc)
+--- target: the tile's own target (HC-96: toTarget counts down to it), nil for none.
+function readInner(r, scope, w, arg, calc, target)
   -- (HC-95) every rule between the axes asked here, from the one table (Rules.lua); storage answers R8 itself
   local q = readQ
-  q.reading, q.scope, q.calc, q.who, q.arg = r, scope, calc, curWho, arg
+  q.reading, q.scope, q.calc, q.who, q.arg, q.target = r, scope, calc, curWho, arg, target ~= nil or nil
   local fits, _, rule = ns.Fits(q, nil, true)
-  q.reading, q.arg = nil, nil
+  q.reading, q.arg, q.target = nil, nil, nil
   if not fits then
     if rule.state then return nil, true, rule.state end
     return nil, true
@@ -972,6 +1072,7 @@ local function readInner(r, scope, w, arg, calc)
     if not c then return nil, true, "unknown" end
     return stockChange(c, scope, w)
   end
+  if TO_TARGET[calc] then return toTarget(r, c, scope, w, arg, calc, target) end
   local measure = r.measure or (c and c.kind == "stock" and "last" or "sum")
   local dim = r.param and r.param.dim
   -- the whole counter: an optional member with none chosen, or a set reading reading everything
@@ -1045,10 +1146,10 @@ end
 --- who: "account" for the whole account (DESIGN §16.5), nil for this character. It changes the storage scopes
 --- (every character with history) and `now` (the sum of last known values); our windows count whoever plays.
 --- calc: nil for the reading's default (DESIGN §16.9).
-function readValue(r, scope, w, arg, who, calc)
+function readValue(r, scope, w, arg, who, calc, target)
   local saved = curWho
   curWho = who
-  local v, settled, state, note = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r))
+  local v, settled, state, note = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r), target)
   curWho = saved
   if state == "coarser" then return nil, settled, state, note end   -- (HC-87) note: the finest grain its set keeps
   if v ~= nil and state == nil and r.stale then
@@ -1092,6 +1193,11 @@ function ns.FormatReading(r, v, calc)
   if calc == "change" then
     if v == 0 then return ns.FormatValue(r.formatter, 0) end
     return (v > 0 and "+" or "-") .. ns.FormatValue(r.formatter, math.abs(v))
+  end
+  -- (HC-96) a time to the target is a duration, whatever the reading counts; 0: there
+  if TO_TARGET[calc] then
+    if v <= 0 then return "reached" end
+    return ns.FormatValue("duration", v)
   end
   local text = ns.FormatValue(r.formatter, v)
   if RATE_CALC[calc] and not r.compute then text = text .. "/h" end
@@ -1161,7 +1267,11 @@ end
 --- Fill `out` (cleared first) with the quality of a value read as readValue read it. Returns out.
 function ns.Quality(r, scope, w, arg, who, v, settled, state, note, out)
   for i = 1, #QUALITY_KEYS do out[QUALITY_KEYS[i]] = nil end
-  if v == nil then return out end
+  if v == nil then
+    -- (HC-96) no value yet because its rate is still swinging (a time to target, a trend): say that, not nothing
+    if settled == false then out.settling = true end
+    return out
+  end
   if settled == false then out.settling = true end
   if state == "stale" then out.stale = note or true end
   local c = r.counter and ns.counters[r.counter]
@@ -1213,8 +1323,14 @@ local function answer(r, calc, v, settled, state, note, quality)
 end
 
 --- readValue, then answer, with the quality filled when asked (a table to fill, or true for a new one).
-local function readAnswer(r, scope, w, arg, who, calc, quality)
-  local v, settled, state, note = readValue(r, scope, w, arg, who, calc)
+local function readAnswer(r, scope, w, arg, who, calc, quality, target)
+  -- (HC-96) an alias that replaced a reading with calcs of its own reads them as its target's (hc:ttl's recent)
+  -- (nil: the first of them); a calc it never had stays, for the rules to refuse
+  if r.calcMap then
+    local c = r.calcMap[calc or r.calcs[1]]
+    if c then calc, r = c, ns.readings[r.aliasOf] end
+  end
+  local v, settled, state, note = readValue(r, scope, w, arg, who, calc, target)
   if quality then
     if quality == true then quality = {} end
     ns.Quality(r, scope, w, arg, who, v, settled, state, note, quality)
@@ -1232,22 +1348,25 @@ end
 --- (HC-88) `quality = true` (a new table) or a table of yours (cleared and filled: reuse one) adds the value's
 --- quality as a sixth return: see ns.Quality above for its fields.
 --- "run" here is the character's open run; a tile with that scope reads its board's window (ns.ReadingOver).
+--- (HC-96) `target` (a number in the reading's units, copper for money) is the tile's own target: calc "toTarget"
+--- counts down to it. Without one, toTarget uses the reading's natural target (`toward`, or its own).
 function HC:Reading(id, scope, arg, who)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  local calc, quality
+  local calc, quality, target
   if type(arg) == "table" then
-    arg, who, calc, quality = arg.arg, arg.who, arg.calc, arg.quality
+    arg, who, calc, quality, target = arg.arg, arg.who, arg.calc, arg.quality, arg.target
   end
+  if type(target) ~= "number" or target ~= target then target = nil end
   scope = scope or r.scopes[1]
-  return readAnswer(r, scope, nil, arg, who == "account" and "account" or nil, calc, quality)
+  return readAnswer(r, scope, nil, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
 --- The same over a window of ours (a board's): value, text, settled, state, note, quality. Never "norun".
-function ns.ReadingOver(id, w, arg, who, calc, quality)
+function ns.ReadingOver(id, w, arg, who, calc, quality, target)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  return readAnswer(r, "run", w, arg, who == "account" and "account" or nil, calc, quality)
+  return readAnswer(r, "run", w, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
 --- The counters a window must watch to serve a reading: a set, or nil for "all of them" (a computed reading that

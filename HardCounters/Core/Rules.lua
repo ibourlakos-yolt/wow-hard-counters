@@ -17,7 +17,8 @@ local ipairs = ipairs
 
 local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock: the board's timer, the open run, the session
 
-local function rate(q) return q.calc == "recent" or q.calc == "trend" end
+-- (HC-96) the time to a target at the recent pace is a recent rate too
+local function rate(q) return q.calc == "recent" or q.calc == "trend" or q.calc == "toTargetRecent" end
 local function spec(q) return ns.displaySpecs and ns.displaySpecs[q.display] end
 --- The tile reads one member of a big or small dimension, or a set of them (not the whole counter).
 local function part(q)
@@ -42,10 +43,10 @@ ns.RULES = {
   { id = "R2", binds = { "calc", "scope" }, need = { "calc", "scope" }, why = "scope", state = "calc",
     text = function(_, why) return why == "period" and "needs a period" or "needs the board's timer or session" end,
     kind = "real",
-    note = "Recent and trend decay on active seconds: only a window with its own clock keeps them. A change (HC-96) "
-      .. "needs a period with a beginning: not now.",
+    note = "Recent, trend and the time to a target at the recent pace decay on active seconds: only a window with "
+      .. "its own clock keeps them. A change and a time to target (HC-96) need a period with a beginning: not now.",
     check = function(q)
-      if q.calc == "change" then
+      if q.calc == "change" or q.calc == "toTarget" then
         if q.scope == "now" then return false, "period" end
         return true
       end
@@ -82,15 +83,16 @@ ns.RULES = {
       local m = q.reading and q.reading.measure
       if m == "min" or m == "max" then return "no lowest or highest for the account" end
       if q.calc == "change" then return "no change for the account" end
+      if q.calc == "toTarget" then return "no pace of a level for the account" end
       return "not for the account here"
     end,
     note = "Over the account's window a stock's level is whoever plays: its level, lowest, highest and change mean "
       .. "nothing there (HC-96 gave Gold owned the windows). Over a period storage adds the characters' levels but "
-      .. "not their first ones: no change either.",
+      .. "not their first ones: no change either, so no time to a target for a level.",
     check = function(q)
       if q.who ~= "account" then return true end
       local r = q.reading
-      if q.calc == "change" and ns.IsStockReading(r) then return false end
+      if (q.calc == "change" or q.calc == "toTarget") and ns.IsStockReading(r) then return false end
       if not CLOCK[q.scope] then return true end
       local c = r.counter and ns.counters and ns.counters[r.counter]
       return not (c and c.kind == "stock")
@@ -148,6 +150,15 @@ ns.RULES = {
     end },
   { id = "R15", binds = { "board" }, why = "board", text = "on one board at most", kind = "real",
     note = "A tile follows its board's timer: on two boards it would have two. Kept by BoardModel.Place." },
+  -- (HC-96) the time to a target needs a target: the tile's own, or the reading's natural one
+  { id = "R16", binds = { "calc", "target", "reading", "who" }, need = { "calc", "reading" }, why = "target",
+    state = false, text = "needs a target", kind = "real",
+    note = "Time to target counts down to the tile's own target, else the reading's natural one (XP gained: the next "
+      .. "level, through `toward`). The account has no natural target: whose level would it be?",
+    check = function(q)
+      if not ns.TO_TARGET[q.calc] or q.target == true then return true end
+      return ns.NaturalTarget(q.reading, q.arg, q.who) ~= nil
+    end },
 }
 
 local byAxis = {}

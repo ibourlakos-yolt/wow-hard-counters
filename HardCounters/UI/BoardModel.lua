@@ -38,7 +38,8 @@ local M = {}
 ns.BoardModel = M
 
 --- The calcs' words (Show as), one table for the tile menu, the Explorer and the Guide's lists (HC-96 added Change).
-M.CALC_NAME = { total = "Total", change = "Change", perHour = "Per hour", recent = "Recent", trend = "Trend" }
+M.CALC_NAME = { total = "Total", change = "Change", perHour = "Per hour", recent = "Recent", trend = "Trend",
+  toTarget = "Time to target", toTargetRecent = "Time to target, pace now" }
 --- Displays, in menu order, with the sizes each draws and the calcs it accepts (DESIGN §16.9's table).
 M.DISPLAY_ORDER = { "number", "bar", "gauge", "odometer", "mix" }
 -- (HC-63) odometer: rolling digit wheels for a total, for counts and distances; mix: one bar split into a part per
@@ -55,7 +56,7 @@ end
 -- `secretSafe` (may be handed the game's secret value as is, CS-9). HC-94 makes these registered displays.
 M.DISPLAYS = {
   number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" },
-    calcs = { total = true, change = true, perHour = true, recent = true, trend = true },
+    calcs = { total = true, change = true, perHour = true, recent = true, trend = true, toTarget = true, toTargetRecent = true },
     values = { number = true, member = true }, secretSafe = true },
   -- (HC-95) the bar takes recent, as the gauge does (R9's debt)
   bar = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
@@ -404,6 +405,9 @@ function M.FoldAlias(t)
   elseif TWINS[t.reading] then target, calc = TWINS[t.reading], "perHour" end
   if not target then return false end
   t.reading = target
+  -- (HC-96) an alias that replaced a reading with calcs of its own maps them: hc:ttl's "recent" is the time to level
+  -- at the current pace, not XP per hour
+  if t.calc ~= nil and r and r.calcMap and r.calcMap[t.calc] then t.calc = r.calcMap[t.calc] end
   if t.calc == nil then t.calc = calc end
   return true
 end
@@ -1560,9 +1564,10 @@ local calcQ = {}
 local function calcFits(tile, r, c)
   local q = calcQ
   q.reading, q.calc, q.scope, q.who, q.arg, q.display = r, c, tile.scope, tile.who, tile.arg, M.TileDisplay(tile)
+  q.target = M.OwnTarget(tile) and true or nil        -- (HC-96, R16) a typed target lets Time to target count down
   local ok, why, rule, extra = ns.Fits(q, "calc")
   local text = not ok and ns.RuleText(rule, q, why, extra) or nil
-  q.reading, q.arg = nil, nil
+  q.reading, q.arg, q.target = nil, nil, nil
   return ok, why, text
 end
 
@@ -2073,12 +2078,48 @@ function M.TileValue(tile, board, calc, quality)
   if not ns.readings[tile.reading] then return nil, "needs " .. (tostring(tile.reading):match("^([^:]+):") or "a pack"), true, "missing" end
   local w = M.TileWindow(tile, board)
   calc = calc or tile.calc
-  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc, quality) end
+  local own = M.OwnTarget(tile)          -- (HC-96) Time to target counts down to it
+  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc, quality, own) end
   local o = optsBuf
-  o.arg, o.who, o.calc, o.quality = tile.arg, tile.who, calc, quality
+  o.arg, o.who, o.calc, o.quality, o.target = tile.arg, tile.who, calc, quality, own
   local v, t, settled, st, note, q = HC:Reading(tile.reading, tile.scope, o)
   o.quality = nil
   return v, t, settled, st, note, q
+end
+
+--- (HC-96) What a Time to target tile counts down: gap (target - value), its text, and the pace's text ("450/h";
+--- a level's: its change over the period). nil when there is no target.
+function M.TargetGap(tile, board)
+  local r = ns.readings[tile.reading]
+  if not r then return nil end
+  local own = M.OwnTarget(tile)
+  local gap, holder
+  if own then
+    local v = M.TileValue(tile, board, "total")
+    if type(v) ~= "number" then return nil end
+    gap, holder = own - v, r
+  else
+    local t, tgt = ns.NaturalTarget(r, tile.arg, tile.who)
+    if not t then return nil end
+    local v = HC:Reading(t.id, t.scopes[1], { arg = t.param and tile.arg or nil })
+    if type(v) ~= "number" then return nil end
+    gap, holder = tgt - v, t
+  end
+  local pace
+  if ns.IsStockReading(r) then
+    local _, ct = M.TileValue(tile, board, "change")
+    pace = format(ns.L["%s over the period"], ct or "?")
+  else
+    local _, pt = M.TileValue(tile, board, M.TileCalc(tile) == "toTargetRecent" and "recent" or "perHour")
+    pace = pt
+  end
+  return gap, ns.FormatValue(holder.formatter, math.max(0, gap)), pace
+end
+
+--- The target the player typed for the tile (a number in the reading's units), or nil.
+function M.OwnTarget(tile)
+  if type(tile.target) == "number" and tile.target > 0 then return tile.target end
+  return nil
 end
 
 --- (HC-88) The HUD's presenter of a value's quality: what goes before the value ("~" for an estimate: the game's
@@ -2173,6 +2214,17 @@ function M.Explain(tile, board, out)
     -- (HC-96) the level now against the level when the period began
     local _, nt = M.TileValue(tile, board, "total")
     add(L["The number"], format(L["%s now: %s since the period began"], nt or "?", t or "?"))
+  elseif ns.TO_TARGET[calc] then
+    -- (HC-96) what is left, at which pace
+    local gap, gapText, pace = M.TargetGap(tile, board)
+    if gap and gap <= 0 then
+      add(L["The number"], L["The target is reached."])
+    else
+      add(L["The number"], format(L["%s to go at %s: %s"], gapText or "?", pace or "?", t or "?"))
+    end
+    if settled ~= false and not st and t == "-" and gap and gap > 0 then
+      add(L["Note"], L["No time: at this pace it isn't getting any closer."], true)
+    end
   else
     add(L["The number"], format(L["%s over the period"], t or "?"))
   end
@@ -2190,7 +2242,12 @@ function M.Explain(tile, board, out)
   if settled == false and (calc == "perHour" or calc == "recent" or calc == "trend") then
     add(L["Note"], L["Under 5 active minutes (or too few gains): this rate still swings."], true)
   end
-  if calc == "recent" then add(L["Note"], L["Recent weighs the last 5 minutes as half of it: a big gain lifts it for about 20 minutes."], true) end
+  if settled == false and ns.TO_TARGET[calc] then
+    add(L["Note"], L["Under 5 active minutes (or too few gains): the pace still swings, so no time is given yet."], true)
+  end
+  if calc == "recent" or calc == "toTargetRecent" then
+    add(L["Note"], L["Recent weighs the last 5 minutes as half of it: a big gain lifts it for about 20 minutes."], true)
+  end
   local late = M.LateSince(tile, board)
   if late then add(L["Note"], format(L["Counted since %s, not since the period began."], clockAt(late)), true) end
   if st == "stale" then
@@ -2605,7 +2662,9 @@ end
 function M.Progress(tile, board)
   local target = M.TileTarget(tile)
   if not target then return nil end
-  if M.TileCalc(tile) == "trend" then return nil end     -- (HC-96) a % against the average: nothing fills toward it
+  local calc = M.TileCalc(tile)
+  if calc == "trend" then return nil end                  -- (HC-96) a % against the average: nothing fills toward it
+  if ns.TO_TARGET[calc] then return nil end                -- (HC-96) a duration: the time left, not the way there
   local v, text = M.TileValue(tile, board)
   if type(v) ~= "number" then return nil, text end
   local r = ns.readings[tile.reading]

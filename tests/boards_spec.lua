@@ -75,7 +75,7 @@ describe("boards", function()
     M.Delete(M.Store().list[#M.Store().list].id)
     assert.is_true(M.UsesTimer(run))
     local lev = M.Create("leveling")
-    assert.same({ "hc:xpgained@run:perHour:number:large", "hc:xplevel@now:-:bar:line", "hc:ttl@run:-:number:half",
+    assert.same({ "hc:xpgained@run:perHour:number:large", "hc:xplevel@now:-:bar:line", "hc:xpgained@run:toTarget:number:half",
       "hc:rested@now:-:number:half", "hc:xpgained@run:-:number:half", "hc:gold@run:perHour:number:half" }, ids(lev))
     -- without Farmer its tiles are left out of the preset
     for _, t in ipairs(run.tiles) do assert.is_nil(t.reading and t.reading:match("^hcfarm")) end
@@ -300,7 +300,7 @@ describe("boards", function()
     local vals = M.Sparkline("hc:goldph", 5, 60)
     assert.same({ 100, 200, 300, 400, 0 }, vals)      -- oldest first; the minute now running is empty
     assert.same({ 3, 5, 8, 10, 1 }, M.SparkHeights(vals, 10))
-    assert.is_nil(M.Sparkline("hc:ttl", 5, 60))       -- computed: no counter, no sparkline
+    assert.is_nil(M.Sparkline("hc:rested", 5, 60))    -- computed: no counter, no sparkline
     assert.are.equal("Gold/h \194\183 session", M.TileLabel({ kind = "reading", reading = "hc:goldph", scope = "session" }))
     local _, text, _, state = M.TileValue({ kind = "reading", reading = "hcfarm:best", scope = "run" })
     assert.are.equal("needs hcfarm", text)
@@ -663,7 +663,7 @@ describe("the board's timer", function()
     assert.are.equal("session", b.scope)
     local by = {}
     for _, t in ipairs(b.tiles) do by[#by + 1] = t.reading .. "@" .. t.scope end
-    assert.same({ "hc:xpgained@session", "hc:xplevel@now", "hc:ttl@session", "hc:rested@now", "hc:xpgained@session",
+    assert.same({ "hc:xpgained@session", "hc:xplevel@now", "hc:xpgained@session", "hc:rested@now", "hc:xpgained@session",
       "hc:gold@session", "hc:net@today" }, by)
     -- the scope is said once, by the board: following tiles carry no word, others theirs
     assert.are.equal("XP gained", M.TileLabel(b.tiles[5], b))

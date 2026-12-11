@@ -98,7 +98,7 @@ describe("the trend calc (HC-53)", function()
     assert.is_nil(select(4, HC:Reading("hc:gold", "session", { calc = "trend", who = "account" })))
     assert.are.equal("calc", select(4, HC:Reading("hc:owned", "now", T)))
     assert.are.equal("calc", select(4, HC:Reading("hc:ttl", "session", T)))      -- its calcs are total and recent
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hc:gold").calcs)
   end)
 end)
 

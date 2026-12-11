@@ -393,7 +393,7 @@ end
 ---------------------------------------------------------------------------
 
 local DISPLAY_TEXT = {
-  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes every Show as.",
+  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes every Show as; Change and Time to target show only as a number.",
   bar = "A bar filling toward a target: the next level, a skill's cap, or a target you type. Total or per hour.",
   gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent. Shown as Trend it is a pace dial with no target: on pace at the top, faster to the right, slower to the left.",
   odometer = "Rolling digits for a running total: counts and distances.",

@@ -25,6 +25,7 @@ local FEATURES = {
   quality = true,                 -- (HC-88) HC:Reading's quality (opts.quality), HC:EmitEstimate
   change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
   paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
+  toTarget = true,                -- (HC-96) the calcs "toTarget" and "toTargetRecent", a reading's "toward", ReadingOver's target
   hist = false, autoRuns = false, journal = false,
 }
 

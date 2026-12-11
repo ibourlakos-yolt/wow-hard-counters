@@ -33,7 +33,7 @@ describe("the calc change (HC-96, R1)", function()
   it("is a stock's level now less its level when the scope began, signed", function()
     local env = boot()
     local HC = env.HC
-    assert.are.same({ "total", "change" }, HC:GetReading("hc:owned").calcs)
+    assert.are.same({ "total", "change", "toTarget" }, HC:GetReading("hc:owned").calcs)
     money(env, 2500)
     money(env, -500)
     env:advance(60)
@@ -89,9 +89,9 @@ describe("the calc change (HC-96, R1)", function()
     local owned = M.AddReading(b, "hc:owned")
     assert.are.equal("today", owned.scope)                 -- as before HC-96: a paused timer would hold the level
     local function calcs(t) local o = {} for _, c in ipairs(M.CalcChoices(t)) do o[#o + 1] = c.calc .. (c.ok and "" or "-") end return o end
-    assert.are.same({ "total", "change" }, calcs(owned))
+    assert.are.same({ "total", "change", "toTarget-" }, calcs(owned))
     owned.scope = "now"
-    assert.are.same({ "total", "change-" }, calcs(owned))
+    assert.are.same({ "total", "change-", "toTarget-" }, calcs(owned))
     owned.scope = "session"
     assert.is_true(M.SetCalc(owned, "change"))
     money(env, 700)
@@ -185,5 +185,118 @@ describe("trend on a gauge: the pace dial (HC-96, R9, R10)", function()
       assert.truthy(w.value:GetText():match(" faster$"))
       assert.are.same({}, ctx.env.errors)
     end)
+  end)
+end)
+
+--- XP at `perMin` a minute for `m` minutes (one event a minute)
+local function xp(env, perMin, m)
+  for _ = 1, m do
+    env:advance(60)
+    env.game.xp = env.game.xp + perMin
+    env:fire("PLAYER_XP_UPDATE", "player")
+  end
+end
+
+describe("the calc toTarget (HC-96, R16): Time to level is XP gained shown as it", function()
+  it("counts down to the natural target through `toward`, at the period's pace or the pace now", function()
+    local env = boot()
+    local HC, ns = env.HC, env.ns
+    assert.is_true(HC:Supports("toTarget"))
+    local calcs = HC:GetReading("hc:xpgained").calcs
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, calcs)
+    xp(env, 5, 60)                                         -- 300 XP in an hour: 600 to go at 300/h
+    local v, text, settled = HC:Reading("hc:xpgained", "session", { calc = "toTarget" })
+    assert.are.equal(7200, v)
+    assert.are.equal("2:00:00", text)
+    assert.is_true(settled)
+    assert.are.equal("Time to level", ns.ReadingTitle(ns.readings["hc:xpgained"], nil, "toTarget"))
+    assert.are.equal("Time to level (current pace)", ns.ReadingTitle(ns.readings["hc:xpgained"], nil, "toTargetRecent"))
+    -- the old id is the same reading: its calcs are still total and recent, and nothing else
+    assert.are.equal(7200, (HC:Reading("hc:ttl", "session")))
+    assert.are.same({ "total", "recent" }, HC:GetReading("hc:ttl").calcs)
+    assert.are.equal("total", HC:GetReading("hc:ttl").calc)
+    assert.are.equal("Time to level", HC:GetReading("hc:ttl").title)
+    assert.is_near((HC:Reading("hc:xpgained", "session", { calc = "toTargetRecent" })),
+      (HC:Reading("hc:ttl", "session", { calc = "recent" })), 1e-6)
+    assert.are.equal("calc", select(4, HC:Reading("hc:ttl", "session", { calc = "trend" })))
+    for _, r in ipairs(HC:Readings()) do assert.are_not.equal("hc:ttl", r.id) end   -- hidden from the catalog
+  end)
+
+  it("is no value while the pace settles, marked settling; none at no pace; reached at or past the target", function()
+    local env = boot()
+    local HC = env.HC
+    env:advance(5)
+    env.game.xp = env.game.xp + 50
+    env:fire("PLAYER_XP_UPDATE", "player")
+    local v, _, settled, state, _, q = HC:Reading("hc:xpgained", "session", { calc = "toTarget", quality = true })
+    assert.is_nil(v)
+    assert.is_false(settled)
+    assert.is_nil(state)
+    assert.is_true(q.settling)
+    -- a target the tile sets itself, in the reading's own units: 100 XP, already passed
+    xp(env, 5, 60)
+    local r, text = HC:Reading("hc:xpgained", "session", { calc = "toTarget", target = 100 })
+    assert.are.equal(0, r)
+    assert.are.equal("reached", text)
+    -- 300 to go at 350 XP over 3,605 active seconds
+    assert.is_near(300 / 350 * 3605, (HC:Reading("hc:xpgained", "session", { calc = "toTarget", target = 650 })), 1)
+  end)
+
+  it("needs a target where the reading has none, and the account has no natural one", function()
+    local env = boot()
+    local HC, ns = env.HC, env.ns
+    for _ = 1, 60 do env:advance(60); HC:Emit("hc:money.in", 100, "none", 1429) end   -- 6,000 copper an hour
+    local v, _, _, state = HC:Reading("hc:gold", "session", { calc = "toTarget" })
+    assert.is_nil(v)
+    assert.is_nil(state)
+    local q = { reading = ns.readings["hc:gold"], scope = "session", calc = "toTarget" }
+    local ok, why, rule = ns.Fits(q, "calc")
+    assert.is_false(ok)
+    assert.are.equal("target", why)
+    assert.are.equal("needs a target", ns.RuleText(rule, q, why))
+    assert.are.equal(3600, (HC:Reading("hc:gold", "session", { calc = "toTarget", target = 12000 })))
+    q = { reading = ns.readings["hc:xpgained"], scope = "session", calc = "toTarget", who = "account" }
+    assert.is_false((ns.Fits(q, "calc")))
+    q.target = true
+    assert.is_true((ns.Fits(q, "calc")))
+  end)
+
+  it("counts a level such as your gold down by its change over the period", function()
+    local env = boot()
+    local HC = env.HC
+    for _ = 1, 60 do env:advance(60); money(env, 1000) end                -- 100,000 to 160,000 in an hour
+    local v = HC:Reading("hc:owned", "session", { calc = "toTarget", target = 200000 })
+    assert.is_near(2400, v, 1)                                            -- 40,000 to go at 60,000/h
+    assert.are.equal(0, (HC:Reading("hc:owned", "session", { calc = "toTarget", target = 150000 })))
+    money(env, -100000)                                                    -- down over the period: no time
+    assert.is_nil((HC:Reading("hc:owned", "session", { calc = "toTarget", target = 200000 })))
+    assert.are.equal("calc", select(4, HC:Reading("hc:owned", "now", { calc = "toTarget", target = 200000 })))
+  end)
+
+  it("is a tile's Show as with its own target, explained; saved Time to level tiles become XP gained", function()
+    local env = boot()
+    local M = env.M
+    local b = M.Create(nil, { name = "B" })
+    local t = M.AddReading(b, "hc:gold")
+    t.scope = "session"
+    local function ok(c) for _, x in ipairs(M.CalcChoices(t)) do if x.calc == c then return x.ok end end end
+    assert.is_false(ok("toTarget"))
+    assert.is_true(M.SetTarget(t, "1.2"))                                 -- 1g 20s
+    assert.is_true(ok("toTarget"))
+    assert.is_true(M.SetCalc(t, "toTarget"))
+    assert.is_nil(M.DISPLAYS.bar.calcs.toTarget)                         -- a time to target is a number only
+    for _ = 1, 60 do env:advance(60); env.HC:Emit("hc:money.in", 100, "none", 1429) end
+    assert.are.equal("1:00:00", select(2, M.TileValue(t, b)))
+    local found
+    for _, l in ipairs(M.Explain(t, b, {})) do if l.label == "The number" then found = l.text end end
+    assert.truthy(found and found:find("to go at", 1, true))
+    assert.is_nil(M.Progress(t, b))
+    -- a tile saved on the old id folds into XP gained: its total is the time to level, its recent the pace now's
+    local old = { kind = "reading", reading = "hc:ttl", scope = "session" }
+    assert.is_true(M.FoldAlias(old))
+    assert.are.same({ "hc:xpgained", "toTarget" }, { old.reading, old.calc })
+    old = { kind = "reading", reading = "hc:ttl", scope = "session", calc = "recent" }
+    assert.is_true(M.FoldAlias(old))
+    assert.are.same({ "hc:xpgained", "toTargetRecent" }, { old.reading, old.calc })
   end)
 end)
