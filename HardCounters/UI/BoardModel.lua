@@ -1921,7 +1921,7 @@ end
 local samplesBuf = {}
 function M.RecentSparkline(tile, board, n, out)
   local r = ns.readings[tile.reading]
-  if not (r and r.counter) or tile.who == "account" then return nil end
+  if not (r and r.counter) then return nil end            -- (HC-86: an account tile's window keeps samples too)
   local w = M.TileWindow(tile, board)
   if not w then
     if tile.scope == "session" then w = ns.Session()

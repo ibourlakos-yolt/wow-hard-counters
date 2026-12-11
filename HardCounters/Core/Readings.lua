@@ -135,14 +135,13 @@ function ns.CalcAllowed(r, calc)
 end
 
 --- Does a calc the reading allows fit where it is asked? `recent` needs a window with its own clock (the board's
---- timer, the open run, the session), this character, and no zone argument (its rate would need the time in that
---- zone weighted the same way). Returns true, or false and why: "scope", "account", "zone".
+--- timer, the open run, the session) and no zone argument (its rate would need the time in that zone weighted the
+--- same way). Returns true, or false and why: "scope", "zone". (HC-86: the account's windows keep it too.)
 --- arg: the tile's member or set (a set reading reading everything, or an optional one with no member, keeps
 --- recent: it is the whole counter).
 function ns.CalcFits(r, calc, scope, who, arg)
   if calc ~= "recent" and calc ~= "trend" then return true end   -- (trend is made of recent)
   if not CLOCK_SCOPES[scope] then return false, "scope" end
-  if who == "account" then return false, "account" end
   if r and r.param and r.param.dim == "zone" then return false, "zone" end
   -- (HC-60: a set's recent rate, later; everything is the whole counter's)
   if r and r.param and r.param.multi and ns.ReadingSet(r, arg) ~= nil then return false, "set" end

@@ -104,12 +104,12 @@ describe("the recent calc (HC-52)", function()
     assert.is_near(net, recent(HC, "hc:net"), 1e-6)
   end)
 
-  it("is kept only where a window has its own clock, for this character, not per zone", function()
+  it("is kept only where a window has its own clock, the account's too (HC-86)", function()
     local env = boot()
     local HC = env.HC
     HC:SetTrackerHistory("hc:goldph", "daily")
     assert.are.equal("calc", select(4, recent(HC, "hc:gold", "today")))
-    assert.are.equal("calc", select(4, HC:Reading("hc:gold", "session", { calc = "recent", who = "account" })))
+    assert.is_nil(select(4, HC:Reading("hc:gold", "session", { calc = "recent", who = "account" })))
     assert.are.equal("norun", select(4, recent(HC, "hc:gold", "run")))
     assert.are.equal("calc", select(4, recent(HC, "hc:owned", "now")))           -- a stock: total only
     assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)
@@ -223,8 +223,8 @@ describe("recent on a board (HC-52)", function()
     M.SetDisplay(t, "gauge")
     assert.is_true(M.SetCalc(t, "recent"))                                               -- a gauge does
     M.SetWho(t, "account", b)
-    assert.are.equal("perHour", t.calc)
-    assert.are.same({ false, "account" }, { why("recent") })
+    assert.are.equal("recent", t.calc)                                                   -- (HC-86) the account keeps it
+    assert.is_true(why("recent"))
   end)
 
   it("draws the hero's sparkline from the recent rate, one sample per active minute", function()

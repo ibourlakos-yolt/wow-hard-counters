@@ -558,9 +558,11 @@ function Win.RecentSamples(w, id, out)
   return out
 end
 
---- Fold every flow of a counting window of this character (not the account's: no recent there), and sample.
+--- Fold every flow of a window counting on this character, and sample. (HC-86) The account's windows too: one has
+--- its own clock and one player at a time, and its totals and active time carry on across logins (banked at each,
+--- Win.AtLogin), so its recent rate carries on with them: a gain is folded as it comes, whoever plays.
 local function foldWindow(w)
-  if not (w.base ~= nil and w.baseChar == ns.guid) or w.account then return end
+  if not (w.base ~= nil and w.baseChar == ns.guid) then return end
   local a = Win.Active(w)
   -- every active flow, written yet or not: its first gain is then dated, not spread over the window
   for id, c in pairs(ns.counters or {}) do

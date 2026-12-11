@@ -90,12 +90,12 @@ describe("the trend calc (HC-53)", function()
     assert.is_false(settled)
   end)
 
-  it("is kept where recent is: not over a calendar period, the account, a stock", function()
+  it("is kept where recent is: not over a calendar period or a stock; the account too (HC-86)", function()
     local env = boot()
     local HC = env.HC
     HC:SetTrackerHistory("hc:goldph", "daily")
     assert.are.equal("calc", select(4, HC:Reading("hc:gold", "today", T)))
-    assert.are.equal("calc", select(4, HC:Reading("hc:gold", "session", { calc = "trend", who = "account" })))
+    assert.is_nil(select(4, HC:Reading("hc:gold", "session", { calc = "trend", who = "account" })))
     assert.are.equal("calc", select(4, HC:Reading("hc:owned", "now", T)))
     assert.are.equal("calc", select(4, HC:Reading("hc:ttl", "session", T)))      -- its calcs are total and recent
     assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)
