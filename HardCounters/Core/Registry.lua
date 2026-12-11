@@ -118,6 +118,9 @@ local function buildCounter(def)
     dims = dims, dimIndex = dimIndex, measures = measures,
     runBreakdowns = {}, runLive = nil,
     sdef = sdef, owner = def.owner,
+    -- (HC-85) a per-character fact (a ready time, an expiry): a stock whose odometer keeps it with the time it was
+    -- observed; storage keeps no history of it unless the pack names its own grains
+    fact = def.fact and true or nil, ownGrains = def.grains ~= nil or nil,
   }
   for _, dim in ipairs(def.runBreakdowns or {}) do
     if not dimIndex[dim] then misuse(4, "RegisterCounter('%s'): runBreakdowns names unknown dimension '%s'", def.id, tostring(dim)) end
@@ -181,6 +184,8 @@ local function reconcileCounter(c)
     c.rate = ns.GDB.RateWindow:New({ slots = 60, slotSeconds = 10, now = W.time })
   end
   if active and not was then ns.Fire("HC_COUNTER_REGISTERED", c.id) end
+  -- (HC-85, ontology E3 (6)) day history of a deadline means nothing: a fact keeps none unless its pack asks
+  if c.fact and not c.ownGrains then level = 0 end
   if not active or level == 0 or not ns.db then
     c.h, c.grainSet, c.shape, c.setKeep = nil, nil, nil, nil
     return
@@ -252,6 +257,8 @@ end
 ---   runBreakdowns = { dim, ... } (snapshotted per run; keep them small),
 ---   runLive = { member = dim, cap = 500, max = true } (tallied live during a run; e.g. Farmer's items),
 ---   liveRate (bool: keep a 10-minute in-memory rate window for HardCounters:Live).
+---   fact (bool, stocks: a per-character fact such as a ready time or an expiry, HC-85: kept with the time it was
+---     observed, HardCounters:ObservedAt; no storage history unless the def names its own grains).
 --- The id is "<pack namespace>:<name>"; register the pack first. Returns the id.
 function HC:RegisterCounter(def)
   if type(def) ~= "table" then misuse(2, "RegisterCounter(def): def must be a table") end
@@ -261,6 +268,9 @@ function HC:RegisterCounter(def)
   if def.accuracy ~= nil and not ACCURACY[def.accuracy] then misuse(2, "RegisterCounter('%s'): bad accuracy '%s'", def.id, tostring(def.accuracy)) end
   if def.feasibility ~= nil and (type(def.feasibility) ~= "table" or not FEASIBILITY[def.feasibility.status]) then
     misuse(2, "RegisterCounter('%s'): feasibility.status must be feasible, degraded, infeasible or unverified", def.id)
+  end
+  if def.fact ~= nil and (def.fact ~= true or def.kind ~= "stock") then
+    misuse(2, "RegisterCounter('%s'): fact = true is for a stock (kind = \"stock\")", def.id)
   end
   -- (HC-87) a set's own grains are read here, before storage sees the definition: say what is wrong at the call
   if def.aggregations ~= nil then
@@ -298,7 +308,7 @@ function HC:GetCounter(id)
   if not c then return nil end
   return { id = c.id, title = c.title, kind = c.kind, unit = c.unit, category = c.category, icon = c.icon,
     dimensions = U.copy(c.dims), accuracy = c.accuracy, feasibility = U.copy(c.feasibility), formatter = c.formatter,
-    capture = U.copy(c.capture), active = c.active or false, stored = c.h ~= nil }
+    capture = U.copy(c.capture), active = c.active or false, stored = c.h ~= nil, fact = c.fact or false }
 end
 
 function HC:Counters()
@@ -397,16 +407,20 @@ local function odoAdd(c, v, ...)
   end
 end
 
---- A stock's last value per member of its small dimensions (o.lb), next to its last value overall.
+--- A stock's last value per member of its small dimensions (o.lb), next to its last value overall, each with the
+--- time it was observed (HC-85: o.lt, o.lbt; UTC epoch seconds): "as of" for a value from an earlier login.
+--- Allocation only at a stock's or a member's first observation.
 local function odoObserve(c, v, ...)
   local odo = ns.odo
   local o = odo[c.id]
   if not o then o = {}; odo[c.id] = o end
-  o.l = v
+  local now = W.now()
+  o.l, o.lt = v, now
   local dims = c.memberDims
   if dims then
-    local lb = o.lb
+    local lb, lbt = o.lb, o.lbt
     if not lb then lb = {}; o.lb = lb end
+    if not lbt then lbt = {}; o.lbt = lbt end
     for i = 1, #dims do
       local dim = dims[i]
       local key = select(c.dimIndex[dim], ...)
@@ -414,8 +428,26 @@ local function odoObserve(c, v, ...)
       local m = lb[dim]
       if not m then m = {}; lb[dim] = m end
       m[key] = v
+      local mt = lbt[dim]
+      if not mt then mt = {}; lbt[dim] = mt end
+      mt[key] = now
     end
   end
+end
+
+--- (HC-85) When this character last observed a stock (or one member of it): UTC epoch seconds, or nil (never, or
+--- only before this was kept).
+function ns.ObservedAt(counterId, dim, key)
+  local o = ns.odo and ns.odo[counterId]
+  if not o then return nil end
+  if dim == nil then return o.lt end
+  local m = o.lbt and o.lbt[dim]
+  return m and m[key] or nil
+end
+
+function HC:ObservedAt(counterId, dim, member)
+  if type(counterId) ~= "string" then misuse(2, "ObservedAt(counterId[, dim, member]): counterId must be a counter id") end
+  return ns.ObservedAt(counterId, dim, member)
 end
 
 local function afterWrite(c, v, ctx, ...)
