@@ -17,8 +17,9 @@
 -- reading's value (nil when it has none), so derived numbers (time to level) are never stored.
 --
 -- The calc (DESIGN §16.9, HC-51): which number of a reading over its scope. `total` (the scope's value) or
--- `perHour` (÷ active time over the same scope). Flows allow both, stocks `total`; a `compute` reading lists its
--- `calcs` and receives the calc. A reading registered with `per = "activeHour"` defaults to perHour. An alias
+-- `perHour` (÷ active time over the same scope). Flows allow both, stocks `total` and `change` (HC-96: the level
+-- now minus the level when the scope began); a `compute` reading lists its `calcs` and receives the calc. A
+-- reading registered with `per = "activeHour"` defaults to perHour. An alias
 -- (`aliasOf` + `calc`: "hc:goldph" is "hc:gold" per hour) is hidden from the catalog and reads as its target.
 local ADDON, ns = ...
 
@@ -33,10 +34,12 @@ local allIds = {}           -- every id, aliases included
 local aliasDefs = {}        -- alias id -> its def (rebuilt when its target is registered again)
 
 --- The calcs (DESIGN §16.9), in menu order.
-ns.CALC_ORDER = { "total", "perHour", "recent", "trend" }
-local CALCS = { total = true, perHour = true, recent = true, trend = true }
+ns.CALC_ORDER = { "total", "change", "perHour", "recent", "trend" }
+local CALCS = { total = true, change = true, perHour = true, recent = true, trend = true }
 ns.CALCS = CALCS
 local ONLY_TOTAL = { "total" }
+-- (HC-96) a stock's level: its total (the level), and its change over the scope
+local STOCK_CALCS = { "total", "change" }
 local FLOW_CALCS = { "total", "perHour", "recent", "trend" }
 local ONLY_RATE = { "perHour", "recent", "trend" }
 --- trend (HC-53): inside this band (in %) it is shown neutral (user, 2026-11-19: ±10%)
@@ -111,10 +114,20 @@ local function sortOrder()
     -- (a reading with a parameter has no single run value, unless its choice defaults to the whole total: an
     -- optional member, or a set with no default)
     -- (HC-89) a member is no run value either: records keep sums, and a word can't be summed
-    if r.scopeSet.run and not r.hidden and r.value ~= "member" and (not r.param or ns.ReadsWhole(r)) then runs[#runs + 1] = id end
+    -- (HC-96) nor is a stock's level: a stint's start and stop levels are in its counts already
+    if r.scopeSet.run and not r.hidden and r.value ~= "member" and (not r.param or ns.ReadsWhole(r))
+      and not ns.IsStockReading(r) then runs[#runs + 1] = id end
   end
   ns.allReadingOrder = all
   ns.readingOrder = runs
+end
+
+--- Does the reading read a stock's level (a counter of kind stock, its last value: no measure of its own)? Not a
+--- computed one, not a best.
+function ns.IsStockReading(r)
+  if not r or r.compute or r.best or r.measure ~= nil then return false end
+  local c = r.counter and ns.counters and ns.counters[r.counter]
+  return c ~= nil and c.kind == "stock"
 end
 
 --- The calcs a reading allows, in menu order (a shared list: don't change it).
@@ -127,7 +140,11 @@ function ns.ReadingCalcs(r)
   local m = r.measure
   if m ~= nil and m ~= "sum" and m ~= "count" then return ONLY_TOTAL end
   local c = r.counter and ns.counters and ns.counters[r.counter]
-  if c and c.kind == "stock" then return ONLY_TOTAL end
+  if c and c.kind == "stock" then
+    -- (HC-96) the whole level changes over a scope; one member's level keeps no start in our windows
+    if r.param then return ONLY_TOTAL end
+    return STOCK_CALCS
+  end
   return FLOW_CALCS
 end
 
@@ -835,6 +852,8 @@ local function calcTitle(r, calc)
     if r.compute then return r.title .. " (trend)" end
     return ns.RateTitle(r) .. " trend"
   end
+  -- (HC-96) "Gold owned change"; a reading may name its own
+  if calc == "change" then return r.changeTitle or ((r.totalTitle or r.title) .. " change") end
   return r.totalTitle or r.title
 end
 
@@ -868,6 +887,35 @@ local function get(id, scope, calc)
   local s = scope or curScope
   local v = readValue(r, s, s == "run" and curWin or nil, r.param and curArg or nil, curWho, calc)
   return v
+end
+
+--- The window a reading over `scope` counts in (w: a board's), or nil for storage and now.
+local function windowOf(scope, w)
+  if w then return w end
+  if scope == "session" then return ns.Session() end
+  if scope == "run" then return ns.OpenRun() end
+  return nil
+end
+
+--- (HC-96) A stock's change over a scope: its level now minus its level when the scope began. Our windows keep the
+--- level they started at (Win.Total "start"); a calendar period keeps the first level observed in it (storage's
+--- `first`, which every stock keeps: Registry.lua). Returns value, settled, state like readInner.
+local function stockChange(c, scope, w)
+  if CLOCK_SCOPES[scope] then
+    local win = windowOf(scope, w)
+    if not win then return nil, true, scope == "run" and "norun" or nil end
+    local a, b = ns.Win.Total(win, c.id, "start"), ns.Win.Total(win, c.id, "last")
+    if a == nil or b == nil then return nil, true end
+    return b - a, true
+  end
+  local grain = ns.ScopeGrain(scope)
+  if not grain then return nil, true end
+  if not servesGrain(c, grain) then return nil, true, "needs history" end
+  local first = ns.db:Query({ counter = c.id, measure = "first", grain = grain })
+  local last = ns.db:Query({ counter = c.id, measure = "last", grain = grain })
+  local a, b = first and first.total, last and last.total
+  if type(a) ~= "number" or type(b) ~= "number" then return nil, true end
+  return b - a, true
 end
 
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
@@ -920,6 +968,10 @@ local function readInner(r, scope, w, arg, calc)
     return L and L.max and L.max.v or nil, true
   end
   local c = ns.counters[r.counter]
+  if calc == "change" then
+    if not c then return nil, true, "unknown" end
+    return stockChange(c, scope, w)
+  end
   local measure = r.measure or (c and c.kind == "stock" and "last" or "sum")
   local dim = r.param and r.param.dim
   -- the whole counter: an optional member with none chosen, or a set reading reading everything
@@ -1034,9 +1086,15 @@ end
 function ns.FormatReading(r, v, calc)
   if v == nil then return "-" end
   if r and r.value == "member" then return ns.MemberValueText(r, v) end
+  calc = calc or ns.DefaultCalc(r)
   if calc == "trend" then return ns.TrendText(v) end
+  -- (HC-96) a change carries its sign: "+12g", "-3s 5c", "0"
+  if calc == "change" then
+    if v == 0 then return ns.FormatValue(r.formatter, 0) end
+    return (v > 0 and "+" or "-") .. ns.FormatValue(r.formatter, math.abs(v))
+  end
   local text = ns.FormatValue(r.formatter, v)
-  if RATE_CALC[calc or ns.DefaultCalc(r)] and not r.compute then text = text .. "/h" end
+  if RATE_CALC[calc] and not r.compute then text = text .. "/h" end
   return text
 end
 
@@ -1087,14 +1145,6 @@ end
 ---------------------------------------------------------------------------
 
 local QUALITY_KEYS = { "settling", "stale", "estimate", "estimateWhy", "estimateShare", "late", "partial", "asOf" }
-
---- The window a reading over `scope` counts in (w: a board's), or nil for storage and now.
-local function windowOf(scope, w)
-  if w then return w end
-  if scope == "session" then return ns.Session() end
-  if scope == "run" then return ns.OpenRun() end
-  return nil
-end
 
 --- The time a member started being counted on a window, after its period began (a big dimension's member nothing
 --- watched before, DESIGN §16.8); nil when the number covers the whole period. (UI's LateSince asks this.)

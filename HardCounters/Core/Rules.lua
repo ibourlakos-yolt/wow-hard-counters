@@ -6,7 +6,8 @@
 -- `state` is what HC:Reading answers when the rule refuses there ("calc", "scope", "unknown"; false: no value, no
 -- state). Rules between axes live here (R0 to R8, R15); what a display can draw (R9 to R14) is the display's own
 -- declaration, read from ns.displaySpecs (the board model hands its DISPLAYS over until HC-94 makes them registered
--- displays). The ids follow the review's list (ontology §10.1); R3 was lifted by HC-86, R16 waits for HC-96.
+-- displays). The ids follow the review's list (ontology §10.1); R3 was lifted by HC-86. HC-96 (DESIGN §20) added
+-- `change` (R1, R2, R7), the pace dial (R9, R10) and `toTarget` (R16).
 --
 -- Asked by HC:Reading (Readings.lua readInner), the tile menu (greyed, with the words) and the displays alike:
 --   local ok, why, rule = ns.Fits({ reading = r, calc = "recent", scope = "today" }, "calc")
@@ -35,12 +36,21 @@ ns.RULES = {
     check = function(q) return q.reading.scopeSet[q.scope] == true end },
   { id = "R1", binds = { "reading", "calc" }, need = { "reading", "calc" }, why = "reading", state = "calc",
     text = "not for this reading", kind = "real",
-    note = "A stock, a best, a min, max or average, a member value: total only (no rate of a level).",
+    note = "A best, a min, max or average, a member value: total only. A stock's level: total and change (HC-96), "
+      .. "no rate of a level. Change is a level's: a flow's total is already what changed.",
     check = function(q) return ns.CalcAllowed(q.reading, q.calc) end },
   { id = "R2", binds = { "calc", "scope" }, need = { "calc", "scope" }, why = "scope", state = "calc",
-    text = "needs the board's timer or session", kind = "real",
-    note = "Recent and trend decay on active seconds: only a window with its own clock keeps them.",
-    check = function(q) return not rate(q) or CLOCK[q.scope] == true end },
+    text = function(_, why) return why == "period" and "needs a period" or "needs the board's timer or session" end,
+    kind = "real",
+    note = "Recent and trend decay on active seconds: only a window with its own clock keeps them. A change (HC-96) "
+      .. "needs a period with a beginning: not now.",
+    check = function(q)
+      if q.calc == "change" then
+        if q.scope == "now" then return false, "period" end
+        return true
+      end
+      return not rate(q) or CLOCK[q.scope] == true
+    end },
   { id = "R4", binds = { "calc", "reading" }, need = { "calc", "reading" }, why = "zone", state = "calc",
     text = "not for a set of zones", kind = "real",
     note = "Lifted by HC-95 for one zone (its own active time) and for a set of members (a rate per member). A set "
@@ -66,14 +76,24 @@ ns.RULES = {
     note = "Another character's windows move only while it plays: a named character reads now, lifetime and the "
       .. "calendar (HC-84).",
     check = function(q) return q.who == nil or q.who == "account" or not CLOCK[q.scope] end },
-  { id = "R7", binds = { "who", "reading", "scope" }, need = { "reading", "scope", "who" }, why = "level", state = false,
-    text = "no lowest or highest for the account", kind = "real",
-    note = "Over the account's window a stock's level is whoever plays: its lowest and highest mean nothing there.",
+  { id = "R7", binds = { "who", "reading", "scope", "calc" }, need = { "reading", "scope", "who" }, why = "level",
+    state = false, kind = "real",
+    text = function(q)
+      local m = q.reading and q.reading.measure
+      if m == "min" or m == "max" then return "no lowest or highest for the account" end
+      if q.calc == "change" then return "no change for the account" end
+      return "not for the account here"
+    end,
+    note = "Over the account's window a stock's level is whoever plays: its level, lowest, highest and change mean "
+      .. "nothing there (HC-96 gave Gold owned the windows). Over a period storage adds the characters' levels but "
+      .. "not their first ones: no change either.",
     check = function(q)
-      if q.who ~= "account" or not CLOCK[q.scope] then return true end
+      if q.who ~= "account" then return true end
       local r = q.reading
+      if q.calc == "change" and ns.IsStockReading(r) then return false end
+      if not CLOCK[q.scope] then return true end
       local c = r.counter and ns.counters and ns.counters[r.counter]
-      return not (c and c.kind == "stock" and (r.measure == "min" or r.measure == "max"))
+      return not (c and c.kind == "stock")
     end },
   { id = "R8", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "needs history", state = false,
     kind = "real", read = false,

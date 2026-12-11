@@ -37,6 +37,8 @@ local format, floor, abs = string.format, math.floor, math.abs
 local M = {}
 ns.BoardModel = M
 
+--- The calcs' words (Show as), one table for the tile menu, the Explorer and the Guide's lists (HC-96 added Change).
+M.CALC_NAME = { total = "Total", change = "Change", perHour = "Per hour", recent = "Recent", trend = "Trend" }
 --- Displays, in menu order, with the sizes each draws and the calcs it accepts (DESIGN §16.9's table).
 M.DISPLAY_ORDER = { "number", "bar", "gauge", "odometer", "mix" }
 -- (HC-63) odometer: rolling digit wheels for a total, for counts and distances; mix: one bar split into a part per
@@ -52,7 +54,8 @@ end
 -- `sizes` it draws, `needsTarget`, `fits(reading)`, `values` (value kinds: a member value, HC-89, only on a number),
 -- `secretSafe` (may be handed the game's secret value as is, CS-9). HC-94 makes these registered displays.
 M.DISPLAYS = {
-  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" }, calcs = { total = true, perHour = true, recent = true, trend = true },
+  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" },
+    calcs = { total = true, change = true, perHour = true, recent = true, trend = true },
     values = { number = true, member = true }, secretSafe = true },
   -- (HC-95) the bar takes recent, as the gauge does (R9's debt)
   bar = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
@@ -456,6 +459,12 @@ function M.DefaultScope(board, readingId)
   local r = ns.readings[readingId]
   if not r then return "session" end
   local bs = M.BoardScope(board)
+  if ns.IsStockReading(r) then
+    -- (HC-96) a level reads the same over a window, but a paused timer holds it: start where it was before HC-96
+    -- gave stocks the windows (their Change is a choice in the tile's Scope)
+    if r.scopeSet[bs] and not ns.CLOCK_SCOPES[bs] then return bs end
+    for _, s in ipairs(r.scopes) do if not ns.CLOCK_SCOPES[s] then return s end end
+  end
   if r.scopeSet[bs] then return bs end
   if r.scopeSet.session then return "session" end
   if bs ~= "run" then
@@ -2122,6 +2131,10 @@ function M.Explain(tile, board, out)
     local _, rt = M.TileValue(tile, board, "recent")
     local _, pt = M.TileValue(tile, board, "perHour")
     add(L["The number"], format(L["now %s against %s on average: %s (within 10%% reads 'on pace')"], rt or "?", pt or "?", t or "?"))
+  elseif calc == "change" then
+    -- (HC-96) the level now against the level when the period began
+    local _, nt = M.TileValue(tile, board, "total")
+    add(L["The number"], format(L["%s now: %s since the period began"], nt or "?", t or "?"))
   else
     add(L["The number"], format(L["%s over the period"], t or "?"))
   end

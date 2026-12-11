@@ -337,6 +337,11 @@ local function extend(w, id, v)
   if not a then a = {}; w.acc[id] = a end
   if a.lo == nil or v < a.lo then a.lo = v end
   if a.hi == nil or v > a.hi then a.hi = v end
+  -- (HC-96) a stock first observed after the window started (a first login): its first level is where it began
+  if a.start == nil then
+    local b = w.base[id]
+    if not (b and b.l ~= nil) then a.start = v end
+  end
 end
 
 function ns.ObserveWindows(id, v)

@@ -46,7 +46,7 @@ local function confirm(text, fn) if Bo() and Bo().Confirm then Bo().Confirm(text
 -- Tiles: every tile of every board
 ---------------------------------------------------------------------------
 
-local CALC_WORD = { total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" }
+local CALC_WORD = ns.BoardModel.CALC_NAME
 local DISPLAY_WORD = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }
 local SIZE_WORD = { large = "Big", largeHalf = "Big, half width", half = "Medium, half width", line = "Line",
   lineHalf = "Line, half width" }
@@ -356,7 +356,7 @@ local function readingDetail(row)
   table.insert(items, 1, { text = L["Counted from"], value = from })
   local calcs = {}
   for _, c in ipairs(ns.CALC_ORDER or {}) do
-    if ns.CalcAllowed(r, c) then calcs[#calcs + 1] = L[({ total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" })[c] or c] end
+    if ns.CalcAllowed(r, c) then calcs[#calcs + 1] = L[CALC_WORD[c] or c] end
   end
   if #calcs > 0 then table.insert(items, 2, { text = L["Can show as"], value = table.concat(calcs, ", ") }) end
   local fits = {}
@@ -393,7 +393,7 @@ end
 ---------------------------------------------------------------------------
 
 local DISPLAY_TEXT = {
-  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes Total, Per hour, Recent and Trend.",
+  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes every Show as.",
   bar = "A bar filling toward a target: the next level, a skill's cap, or a target you type. Total or per hour.",
   gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent.",
   odometer = "Rolling digits for a running total: counts and distances.",
@@ -425,7 +425,7 @@ local function displayDetail(row)
   local M, d = BM(), row.display
   local spec = M.DISPLAYS[d]
   local calcs = {}
-  for _, c in ipairs({ "total", "perHour", "recent", "trend" }) do if spec.calcs[c] then calcs[#calcs + 1] = L[CALC_WORD[c]] end end
+  for _, c in ipairs(ns.CALC_ORDER) do if spec.calcs[c] then calcs[#calcs + 1] = L[CALC_WORD[c] or c] end end
   local items = {
     { text = L["Sizes"], value = row.cells.sizes },
     { text = L["Shows as"], value = table.concat(calcs, ", ") },

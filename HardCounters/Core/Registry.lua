@@ -109,8 +109,17 @@ local function buildCounter(def)
   -- read odometers since HC-29, and every history preset keeps lifetime when the counter declares it.)
   local dims, dimIndex = {}, {}
   for i, d in ipairs(def.dimensions or {}) do dims[i] = d.name; dimIndex[d.name] = i end
+  -- (HC-96) a stock keeps the first level of every period too: `change` over today is its last level less its first.
+  -- Adding a measure is a compatible change for storage; buckets written before it start keeping it at their next
+  -- write.
+  if def.kind == "stock" then
+    local list, has = {}, false
+    for i, m in ipairs(def.measures or { "last", "min", "max", "twa" }) do list[i] = m; if m == "first" then has = true end end
+    if not has then list[#list + 1] = "first" end
+    sdef.measures = list
+  end
   local measures = {}
-  for _, m in ipairs(def.measures or { "sum", "count" }) do measures[m] = true end
+  for _, m in ipairs(sdef.measures or def.measures or { "sum", "count" }) do measures[m] = true end
   local c = {
     id = def.id, kind = def.kind or "flow", unit = def.unit, title = def.title or def.id, category = def.category,
     icon = def.icon, capture = U.copy(def.capture), accuracy = def.accuracy or "exact",

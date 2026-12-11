@@ -23,6 +23,7 @@ local FEATURES = {
   ticks = true,                   -- (HC-90) reading `ticks`: shown boards redraw it every second
   memberValues = true,            -- (HC-89) reading `value = "member"`, `memberLabel`: a member key as the value
   quality = true,                 -- (HC-88) HC:Reading's quality (opts.quality), HC:EmitEstimate
+  change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
   hist = false, autoRuns = false, journal = false,
 }
 

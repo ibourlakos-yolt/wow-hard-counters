@@ -164,6 +164,7 @@ local function compareFor(board, i)
   local calc = M.TileCalc(tile)
   if calc == "recent" then calc = "perHour" end   -- past runs have no recent rate: their per hour
   if calc == "trend" then return nil end          -- a % against the average already: nothing to compare it with
+  if calc == "change" then return nil end         -- (HC-96) past runs keep no level's change
   local key = tostring(tile.reading) .. "@" .. tostring(zone) .. "@" .. tostring(calc)
   local avg = compareCache[key]
   if avg == nil then
@@ -1931,8 +1932,9 @@ end
 Boards.CopyItems = copyItems
 
 -- The words of the tile menu's Show as, Display and Size (HC-51; the names are the user's call in HC-39(e))
-local CALC_NAME = { total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" }
+local CALC_NAME = M.CALC_NAME
 local CALC_TIP = { total = "Everything counted over the period.", perHour = "The total divided by your active hours in the period (AFK doesn't count).",
+  change = "How much the level went up or down over the period: now against when the period began.",
   recent = "Your pace now: per hour, with the last few minutes counting most (half of it is the last 5 minutes).",
   trend = "Your pace now against your average over this period: faster, slower, or on pace (within 10%)." }
 local DISPLAY_NAME = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }

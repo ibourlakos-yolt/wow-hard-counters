@@ -313,6 +313,9 @@ HC:RegisterReading("hc:level", { title = "Level", tracker = "hc:xpph", scopes = 
     return l
   end })
 
+-- (HC-96) over the board's timer and the session too: its Change is "+12g this session" (the level over a window is
+-- the level now, as over today)
 HC:RegisterReading("hc:owned", { title = "Gold owned", tracker = "hc:goldph", counter = OWNED,
-  scopes = { "now", "today", "week", "month", "year", "lifetime" }, formatter = "money", order = 25,
-  description = "The gold this character has (with history: its last value in that period)." })
+  scopes = { "run", "session", "now", "today", "week", "month", "year", "lifetime" }, formatter = "money", order = 25,
+  description = "The gold this character has (with history: its last value in that period). Show as Change: how much"
+    .. " it went up or down over the period." })
