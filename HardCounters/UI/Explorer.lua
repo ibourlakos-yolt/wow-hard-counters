@@ -267,6 +267,42 @@ local function readingNodes()
   return out
 end
 
+--- (HC-88) What the Explorer says of a reading's quality before it is added: the counter's accuracy, the share its
+--- pack marked estimated so far (this character's odometer), and the counter's feasibility verdict when it isn't
+--- plain. The badge on its row: "~" for an estimate (or a pack that marked some of it), "(degraded)". "Unverified"
+--- only in the details: most counters still say it, so a badge would mark nearly every row.
+local function counterQuality(r)
+  local c = r and r.counter and ns.counters[r.counter]
+  if not c then return nil end
+  local o = ns.odo and ns.odo[c.id]
+  local share = o and o.e and o.s and o.s > 0 and o.e / o.s or nil
+  return c, share
+end
+
+local function qualityBadge(r)
+  local c, share = counterQuality(r)
+  if not c then return "" end
+  local s = ""
+  if c.accuracy == "estimate" or share then s = s .. "  |cff808080~|r" end
+  if c.feasibility and c.feasibility.status == "degraded" then s = s .. "  |cff808080" .. L["(degraded)"] .. "|r" end
+  return s
+end
+
+local function qualityText(r)
+  local c, share = counterQuality(r)
+  if not c then return nil end
+  local parts = {}
+  if c.accuracy == "estimate" then parts[#parts + 1] = L["an estimate"]
+  elseif share then parts[#parts + 1] = format(L["exact, but about %d%% of what you counted was estimated"], math.max(1, math.floor(share * 100 + 0.5)))
+  else parts[#parts + 1] = L["exact"] end
+  local f = c.feasibility
+  if f and f.status == "degraded" then parts[#parts + 1] = L["counted with known gaps"]
+  elseif f and f.status == "unverified" then parts[#parts + 1] = L["not yet confirmed in game"] end
+  local text = table.concat(parts, "; ")
+  if f and f.note and (c.accuracy == "estimate" or share or f.status ~= "feasible") then text = text .. " (" .. f.note .. ")" end
+  return text
+end
+
 local function readingRows(node, search)
   local out, placed = {}, placedCounts()
   for _, rid in ipairs(ns.allReadingOrder or {}) do
@@ -277,7 +313,7 @@ local function readingRows(node, search)
       if matches(search, title) or matches(search, r.description) then
         local applies = ns.ReadingApplies(r) ~= false
         out[#out + 1] = { key = "r:" .. rid, reading = r, grey = not applies,
-          cells = { name = title, tracker = t and (t.title .. (t.on and "" or "  |cff808080" .. L["(off)"] .. "|r")) or "",
+          cells = { name = title .. qualityBadge(r), tracker = t and (t.title .. (t.on and "" or "  |cff808080" .. L["(off)"] .. "|r")) or "",
             scopes = TC().ScopeChips(r), placed = placed[rid] and tostring(placed[rid]) or "" } }
       end
     end
@@ -327,6 +363,8 @@ local function readingDetail(row)
   local probe = { kind = "reading", reading = r.id }
   for _, d in ipairs(BM().DISPLAY_ORDER) do if BM().DisplayFits(probe, d) then fits[#fits + 1] = L[DISPLAY_WORD[d] or d] end end
   table.insert(items, 3, { text = L["Fits"], value = table.concat(fits, ", ") })
+  local quality = qualityText(r)
+  if quality then table.insert(items, 4, { text = L["Quality"], value = quality }) end
   if t and t.on and not r.param then
     local ok, _, text = pcall(HC.Reading, HC, r.id, "session", nil)
     if ok and text then table.insert(items, 1, { text = L["This session"], value = text }) end

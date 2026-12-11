@@ -551,9 +551,10 @@ end
 -- Drawing values
 ---------------------------------------------------------------------------
 
+local qualityBuf = {}
 local function drawReading(board, i, fsLabel, fsValue)
   local tile = board.tiles[i]
-  local v, t, settled, st, note = M.TileValue(tile, board)
+  local v, t, settled, st, note, quality = M.TileValue(tile, board, nil, qualityBuf)
   local label = M.TileLabel(tile, board)             -- after the value: reading a member may mark it "since"
   -- (CS-9) a stale value the game still gives, as a secret: handed straight to the font string, never touched.
   -- Only a plain number tile of the character's current value: bars, gauges and account sums need arithmetic.
@@ -570,8 +571,11 @@ local function drawReading(board, i, fsLabel, fsValue)
     return "live", v
   end
   if st == "stale" and note then label = label .. " \194\183 " .. note end   -- the pack's word: "in combat"
+  -- (HC-88) the value's quality, as the HUD shows it: "~" before an estimate, "as of 2 h ago" after the label
+  local prefix, suffix = M.QualityMarks(quality)
+  if suffix ~= "" then label = label .. " \194\183 " .. suffix end
   fsLabel:SetText(label)
-  fsValue:SetText(valueText(t, st))
+  fsValue:SetText(st == nil and (prefix .. (t or "-")) or valueText(t, st))
   valueColor(fsValue, settled, st, tile, board)
   if st == nil and settled ~= false and M.TileCalc(tile) == "trend" then
     local c = TREND_RGB[ns.TrendState(v)]

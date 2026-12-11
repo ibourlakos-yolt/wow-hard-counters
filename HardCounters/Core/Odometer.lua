@@ -3,6 +3,7 @@
 -- An odometer is a counter's running total for one character. It only grows, while the counter is active, and is
 -- saved with the account's data, so it survives /reload and logout:
 --   HardCountersDB.odo[characterKey][counterId] = { s = sum, n = count,            -- flows
+--                                                   e = the estimated part of s (HC-88, HC:EmitEstimate),
 --                                                   by = { dim = { member = sum } }, bn = { dim = members },
 --                                                   rc = { bigDim = { member, ... } },  -- written last (HC-34)
 --                                                   l = last value }                -- stocks
@@ -125,7 +126,7 @@ local function baseline(w, char)
   local out = {}
   for id, o in pairs(odoOf(char) or {}) do
     if wanted(w, id) then
-      local b = { s = o.s, n = o.n, l = o.l }
+      local b = { s = o.s, n = o.n, l = o.l, e = o.e }
       if o.by and not w.noBy then
         b.by = {}
         for dim, m in pairs(o.by) do b.by[dim] = U.copy(m) end
@@ -150,6 +151,10 @@ local function diffInto(w, into, withBy)
       if o.s then
         d.sum = (d.sum or 0) + o.s - (b and b.s or 0)
         d.count = (d.count or 0) + (o.n or 0) - (b and b.n or 0)
+        if o.e then
+          local x = o.e - (b and b.e or 0)
+          if x ~= 0 then d.est = (d.est or 0) + x end
+        end
         if withBy and o.by and not w.noBy then
           d.by = d.by or {}
           for dim, m in pairs(o.by) do
@@ -178,6 +183,7 @@ local function addInto(dst, src)
     if not d then d = {}; dst[id] = d end
     if s.sum then d.sum = (d.sum or 0) + s.sum end
     if s.count then d.count = (d.count or 0) + s.count end
+    if s.est then d.est = (d.est or 0) + s.est end
     if s.by then
       d.by = d.by or {}
       for dim, mb in pairs(s.by) do
@@ -351,10 +357,22 @@ local function further(v, x, low)
 end
 
 --- One number of a window, without allocating. measure: "sum" (default) or "count"; for stocks "start", "stop" or
---- "last" (= stop). Flows are 0 when nothing was counted; a stock nobody has observed is nil.
+--- "last" (= stop); "est" (HC-88): how much of the sum was estimated. Flows are 0 when nothing was counted; a stock
+--- nobody has observed is nil.
 function Win.Total(w, id, measure)
   local a = w.acc[id]
   local live = w.base ~= nil and w.baseChar == ns.guid
+  if measure == "est" then
+    local v = a and a.est or 0
+    if live then
+      local o = ns.odo[id]
+      if o and o.e then
+        local b = w.base[id]
+        v = v + o.e - (b and b.e or 0)
+      end
+    end
+    return v
+  end
   if measure == nil or measure == "sum" or measure == "count" then
     local key = measure == "count" and "count" or "sum"
     local v = a and a[key] or 0
@@ -415,7 +433,7 @@ end
 function Win.Deltas(w, withBy)
   local d = {}
   for id, x in pairs(w.acc) do
-    d[id] = { sum = x.sum, count = x.count, start = x.start, stop = x.stop, lo = x.lo, hi = x.hi }
+    d[id] = { sum = x.sum, count = x.count, start = x.start, stop = x.stop, lo = x.lo, hi = x.hi, est = x.est }
     if withBy and x.by then d[id].by = U.deepcopy(x.by) end
   end
   if w.base then

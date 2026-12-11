@@ -301,9 +301,16 @@ ns.NodeLabel = nodeLabel
 
 local legCtx, speedCtx, flightCtx = {}, {}, {}
 local out = {
-  move = function(m, yd, sec, z)
-    HC:Emit(ID.dist, yd, m, z)
-    HC:Emit(ID.time, sec, m, z)
+  move = function(m, yd, sec, z, estimated)
+    -- (HC-88) inside a dungeon the yards come from the game's speed, not from positions: written as estimates, so
+    -- a tile says "~" and how much of it is estimated (the counters stay exact outdoors)
+    if estimated and HC.EmitEstimate then
+      HC:EmitEstimate(ID.dist, yd, m, z)
+      HC:EmitEstimate(ID.time, sec, m, z)
+    else
+      HC:Emit(ID.dist, yd, m, z)
+      HC:Emit(ID.time, sec, m, z)
+    end
   end,
   jump = function(m, yd, z)
     if yd > 0 then HC:Emit(ID.dist, yd, m, z) end

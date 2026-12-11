@@ -720,16 +720,8 @@ end
 --- dimension's member nothing watched before, DESIGN §16.8); nil when the tile's number covers the whole period.
 function M.LateSince(tile, board)
   local r = tile.kind == "reading" and tile.arg ~= nil and ns.readings[tile.reading]
-  if not (r and r.param) or r.param.multi then return nil end
-  local w = M.TileWindow(tile, board)
-  local late = w and w.late
-  if not late then return nil end
-  local t
-  for _, id in ipairs({ r.counter or false, r.minus or false }) do
-    local x = id and late[id] and late[id][tile.arg]
-    if x and (not t or x > t) then t = x end
-  end
-  return t
+  if not r then return nil end
+  return ns.WindowLate(M.TileWindow(tile, board), r, tile.arg)    -- (HC-88: the engine's `late` mark)
 end
 
 ---------------------------------------------------------------------------
@@ -2026,16 +2018,30 @@ function M.TileLabel(tile, board)
   return s
 end
 
---- value, text, settled, state for a reading tile; "needs Farmer"-style text when its pack isn't loaded.
---- board: the tile's board when the caller knows it. calc: another calc than the tile's (the trend badge).
-function M.TileValue(tile, board, calc)
+--- value, text, settled, state, note, quality for a reading tile; "needs Farmer"-style text when its pack isn't
+--- loaded. board: the tile's board when the caller knows it. calc: another calc than the tile's (the trend badge).
+--- quality (HC-88): a table to fill with the value's quality (nil: none asked for).
+function M.TileValue(tile, board, calc, quality)
+  if quality then for k in pairs(quality) do quality[k] = nil end end
   if not ns.readings[tile.reading] then return nil, "needs " .. (tostring(tile.reading):match("^([^:]+):") or "a pack"), true, "missing" end
   local w = M.TileWindow(tile, board)
   calc = calc or tile.calc
-  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc) end
+  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc, quality) end
   local o = optsBuf
-  o.arg, o.who, o.calc = tile.arg, tile.who, calc
-  return HC:Reading(tile.reading, tile.scope, o)
+  o.arg, o.who, o.calc, o.quality = tile.arg, tile.who, calc, quality
+  local v, t, settled, st, note, q = HC:Reading(tile.reading, tile.scope, o)
+  o.quality = nil
+  return v, t, settled, st, note, q
+end
+
+--- (HC-88) The HUD's presenter of a value's quality: what goes before the value ("~" for an estimate: the game's
+--- fonts have no "approximately" sign) and after the label ("as of 2 h ago"). Settling and stale stay the value's
+--- grey and the pack's word (Boards.lua), "since 14:02" stays in the label (M.TileLabel).
+function M.QualityMarks(q)
+  if not q then return "", "" end
+  local prefix = q.estimate and "~" or ""
+  local suffix = q.asOf and (ns.L["as of"] .. " " .. ns.AgoText(q.asOf)) or ""
+  return prefix, suffix
 end
 
 ---------------------------------------------------------------------------
@@ -2045,6 +2051,7 @@ end
 ---------------------------------------------------------------------------
 
 local explainBuf = {}
+local qualityBuf = {}
 
 local function clockAt(t)
   if type(t) ~= "number" then return "?" end
@@ -2059,9 +2066,10 @@ function M.Explain(tile, board, out)
   local function add(label, text, warn) if text and text ~= "" then out[#out + 1] = { label = label, text = text, warn = warn } end end
   if not tile or tile.kind ~= "reading" then return out end
   local r = ns.readings[tile.reading]
-  local _, t, settled, st, note = M.TileValue(tile, board)
+  local quality = qualityBuf
+  local _, t, settled, st, note = M.TileValue(tile, board, nil, quality)
   local L = ns.L
-  out.title, out.value = M.TileLabel(tile, board), t
+  out.title, out.value = M.TileLabel(tile, board), (quality.estimate and "~" or "") .. (t or "")
   if not r then
     add(L["What"], format(L["A number from %s, which is not loaded."], tostring(tile.reading):match("^([^:]+):") or "a pack"), true)
     return out
@@ -2142,9 +2150,35 @@ function M.Explain(tile, board, out)
     add(L["Note"], format(L["History is on, but this list is %s: a long list (every item, every route, a breakdown by zone) "
       .. "keeps no days. Pick a longer scope, or Detailed history for its tracker."], L[ns.KeptText(note)]), true)
   end
+  -- (HC-88) the value's quality, a line each
+  if quality.estimate then
+    local c = r.counter and ns.counters[r.counter]
+    local why = c and c.feasibility and c.feasibility.note
+    if quality.estimateWhy == "counter" then
+      add(L["Estimate"], why and format(L["This number is an estimate: %s."], why) or L["This number is an estimate."], true)
+    elseif quality.estimateShare then
+      add(L["Estimate"], format(L["About %d%% of it is estimated%s."], math.max(1, floor(quality.estimateShare * 100 + 0.5)),
+        why and (": " .. why) or ""), true)
+    else
+      add(L["Estimate"], why and format(L["Part of it is estimated: %s."], why) or L["Part of it is estimated."], true)
+    end
+  end
+  if quality.asOf then
+    add(L["Note"], format(L["As of %s (%s): read at an earlier login, not since."], ns.AgoText(quality.asOf), clockAt(quality.asOf)), true)
+  end
   if tile.who == "account" then
-    add(L["Note"], tile.scope == "now" and L["The sum of what each character last had when it logged out."]
-      or L["Characters without history for this period are not in it."], true)
+    if tile.scope == "now" then
+      add(L["Note"], L["The sum of what each character last had when it logged out."], true)
+    elseif quality.partial or not ns.CLOCK_SCOPES[tile.scope] then
+      add(L["Note"], L["Characters without history for this period are not in it."], true)
+    end
+  end
+  -- (HC-88, intent 6) a counter whose verdict isn't plain: said where the number is explained
+  local c = r.counter and ns.counters[r.counter]
+  local feas = c and c.feasibility
+  if feas and (feas.status == "degraded" or feas.status == "unverified") then
+    add(L["Note"], format(feas.status == "degraded" and L["Counted with known gaps%s."] or L["Not yet confirmed in game%s."],
+      feas.note and (": " .. feas.note) or ""), true)
   end
   return out
 end

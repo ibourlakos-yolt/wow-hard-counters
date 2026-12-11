@@ -22,6 +22,7 @@ local FEATURES = {
   facts = true,                   -- (HC-85) a stock's time of observation: counter `fact`, HC:ObservedAt
   ticks = true,                   -- (HC-90) reading `ticks`: shown boards redraw it every second
   memberValues = true,            -- (HC-89) reading `value = "member"`, `memberLabel`: a member key as the value
+  quality = true,                 -- (HC-88) HC:Reading's quality (opts.quality), HC:EmitEstimate
   hist = false, autoRuns = false, journal = false,
 }
 

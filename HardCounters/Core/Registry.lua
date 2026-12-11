@@ -497,6 +497,18 @@ function HC:Emit(id, v, ...)
   return true
 end
 
+--- (HC-88) Add v to a flow counter and mark it estimated (Traveler's distance inside dungeons, from the game's
+--- speed): counted as Emit counts it, and the odometer keeps the estimated part beside the sum (o.e), so a window
+--- knows how much of its value was estimated. Storage periods carry only the counter's own `accuracy`.
+function HC:EmitEstimate(id, v, ...)
+  local ok = HC.Emit(self, id, v, ...)
+  if ok then
+    local o = ns.odo[id]
+    if o then o.e = (o.e or 0) + v end
+  end
+  return ok
+end
+
 --- Add v with a context table for records (max/min with context). The table is read, never kept: reuse it.
 function HC:EmitCtx(id, v, ctx, ...)
   local c = ns.counters[id]

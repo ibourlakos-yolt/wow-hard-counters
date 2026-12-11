@@ -1071,36 +1071,133 @@ function ns.ScopeGap(r, scope, arg)
   return nil
 end
 
-local function answer(r, calc, v, settled, state, note)
-  if state == "off" then return nil, "off", true, state end
-  if state == "capped" then return nil, "over the limit", true, state end
-  if state == "coarser" then return nil, ns.KeptText(note), true, state, note end
-  if state == "inapplicable" then return nil, "n/a", true, state end
-  return v, ns.FormatReading(r, v, calc), settled, state, note
+---------------------------------------------------------------------------
+-- A value's quality (HC-88, ontology §7 V1, V2; DESIGN §19.6): the marks that come WITH a value, each with its
+-- reason. Availability (why there is no value) stays the state; a value with marks is still a value.
+--   settling       a rate still swinging (under 5 active minutes, or too few gains): `settled` false
+--   stale          the pack's word for a value read before ("in combat"), or true; the state says "stale" too
+--   estimate       true when some of it is estimated; estimateWhy "counter" (the counter's accuracy says so) or
+--                  "writes" (some writes were marked, HC:EmitEstimate); estimateShare 0..1 when known (a window's
+--                  whole counter: its estimated part over its sum)
+--   late           a member counted only from this time on, not since the period began (a big dimension's member)
+--   partial        an account value some known character is not in (it never counted this)
+--   asOf           this character's stock from an earlier login: when it was observed (HC-85)
+-- One presenter per surface draws them: the HUD (grey, "~", the word, "since 14:02", "as of 2 h ago"), Alt+click
+-- (a line each), the Explorer (the counter's accuracy and feasibility).
+---------------------------------------------------------------------------
+
+local QUALITY_KEYS = { "settling", "stale", "estimate", "estimateWhy", "estimateShare", "late", "partial", "asOf" }
+
+--- The window a reading over `scope` counts in (w: a board's), or nil for storage and now.
+local function windowOf(scope, w)
+  if w then return w end
+  if scope == "session" then return ns.Session() end
+  if scope == "run" then return ns.OpenRun() end
+  return nil
 end
 
---- A reading's value over a scope (default: its first scope): value, text, settled, state, note. See readValue;
---- note is the pack's word for a "stale" value ("in combat"), else nil.
+--- The time a member started being counted on a window, after its period began (a big dimension's member nothing
+--- watched before, DESIGN §16.8); nil when the number covers the whole period. (UI's LateSince asks this.)
+function ns.WindowLate(w, r, arg)
+  if not (w and w.late and r and r.param and arg ~= nil) or r.param.multi then return nil end
+  local t
+  for _, id in ipairs({ r.counter or false, r.minus or false }) do
+    local x = id and w.late[id] and w.late[id][arg]
+    if x and (not t or x > t) then t = x end
+  end
+  return t
+end
+
+--- Fill `out` (cleared first) with the quality of a value read as readValue read it. Returns out.
+function ns.Quality(r, scope, w, arg, who, v, settled, state, note, out)
+  for i = 1, #QUALITY_KEYS do out[QUALITY_KEYS[i]] = nil end
+  if v == nil then return out end
+  if settled == false then out.settling = true end
+  if state == "stale" then out.stale = note or true end
+  local c = r.counter and ns.counters[r.counter]
+  if not c then return out end
+  local m = r.minus and ns.counters[r.minus]
+  local win = CLOCK_SCOPES[scope] and windowOf(scope, w) or nil
+  if c.accuracy == "estimate" or (m and m.accuracy == "estimate") then
+    out.estimate, out.estimateWhy, out.estimateShare = true, "counter", nil
+  elseif win then
+    local est = ns.Win.Total(win, r.counter, "est")
+    if est > 0 then
+      out.estimate, out.estimateWhy = true, "writes"
+      -- the share is known for the whole counter; a member or a set of them only knows "partly"
+      local whole = readingDim(r, arg) == nil and not r.minus
+      local sum = whole and ns.Win.Total(win, r.counter, "sum") or 0
+      if sum > 0 then out.estimateShare = est / sum end
+    end
+  end
+  if win then out.late = ns.WindowLate(win, r, arg) end
+  if who == "account" and not CLOCK_SCOPES[scope] then
+    for _, odo in pairs(ns.SV and ns.SV.odo or {}) do
+      if type(odo) == "table" and odo[r.counter] == nil then out.partial = true; break end
+    end
+  end
+  if scope == "now" and who == nil and c.kind == "stock" then
+    local p = r.param
+    local lt = ns.ObservedAt(r.counter, p and arg ~= nil and not p.multi and p.dim or nil, arg)
+    local login = HC:LoginStart()
+    if lt and login and lt < login then out.asOf = lt end
+  end
+  return out
+end
+
+--- "2 h ago", "5 min ago", "3 d ago" (an "as of" time).
+function ns.AgoText(t)
+  local age = math.max(0, ns.wow.now() - (t or 0))
+  if age < 60 then return "just now" end
+  if age < 3600 then return format("%d min ago", math.floor(age / 60)) end
+  if age < 86400 then return format("%d h ago", math.floor(age / 3600)) end
+  return format("%d d ago", math.floor(age / 86400))
+end
+
+local function answer(r, calc, v, settled, state, note, quality)
+  if state == "off" then return nil, "off", true, state, nil, quality end
+  if state == "capped" then return nil, "over the limit", true, state, nil, quality end
+  if state == "coarser" then return nil, ns.KeptText(note), true, state, note, quality end
+  if state == "inapplicable" then return nil, "n/a", true, state, nil, quality end
+  return v, ns.FormatReading(r, v, calc), settled, state, note, quality
+end
+
+--- readValue, then answer, with the quality filled when asked (a table to fill, or true for a new one).
+local function readAnswer(r, scope, w, arg, who, calc, quality)
+  local v, settled, state, note = readValue(r, scope, w, arg, who, calc)
+  if quality then
+    if quality == true then quality = {} end
+    ns.Quality(r, scope, w, arg, who, v, settled, state, note, quality)
+  end
+  return answer(r, calc, v, settled, state, note, quality or nil)
+end
+
+--- A reading's value over a scope (default: its first scope): value, text, settled, state, note, quality. See
+--- readValue; note is the pack's word for a "stale" value ("in combat"), else nil.
 --- The third argument is `arg` or an options table (HC-51, DESIGN §16.9):
 ---   HC:Reading("hcfarm:repwith", "session", 576)                       -- arg: the member of a reading's parameter
 ---   HC:Reading("hc:gold", "session", { calc = "perHour", arg = nil, who = "account" })
 --- `calc` is "total" or "perHour" (nil: the reading's default); one the reading doesn't allow gives the state
 --- "calc". Reuse the options table if you call this every frame.
+--- (HC-88) `quality = true` (a new table) or a table of yours (cleared and filled: reuse one) adds the value's
+--- quality as a sixth return: see ns.Quality above for its fields.
 --- "run" here is the character's open run; a tile with that scope reads its board's window (ns.ReadingOver).
 function HC:Reading(id, scope, arg, who)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  local calc
-  if type(arg) == "table" then arg, who, calc = arg.arg, arg.who, arg.calc end
+  local calc, quality
+  if type(arg) == "table" then
+    arg, who, calc, quality = arg.arg, arg.who, arg.calc, arg.quality
+  end
   scope = scope or r.scopes[1]
-  return answer(r, calc, readValue(r, scope, nil, arg, who == "account" and "account" or nil, calc))
+  return readAnswer(r, scope, nil, arg, who == "account" and "account" or nil, calc, quality)
 end
 
---- The same over a window of ours (a board's): value, text, settled, state. Never "norun".
-function ns.ReadingOver(id, w, arg, who, calc)
+--- The same over a window of ours (a board's): value, text, settled, state, note, quality. Never "norun".
+function ns.ReadingOver(id, w, arg, who, calc, quality)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  return answer(r, calc, readValue(r, "run", w, arg, who == "account" and "account" or nil, calc))
+  return readAnswer(r, "run", w, arg, who == "account" and "account" or nil, calc, quality)
 end
 
 --- The counters a window must watch to serve a reading: a set, or nil for "all of them" (a computed reading that

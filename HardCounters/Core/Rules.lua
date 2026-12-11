@@ -79,7 +79,7 @@ ns.RULES = {
     kind = "real", read = false,
     note = "A calendar scope reads storage: it needs the tracker's history, and a big or crossed list keeps no days "
       .. "(HC-87). HC:Reading learns it from storage itself, with the grain kept.",
-    text = function(q, gap, finest) return gap == "coarser" and ns.KeptText(finest) or "needs history" end,
+    text = function(_, gap, finest) return gap == "coarser" and ns.KeptText(finest) or "needs history" end,
     check = function(q)
       local gap, finest = ns.ScopeGap(q.reading, q.scope, q.arg)
       if gap == nil then return true end
