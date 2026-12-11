@@ -109,7 +109,8 @@ local function sortOrder()
     if not r.aliasOf and not r.hidden then all[#all + 1] = id end
     -- (a reading with a parameter has no single run value, unless its choice defaults to the whole total: an
     -- optional member, or a set with no default)
-    if r.scopeSet.run and not r.hidden and (not r.param or ns.ReadsWhole(r)) then runs[#runs + 1] = id end
+    -- (HC-89) a member is no run value either: records keep sums, and a word can't be summed
+    if r.scopeSet.run and not r.hidden and r.value ~= "member" and (not r.param or ns.ReadsWhole(r)) then runs[#runs + 1] = id end
   end
   ns.allReadingOrder = all
   ns.readingOrder = runs
@@ -119,6 +120,7 @@ end
 function ns.ReadingCalcs(r)
   if not r then return ONLY_TOTAL end
   if r.calcs then return r.calcs end
+  if r.value == "member" then return ONLY_TOTAL end   -- (HC-89) a member is no amount: no rate of it
   if r.legacyPer then return ONLY_RATE end       -- `per` without a total title: "Fish/h" can't be shown as a total
   if r.compute or r.best then return ONLY_TOTAL end
   local m = r.measure
@@ -252,7 +254,9 @@ end
 ---   formatter ("money"|"duration"|"number"|"percent"|"distance"|"speed"|"speedpct"), headline, order, description, inputs = { readingId, ... }
 ---   (what a computed reading reads, for the Trackers window), rateTitle (the per-hour title; default title .. "/h"),
 ---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
----   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second) }.
+---   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second),
+---   value = "member" (HC-89: compute returns a member key, such as "swim", not a number; its text is
+---   memberLabel(key); total only, drawn as a number only) }.
 --- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order? } (registered after its
 --- target). Returns the id.
 function HC:RegisterReading(id, def)
@@ -299,6 +303,20 @@ function HC:RegisterReading(id, def)
   if def.stale ~= nil and type(def.stale) ~= "function" then misuse("RegisterReading('%s'): stale must be a function", id) end
   if def.live ~= nil and type(def.live) ~= "function" then misuse("RegisterReading('%s'): live must be a function", id) end
   if def.liveFormat ~= nil and type(def.liveFormat) ~= "string" then misuse("RegisterReading('%s'): liveFormat must be a format string", id) end
+  -- (HC-89) a value that is a member key of a small dimension ("swim" of Traveler's mode), not a number: text comes
+  -- only from its label, so the value stays language-free (intent 7). Read by a compute; total only; Number only.
+  if def.value ~= nil and def.value ~= "number" and def.value ~= "member" then
+    misuse("RegisterReading('%s'): value must be \"number\" or \"member\"", id)
+  end
+  if def.value == "member" then
+    if def.compute == nil then misuse("RegisterReading('%s'): a member value comes from compute", id) end
+    if def.calcs ~= nil or def.per ~= nil or def.target ~= nil or def.best or def.minus ~= nil or def.param ~= nil then
+      misuse("RegisterReading('%s'): a member value takes no calcs, per, target, best, minus or param", id)
+    end
+  end
+  if def.memberLabel ~= nil and type(def.memberLabel) ~= "function" then
+    misuse("RegisterReading('%s'): memberLabel must be a function", id)
+  end
   -- (HC-90) a value that moves with the clock alone (a countdown: deadline - now): a board showing it redraws every second
   if def.ticks ~= nil and def.ticks ~= true then misuse("RegisterReading('%s'): ticks must be true", id) end
   local param
@@ -400,6 +418,8 @@ function HC:RegisterReading(id, def)
     pickTitle = def.pickTitle,
     mixList = def.mixList or nil,     -- (2026-11-25) its mix lists the parts one per line, with amounts
     ticks = def.ticks or nil,         -- (HC-90) moves with the clock: shown boards redraw it every second
+    value = def.value == "member" and "member" or nil,   -- (HC-89) its value is a member key; nil: a number
+    memberLabel = def.memberLabel,
     -- `per = "activeHour"` (before HC-51): per hour by default; with no rateTitle its title is the rate's, so it
     -- offers only perHour
     defaultCalc = per and "perHour" or nil, legacyPer = per and not calcs and def.rateTitle == nil or nil,
@@ -426,6 +446,7 @@ local function publicCopy(r)
       members = r.param.members and U.copy(r.param.members), presets = r.param.presets and U.copy(r.param.presets),
       default = r.param.defaultName or (r.param.defaultSet and U.copy(r.param.defaultSet)) } or nil,
     hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel, ticks = r.ticks or false,
+    value = r.value or "number",
     applies = ns.ReadingApplies(r) }   -- (evaluated now: HC-28's rule for this character)
 end
 
@@ -780,6 +801,15 @@ function ns.MemberLabel(r, arg)
   return tostring(arg)
 end
 
+--- (HC-89) The text of a member value: the reading's memberLabel, else the key as is.
+function ns.MemberValueText(r, key)
+  if r and r.memberLabel then
+    local ok, text = pcall(r.memberLabel, key)
+    if ok and type(text) == "string" and text ~= "" then return text end
+  end
+  return tostring(key)
+end
+
 --- A reading's per-hour title: its `rateTitle`, else its total title .. "/h" ("Gold earned/h" is better named:
 --- Basics names its own).
 function ns.RateTitle(r)
@@ -865,7 +895,7 @@ local function readInner(r, scope, w, arg, calc)
       ns.Count("readingErrors")
       return nil, true, "error"
     end
-    if type(v) ~= "number" then return nil, settled ~= false end
+    if type(v) ~= "number" and not (r.value == "member" and type(v) == "string") then return nil, settled ~= false end
     return v, settled ~= false
   end
   if r.best then
@@ -980,6 +1010,7 @@ end
 --- perHour and recent, except on a computed reading: its formatter says what it is).
 function ns.FormatReading(r, v, calc)
   if v == nil then return "-" end
+  if r and r.value == "member" then return ns.MemberValueText(r, v) end
   if calc == "trend" then return ns.TrendText(v) end
   local text = ns.FormatValue(r.formatter, v)
   if RATE_CALC[calc or ns.DefaultCalc(r)] and not r.compute then text = text .. "/h" end

@@ -57,10 +57,13 @@ M.DISPLAYS = {
   mix = { sizes = { "line" }, calcs = { total = true }, fits = smallEnum },
 }
 
---- Can the tile's reading be drawn with this display? (HC-63: an odometer counts, a mix needs members.)
+--- Can the tile's reading be drawn with this display? (HC-63: an odometer counts, a mix needs members; HC-89: a member
+--- value is drawn as a number only.)
 function M.DisplayFits(tile, display)
   local d = M.DISPLAYS[display]
   if not d then return false end
+  local r = ns.readings[tile.reading]
+  if r and r.value == "member" and display ~= "number" then return false end
   if not d.fits then return true end
   return d.fits(ns.readings[tile.reading]) and true or false
 end
@@ -2460,6 +2463,8 @@ end
 --- goal); nil when there is none.
 function M.TileTarget(tile)
   if tile.kind ~= "reading" then return nil end
+  local r = ns.readings[tile.reading]
+  if r and r.value == "member" then return nil end     -- (HC-89) nothing to fill toward
   if type(tile.target) == "number" and tile.target > 0 then return tile.target end
   if M.TileCalc(tile) ~= "total" then return nil end
   return ns.ReadingTarget(ns.readings[tile.reading], tile.arg)
