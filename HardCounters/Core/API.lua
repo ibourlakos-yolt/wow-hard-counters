@@ -20,6 +20,7 @@ local FEATURES = {
   boardLook = true,               -- 0.5.0: a preset's valueColor, alpha, bg, bgAlpha; a tile's color
   packMenus = true,               -- 0.5.0: HC:ShowMenu, HC:AddTile, HC:ShowTracker (a pack window's right-click menu)
   facts = true,                   -- (HC-85) a stock's time of observation: counter `fact`, HC:ObservedAt
+  ticks = true,                   -- (HC-90) reading `ticks`: shown boards redraw it every second
   hist = false, autoRuns = false, journal = false,
 }
 

@@ -251,7 +251,8 @@ end
 ---   per = "activeHour", scopes = { ... }, best (the run's best single value, from runLive.max; run scope only),
 ---   formatter ("money"|"duration"|"number"|"percent"|"distance"|"speed"|"speedpct"), headline, order, description, inputs = { readingId, ... }
 ---   (what a computed reading reads, for the Trackers window), rateTitle (the per-hour title; default title .. "/h"),
----   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }) }.
+---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
+---   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second) }.
 --- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order? } (registered after its
 --- target). Returns the id.
 function HC:RegisterReading(id, def)
@@ -298,6 +299,8 @@ function HC:RegisterReading(id, def)
   if def.stale ~= nil and type(def.stale) ~= "function" then misuse("RegisterReading('%s'): stale must be a function", id) end
   if def.live ~= nil and type(def.live) ~= "function" then misuse("RegisterReading('%s'): live must be a function", id) end
   if def.liveFormat ~= nil and type(def.liveFormat) ~= "string" then misuse("RegisterReading('%s'): liveFormat must be a format string", id) end
+  -- (HC-90) a value that moves with the clock alone (a countdown: deadline - now): a board showing it redraws every second
+  if def.ticks ~= nil and def.ticks ~= true then misuse("RegisterReading('%s'): ticks must be true", id) end
   local param
   if def.param ~= nil then
     local p = def.param
@@ -396,6 +399,7 @@ function HC:RegisterReading(id, def)
     foldInto = def.foldInto, foldArg = def.foldArg, unitOf = def.unitOf, unitLabel = def.unitLabel,
     pickTitle = def.pickTitle,
     mixList = def.mixList or nil,     -- (2026-11-25) its mix lists the parts one per line, with amounts
+    ticks = def.ticks or nil,         -- (HC-90) moves with the clock: shown boards redraw it every second
     -- `per = "activeHour"` (before HC-51): per hour by default; with no rateTitle its title is the rate's, so it
     -- offers only perHour
     defaultCalc = per and "perHour" or nil, legacyPer = per and not calcs and def.rateTitle == nil or nil,
@@ -421,7 +425,7 @@ local function publicCopy(r)
     param = r.param and { dim = r.param.dim, type = r.param.type, multi = r.param.multi, optional = r.param.optional,
       members = r.param.members and U.copy(r.param.members), presets = r.param.presets and U.copy(r.param.presets),
       default = r.param.defaultName or (r.param.defaultSet and U.copy(r.param.defaultSet)) } or nil,
-    hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel,
+    hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel, ticks = r.ticks or false,
     applies = ns.ReadingApplies(r) }   -- (evaluated now: HC-28's rule for this character)
 end
 

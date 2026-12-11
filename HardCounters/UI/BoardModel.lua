@@ -1818,10 +1818,21 @@ function M.Visibility(board, state)
   return true, alpha
 end
 
+--- Does the board show a reading that ticks (HC-90: a countdown, whose value moves with the clock alone)?
+function M.BoardTicks(board)
+  for _, t in ipairs(board and board.tiles or {}) do
+    local r = t.kind == "reading" and not rawget(t, "off") and ns.readings[t.reading]
+    if r and r.ticks then return true end
+  end
+  return false
+end
+
 --- Seconds between redraws: 0.5 s while the board's clock runs (its control row or strip shows it: its timer, or the
---- session's on a session board), else 5 s.
+--- session's on a session board), else 5 s; at most 1 s while it shows a ticking reading (HC-90). Hidden boards have
+--- no ticker at all.
 function M.TickRate(board, running)
   if running and M.BoardClock(board) then return 0.5 end
+  if M.BoardTicks(board) then return 1 end
   return 5
 end
 
