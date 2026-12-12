@@ -356,7 +356,7 @@ end
 
 local function scopeWord(tile)
   local s = tile.scope
-  if s == "run" then return L["board timer"] end
+  if s == "timer" then return L["board timer"] end
   return s and L[s] or ""
 end
 

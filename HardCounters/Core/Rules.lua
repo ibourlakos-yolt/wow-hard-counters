@@ -7,7 +7,8 @@
 -- state). Rules between axes live here (R0 to R8, R15); what a display can draw (R9 to R14) is the display's own
 -- declaration, read from ns.displaySpecs (the board model hands its DISPLAYS over until HC-94 makes them registered
 -- displays). The ids follow the review's list (ontology §10.1); R3 was lifted by HC-86. HC-96 (DESIGN §20) added
--- `change` (R1, R2, R7), the pace dial (R9, R10) and `toTarget` (R16).
+-- `change` (R1, R2, R7), the pace dial (R9, R10) and `toTarget` (R16). HC-91 (DESIGN §21) made the clock a kind: the
+-- board's timer, the open run and the session alike (R2, R5 to R7), and a reading's scopes kinds (R0).
 --
 -- Asked by HC:Reading (Readings.lua readInner), the tile menu (greyed, with the words) and the displays alike:
 --   local ok, why, rule = ns.Fits({ reading = r, calc = "recent", scope = "today" }, "calc")
@@ -15,7 +16,7 @@ local ADDON, ns = ...
 
 local ipairs = ipairs
 
-local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock: the board's timer, the open run, the session
+local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock (HC-91): the board's timer, the open run, the session
 
 -- (HC-96) the time to a target at the recent pace is a recent rate too
 local function rate(q) return q.calc == "recent" or q.calc == "trend" or q.calc == "toTargetRecent" end
@@ -33,7 +34,8 @@ end
 ns.RULES = {
   { id = "R0", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "scope", state = "scope",
     text = "not for this reading", kind = "real",
-    note = "A reading lists the scopes it can be read over (a stock's now, a best's timer).",
+    note = "A reading lists the scopes it can be read over (a stock's now, a best's clock). The list names kinds "
+      .. "(HC-91): run or session admits every window with a clock, the board's timer, the run and the session.",
     check = function(q) return q.reading.scopeSet[q.scope] == true end },
   { id = "R1", binds = { "reading", "calc" }, need = { "reading", "calc" }, why = "reading", state = "calc",
     text = "not for this reading", kind = "real",
@@ -41,10 +43,11 @@ ns.RULES = {
       .. "no rate of a level. Change is a level's: a flow's total is already what changed.",
     check = function(q) return ns.CalcAllowed(q.reading, q.calc) end },
   { id = "R2", binds = { "calc", "scope" }, need = { "calc", "scope" }, why = "scope", state = "calc",
-    text = function(_, why) return why == "period" and "needs a period" or "needs the board's timer or session" end,
+    text = function(_, why) return why == "period" and "needs a period" or "needs the timer, the run or the session" end,
     kind = "real",
     note = "Recent, trend and the time to a target at the recent pace decay on active seconds: only a window with "
-      .. "its own clock keeps them. A change and a time to target (HC-96) need a period with a beginning: not now.",
+      .. "its own clock keeps them (HC-91: the board's timer, the open run, the session alike). A change and a "
+      .. "time to target (HC-96) need a period with a beginning: not now.",
     check = function(q)
       if q.calc == "change" or q.calc == "toTarget" then
         if q.scope == "now" then return false, "period" end

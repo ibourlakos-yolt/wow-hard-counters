@@ -35,6 +35,18 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
   now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
 
+### Boards
+- **A board can follow the run.** A board's menu, Scope, now has **run**: the open run, a dungeon's (which starts by
+  itself at the door) or one you start with `/hc run start`. Its header names the run and shows the run's clock,
+  and its tiles show each run as it goes: a Dungeon board counts every dungeon from zero, by itself. Between runs it
+  says "no run open". One tile can take the run too, on any board (its menu, Scope).
+- **The board's timer is still the board's timer.** Your boards and tiles count exactly what they counted before;
+  the timer is only called by its own name inside now, so "run" can mean the run.
+- **Best drop follows a board on the session.** Farmer's Best drop (and any best single value) now has the
+  session and the run as well as the board's timer: a board on the session keeps it.
+- **Updating:** a `/reload` is enough for this part. Your boards, tiles and your own presets are moved to the new
+  name once, at the first use of each character.
+
 ### Tiles
 - **Show as Change, for a level.** A Gold owned tile can show how much your gold went up or down over the
   period: "+12g" this session, today, this week. Today's change counts from when your gold is first seen after updating.
@@ -50,8 +62,8 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **Recent and Trend for one zone and for a filter.** "Gold looted in Elwynn, recent" counts only your time in
   Elwynn; a set such as "On foot" adds up each kind's pace. Not yet for a set of zones.
 - **A bar can show Recent**, like the gauge.
-- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the board's timer or
-  session", "not for another character", "kept by week") instead of missing.
+- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the timer, the run or
+  the session", "not for another character", "kept by week") instead of missing.
 - **"~" means estimated.** A number that is partly an estimate gets "~" before it, and Alt+click says how much.
   First case: Traveler's distance and time inside dungeons, where the game gives no position.
 - **"as of 2 h ago".** A level read at an earlier login, not yet seen in this one, says when it was read.
@@ -61,6 +73,12 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
 
 ### For pack authors
+- DESIGN §21 (docs/API.md §4, §5.1): the scope `timer` is a board's own window; `run` is the character's open run on
+  tiles and boards too (`HC:Reading(id, "run")` is unchanged). A reading's `scopes` name kinds: `run` or `session`
+  admits the timer, the run and the session alike; `HC:GetReading(id).scopes` lists `run` and `session` both. A
+  `best` reading takes clock scopes only (the session keeps a best per counter now). A preset's tile `scope = "run"`
+  is read as `"timer"`, so presets keep working. New reading state `"notimer"` (`HC:Reading(id, "timer")`: no
+  board's window). `HC:Supports("scopeKinds")`.
 - DESIGN §20 (docs/API.md §5.1): the calcs `change` (a whole stock), `toTarget` and `toTargetRecent` (every flow;
   a whole stock), a reading's `toward` and titles for them, `HC:Reading`'s `target` option, an alias's `calcMap`,
   the rule R16 "needs a target"; every stock keeps storage's `first`. A gauge takes `trend` with no target.

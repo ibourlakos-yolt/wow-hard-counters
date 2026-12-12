@@ -8,9 +8,14 @@
 --   local value, text, settled, state = HardCounters:Reading("hc:goldph", "session")
 --
 -- Scopes, and where their numbers come from (all hot data: no reading ever touches closed buckets):
---   run      the open run: a window over the odometers (Runs.lua, Odometer.lua)
+--   timer    a board's own window, "the board's timer" (HC-41; HC-91: "run" until then): only a tile reads it, through
+--            ns.ReadingOver, which hands the window over
+--   run      the character's open run: a window over the odometers (Runs.lua, Odometer.lua), a tile's too since HC-91
 --   session  the session window over the odometers (Odometer.lua): a /reload carries on, a login starts over
 --            ("login" until HC-49, 2026-11-19: the player sees "session", so the code says it too)
+-- (HC-91, ontology S2) A reading's `scopes` name kinds, not windows: `run` or `session` (or `timer`) in its list admits
+-- every window of ours with a clock (timer, run, session); each keeps the base with small dimensions' members, the
+-- best single value per counter and the recent state, so a reading works over all of them alike.
 --   today, week, month, year, lifetime   the open bucket of that grain in storage (needs history of that grain)
 --   now      a stock's last value, from its odometer (gold owned, a character stat): kept across logins
 -- A computed reading has `compute(get, scope)` instead of a counter: get(readingId[, scope]) returns another
@@ -53,11 +58,14 @@ ns.TREND_BAND = 10
 local RATE_CALC = { perHour = true, recent = true }
 ns.RATE_CALC = RATE_CALC
 --- Scopes that are windows with their own clock: `recent` is kept only there (HC-52; on a calendar period it would
---- equal the session's).
-local CLOCK_SCOPES = { run = true, session = true }
+--- equal the session's). HC-91: the board's timer, the open run, the session (HC-92 adds the fight).
+local CLOCK_SCOPES = { timer = true, run = true, session = true }
 ns.CLOCK_SCOPES = CLOCK_SCOPES     -- (HC-95: Rules.lua's R2, R5 to R7)
+--- (HC-91) The clock kinds in order: a reading that lists one of them is read over all of them.
+local CLOCK_ORDER = { "timer", "run", "session" }
+ns.CLOCK_ORDER = CLOCK_ORDER
 
-ns.SCOPE_ORDER = { "run", "session", "today", "week", "month", "year", "lifetime", "now" }
+ns.SCOPE_ORDER = { "timer", "run", "session", "today", "week", "month", "year", "lifetime", "now" }
 local SCOPES = {}
 for i, s in ipairs(ns.SCOPE_ORDER) do SCOPES[s] = i end
 ns.SCOPES = SCOPES
@@ -283,7 +291,8 @@ local function makeAlias(id, def)
 end
 
 --- def = { title, counter | compute, tracker, measure ("sum"|"count"|"last"), minus (a second counter subtracted),
----   per = "activeHour", scopes = { ... }, best (the run's best single value, from runLive.max; run scope only),
+---   per = "activeHour", scopes = { ... } (HC-91: kinds; "run" or "session" admits the board's timer, the open run
+---   and the session alike), best (the best single value over a window with a clock, from runLive.max: clock scopes only),
 ---   formatter ("money"|"duration"|"number"|"percent"|"distance"|"speed"|"speedpct"), headline, order, description, inputs = { readingId, ... }
 ---   (what a computed reading reads, for the Trackers window), rateTitle (the per-hour title; default title .. "/h"),
 ---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
@@ -333,12 +342,20 @@ function HC:RegisterReading(id, def)
   local scopes = def.scopes or DEFAULT_SCOPES
   if type(scopes) ~= "table" or #scopes == 0 then misuse("RegisterReading('%s'): scopes must be a non-empty array", id) end
   local list, set = {}, {}
+  local clock = false
   for _, s in ipairs(scopes) do
     if not SCOPES[s] then misuse("RegisterReading('%s'): unknown scope '%s'", id, tostring(s)) end
+    if CLOCK_SCOPES[s] then clock = true end
+    if def.best and not CLOCK_SCOPES[s] then misuse("RegisterReading('%s'): best readings have clock scopes only (run, session)", id) end
     if not set[s] then set[s] = true; list[#list + 1] = s end
   end
+  -- (HC-91, S2) kinds, not windows: one clock scope admits every window of ours with a clock
+  if clock then
+    for _, s in ipairs(CLOCK_ORDER) do
+      if not set[s] then set[s] = true; list[#list + 1] = s end
+    end
+  end
   table.sort(list, function(a, b) return SCOPES[a] < SCOPES[b] end)
-  if def.best and (#list ~= 1 or list[1] ~= "run") then misuse("RegisterReading('%s'): best readings have the run scope only", id) end
   if def.target ~= nil and type(def.target) ~= "number" and type(def.target) ~= "function" then
     misuse("RegisterReading('%s'): target must be a number or a function", id)
   end
@@ -457,6 +474,7 @@ function HC:RegisterReading(id, def)
   local r = {
     id = id, title = def.title or id, tracker = def.tracker, counter = def.counter, measure = def.measure,
     minus = def.minus, scopes = list, scopeSet = set, best = def.best and true or false,
+    readScope = list[1] == "timer" and list[2] or list[1],   -- (HC-91) HC:Reading's default: the first it reads (the run)
     formatter = def.formatter, headline = def.headline and true or false, order = def.order,
     description = def.description, compute = def.compute, inputs = def.inputs and U.copy(def.inputs) or nil,
     param = param, target = def.target, refresh = def.refresh and U.copy(def.refresh) or nil,
@@ -486,12 +504,20 @@ function HC:RegisterReading(id, def)
   return id
 end
 
+--- (HC-91) The scopes HC:Reading reads a reading over: its own, without the board's timer (a tile's only: the
+--- window is the board's).
+local function publicScopes(r)
+  local out = {}
+  for _, s in ipairs(r.scopes) do if s ~= "timer" then out[#out + 1] = s end end
+  return out
+end
+
 local function publicCopy(r)
   local def = r.calcMap and r.calcs[1] or ns.DefaultCalc(r)   -- (HC-96) hc:ttl is still read as "total"
   return { id = r.id, title = r.title, tracker = r.tracker, counter = r.counter, measure = r.measure, minus = r.minus,
     per = def == "perHour" and "activeHour" or nil,     -- (before HC-51; read `calc` now)
     calc = def, calcs = U.copy(ns.ReadingCalcs(r)), rateTitle = ns.RateTitle(r), aliasOf = r.aliasOf,
-    scopes = U.copy(r.scopes), best = r.best, formatter = r.formatter, headline = r.headline,
+    scopes = publicScopes(r), best = r.best, formatter = r.formatter, headline = r.headline,
     order = r.order, description = r.description, computed = r.compute ~= nil, inputs = r.inputs and U.copy(r.inputs),
     param = r.param and { dim = r.param.dim, type = r.param.type, multi = r.param.multi, optional = r.param.optional,
       members = r.param.members and U.copy(r.param.members), presets = r.param.presets and U.copy(r.param.presets),
@@ -608,17 +634,31 @@ local function winValue(w, c, counterId, measure)
   return ns.Win.Total(w, counterId, measure)
 end
 
+--- (HC-91) The window behind a clock scope: the board's (w, handed over by ns.ReadingOver) for `timer`, the open run
+--- for `run`, the session for `session`. nil and a state when there is none: "notimer" (the timer asked with no
+--- board's window), "norun" (no run is open).
+local function clockWindow(scope, w)
+  if scope == "timer" then
+    if w then return w end
+    return nil, "notimer"
+  elseif scope == "run" then
+    local run = ns.OpenRun()
+    if run then return run end
+    return nil, "norun"
+  elseif scope == "session" then
+    return ns.Session()
+  end
+  return nil
+end
+ns.ClockWindow = clockWindow
+
 local function raw(counterId, measure, scope, w)
   local c = ns.counters[counterId]
   if not c then return nil, "unknown" end
-  if scope == "run" then
-    local run = w or ns.OpenRun()
-    if not run then return nil, "norun" end
-    return winValue(run, c, counterId, measure)
-  elseif scope == "session" then
-    local s = ns.Session()
-    if not s then return nil end
-    return winValue(s, c, counterId, measure)
+  if CLOCK_SCOPES[scope] then
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, st end
+    return winValue(win, c, counterId, measure)
   elseif scope == "now" then
     if curWho then return accountLast(counterId) end
     local o = ns.odo[counterId]
@@ -676,15 +716,9 @@ local memberCache = {}
 local function rawMember(counterId, measure, scope, w, dim, key)
   local c = ns.counters[counterId]
   if not c or not c.dimIndex[dim] then return nil, "unknown" end
-  if scope == "run" or scope == "session" then
-    local win = w
-    if scope == "session" then
-      win = ns.Session()
-    elseif not win then
-      win = ns.OpenRun()
-      if not win then return nil, "norun" end
-    end
-    if not win then return nil end
+  if CLOCK_SCOPES[scope] then
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, st end
     if measure ~= "sum" then return nil, "unknown" end
     local rl = c.runLive
     if win.live and rl and rl.member == dim then
@@ -924,16 +958,13 @@ local function get(id, scope, calc)
   local r = ns.readings[id]
   if not r then return nil end
   local s = scope or curScope
-  local v = readValue(r, s, s == "run" and curWin or nil, r.param and curArg or nil, curWho, calc)
+  local v = readValue(r, s, s == "timer" and curWin or nil, r.param and curArg or nil, curWho, calc)
   return v
 end
 
---- The window a reading over `scope` counts in (w: a board's), or nil for storage and now.
+--- The window a reading over `scope` counts in (w: a board's, for the timer), or nil for storage and now.
 local function windowOf(scope, w)
-  if w then return w end
-  if scope == "session" then return ns.Session() end
-  if scope == "run" then return ns.OpenRun() end
-  return nil
+  return (clockWindow(scope, w))
 end
 
 --- (HC-96) A stock's change over a scope: its level now minus its level when the scope began. Our windows keep the
@@ -941,8 +972,8 @@ end
 --- `first`, which every stock keeps: Registry.lua). Returns value, settled, state like readInner.
 local function stockChange(c, scope, w)
   if CLOCK_SCOPES[scope] then
-    local win = windowOf(scope, w)
-    if not win then return nil, true, scope == "run" and "norun" or nil end
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
     local a, b = ns.Win.Total(win, c.id, "start"), ns.Win.Total(win, c.id, "last")
     if a == nil or b == nil then return nil, true end
     return b - a, true
@@ -985,10 +1016,10 @@ local function targetGap(r, scope, w, arg, target)
   end
   local t, tgt = ns.NaturalTarget(r, arg, curWho)
   if not t then return nil end
-  local s = t.scopes[1]
+  local s = t.readScope
   local v
   if t == r then v = readValue(r, scope, w, arg, curWho, "total")
-  else v = readValue(t, s, s == "run" and w or nil, t.param and arg or nil, nil, nil) end
+  else v = readValue(t, s, s == "timer" and w or nil, t.param and arg or nil, nil, nil) end
   if type(v) ~= "number" then return nil end
   return tgt - v
 end
@@ -1018,7 +1049,8 @@ local function toTarget(r, c, scope, w, arg, calc, target)
 end
 
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
---- "scope" = not offered, "norun", "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
+--- "scope" = not offered, "norun", "notimer" (HC-91: the timer with no board's window),
+--- "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
 --- without an argument, "capped" = the member is past a cap, "inapplicable" = the reading's `applies` says it
 --- isn't used by this character, "calc" = the calc isn't one the reading allows, "coarser" = history is on but the
 --- member's set isn't kept this fine (HC-87: an item by day), with the finest grain it keeps as a fourth value).
@@ -1057,15 +1089,16 @@ function readInner(r, scope, w, arg, calc, target)
     return v, settled ~= false
   end
   if r.best then
-    -- the best single value: a board's window keeps one per counter (w.max, Runs.lua); else the open run's tallies
-    if w and not w.live then
-      local m = w.max and w.max[r.counter]
-      return type(m) == "table" and m.v or nil, true
+    -- the best single value: every window with a clock keeps one per counter (HC-91): a board's and the session's in
+    -- w.max (Runs.lua), the open run in its tallies
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
+    if win.live then
+      local L = win.live[r.counter]
+      return L and L.max and L.max.v or nil, true
     end
-    local run = w or ns.OpenRun()
-    if not run then return nil, true, "norun" end
-    local L = run.live[r.counter]
-    return L and L.max and L.max.v or nil, true
+    local m = win.max and win.max[r.counter]
+    return type(m) == "table" and m.v or nil, true
   end
   local c = ns.counters[r.counter]
   if calc == "change" then
@@ -1088,14 +1121,9 @@ function readInner(r, scope, w, arg, calc, target)
     return (rec / per - 1) * 100, true
   end
   if calc == "recent" then
-    -- (HC-52) the window with its own clock: the board's (w), the open run, the session
-    local win = w
-    if scope == "session" then win = ns.Session()
-    elseif not win then
-      win = ns.OpenRun()
-      if not win then return nil, true, "norun" end
-    end
-    if not win then return nil, true end
+    -- (HC-52) the window with its own clock: the board's timer (w), the open run, the session
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
     local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
     if set then
       -- (HC-95) a set of members: the sum of each member's rate (the same weights, so the rate of the sum)
@@ -1347,7 +1375,8 @@ end
 --- "calc". Reuse the options table if you call this every frame.
 --- (HC-88) `quality = true` (a new table) or a table of yours (cleared and filled: reuse one) adds the value's
 --- quality as a sixth return: see ns.Quality above for its fields.
---- "run" here is the character's open run; a tile with that scope reads its board's window (ns.ReadingOver).
+--- "run" here is the character's open run (HC-91: a tile's too); "timer" is a board's own window, read by a tile
+--- through ns.ReadingOver (asked here, with no window, it has no value: the state "notimer").
 --- (HC-96) `target` (a number in the reading's units, copper for money) is the tile's own target: calc "toTarget"
 --- counts down to it. Without one, toTarget uses the reading's natural target (`toward`, or its own).
 function HC:Reading(id, scope, arg, who)
@@ -1358,15 +1387,15 @@ function HC:Reading(id, scope, arg, who)
     arg, who, calc, quality, target = arg.arg, arg.who, arg.calc, arg.quality, arg.target
   end
   if type(target) ~= "number" or target ~= target then target = nil end
-  scope = scope or r.scopes[1]
+  scope = scope or r.readScope
   return readAnswer(r, scope, nil, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
---- The same over a window of ours (a board's): value, text, settled, state, note, quality. Never "norun".
+--- The same over a board's window, the scope `timer` (HC-91): value, text, settled, state, note, quality.
 function ns.ReadingOver(id, w, arg, who, calc, quality, target)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  return readAnswer(r, "run", w, arg, who == "account" and "account" or nil, calc, quality, target)
+  return readAnswer(r, "timer", w, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
 --- The counters a window must watch to serve a reading: a set, or nil for "all of them" (a computed reading that

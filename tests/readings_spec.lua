@@ -61,7 +61,7 @@ describe("readings", function()
     assert.has_error(function() HC:RegisterReading("t:x", { title = "x" }) end)                       -- no counter
     assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:gold", scopes = { "forever" } }) end)
     assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:gold", per = "minute" }) end)
-    assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:gold", best = true, scopes = { "session" } }) end)
+    assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:gold", best = true, scopes = { "today" } }) end)
     assert.has_error(function() HC:RegisterReading("bad", { counter = "t:gold" }) end)
     assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:gold", formatter = "miles" }) end)
   end)
@@ -168,13 +168,13 @@ describe("readings", function()
     assert.are.equal(5000, (HC:Reading("t:goldph", "run")))
     assert.are.equal(5000, (HC:RunReading("t:old")))
     assert.are.equal("50s 0c/h", select(2, HC:RunReading("t:old")))
-    assert.same({ "run" }, HC:GetReading("t:old").scopes)
+    assert.same({ "run", "session" }, HC:GetReading("t:old").scopes)   -- (HC-91) kinds
     assert.are.equal("activeHour", HC:GetReading("t:old").per)
-    -- the run list's readings: those with a run scope
+    -- the run list's readings: those with a clock scope (HC-91: kinds, so session-only ones too)
     local ids = {}
     for _, r in ipairs(HC:RunReadings()) do ids[#ids + 1] = r.id end
-    assert.same({ "t:goldph", "t:eta", "t:old" }, ids)
-    assert.are.equal(4, #HC:Readings({ scope = "session" }))
+    assert.same({ "t:goldph", "t:net", "t:eta", "t:lean", "t:old" }, ids)
+    assert.are.equal(5, #HC:Readings({ scope = "session" }))
   end)
 
   it("computes readings from other readings, per scope", function()

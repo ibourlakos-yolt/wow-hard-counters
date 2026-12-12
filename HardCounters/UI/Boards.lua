@@ -104,6 +104,14 @@ end
 
 local STATE_DOT = { running = DOT_RUN, paused = DOT_PAUSE, stopped = DOT_NONE }
 
+-- The scope menus' tips (the board's Scope; HC-91: the tile's Scope says what the run is too)
+local SCOPE_MENU_TIP = {
+  timer = "Its own clock, with Pause, Reset and Save as run.",
+  -- (HC-91) the character's open run
+  run = "The open run: a dungeon's, which starts by itself, or one started with /hc run start. Each run as it goes.",
+  session = "Since you logged in on this character.",
+}
+
 --- Is this board in edit mode? (Every board, or this one on its own.)
 local function isEditing(board) return editAll or (board ~= nil and editIds[board.id] == true) end
 local function anyEditing() return editAll or next(editIds) ~= nil end
@@ -143,23 +151,34 @@ end
 -- (0.4.0) the same controls from the Hard Counters window: the Boards tab's panels and the Explorer
 Boards.Control, Boards.ToggleTimer, Boards.SaveBoard = controlAll, toggleAll, saveBoard
 
---- A board's clock in words for the window: "running 12:34", "paused 12:34", "stopped", the session's, or the scope
---- word for a calendar scope. Second value: "running" | "paused" | "stopped" | nil.
+--- (HC-91) The open run's name for a board on the run: its label (a dungeon's own), else "run"; "no run open" when
+--- there is none.
+function Boards.RunWord()
+  local run = ns.OpenRun and ns.OpenRun()
+  if not run then return L["no run open"] end
+  return run.label or L["run"]
+end
+
+--- A board's clock in words for the window: "running 12:34", "paused 12:34", "stopped", the session's, the open
+--- run's ("Deadmines running 12:34", HC-91), or the scope word for a calendar scope. Second value: "running" |
+--- "paused" | "stopped" | nil.
 function Boards.ClockText(board)
   local kind, st, active = M.BoardClock(board)
-  if kind == "timer" or kind == "session" then
+  if kind == "timer" or kind == "session" or kind == "run" then
     local word = st == "running" and L["running"] or (st == "paused" and L["paused"] or L["stopped"])
     if kind == "session" then word = L["session"] .. " " .. word end
+    if kind == "run" then word = Boards.RunWord() .. " " .. word end
     return word .. " " .. U.duration(active or 0), st
   end
   local bs = M.BoardScope(board)
-  return bs and bs ~= "run" and L[bs] or "", nil
+  if bs == "run" then return Boards.RunWord(), nil end
+  return bs and bs ~= "timer" and L[bs] or "", nil
 end
 
 local function compareFor(board, i)
   local tile = board.tiles[i]
   if not (tile and tile.kind == "reading" and M.Footprint(tile) == "hero" and M.HasExtra(tile, "vsUsual")
-    and tile.scope == "run") or M.ReadsPart(tile) or tile.who == "account" then return nil end
+    and (tile.scope == "timer" or tile.scope == "run")) or M.ReadsPart(tile) or tile.who == "account" then return nil end
   local zone = HC:ZoneKey()
   local calc = M.TileCalc(tile)
   if calc == "recent" then calc = "perHour" end   -- past runs have no recent rate: their per hour
@@ -748,6 +767,7 @@ local function drawRow(w, board)
   if row.kind == "run" then
     -- the board's timer: state, clock, Pause, Reset. Off the timer (HC-55): the board's scope once ("Leveling ·
     -- session"), the session's clock on session, no clock on a calendar scope, no Pause or Reset (hidden, not greyed).
+    -- (HC-91) On the open run: the run's name and clock ("Dungeon · Deadmines  12:34"), "no run open" between runs.
     local kind, st, active = M.BoardClock(board)
     local timer = kind == "timer"
     w.pause:SetShown(timer)
@@ -765,7 +785,10 @@ local function drawRow(w, board)
       if w.pause.isIcon then
         setIcon(w.pause, st == "running" and (ICON_FALLBACK and "bars" or ICON_PAUSE) or ICON_PLAY)
       end
-    elseif bs ~= "run" then
+    elseif bs == "run" then
+      w.name:SetText(board.name .. " \194\183 " .. Boards.RunWord())
+      w.clock:SetText(kind and U.duration(active) or "")
+    elseif bs ~= "timer" then
       w.name:SetText(board.name .. " \194\183 " .. L[M.SCOPE_WORD[bs] or bs])
       w.clock:SetText(kind and U.duration(active) or "")
     else
@@ -891,9 +914,11 @@ local function stripText(board)
   end
   if kind == "timer" then
     parts[#parts + 1] = st == "running" and U.duration(active) or L[st]
-  elseif kind == "session" then
+  elseif kind == "session" or kind == "run" then
     parts[#parts + 1] = U.duration(active)
-  elseif bs ~= "run" then
+  elseif bs == "run" then
+    parts[#parts + 1] = L["no run open"]
+  elseif bs ~= "timer" then
     parts[#parts + 1] = L[M.SCOPE_WORD[bs] or bs]
   end
   return table.concat(parts, "  "), kind == "timer" and st or nil
@@ -2024,11 +2049,12 @@ function Boards.TileSettingsItems(tile, board, anchor)
     end
     local scopes = {}
     for _, c in ipairs(M.ScopeChoices(tile, board)) do
-      local word = c.scope == "run" and L["the board's timer"] or c.scope
+      local word = c.scope == "timer" and L["the board's timer"] or c.scope
       -- (HC-55) the board's own scope: picking it makes the tile follow the board
-      if c.board and c.scope ~= "run" then word = word .. "  (" .. L["the board's"] .. ")" end
+      if c.board and c.scope ~= "timer" then word = word .. "  (" .. L["the board's"] .. ")" end
       local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
-        func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok }
+        func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok,
+        tip = c.scope == "run" and L[SCOPE_MENU_TIP.run] or nil }
       if c.kept then
         -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
         item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
@@ -2219,10 +2245,6 @@ function Boards.AllItems(board)
   return items
 end
 
-local SCOPE_MENU_TIP = {
-  run = "Its own clock, with Pause, Reset and Save as run.",
-  session = "Since you logged in on this character.",
-}
 
 --- The board's scope (HC-55): following tiles move with it; tiles set to another scope keep theirs. A calendar
 --- scope whose tiles keep no history is greyed; clicking it offers to turn their history on.
@@ -2230,7 +2252,7 @@ function Boards.ScopeItems(board)
   local items = {}
   local cur = M.BoardScope(board)
   for _, c in ipairs(M.BoardScopeChoices(board)) do
-    local word = c.scope == "run" and L["the board's timer"] or L[c.scope]
+    local word = c.scope == "timer" and L["the board's timer"] or L[c.scope]
     local item = { text = word .. (c.ok and "" or ("  (" .. L["needs history"] .. ")")), checked = cur == c.scope,
       tip = SCOPE_MENU_TIP[c.scope] and L[SCOPE_MENU_TIP[c.scope]] or nil, disabled = not c.ok,
       func = function() M.SetBoardScope(board, c.scope); Boards.RefreshAll(true) end }

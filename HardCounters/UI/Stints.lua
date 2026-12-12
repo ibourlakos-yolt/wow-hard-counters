@@ -1,8 +1,8 @@
 -- The Stints tab (0.4.0; the run list and its summary card before): stretches of play you kept, on the shared
 -- browser (UI/Browser.lua) like the Boards and Trackers tabs. "Stint" is the player's word (the design lead, 0.4.0:
--- "a stint is a stretch of play you kept"); the code, the saved data (HardCountersDB.runs), the tile scope "run" and
--- the HC_RUN_* callbacks keep "run", so nothing saved moves. Tree: All stints, This character, Places (one per main
--- zone). List: When, Name, Where, Active, the headline reading. Detail, at the bottom as on the other tabs: the
+-- "a stint is a stretch of play you kept"); the code, the saved data (HardCountersDB.runs), the tile scope "run" (the
+-- open run itself since HC-91) and the HC_RUN_* callbacks keep "run", so nothing saved moves. Tree: All stints, This
+-- character, Places (one per main zone). List: When, Name, Where, Active, the headline reading. Detail, at the bottom as on the other tabs: the
 -- stint's numbers, its counts with their top breakdowns, what dropped, the best single values, its splits. Actions:
 -- Rename..., Copy as text, Delete; at the top right, Start stint or Stop and keep. /hc stints opens it.
 local ADDON, ns = ...

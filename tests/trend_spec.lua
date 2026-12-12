@@ -219,7 +219,7 @@ describe("trend against past runs", function()
       ns.currentZone = 1429
       local b = M.Create(nil, { name = "Pocket", shown = true })
       local t = M.AddReading(b, "hc:gold", { calc = "perHour", size = "large" })
-      t.scope = "run"
+      t.scope = "timer"
       t.extras = { sparkline = true, vsUsual = true }          -- as the user's Pocket board had them
       B.Refresh(b.id, true)
       for _ = 1, 20 do env:advance(60); HC:Emit("hc:money.in", 100, "none", 1429) end

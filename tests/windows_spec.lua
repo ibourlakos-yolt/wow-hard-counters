@@ -575,7 +575,7 @@ describe("boards on screen", function()
       assert.is_true(ctx.hc.Menu.IsShown())
       B.AddReading(b, "hc:gold")
       assert.are.equal("hc:gold", b.tiles[#b.tiles].reading)
-      assert.are.equal("run", b.tiles[#b.tiles].scope)   -- the board's timer
+      assert.are.equal("timer", b.tiles[#b.tiles].scope)   -- the board's timer
       B.TileMenu(f.rowFrames[1], b, 1)
       B.BoardMenu(f.nameBar, b)
       B.StripMenu(f.strip, b)

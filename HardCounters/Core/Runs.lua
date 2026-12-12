@@ -128,20 +128,24 @@ ns.MainZone = mainZone
 -- Live tallies (fed by the emit path)
 ---------------------------------------------------------------------------
 
+--- A window counting on this character keeps v as its best of the counter when it beats the one it has (w.max).
+local function keepBest(w, id, v)
+  if not (w.base and w.baseChar == ns.guid) then return end
+  local m = w.max
+  if not m then m = {}; w.max = m end
+  local cur = m[id]
+  if not cur or v > cur.v then m[id] = { v = v, t = W.now(), zone = ns.currentZone } end
+end
+
 --- Called by Registry after a successful Emit/EmitCtx on a runLive counter.
 ns.runEmitHook = function(c, v, ctx, ...)
-  -- every board window counting now keeps its own best per counter (w.max[counterId], DESIGN §16.8)
+  -- every board window counting now keeps its own best per counter (w.max[counterId], DESIGN §16.8), and the
+  -- session too (HC-91: every window with a clock keeps one, so "Best drop" follows a board on the session)
   if c.runLive.max then
     local watch = ns.maxWatch
-    for i = 1, #watch do
-      local w = watch[i]
-      if w.base and w.baseChar == ns.guid then
-        local m = w.max
-        if not m then m = {}; w.max = m end
-        local cur = m[c.id]
-        if not cur or v > cur.v then m[c.id] = { v = v, t = W.now(), zone = ns.currentZone } end
-      end
-    end
+    for i = 1, #watch do keepBest(watch[i], c.id, v) end
+    local s = ns.SV and ns.SV.windows and ns.SV.windows.session
+    if type(s) == "table" then keepBest(s, c.id, v) end
   end
   local run = openRun()
   if not run or not run.base then return end
@@ -458,8 +462,8 @@ end
 
 ---------------------------------------------------------------------------
 -- The same API in the player's word (0.4.0): the UI says "stint", a stretch of play you kept. The saved data, the
--- tile scope "run" and the HC_RUN_* callbacks keep their names. Wrappers rather than copies, so a pack hooking
--- StartRun sees StartStint calls too.
+-- tile scope "run" (the open run itself since HC-91) and the HC_RUN_* callbacks keep their names. Wrappers rather
+-- than copies, so a pack hooking StartRun sees StartStint calls too.
 ---------------------------------------------------------------------------
 
 function HC:StartStint(label) return self:StartRun(label) end

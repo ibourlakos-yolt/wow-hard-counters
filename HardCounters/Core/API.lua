@@ -26,6 +26,7 @@ local FEATURES = {
   change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
   paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
   toTarget = true,                -- (HC-96) the calcs "toTarget" and "toTargetRecent", a reading's "toward", ReadingOver's target
+  scopeKinds = true,              -- (HC-91) the scope "timer"; "run" the open run on tiles too; scopes name kinds
   hist = false, autoRuns = false, journal = false,
 }
 

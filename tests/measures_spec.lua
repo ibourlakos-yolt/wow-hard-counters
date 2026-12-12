@@ -137,7 +137,7 @@ describe("min, max and avg (HC-27)", function()
     local b = M.Create(nil, { name = "B" })
     local low = M.AddReading(b, "t:low", "row")
     local high = M.AddReading(b, "t:high", "row")
-    assert.are.equal("run", low.scope)                    -- the board's timer
+    assert.are.equal("timer", low.scope)                    -- the board's timer
     assert.are.equal(400, (M.TileValue(low, b)))
     HC:Observe("t:owned", 300)
     HC:Observe("t:owned", 450)

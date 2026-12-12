@@ -934,8 +934,8 @@ describe("load smoke test", function()
       B.BoardMenu(f, b)
       local items = B.ScopeItems(b)
       assert.are.equal(#M.BOARD_SCOPES, #items)
-      assert.is_true(items[3].disabled)                               -- today: no history yet
-      items[2].func()                                                 -- session
+      assert.is_true(items[4].disabled)                               -- today: no history yet
+      items[3].func()                                                 -- session
       assert.are.equal("session", M.BoardScope(b))
       local head = f.rowFrames[1]
       assert.are.equal("run", head.row.kind)
@@ -950,7 +950,7 @@ describe("load smoke test", function()
       b.mini = false
       HC:SetTrackerHistory("hc:xpph", "daily")
       HC:SetTrackerHistory("hc:goldph", "daily")
-      B.ScopeItems(b)[3].func()                                       -- today
+      B.ScopeItems(b)[4].func()                                       -- today
       head = f.rowFrames[1]
       assert.are.equal("Leveling \194\183 today", head.name:GetText())
       assert.are.equal("", head.clock:GetText())

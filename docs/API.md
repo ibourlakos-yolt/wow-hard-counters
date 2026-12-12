@@ -125,8 +125,11 @@ window ("Save as run", HC-41) has every counter and the best single values in `l
 item lists. A record with `partial = true` was saved by a build between HC-30 and HC-41 (from tile windows): its
 `deltas` hold only the counters those tiles watched and `live` is empty.
 
-On boards a reading tile with the `run` scope does not read this run: it reads its board's timer (DESIGN §16.8).
-`HC:Reading(id, "run")` still means the character's open run, and is the only place the `"norun"` state remains.
+`run` is this run everywhere (HC-91, DESIGN §21, `HC:Supports("scopeKinds")`): `HC:Reading(id, "run")`, and on boards a
+reading tile or a whole board with the `run` scope, which shows each run as it goes (an automatic dungeon run too).
+Between runs such a tile has no value, state `"norun"`. A board's own window is the scope **`timer`** ("the board's
+timer", DESIGN §16.8; `run` until HC-91): only a tile reads it, through its board. `HC:Reading(id, "timer")` has no
+board's window, so it has no value, state `"notimer"`.
 
 ## 4.1 Trackers and history (HC-19)
 
@@ -226,7 +229,7 @@ reading doesn't allow gives no value and the state `"calc"`.
 **`recent` (HC-52):** your pace now, per hour: an exponentially weighted rate over the window, half-life 5 active
 minutes (fixed), so a gain counts half after 5 minutes and an eighth after 15; AFK and pauses freeze it; early on it
 is the plain average. Allowed wherever `perHour` is (flows, `per` readings), and a `compute` reading may list it.
-Only over a window with its own clock (`run`, `session`, a board's timer): elsewhere the state is `"calc"`. Since
+Only over a window with its own clock (`timer`, `run`, `session`): elsewhere the state is `"calc"`. Since
 2026-12-11 (HC-86, HC-95, DESIGN §19) also for the whole account (an account board window keeps its rate across
 logins), for one zone (the rate counts the time in that zone) and for a set of members (the sum of each member's
 rate); not for a set of zones. `ns.Fits` in `Core/Rules.lua` holds every such rule with its reason. `settled` needs 5 active minutes **and** 5 gains (writes to
@@ -242,8 +245,8 @@ displays show it neutral. Lumpy gains make `recent` peak after each one (DESIGN 
 a gain every few minutes the trend swings out of the band at a steady pace.
 
 **`change` (HC-96, `HC:Supports("change")`, DESIGN §20):** a whole stock's level now minus its level when the scope
-began ("Gold owned: +12g this session"), signed in its text ("+12g 0s 0c", "-3s 0c"). Over a window (`run`,
-`session`, a board's timer) from the window's start level; over a calendar period from storage's `first` measure,
+began ("Gold owned: +12g this session"), signed in its text ("+12g 0s 0c", "-3s 0c"). Over a window (`timer`, `run`,
+`session`) from the window's start level; over a calendar period from storage's `first` measure,
 which every stock now keeps (its change counts from the first write after this version). Not over `now`, not for
 one member of a stock, and not for the whole account (whose level would it be?): the state is `"calc"`, or no
 value for the account. A whole stock is out of the run list (`HC:RunReadings()`): its total over a window is its
@@ -291,8 +294,8 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 | `unitOf`, `unitLabel` | `unitOf = "<reading id>"`: a unit twin, the same value in other units (Traveler's speeds in yd/s and % of run speed). It is hidden; a tile on either has **Units** in its menu, listing the main reading and its twins by `unitLabel` (default their titles), and switching keeps everything else about the tile. Give the main reading a `unitLabel` too ("yd/s") |
 | `mixList` | `true` (2026-11-25, `HC:Supports("mixList")`): a **mix** tile of this reading lists its parts one per line, each with its amount (in the reading's formatter) and share, under the bar, instead of the shares on one line. The row has a fixed height (six lines), so the board doesn't jump as members appear. Farmer's Fishing basket |
 | `pickTitle` | The list name of a reading that needs a member picked, shown until one is ("In bags: pick an item"; default the title with "..." for `%s`) |
-| `scopes` | Any of `run`, `session`, `today`, `week` (the player's week choice), `month`, `year`, `lifetime`, `now`. Default `{ "run", "session" }`. `login` was renamed `session` by HC-49 (2026-11-19), with no alias: a pack listing `login` gets an error |
-| `best` | The run's best single value (from the counter's `runLive.max`); run scope only |
+| `scopes` | Any of `run`, `session`, `today`, `week` (the player's week choice), `month`, `year`, `lifetime`, `now` (and `timer`). Default `{ "run", "session" }`. **Kinds, not windows** (HC-91, DESIGN §21): `run` or `session` (or `timer`) admits every window of ours with a clock, the board's timer, the open run and the session, so a reading that lists one is read over all three; `HC:GetReading(id).scopes` lists what `HC:Reading` reads (no `timer`), and `HC:Reading(id)` with no scope reads the first of those (the run, as before). `login` was renamed `session` by HC-49 (2026-11-19), with no alias: a pack listing `login` gets an error |
+| `best` | The best single value (from the counter's `runLive.max`) over a window with a clock: the board's timer, the open run and, since HC-91, the session (every such window keeps one per counter). Clock scopes only |
 | `target` | A natural target for the value: a number, or `function(arg) return n end` (XP to level, the next standing). `HC:ReadingTarget(id[, arg])` reads it. The `bar` and `gauge` displays draw the value toward it, for the `total` calc only (XP to level is no per-hour goal); a tile may set its own, for any calc (DESIGN §16.6). `toTarget` counts down to it (HC-96) |
 | `refresh` | `{ "EVENT", ... }` for a `compute` reading whose value changes without a counter write: the engine listens only while the reading is on a shown board, and redraws |
 | `applies` | `function() return bool end` (HC-28): is the reading used by this character (class, talents, level)? Asked at every read. When false the reading has no value (state `"inapplicable"`, text "n/a"), and the + menu and the Trackers window list it last, under "Not used by this character". A rule that errors counts as `readingErrors` and leaves the reading listed. `HC:ReadingApplies(id)`; copies carry `applies` (evaluated now) |
@@ -316,7 +319,7 @@ table if you call it every frame); the form before HC-51, `HC:Reading(id, scope,
 never a table). `arg`: the member of a reading with `param`; `who = "account"`: every character of the account, for
 the storage periods and `now` (DESIGN §16.5); `calc`: `"total"`, `"change"`, `"perHour"`, `"recent"`, `"trend"`, `"toTarget"` or `"toTargetRecent"`, nil for the reading's default; `target` (HC-96): a number in the reading's units, the target `toTarget` counts down to
 (the text ends in "/h" for `perHour` and `recent`, except on a `compute` reading). `state` is nil, or why there's no value: `"scope"` (not offered), `"calc"` (a calc
-the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"`, `"needs history"`
+the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"` (no run open), `"notimer"` (HC-91: `timer` with no board's window), `"needs history"`
 (the counter keeps no such grain, or for a member: no aggregation set holds that dimension), `"unknown"`, `"error"`
 (a compute failed; counted as `readingErrors`), `"noarg"` (a reading with `param` asked without `arg`), `"capped"`
 (the member is past a cap and was counted under "other"; the text is "over the limit", never 0),
@@ -369,14 +372,14 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 ## 7. Helpers
 
 `HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6; 2026-12-11: `"facts"`, `"ticks"`,
-`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
+`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
 survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c)`, `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.
 
 **Board presets (packs, 2026-11-19).** `HC:RegisterBoardPreset(key, def)` (check `HC:Supports("boardPresets")`): `key`
 namespaced (`"hcstats:mage.caster"`), `def = { name, mini, category, class, role, tip, tiles = { { reading, scope, calc, display,
-size, extras, arg }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to `"run"`, the board's timer; `calc` to the reading's default;
+size, extras, arg }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to the board's timer, `"timer"`; a preset's `"run"` is read as `"timer"` too, as before HC-91 (so a preset can't name the open run; a board made from it can follow the run through its menu's Scope); `calc` to the reading's default;
 `display` (`"number"`, `"bar"`, `"gauge"`, `"odometer"` for a count or distance total, `"mix"` for a reading with a small `enum` parameter: HC-63) to `"number"`; `size` (`"large"`, `"half"`, `"line"`) to `"line"`; a large
 number gets `extras = { sparkline = true, vsUsual = true }` unless the tile lists its own (`{ "sparkline" }`). Bars and
 gauges are drawn as lines whatever the size; a gauge with `calc = "trend"` is a pace dial and needs no target (HC-96,

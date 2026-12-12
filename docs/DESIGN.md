@@ -1290,7 +1290,7 @@ nearest it has, never the timer off the timer, and comes back when the board doe
 - **The update** (`boards.v = 5`, per profile): tiles on the timer follow, others keep their scope; presets' timer
   tiles follow.
 - Recent and Trend: unchanged rules (the timer and the session; elsewhere a tile falls back to per hour). No new files.
-- **Known limit:** a reading with only the timer scope (Farmer's "Best drop") can't follow a board off its timer: it
+- **Known limit (lifted by HC-91, §21.2):** a reading with only the timer scope (Farmer's "Best drop") can't follow a board off its timer: it
   keeps reading the board's window, which stays paused while the board is elsewhere.
 
 **Built on this, later:** HC-51 (a tile's calc, §16.9) divides by the board's active time; HC-42's edit handle
@@ -2574,3 +2574,63 @@ mapped calc. It leaves the catalog: Time to level is now found as XP gained's Sh
   the new calcs.
 - **Not built:** Farmer's "time to the next standing" (`toward` on "%s rep"); a descending target; `change` for
   one member of a stock.
+
+## 21. `timer` and `run`, scopes by kind (ontology step 4, agreed 2026-12-08; built 2026-12-12, HC-91)
+
+The ontology review's S1 and S2 (`ontology-2026-12-08` §8 in the notes): one token meant two windows, and a reading's
+scopes named windows where they meant kinds.
+
+### 21.1 The two meanings of `run` (S1)
+
+- **`timer`** is a board's own window, "the board's timer" (§16.8): on a tile (`tile.scope`) and as the board's scope
+  (`board.scope` nil, as before; `BoardModel.BoardScope` answers `"timer"`). Only a tile reads it, through its board:
+  `ns.ReadingOver` hands the window over. `HC:Reading(id, "timer")` has no board's window: no value, the state
+  `"notimer"`.
+- **`run`** is the character's open run everywhere: `HC:Reading(id, "run")` (unchanged), and now a tile and a whole
+  board. **New:** a board on the run (its menu, Scope) shows each run as it goes, a dungeon's that starts by itself
+  at the door or one started by hand. Its header names the run (the dungeon's own name) and shows the run's clock;
+  between runs it says "no run open" and its tiles a dash (the state `"norun"`). No Pause, Reset or Save as run there:
+  the run is the run's (`/hc run`, the Stints tab), and the board makes no window of its own. A tile on the run
+  compares itself with past runs in the zone like a timer tile ("vs your average here"); Alt+click names the run.
+- **The update** (`boards.v = 9`, per character at its store's first use; `settings.boardPresets.v = 2` for the
+  player's own presets): every tile on `"run"` reads `"timer"`, a board's scope `"run"` (never saved, but read so)
+  is the timer again. Values don't change. A board copied from another character's store still at v8 (not logged in
+  since) is read the same way when copied (`tileSpecs`); that store itself waits for its own character.
+- **Pack presets:** a tile's `scope = "run"` is read as `"timer"`, and no scope is the timer too, so every preset
+  keeps working. A preset can't name the open run; a board made from it can follow the run by its menu.
+- The scope lists: the board's (`BOARD_SCOPES`) is the timer, the run, the session, then the calendar; a tile's is
+  its reading's, with the timer left out off the board's timer (HC-55, unchanged).
+
+### 21.2 A reading's scopes are kinds (S2)
+
+- `run`, `session` or `timer` in a reading's `scopes` admits **every window of ours with a clock**: the board's timer,
+  the open run and the session (`ns.CLOCK_ORDER`; HC-92's fight joins them). The registered list is expanded, so the
+  tile menus, the rules and the Explorer's periods see all three. `HC:GetReading(id).scopes` lists what `HC:Reading`
+  reads (no `timer`); `HC:Reading(id)` with no scope reads the first of those (`r.readScope`: the run, as before).
+- **Every such window keeps the same things:** the base with small dimensions' members (all three did), the recent
+  state (all three did), the **best single value per counter** (the session now too: `w.max`, kept by the emit path
+  beside the board windows'; the open run keeps its in its tallies) and the **late** mark for a big dimension's
+  member first kept after the period began (the session now too, as the board windows). So Farmer's "Best drop"
+  follows a board on the session, and §16.8's known limit goes. Cost: one small table per counter with `runLive.max`
+  in the session.
+- A `best` reading lists clock scopes only (was: the run only).
+- The rules (`Core/Rules.lua`): R0 reads the expanded set; R2's words are "needs the timer, the run or the session";
+  R5 to R7 ask `ns.CLOCK_SCOPES`, which now holds the three. No new refusal was needed: the timer off a board's timer
+  stays hidden from a tile's Scope list, not greyed (HC-55's call).
+
+### 21.3 As built (2026-12-12)
+
+- `Core/Readings.lua`: `CLOCK_SCOPES` (timer, run, session), `CLOCK_ORDER`, `SCOPE_ORDER` with `timer`; `ns.ClockWindow`
+  (one window per clock scope, with `"notimer"` and `"norun"`); the scopes' expansion and `readScope`; the best and
+  recent branches over any clock window; `ns.ReadingOver` reads `timer`; the public copy's `scopes`.
+- `Core/Runs.lua`: the session keeps a best per counter (`keepBest`). `Core/Odometer.lua`: late marks on the session.
+- `Core/Rules.lua`: R0's note, R2's words. `Core/API.lua`: `HC:Supports("scopeKinds")`.
+- `UI/BoardModel.lua`: v9 and `M.TimerScopes`; the presets' v2; `timer` wherever the board's window was `run`;
+  `BoardClock`'s `"run"`; `SCOPE_WORD`; Explain's period for the run. `UI/Boards.lua`: the header and strip on the
+  run (`Boards.RunWord`), the scope menus' words and tips. `UI/BoardsTab.lua`, `UI/Explorer.lua`: the timer's word.
+  `UI/Guide.lua`: the run as a period, a board on the run, R2's words. The tutorial needed nothing: it names no scope.
+  No new file: a `/reload` picks it up.
+- **Tests:** `tests/scopes_spec.lua` (the update from a v8 store, copies from an older store, pack presets, a board on
+  the run, `HC:Reading`'s `run` and `timer`, kinds, the session's best and late mark); boards, calc, load, measures,
+  params, readings, rules, trend and windows specs follow the new names.
+- **Not built:** the fight scope (HC-92, with Abilities); a pack preset naming the open run.

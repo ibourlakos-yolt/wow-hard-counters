@@ -64,7 +64,7 @@ describe("one table of what combines with what (HC-95)", function()
     local b = M.Create(nil, { name = "B" })
     local t = M.AddReading(b, "t:gold", nil, "today")
     for _, c in ipairs(M.CalcChoices(t)) do
-      if c.calc == "recent" then assert.are.same({ false, "needs the board's timer or session" }, { c.ok, c.text }) end
+      if c.calc == "recent" then assert.are.same({ false, "needs the timer, the run or the session" }, { c.ok, c.text }) end
     end
     -- R0: a scope the reading doesn't list
     assert.are.equal("scope", select(4, HC:Reading("t:gold", "now")))

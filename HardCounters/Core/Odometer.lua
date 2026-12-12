@@ -15,7 +15,9 @@
 --   w.acc       what was banked at earlier boundaries: { [counterId] = { sum, count, by, start, stop } }
 --   w.ids       optional set of counter ids; nil = every counter
 --   w.board     a board's window (HC-41): it keeps the best single value per counter (w.max[counterId]) and notes
---               members of big dimensions that started being kept after its period began (w.late[counterId][member])
+--               members of big dimensions that started being kept after its period began (w.late[counterId][member]).
+--               (HC-91) The session keeps both too: every window with a clock keeps the same things (the open run
+--               keeps its best in its tallies, run.live, and every member of a tallied dimension from its start)
 --   w.watch     big-dimension members its tiles show, { [counterId] = { [dim] = { [member] = true } } }: kept on
 --               every character before the window takes a base there
 -- A value over a window is acc + (odometer now - base). Any number of windows can be open at once: the run, the
@@ -56,15 +58,15 @@ end
 
 local attaching           -- the window taking a base right now (Win.Attach): not late for what it watches itself
 
---- A member of a big dimension starts being kept now: every board window of this character (and the account's)
---- whose period began earlier counted none of it so far, so its tiles say "since" (DESIGN §16.8). The odometer
---- member starts at 0, so a window counting now counts it exactly from here.
+--- A member of a big dimension starts being kept now: every board window of this character (and the account's), and
+--- the session (HC-91), whose period began earlier counted none of it so far, so its tiles say "since" (DESIGN
+--- §16.8). The odometer member starts at 0, so a window counting now counts it exactly from here.
 local function markLate(counterId, key)
   local all = ns.SV and ns.SV.windows
   if type(all) ~= "table" then return end
   local now = W.now()
-  for _, w in pairs(all) do
-    if type(w) == "table" and w.board and w ~= attaching and (w.char == ns.guid or w.account)
+  for name, w in pairs(all) do
+    if type(w) == "table" and (w.board or name == "session") and w ~= attaching and (w.char == ns.guid or w.account)
         and Win.Elapsed(w, now) > 0 then
       w.late = w.late or {}
       local m = w.late[counterId]

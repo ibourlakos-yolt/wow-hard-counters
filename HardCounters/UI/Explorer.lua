@@ -52,7 +52,7 @@ local SIZE_WORD = { large = "Big", largeHalf = "Big, half width", half = "Medium
   lineHalf = "Line, half width" }
 
 local function scopeWord(scope)
-  if scope == "run" then return L["board timer"] end
+  if scope == "timer" then return L["board timer"] end
   return scope and L[scope] or ""
 end
 
