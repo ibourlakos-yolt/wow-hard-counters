@@ -211,7 +211,8 @@ HardCounters:RegisterSource("hc:position", {
   the event frame, poll jobs paused (`Job:Pause`), hook wrappers return early.
 - **History presets per tracker**, a counter keeping the most any active tracker asks for: `off` (Live only),
   `lifetime`, `daily` (day, the player's week grain, month, year, lifetime; day retention 14/30/90/365 d),
-  `detailed` (hour 48 h, day 90 d or more, week and reset week 2 y). The preset's grains are intersected with what
+  `detailed` (hour 48 h, day 90 d or more, week and reset week 2 y). At `daily`, long and crossed aggregation sets
+  keep no days (§18, HC-87). The preset's grains are intersected with what
   the counter declares; run-tracked counters always keep lifetime when they keep anything (runs subtract it).
 - **Live only** (history off, the default): no LibGranaryDB registration. Emits validate the number themselves and
   feed the counter's odometer (§16.2, HC-29) and the rate window. Runs and the login scope are windows over the
@@ -445,6 +446,16 @@ dropdown templates differ between clients).
     without `EventRegistry` nothing mirrors (`Boards.mirrorsEditMode` is false). Our boards are not Edit Mode
     systems: they don't appear in its list, snap to its grid or save in its layouts (that would need a third-party
     library: ask first).
+  - *Edit mode through a fight (the user, 2026-12-04):* a board in edit mode stays in it when combat starts, so the
+    player can finish; its name bar, drag, width grip, `+` and menus all work in combat (boards are not protected
+    frames). Before, edit mode could end mid-fight: Forever's `PLAYER_CONTROL_LOST` (a stun, a fear) and
+    `PLAYER_DEAD` call `CloseAllWindows`, which hides every `UISpecialFrames` frame, the escaper with them, and an
+    Escape pressed to drop a target did the same. Now `PLAYER_REGEN_DISABLED` hides the escaper itself (a hide of
+    ours ends nothing) and `PLAYER_REGEN_ENABLED` shows it again while a board is edited: in a fight Escape is the
+    game's, Done ends edit mode, and the tip on Done says Escape works after the fight. A hide that isn't ours is
+    judged a frame later (a stun that opens a fight can come before `PLAYER_REGEN_DISABLED`): in combat edit mode
+    stays, out of it the hide was an Escape and ends it. Blizzard's `EditMode.Exit` in combat ends nothing either.
+    The hover Edit tab still stays hidden in combat (it starts an edit; this is about finishing one).
   - *The probe (Diagnostics "HC-42 Edit Mode", answered 2026-11-20 07:07):* `EditMode.Enter` and `EditMode.Exit`
     reach addons, once per visit, with no error or taint; the manager frame shows and hides twice in one visit, so
     (c) mirrors on the callbacks. The probe stays (counts in `HardCountersDiagDB.probes.editMode`).
@@ -565,6 +576,16 @@ It has its own SavedVariable, so debug data never mixes with statistics.
   characters. Decoding is unchanged (`tools\decode-report.ps1` takes any file holding the string, a chat paste
   included). Not built from HC-61: the decoder's merge mode across reports and a "Diagnostics report" GitHub issue
   template.
+- **As built (2026-12-07): a report names its playtest quests** (§17.18). `body.quests` is the list of quests
+  accepted in the quest log, oldest first: `{ id, rev, t, seen }` (the quest's revision in this version's list, when
+  it was accepted, and how often each source fired since, by source id: counts only). The summary says so in one
+  line, and the site's checker reads the same line. A report that carries quests sheds differently over the cap:
+  warnings, field notes, the addon list and the storage report as before, then the probes' strings, events, **the
+  function results, and only then the samplers** (a quest is judged by the samplers; the function results read the
+  same on every client of a build), the section, the note, and last each quest's `seen`. The ids always stay.
+  Measured the same day on the maintainer's own probe data: a report of 17,700 characters before the storage report
+  and a real addon list, of which the function results are 7,600 and the samplers 7,000 (TR-6 alone 5,900). The
+  cap is close, and a plain report over it drops the samplers first: the part a turn-in needs most.
 - **As built (0.5.0, §17.16 F1, F2): the Report a problem tab.** The report window is gone; the report is a tab
   along the bottom (`report`, `UI/ReportTab.lua`, `bottomOrder` 950: after Options, before Diagnostics), registered
   by the core so it is there without Diagnostics. Left: an optional one-line note (`What went wrong?`, 200 letters,
@@ -833,7 +854,10 @@ Runs become transparent: the player never has to start one to see a number.
   they carry no item list. Their zone is where the player stood when saving.
 - **Dungeons record themselves** (HC-2a): entering an instance starts a run named after it, leaving stops and saves
   it; under 5 active minutes it leaves nothing. That run is a full one (every counter, item lists). A run the
-  player started is never touched; `/hc run start` inside a dungeon ends the automatic one. Option: "Record dungeon
+  player started and left running is never touched; one left **paused** is set aside (`runs.parked[character]`)
+  while the dungeon records itself and comes back, still paused, when the automatic run closes (2026-12-05: a run
+  paused on 11-14 had kept one character's dungeons out of the Runs tab for three weeks). `/hc run start` inside a
+  dungeon ends the automatic one, unless a paused run waits: then it is refused (that run is still the open one). Option: "Record dungeon
   runs by themselves" (on).
 - **Runs are per character** (`runs.opens[character]`) and carry on across logout like any window: the login
   prompt and its option are gone. "Run" stays the player's word for a record in the Runs tab; the comparison line
@@ -1266,7 +1290,7 @@ nearest it has, never the timer off the timer, and comes back when the board doe
 - **The update** (`boards.v = 5`, per profile): tiles on the timer follow, others keep their scope; presets' timer
   tiles follow.
 - Recent and Trend: unchanged rules (the timer and the session; elsewhere a tile falls back to per hour). No new files.
-- **Known limit:** a reading with only the timer scope (Farmer's "Best drop") can't follow a board off its timer: it
+- **Known limit (lifted by HC-91, §21.2):** a reading with only the timer scope (Farmer's "Best drop") can't follow a board off its timer: it
   keeps reading the board's window, which stays paused while the board is elsewhere.
 
 **Built on this, later:** HC-51 (a tile's calc, §16.9) divides by the board's active time; HC-42's edit handle
@@ -2152,6 +2176,10 @@ call by the user (G3's key). Written before building; "As built" notes follow wh
 - **A3:** the shared frame has `EnableKeyboard` and passes every key on (`SetPropagateKeyboardInput(true)`), except
   Ctrl+K out of combat when the open tab has a search box (`Browser.For(content).searchBox`, or `content.searchBox`
   for the Boards tab): one key kept, passing back on the next frame. `settings.searchKey = false` turns it off.
+  Both keyboard calls are made out of combat only (`hookKeys`): the game blocks them in a fight (BugGrabber,
+  2026-12-06, the window first built in a dungeon fight), so a window built in combat gets them, and its
+  `OnKeyDown`, at `PLAYER_REGEN_ENABLED`. A key kept when a fight starts before the next frame passes on again at
+  `PLAYER_REGEN_DISABLED` (before the game locks frames) or else at the fight's end (`passKeys`).
   Unseen: whether `SetPropagateKeyboardInput` is refused out of combat on Forever.
 - **B1, B2** (`UI/BoardModel.lua`, `UI/Boards.lua`): `M.PAD_HEAD = 2`, `M.HEIGHT.run = 20`; `M.Layout` returns the top
   padding as a third value. Half-width rows keep `kind = "grid"` and carry `cells = { foot, foot }`; `buildRow`
@@ -2188,3 +2216,421 @@ call by the user (G3's key). Written before building; "As built" notes follow wh
 - **D0:** `Widgets.RightMenu(frame, itemsFn)` (OnMouseUp, so a button's OnClick is never touched); status pills,
   column headings, tabs (`Win.TabMenuItems`), tree nodes, Overview rows, the Boards tab's clock buttons, strip and
   footer, the HUD's tabs and Alt+right-click. `Widgets.rightMenus` counts them.
+
+### 17.17 As built (2026-12-04): chat lines
+
+The user: the player should "feel informed and not spammed"; their focus is the HUD's boards, then the window. A
+review of every chat line (about 50 sites, a dozen unasked) found bursts at the worst moments (a login, a reload
+after ticking a pack, every tile placed) and one silent loss (history not saved). All chat output now goes through
+`UI/Slash.lua`; nothing else calls `AddMessage`.
+
+- **Replies and receipts** (`ns.Print`): a command's answer, a click's result or refusal, how to get back what was
+  hidden (a board off the HUD, the minimap button). Never switched off.
+- **The login line** (`ns.LoginNews(text)`): for 2.5 s after a login or a reload, news is gathered into one line.
+  A login leads with the version (Options, Chat, `loginLine`: `full` or `news`); after an update, always
+  "updated to X (from Y)" (`globalSettings.lastVersion`, account-wide); a reload has no head and says nothing without
+  news. Its pieces: packs loaded after a reload (`Packs.FinishPending`), a pack's new trackers (the Explorer no longer
+  opens by itself), a run started by hand and left open, a character with no boards. News after the window is a line
+  of its own.
+- **Unasked lines** (`ns.Notify(kind, ...)`): `important` (storage read-only at load, a refused write when not
+  read-only, the first caught error of a session when there is no `BugGrabber` and `scriptErrors` is off) and `run`
+  (a dungeon's run kept, `HC_RUN_STOPPED` with `src = "instance"`; `chatRuns`). Held until the login line is out, and
+  through combat (`PLAYER_REGEN_ENABLED` flushes).
+- **First-time hints** (`ns.Hint(key, ...)`): once per account (`globalSettings.hints[key]`), unless `chatHints` is
+  off; `ns.ResetHints()` behind Options' **Show hints again**. Keys: `counting` (a tile's tracker switched on, which
+  said itself at every tile before), `historyNow`, `tileOnHud`, `boardMade` (the on-HUD versions only: off the HUD,
+  where the tile or board went is still said every time).
+- **Gone:** the first-use line about history (the tutorial and the Packs tab say it), the Explorer opening at login,
+  the long second sentences of the pack-loaded and no-boards lines.
+- **The chat window** (`chatFrame`, Options, Chat): every line, replies too; the combat log (2) is never offered; a
+  window closed later falls back to the first.
+- **Not built:** records in chat (`HC_NEW_RECORD` has no listener; the tiles should show records first), moving
+  dialogs' validation messages from chat into the dialogs. Tips by tab are queued (HC-82).
+
+### 17.18 As built (2026-12-07, in Problems & Feedback since 2026-12-08): playtest quests
+
+The user: playtests as quests that friends and players pick up, with points and a Hall of supporters; then
+"make it look really cool an easter egg of our addon". Not seen in game yet. **Not a secret** (the user,
+2026-12-08): "it will be a secret for as long as a player hasn't read what they are supposed to read at some point
+anyway". **And no tab of its own** (the user, the same day): "can we make it part of the problems and feedback tab?
+call the player to participate to something more playful and give them the option to tap a button for the quests".
+The first build had a tab that was hidden until `/hc quests` found it (`Windows.Register` took `hidden` and
+`reveal`); that went before anyone saw it.
+
+- **One list, two readers.** `site/data/quests.json` is the list (the feedback site's Quests page draws it).
+  `tools\gen-quests.ps1` writes it to `Core/QuestData.lua` for the game; `-Check` and the site's tests fail when the
+  two disagree. A quest: `id` (`Q-n`, never reused), `category`, `title`, `status` (`soon`, `open`, `retired`),
+  `proof` (where the answer shows: the report, what the player tells us, or both), `rev` (add 1 when the steps
+  change), `minutes`, `needs` (what must be ticked in the Packs tab: `diagnostics`, `traveler`, `farmer`, `stats`),
+  `who`, `why`, `steps`, an optional `stop` line, and optional `trackers` (tracker ids such as `hcfarm:fishing`
+  that must be switched on: a pack's trackers start off). The game's fonts have no menu arrow: the generator writes
+  `>`. `tests/quests_spec.lua` reads quests.json (`tests/helpers/json.lua`) and fails when QuestData.lua says
+  anything else, so no release ships a stale list. `logSince` at the top of quests.json is the first version with
+  the quest log, `""` while no release has it: until then the site's page keeps every word about `/hc quests`
+  hidden (elements of class `log-only`).
+- **The rules** (`Core/Quests.lua`; saved under the account's `global.quests`, one log for every character): at
+  most five quests accepted at once; accepting notes the time and the quest's revision; abandoning drops it;
+  **I sent it** marks it turned in on the player's word (date, version) and it can be accepted again. An id this
+  version doesn't list (a quest newer than the addon) can be accepted from chat. While a quest is accepted the
+  count of each source's fires since is kept (`seen`), across reloads: the sources count from 0 each session, so
+  the tally is folded at `PLAYER_LOGOUT`. Sources that poll are left out of `seen`: one reading four times a
+  second counts time, not things done. `Quests.Missing(id)` names the packs a quest needs that aren't loaded,
+  `Quests.TrackersOff(id)` its trackers that are switched off. Reading the state creates nothing: `global.quests`
+  appears in the saved settings at the first write (accepting a quest). The report takes the
+  stamp through `pcall`: a fault in the quests is logged as a warning and the report is still built.
+- **Two faces of one tab** (`UI/ReportTab.lua`, window `report`). The report's face is the tab as it was, plus
+  **one line and a button** under the site's address: "! Nothing broke? Take a playtest quest..." and **Quests**.
+  Never more than that line: the tab's first job is a player with a problem. The quests' face is the quest log
+  (`UI/Quests.lua`, `QuestLog.Attach(frame)`: a panel, not a window), built the first time it is asked for and
+  drawn over the whole tab, with **Back to the report**. The report's widgets live on a frame of their own
+  (`content.reportFace`) so one face hides while the other shows. The tab comes back on the face it was left on;
+  `/hc report` and **Turn in** ask for the report, `/hc quests` for the quests (`ns.ShowQuests`). While a quest is
+  accepted the line reads "? Turning in Q-9 Saddle up: the report below names it." and the tab's icon is the
+  game's yellow `?` (`Windows.RefreshTabs()` redraws the tabs after a `def.icon` changed), from the login on.
+- **The quest log.** Also from chat: `/hc quests accept Q-n`, `abandon Q-n` and `sent Q-n`. Left: the quests by
+  category, `!` open, `?` accepted, a tick turned in, grey for the ones to come; first of all, a group for
+  accepted quests the categories don't show (one that retired since, one taken by a number this version doesn't
+  know), so each can be read, abandoned or marked as sent.
+  Right, on parchment: the quest's title, who it is for and how long it takes, why, the objectives, the stop line,
+  how we'll know, what it needs (in red when a needed pack isn't loaded or a needed tracker is switched off), the
+  rewards, and when it was accepted or turned in. A retired quest keeps only its number and title in the list: the
+  parchment says it has retired and that a turn-in still counts. **Accept** / **Abandon**, **Turn in** (back to the report), **I sent it**.
+- **Said plainly, where a player reads.** The line in the tab itself; the tab's help and tutorial (a step of its
+  own); the Guide's Problems & Feedback page; the changelog. No chat hint and nothing at login: the line is there
+  every time the tab opens.
+- **Not built:** objectives that tick themselves (the game could tell a flight was taken), quests fetched from the
+  site (addons have no network: a new quest reaches the game with the next version), points in game (they are
+  awarded by hand on the site, after a report is read).
+
+## 18. History by a counter's shape (agreed 2026-12-08, settled 2026-12-10; built 2026-12-10, HC-87)
+
+The user's intent 3, reworded after the test account's saved file was read: **history follows use, and how deep it
+goes depends on each breakdown's shape.** Three decisions (E1 to E3 of the review).
+
+**What was true.** Since 0.4.0 a tile placed turns its tracker on with Daily history, so "history is off by
+default" had stopped being the rule: every tracker that ever had a tile kept days. After 3.5 weeks the test
+account's history took 292 KB of a 669 KB file, and most of it was one thing: **the day grain of long or crossed
+breakdowns** (every item by day, mode by zone by day, every flight route by day). The storage library kept every
+grain for every aggregation set, so the only lever was the whole counter's grains, which would have cost "items
+looted today" to save "Linen Cloth by day".
+
+- **E1. History follows use.** A tile placed turns its tracker's history on, as since 0.4.0. History never makes
+  a counter run by itself.
+- **E2. The mechanism: grains per aggregation set**, in LibGranaryDB r6 (`Supports("setGrains")`): a set may keep
+  only some of its counter's grains. Writes skip the rest; a query for a grain a set doesn't keep fails like a
+  query for a set that was never declared, unless a bigger set keeps that grain.
+- **E3. The default, derived by the engine from the definition when the preset is Daily:**
+
+  | Kept by day (the player's days, 90 by default) | Kept by week, month, year and lifetime (no day) |
+  |---|---|
+  | the grand total | a set with a **big** dimension: a cap above `ODO_MEMBER_CAP` (500) |
+  | a set of one small dimension | a **crossed** set: more than one dimension |
+  | every set of a stock | |
+
+  "Big" is the engine's own line between small and big dimensions (the one the odometers already use), with no
+  second threshold. Only day goes: a week is one bucket a week and a year one a year, so they stay. Today that
+  means Farmer's `{item}` (cap 4096), `{category, zone}` and `{fish, zone}`, and Traveler's `{mode, zone}` and
+  `{from, to}`. Farmer's `{fish}` (200) and Traveler's `{zone}` (400), `{from}` and `{to}` (300) keep days, with
+  every cap-64 set.
+- **Lifetime** keeps one grain for every set, as before. **Detailed** (hours, and every set by day) stays the
+  player's choice per tracker: nothing is derived there.
+- **A pack may say otherwise per set**, in the library's own form:
+  `aggregations = { {}, { "zone" }, { "item", grains = { "day", "week", "month", "year", "lifetime" } } }`.
+  A set's own grains hold at every preset, limited to what the preset keeps (as a counter's own `grains` are);
+  `"week"` stands for whichever week the player counts by. If none of them is kept at a preset, the set keeps
+  that preset's coarsest grain.
+
+**What a player loses:** a member tile over one of those sets, on **today** only: "Linen Cloth looted today", a
+fish in one zone today, one route today. The tile reads **"kept by week"**, greyed, and its Scope menu greys
+today with the same words; "this week" and longer, the board's timer and the session count as before. The total
+("Items looted today") and short breakdowns (by quality, by zone) are untouched.
+
+**Not "needs history".** "Needs history" means the tracker's history is off or lower than the scope asks, and one
+click turns it on. "Kept by week" means history is on and this list keeps no days: there is nothing to turn on
+but Detailed. Two states, told apart before the query is sent (`ns.DimServes`): `"needs history"` and
+`"coarser"`, the second with the finest grain the set keeps (`HC:Reading`'s fifth return).
+
+**Days already saved** for those sets are not deleted (every registration says `removed = "keep"`). They sit in
+their day chunks, and retention drops whole day chunks, so they leave within the player's days. The saving grows
+over that time instead of arriving at once.
+
+### 18.1 As built (2026-12-10)
+
+- `Core/Registry.lua`: a counter keeps its sets (`c.sets`: dimensions, `big`, the pack's own grains). Storage is
+  handed the plain lists plus, per registration, the grains each set keeps. `RegisterCounter` checks a set's
+  `grains` at the call (a non-empty array of grain names). The registration's shape string carries the sets'
+  grains, so a preset change or the player's week choice re-registers the counter in the session.
+- `Core/Trackers.lua`: `ns.SetShape(counter, level, grains)` is the rule above; `ns.DimServes(counter, dim,
+  grain)` answers "is this dimension kept this fine?" without a query; `ns.TrackerKeeps(id)` lists a tracker's
+  sets under the finest grain each keeps.
+- **Only with r6 running** (`GDB:Supports("setGrains")`): with an older copy of the library loaded by another
+  addon, every set keeps every grain, as before. `HC:Supports("setGrains")` says which.
+- `Core/Readings.lua`: `rawMember` returns `"coarser"` and the grain; `ns.ScopeGap(reading, scope, arg)` gives
+  the same answer to menus and lists before anything is read; the text is "kept by week" (`ns.KeptText`).
+- **Where it is said:** the tile ("kept by week", grey); the tile's Scope menu ("today (kept by week)", with a
+  tooltip, and no offer to turn history on); Alt+click and the Explorer's tile details (a Note line); the
+  Explorer's Trackers detail, one grey line under the size ("By day: totals, quality, category, zone. By week:
+  item, category + zone."), shown when some set keeps less than its counter; a reading's periods there and under
+  Readings (a starred period, with what the list is kept by); the History tooltip for Daily and Detailed; the
+  Guide's Concepts and "Trackers and history" pages.
+- **Tests:** `tests/shape_spec.lua` (the rule at each preset, stocks, a pack's own grains, the reset week, an
+  older library, the tile's state and menu, a change of preset in the session, data written before the change).
+- **Not built:** a facet for "history kept" in the Explorer (HC-97); Character Stats over time (E4: later).
+  Stocks with a time of observation keeping no history: built with HC-85 (§19.1).
+
+## 19. Engine pieces, no migration (ontology step 2, agreed 2026-12-08; built 2026-12-11, HC-85 to HC-90, HC-95)
+
+Six small pieces from the ontology review (`ontology-2026-12-08` in the notes, decisions D4, D5, V1 to V4, O1,
+O2), built in the review's order: HC-95 before HC-88, so a refusal and a mark live in one place. None needs a
+migration: the new fields on odometers and windows are written from now on and read as absent before.
+
+### 19.1 A stock's time of observation (HC-85, D4)
+
+A stock's odometer keeps **when it was last observed**: `o.lt` beside `o.l`, and per member `o.lbt[dim][key]`.
+`HC:ObservedAt(counterId[, dim, member])` returns that time (UTC epoch seconds), nil if never observed or observed only before this was kept.
+
+A pack's per-character **fact** (a ready time, an expiry, the level a cooldown comes back) is a stock registered
+with `fact = true`: its odometer is the fact and its time, and storage keeps **no history** of it (day rows of a
+deadline mean nothing), unless the pack names the counter's own `grains`. `fact` on a flow is a misuse. A
+countdown is a ticking reading (§19.3) whose `compute` reads the fact and the clock. The pack's own store stays
+for lists and sets only. The "as of" mark (§19.6) reads this time.
+
+### 19.2 Account tiles get recent and trend (HC-86, D5)
+
+`recent` and `trend` are no longer refused for the whole account (R3 lifted). An account board window keeps its
+recent state like a character's: `foldWindow` folds account windows too, so the rate carries across logins on
+the same board and across characters (it decays only on active time, so the hours between logins cost
+nothing). A flow's best on account board windows was already kept (a test says so).
+
+### 19.3 Ticking readings (HC-90, V4)
+
+A reading may declare `ticks = true`: its value moves with the clock alone (a countdown, `deadline - now`). A
+shown board with a shown, on tile of such a reading redraws at least **once a second** (`BoardModel.TickRate`:
+otherwise 0.5 s while its clock runs and 5 s when stopped). A hidden board never ticks. Nothing in the engine
+uses it yet: Countdowns is its first user.
+
+### 19.4 A member as a reading's value (HC-89, V3)
+
+There are no text values. A reading may declare `value = "member"`: its `compute` returns a **member key** of a
+dimension (Traveler's `mode`: "swim"), and its text is `memberLabel(key)` (else the key as is). Such a reading
+takes `total` only (R1) and draws as a plain number only (R13): nothing fills, no target, no per hour. It needs a
+`compute`; `calcs`, `per`, `target`, `best`, `minus` and a parameter are misuses. It is not in a pack's reading
+order (no "a member" row in lists of numbers). "Ready", "Missing" and "Locked" are availability or the ends of a
+number, not values. No pack declares one yet (Traveler's "Moving now", TR-24, will).
+
+### 19.5 One table of what combines with what (HC-95, O1, O2)
+
+`Core/Rules.lua` holds **every rule between a tile's axes** in one table, `ns.RULES`, with the review's ids
+(ontology §10.1): each rule names the axes it binds, a check, a reason key, the words a menu shows, whether it is
+real or a debt, and a note. `ns.Fits(q, axis)` answers "may this combination be?" with the reason and the rule;
+`HC:Reading`, the tile's Scope, Calc and Display menus and the displays all ask it. **Every no carries its
+words**: the tile menu greys a refused choice and says why ("needs the board's timer or session", "not for
+another character", "kept by week"), as "needs history" already did.
+
+- **Rules between axes live in the table:** R0 (a reading's own scopes), R1 (a level, a best, a member value:
+  total only), R2 (rates need a clock: the board's timer, the run, the session), R4, R5, R6 (another character:
+  no window with a clock), R7 (no lowest or highest of an account stock), R8 (history: needs it, or kept by a
+  coarser grain), R15 (a tile on one board).
+- **What a display can draw is the display's own declaration**, read from `ns.displaySpecs` (the board model's
+  `DISPLAYS` until HC-94 makes them registered displays): R9 (calcs), R10 (needs a target), R11 (sizes), R12
+  (what fits), R13 (value kinds: `values`), R14 (`secretSafe`: the game's secret value passes as is).
+- **Debts lifted (O2):** R3 by HC-86; R4 for **one zone** (its rate counts the zone's own active time, so
+  "Gold looted per hour in Elwynn, lately" is honest) and for **a set of members** (the sum of each member's
+  rate); R9's bar now takes `recent`, like the gauge. Still refused: a set of zones (each zone's time would need
+  weighing apart). R5 and R11 stay debts, lifted when a tile or a preset asks. R16 (`toTarget`) came with HC-96 (§20).
+
+### 19.6 A value's quality (HC-88, V1, V2)
+
+**value + availability + quality.** `HC:Reading(id, scope, { quality = true })` returns a sixth value: the marks
+that come **with** a value, each with its reason (a table, reused when one is passed). The five before it are
+unchanged, so nothing that reads five breaks; availability stays `state` (and `stale` stays in it too, for those
+readers).
+
+| Mark | When | HUD | Alt+click |
+|---|---|---|---|
+| `settling` | a rate still swinging (as `settled`) | grey, as before | as before |
+| `stale` | the pack's word (in combat) | grey with the word, as before | as before |
+| `estimate` | the counter's `accuracy = "estimate"`, or some writes were estimated | "~" before the number | "About 12% of it is estimated", or why |
+| `late` | a member counted from a time after the period began | "since 14:02", as before | as before |
+| `partial` | an account value some known character is not in | — | "Characters without history for this period are not in it." |
+| `asOf` | this character's stock from an earlier login (§19.1) | "as of 2 h ago" after the label | "As of 2 h ago (14:02): read at an earlier login, not since." |
+
+**Estimates come from both ends (V2).** A counter's `accuracy` marks every value of it. A **write** can be marked:
+`HC:EmitEstimate(id, v, ...)` is `HC:Emit` whose amount is an estimate, and the odometer keeps the estimated part
+beside the sum (`o.e`), so a window knows its whole counter's share exactly ("12% estimated"). A member or a set
+says "estimated in part" without a share. Storage periods carry only the counter's accuracy. **The first user:**
+Traveler's distance and time inside dungeons, where the map gives no position (it was declared `exact` and
+estimated anyway).
+
+`feasibility` (degraded, unverified) shows in the Explorer's reading details ("Quality") and as an Alt+click line;
+the Explorer's reading rows carry "~" for an estimate and "(degraded)" for a counter counted with known gaps.
+"Unverified" stays in the details only: most declared counters are still unverified, so a badge would be noise.
+
+The game's fonts have no "≈" (it is not Latin-1): the HUD and the Explorer write "~".
+
+### 19.7 As built (2026-12-11)
+
+- `Core/Registry.lua`: `fact`, `o.lt`, `o.lbt`, `HC:ObservedAt`, `HC:EmitEstimate`, `o.e`.
+- `Core/Odometer.lua`: account windows fold; a zone member's recent uses the zone's active time; windows carry
+  `est` (`Win.Total(w, id, "est")`).
+- `Core/Readings.lua`: `ticks`, `value = "member"`, `memberLabel`, `ns.CLOCK_SCOPES`, `ns.CalcFits` over
+  `ns.Fits`, the quality section (`ns.Quality`, `ns.WindowLate`, `ns.AgoText`), `HC:Reading`'s `quality` option,
+  `ns.ReadingOver`'s quality table.
+- `Core/Rules.lua` (new, after `Core/Readings.lua` in the TOC: a full client restart picks it up).
+- `UI/BoardModel.lua`: `TickRate`, `CalcChoices` and `ScopeChoices` with each choice's words, `DisplayFits`,
+  `SecretSafe`, `TileValue` with quality, `QualityMarks`, Explain's quality lines.
+- `UI/Boards.lua`, `UI/Explorer.lua`: the presenters above.
+- `HC:Supports`: `facts`, `ticks`, `memberValues`, `quality`.
+- **Tests:** `tests/facts_spec.lua`, `ticks_spec.lua`, `members_spec.lua`, `rules_spec.lua`, `quality_spec.lua`;
+  account, recent, trend, merges and sets specs follow the lifted debts; Traveler's spec checks a dungeon's "~".
+- **Not built:** a pack's member value (TR-24's "Moving now"); a countdown (Countdowns' first milestone);
+  the notifications (HC-72). (`change`, the pace dial and `toTarget`: HC-96, §20.)
+
+## 20. Three new combinations (ontology step 3, agreed 2026-12-08; built 2026-12-11, HC-96)
+
+The ontology review's O3 (`ontology-2026-12-08` §10 in the notes): what a player can't pick today and should.
+Each is a choice on an axis a tile already has (Show as, Display), never a new reading, and each refusal is a rule
+in `Core/Rules.lua` (§19.5) with its words.
+
+### 20.1 The calc `change` (R1)
+
+A whole stock's level now minus its level when the scope began: "Gold owned: +12g this session". Signed in its
+text, "+" for up, "-" for down, 0 plain. Over a window (`run`, `session`, the board's timer) it is the window's
+last level less its start level. A stock first observed after the window opened starts there (`Odometer.extend`
+sets the start). Over a calendar period it is the period's last less its **first**: storage gains the measure
+`first` on every stock (added by `buildCounter`, a compatible re-registration: no migration, and a period's change
+counts from the first write after this version).
+
+- **Refused, with words (R1, R2, R7):** over `now` ("needs a period"); on a flow, whose total already is its
+  change; on one member of a stock (our windows keep no member's start); for the whole account, "no change for the
+  account" (the account's level over a window is whoever plays). R7 also refuses any whole-account stock over a
+  clock scope now that Gold owned has windows: "not for the account here".
+- **Gold owned** gains `run` and `session` scopes for it. A new Gold owned tile still starts on `today`, not the
+  board's timer (a paused timer would hold the level), and no stock joins the run list: a stock's total over a
+  window is its level, not a run's number.
+- **Displays:** a number only (R9). The tile's target, if any, is read as a level.
+
+### 20.2 Trend on a gauge: the pace dial (R9, R10)
+
+The gauge takes `trend` and draws it as a **pace dial**: the dots light from the centre ("on pace", always
+marked) to the needle, green to the right when faster, red to the left when slower, in the trend's colours.
+Within ±10% (the trend's flat band) the needle stays at the centre, neutral. The ends are ±100%
+(`BoardModel.PACE_SPAN`): twice the pace or nothing at all. Its value line reads as the trend's ("13% faster").
+
+- **No target (R10):** a display declares the calcs it draws without one, `targetFree = { trend = true }` on the
+  gauge; R10 asks it. `M.NeedsTarget(tile, display, calc)` replaces the board model's `NEEDS_TARGET`.
+- **Not settled:** no needle, as the trend has no value until recent and per hour are both settled.
+- **The bar** still takes no trend (a bar fills toward something; a signed percent has nothing to fill).
+
+### 20.3 The calc `toTarget` (R16; Countdowns' C1, in the engine)
+
+How long until the value reaches a target: what is left ÷ the rate, shown as a duration ("level 42 in 1:50:00").
+Two calcs, so today's "Time to level (current pace)" stays a choice: **`toTarget`** at the scope's average pace
+(per hour), **`toTargetRecent`** at the pace now (recent; only where recent is allowed).
+
+- **The target:** the tile's own (`HC:Reading`'s `opts.target`, in the reading's own units), else the reading's
+  natural one. A reading names where it is going with **`toward`**: XP gained moves toward XP this level's next
+  level, so its gap is that reading's target less its value, read over its own first scope with the same member.
+  Without `toward`, the reading's own `target`. With neither, **R16** refuses it: "needs a target". The account has
+  no natural target (whose level?); a tile's own target still serves it.
+- **A stock** counts down by its change over the scope ÷ the active time ("Gold owned: 200g in 3 h").
+- **No value** while the pace is young (`settled` false, and HC-88's `settling` mark: the tile greys), or at no
+  pace or a pace away from the target (`settled` true: the Alt+click says "at this pace it isn't getting any
+  closer"). At or past the target: 0, "reached". The target is taken as ascending.
+- **Displays:** a number only. Alt+click explains it: what is left, at what pace, and the time.
+
+**Basics' Time to level** is XP gained with `toTarget` (`toward = "hc:xplevel"`, titles "Time to level" and "Time
+to level (current pace)"). The old id `hc:ttl` stays, as an alias with a **`calcMap`** (`total` → `toTarget`,
+`recent` → `toTargetRecent`): to a caller it is still the reading it was, with calcs `total` and `recent` only,
+read and titled as XP gained's mapped calcs. Saved tiles and preset tiles on it fold into XP gained with the
+mapped calc. It leaves the catalog: Time to level is now found as XP gained's Show as.
+
+### 20.4 Choices made in the build (not in the review)
+
+- Two calc keys (`toTarget`, `toTargetRecent`) rather than one calc with a pace option: the calc axis is the only
+  place a tile keeps "which number", and today's "current pace" had to stay.
+- Every flow lists `toTarget` and `toTargetRecent`, refused with words where it has no target; a whole stock lists
+  `change` and `toTarget`. A pack's flow with a `target` of its own gets a natural one with no change; one whose
+  target lives on another reading needs `toward` (Farmer's "%s rep" toward "Standing progress: %s" would be "time to
+  the next standing": a Farmer change, not made here).
+- The target is ascending: a value past it reads "reached", a falling pace has no time. A descending target (gold
+  down to a floor) waits for a reading that asks.
+- A tile's own target for `change` and `toTarget` is typed and shown as the reading's total ("Target: 200g").
+- `HC:Supports("change")`, `"paceDial"`, `"toTarget"`.
+
+### 20.5 As built (2026-12-11)
+
+- `Core/Readings.lua`: `change`, `toTarget`, `toTargetRecent` in `ns.CALC_ORDER`; `ns.IsStockReading`; stock calcs;
+  `toward`, `changeTitle`, `toTargetTitle`, `toTargetRecentTitle`; `calcMap` on aliases; `stockChange`,
+  `ns.NaturalTarget`, the `target` option of `HC:Reading` and `ns.ReadingOver`; the `settling` mark for a value
+  that waits on its pace.
+- `Core/Rules.lua`: R1, R2, R7, R9, R10 follow; R16 added.
+- `Core/Registry.lua`: `first` on every stock. `Core/Odometer.lua`: a window's start for a stock first seen late.
+- `Basics/Basics.lua`: Gold owned's scopes; XP gained's `toward` and titles; `hc:ttl` an alias.
+- `UI/BoardModel.lua`: `CALC_NAME`, the displays' calcs and `targetFree`, `NeedsTarget`, `PaceDial`, `PaceDots`,
+  `OwnTarget`, `TargetGap`, Explain's lines. `UI/Boards.lua`: the pace dial's drawing, the Show as tips, the
+  target item. `UI/Guide.lua`, `UI/Explorer.lua`: the words. No new file: a `/reload` picks it up.
+- **Tests:** `tests/newcalcs_spec.lua`; calc, recent, trend, rules and boards specs follow; Farmer's spec lists
+  the new calcs.
+- **Not built:** Farmer's "time to the next standing" (`toward` on "%s rep"); a descending target; `change` for
+  one member of a stock.
+
+## 21. `timer` and `run`, scopes by kind (ontology step 4, agreed 2026-12-08; built 2026-12-12, HC-91)
+
+The ontology review's S1 and S2 (`ontology-2026-12-08` §8 in the notes): one token meant two windows, and a reading's
+scopes named windows where they meant kinds.
+
+### 21.1 The two meanings of `run` (S1)
+
+- **`timer`** is a board's own window, "the board's timer" (§16.8): on a tile (`tile.scope`) and as the board's scope
+  (`board.scope` nil, as before; `BoardModel.BoardScope` answers `"timer"`). Only a tile reads it, through its board:
+  `ns.ReadingOver` hands the window over. `HC:Reading(id, "timer")` has no board's window: no value, the state
+  `"notimer"`.
+- **`run`** is the character's open run everywhere: `HC:Reading(id, "run")` (unchanged), and now a tile and a whole
+  board. **New:** a board on the run (its menu, Scope) shows each run as it goes, a dungeon's that starts by itself
+  at the door or one started by hand. Its header names the run (the dungeon's own name) and shows the run's clock;
+  between runs it says "no run open" and its tiles a dash (the state `"norun"`). No Pause, Reset or Save as run there:
+  the run is the run's (`/hc run`, the Stints tab), and the board makes no window of its own. A tile on the run
+  compares itself with past runs in the zone like a timer tile ("vs your average here"); Alt+click names the run.
+- **The update** (`boards.v = 9`, per character at its store's first use; `settings.boardPresets.v = 2` for the
+  player's own presets): every tile on `"run"` reads `"timer"`, a board's scope `"run"` (never saved, but read so)
+  is the timer again. Values don't change. A board copied from another character's store still at v8 (not logged in
+  since) is read the same way when copied (`tileSpecs`); that store itself waits for its own character.
+- **Pack presets:** a tile's `scope = "run"` is read as `"timer"`, and no scope is the timer too, so every preset
+  keeps working. A preset can't name the open run; a board made from it can follow the run by its menu.
+- The scope lists: the board's (`BOARD_SCOPES`) is the timer, the run, the session, then the calendar; a tile's is
+  its reading's, with the timer left out off the board's timer (HC-55, unchanged).
+
+### 21.2 A reading's scopes are kinds (S2)
+
+- `run`, `session` or `timer` in a reading's `scopes` admits **every window of ours with a clock**: the board's timer,
+  the open run and the session (`ns.CLOCK_ORDER`; HC-92's fight joins them). The registered list is expanded, so the
+  tile menus, the rules and the Explorer's periods see all three. `HC:GetReading(id).scopes` lists what `HC:Reading`
+  reads (no `timer`); `HC:Reading(id)` with no scope reads the first of those (`r.readScope`: the run, as before).
+- **Every such window keeps the same things:** the base with small dimensions' members (all three did), the recent
+  state (all three did), the **best single value per counter** (the session now too: `w.max`, kept by the emit path
+  beside the board windows'; the open run keeps its in its tallies) and the **late** mark for a big dimension's
+  member first kept after the period began (the session now too, as the board windows). So Farmer's "Best drop"
+  follows a board on the session, and §16.8's known limit goes. Cost: one small table per counter with `runLive.max`
+  in the session.
+- A `best` reading lists clock scopes only (was: the run only).
+- The rules (`Core/Rules.lua`): R0 reads the expanded set; R2's words are "needs the timer, the run or the session";
+  R5 to R7 ask `ns.CLOCK_SCOPES`, which now holds the three. No new refusal was needed: the timer off a board's timer
+  stays hidden from a tile's Scope list, not greyed (HC-55's call).
+
+### 21.3 As built (2026-12-12)
+
+- `Core/Readings.lua`: `CLOCK_SCOPES` (timer, run, session), `CLOCK_ORDER`, `SCOPE_ORDER` with `timer`; `ns.ClockWindow`
+  (one window per clock scope, with `"notimer"` and `"norun"`); the scopes' expansion and `readScope`; the best and
+  recent branches over any clock window; `ns.ReadingOver` reads `timer`; the public copy's `scopes`.
+- `Core/Runs.lua`: the session keeps a best per counter (`keepBest`). `Core/Odometer.lua`: late marks on the session.
+- `Core/Rules.lua`: R0's note, R2's words. `Core/API.lua`: `HC:Supports("scopeKinds")`.
+- `UI/BoardModel.lua`: v9 and `M.TimerScopes`; the presets' v2; `timer` wherever the board's window was `run`;
+  `BoardClock`'s `"run"`; `SCOPE_WORD`; Explain's period for the run. `UI/Boards.lua`: the header and strip on the
+  run (`Boards.RunWord`), the scope menus' words and tips. `UI/BoardsTab.lua`, `UI/Explorer.lua`: the timer's word.
+  `UI/Guide.lua`: the run as a period, a board on the run, R2's words. The tutorial needed nothing: it names no scope.
+  No new file: a `/reload` picks it up.
+- **Tests:** `tests/scopes_spec.lua` (the update from a v8 store, copies from an older store, pack presets, a board on
+  the run, `HC:Reading`'s `run` and `timer`, kinds, the session's best and late mark); boards, calc, load, measures,
+  params, readings, rules, trend and windows specs follow the new names.
+- **Not built:** the fight scope (HC-92, with Abilities); a pack preset naming the open run.

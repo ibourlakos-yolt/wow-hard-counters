@@ -1,6 +1,6 @@
 # The questionnaire behind "Tell us how it feels" (site/index.html). GitHub uses it for the Discussions category
 # whose slug is "feedback": create that category (format: Open-ended discussion) when Discussions is turned on.
-title: "Feedback: "
+title: "Feedback on Hard Counters"
 labels: ["feedback"]
 body:
   - type: markdown

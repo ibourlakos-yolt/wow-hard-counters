@@ -90,29 +90,31 @@ describe("the trend calc (HC-53)", function()
     assert.is_false(settled)
   end)
 
-  it("is kept where recent is: not over a calendar period, the account, a stock", function()
+  it("is kept where recent is: not over a calendar period or a stock; the account too (HC-86)", function()
     local env = boot()
     local HC = env.HC
     HC:SetTrackerHistory("hc:goldph", "daily")
     assert.are.equal("calc", select(4, HC:Reading("hc:gold", "today", T)))
-    assert.are.equal("calc", select(4, HC:Reading("hc:gold", "session", { calc = "trend", who = "account" })))
+    assert.is_nil(select(4, HC:Reading("hc:gold", "session", { calc = "trend", who = "account" })))
     assert.are.equal("calc", select(4, HC:Reading("hc:owned", "now", T)))
     assert.are.equal("calc", select(4, HC:Reading("hc:ttl", "session", T)))      -- its calcs are total and recent
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hc:gold").calcs)
   end)
 end)
 
 describe("trend on a board (HC-53)", function()
-  it("is a number tile of its own: only Number takes it", function()
+  it("is a number tile of its own, or a gauge's pace dial (HC-96); a bar takes no trend", function()
     local env = boot()
     local M = env.M
     local b = M.Create(nil, { name = "B", shown = true })
     local t = M.AddReading(b, "hc:gold", { calc = "trend" })
     assert.are.equal("trend", t.calc)
     assert.are.equal("Gold/h trend", M.TileTitle(t))
-    M.SetTarget(t, "1")
     M.SetDisplay(t, "gauge")
-    assert.are.equal("perHour", t.calc)                           -- a gauge takes no trend
+    assert.are.equal("trend", t.calc)                             -- (HC-96) the pace dial
+    M.SetTarget(t, "1")
+    M.SetDisplay(t, "bar")
+    assert.are.equal("perHour", t.calc)                           -- a bar takes no trend
     local ok, why
     for _, c in ipairs(M.CalcChoices(t)) do if c.calc == "trend" then ok, why = c.ok, c.why end end
     assert.are.same({ false, "display" }, { ok, why })
@@ -187,11 +189,13 @@ describe("the trend badge on screen (HC-53)", function()
 end)
 
 describe("trend against past runs", function()
-  local function pastRuns(env, HC)
+  -- secs: each run's length (an hour unless given). A run counts toward the average from ns.RATE_SETTLE (300 s);
+  -- with the UI loaded, a board's 0.5 s ticker fires through every simulated second, so the UI test keeps it short.
+  local function pastRuns(env, HC, secs)
     for i = 1, 3 do
       HC:StartRun("R" .. i)
       HC:Emit("hc:money.in", i * 1000, "none", 1429)
-      env:advance(3600)
+      env:advance(secs or 3600)
       HC:StopRun()
     end
   end
@@ -211,11 +215,11 @@ describe("trend against past runs", function()
     UI.with(function(ctx)
       local HC, ns, env = ctx.HC, ctx.hc, ctx.env
       local M, B = ns.BoardModel, ns.Boards
-      pastRuns(env, HC)
+      pastRuns(env, HC, 600)
       ns.currentZone = 1429
       local b = M.Create(nil, { name = "Pocket", shown = true })
       local t = M.AddReading(b, "hc:gold", { calc = "perHour", size = "large" })
-      t.scope = "run"
+      t.scope = "timer"
       t.extras = { sparkline = true, vsUsual = true }          -- as the user's Pocket board had them
       B.Refresh(b.id, true)
       for _ = 1, 20 do env:advance(60); HC:Emit("hc:money.in", 100, "none", 1429) end

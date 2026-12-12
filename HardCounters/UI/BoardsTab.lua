@@ -356,7 +356,7 @@ end
 
 local function scopeWord(tile)
   local s = tile.scope
-  if s == "run" then return L["board timer"] end
+  if s == "timer" then return L["board timer"] end
   return s and L[s] or ""
 end
 
@@ -366,7 +366,7 @@ local function fill(c, e, dashed, w)
   c.label:SetText(BM.TileLabel(e.tile, e.board))
   local ok, v, text, settled, state = pcall(BM.TileValue, e.tile, e.board)
   if not ok then text, settled = "?", false end
-  if ok and BM.NEEDS_TARGET[BM.TileDisplay(e.tile)] and BM.TileTarget(e.tile) then
+  if ok and BM.NeedsTarget(e.tile) and BM.TileTarget(e.tile) then
     local okP, _, ptext = pcall(BM.Progress, e.tile, e.board)
     if okP and ptext then text = ptext end
   end

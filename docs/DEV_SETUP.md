@@ -65,23 +65,29 @@ sudo luarocks install busted && sudo luarocks install luacheck
 
 ## Everyday commands
 
-Run them from any Windows terminal, or let Claude Code run them through `wsl -e`.
+Run them from any Windows terminal (`powershell -ExecutionPolicy Bypass -File <script>` where scripts are refused):
+`tools\test.ps1 [busted args]` and `tools\lint.ps1` in each repo and in each `packs\<Pack>\`, plus LibGranaryDB's
+`tools\bench.ps1`.
 
-```bash
-wsl -e bash -lc "cd /mnt/c/Users/<you>/Documents/Projects/HardCountersSuite/LibGranaryDB && busted"
-```
-```bash
-wsl -e bash -lc "cd /mnt/c/Users/<you>/Documents/Projects/HardCountersSuite/LibGranaryDB && luacheck ."
-```
+**They run in a copy on WSL's own disk** (`tools/mirror.sh`, added 2026-12-03). Each run first copies the checkout
+(and the sibling `..\LibGranaryDB`) to `/tmp/hc-mirror/` with `rsync`, then runs busted or luacheck there. Files read
+across `/mnt/c` come through the Windows file bridge: a typical spec took 15-20 s there and about 1 s in the copy.
+The copy is one-way: edit, commit and play from the Windows checkout; anything changed in `/tmp/hc-mirror` is
+overwritten by the next run. WSL empties `/tmp` at every start, so the first run after a start copies everything
+(about 5 s), and later runs only what changed (about 1 s). Error messages name repo-relative paths
+(`tests/x_spec.lua:42`), the same files as on Windows.
 
-Each repo gets wrapper scripts under `tools/` so nobody has to remember these. LibGranaryDB has them already: `tools\test.ps1`, `lint.ps1`, `bench.ps1`, `link.ps1`, `link-sv.ps1`, `package.ps1`, `decode-report.ps1`.
+WSL shuts itself down a short while after its last command; nothing in `tools\` keeps it running or stops it. An
+open WSL terminal or a VS Code window connected to WSL keeps it up.
 
 ## Consequences
 
 - **The same as the mainstream setup** (VS Code, Ketho's extension, luacheck, BugSack, `/reload`), so community advice applies directly.
 - **The one deliberate difference is real unit tests for LibGranaryDB.** It's pure logic (rollups, calendars, migrations, export) where bugs silently corrupt months of data, and it's fully testable outside the game.
 - **HardCounters and the packs are developed mostly the usual way** (`/reload`, BugSack, screenshots). Their capture and UI code can't be meaningfully tested offline, so expect little offline coverage there: unit tests for pure helpers only, in-game checklists for the rest.
-- **Reading files across `/mnt/c` is slower than native Linux**, but fine for repos this size.
+- **Reading files across `/mnt/c` is slower than native Linux**, but fine for repos this size. *Revised
+  2026-12-03:* not fine any more. The engine suite reached 5-9 minutes, mostly in file reads; the test scripts now
+  run in a copy on WSL's disk (see Everyday commands). The repos themselves stay on Windows, for the junctions.
 - **If GitHub is added later:** move lint and tests into GitHub Actions (the ecosystem norm), and WSL remains the local mirror.
   **Done 2026-11-20:** `.github/workflows/ci.yml` runs the same busted and luacheck on an Ubuntu 22.04 runner (lua5.1
   from apt, the busted and luacheck versions used here) for the engine and each pack, and builds the release zip on

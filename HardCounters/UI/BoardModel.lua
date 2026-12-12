@@ -1,7 +1,7 @@
 -- Boards, the model (TRACKERS_AND_BOARDS §6, HC-18): data and decisions only, no frames (UI/Boards.lua draws).
 -- A board is a vertical stack of tiles the player builds; it replaces the run panel and the live number.
 --
---   charSettings.boards = { list = { <board>, ... }, nextId = n, seeded = true, runBoard = true, v = 7,
+--   charSettings.boards = { list = { <board>, ... }, nextId = n, seeded = true, runBoard = true, v = 9,
 --                       tiles = { [tileId] = <reading tile> }, tileOrder = { tileId, ... }, nextTile = n }
 -- Since v6 (HC-67, DESIGN §17.4) every reading tile lives in the collection (`tiles`) with an `id` (v7, HC-73: the
 -- Overview tab groups tiles by their board, so they carry no section any more); a board's `tiles` list holds
@@ -9,15 +9,18 @@
 -- are the board's), plus its label and splits rows as before. At run time a placement reads and writes through to its
 -- tile (see "The tile collection" below), so everything here reads `tile.scope` as it always did.
 --   board = { id, name, preset, shown, mini, pos, scale, width, wid = n (its window, HC-41),
---             scope = nil (the board's timer) | "session" | "today" | ... (HC-55), held = true (its timer paused
---             because the board left it),
+--             scope = nil (the board's timer, `timer`) | "run" (the open run, HC-91) | "session" | "today" | ...
+--             (HC-55), held = true (its timer paused because the board left it),
 --             show = { combat = "show"|"fade"|"hide", instance = "show"|"hide", runOnly = bool, mouseoverFade = bool },
---             tiles = { { kind = "reading", reading = id, scope = "run", follow = true, display = "number",
+--             tiles = { { kind = "reading", reading = id, scope = "timer", follow = true, display = "number",
 --                         size = "large", extras = { sparkline = true, vsUsual = true } }, ... } }
 --
 -- A scope for the board (DESIGN §16.8, HC-55): a tile with `follow` takes the board's scope and moves with it; one
 -- without keeps its own. `tile.scope` is always the scope the tile reads (a following tile's is kept in step), so
 -- everything that reads a tile's scope reads it as before.
+--
+-- (HC-91, v9) The board's own window is the scope `timer` ("run" until then); `run` is the character's open run, on
+-- a tile and on a board alike: a board on the run shows each run as it goes (a dungeon's, by itself).
 --
 -- Tile kinds: reading, splits (the last split against the one before), label. The control row (state, name, clock,
 -- Pause, Reset) is no tile since HC-41: it is drawn by itself on a full board with a tile on the board's timer.
@@ -37,6 +40,9 @@ local format, floor, abs = string.format, math.floor, math.abs
 local M = {}
 ns.BoardModel = M
 
+--- The calcs' words (Show as), one table for the tile menu, the Explorer and the Guide's lists (HC-96 added Change).
+M.CALC_NAME = { total = "Total", change = "Change", perHour = "Per hour", recent = "Recent", trend = "Trend",
+  toTarget = "Time to target", toTargetRecent = "Time to target, pace now" }
 --- Displays, in menu order, with the sizes each draws and the calcs it accepts (DESIGN §16.9's table).
 M.DISPLAY_ORDER = { "number", "bar", "gauge", "odometer", "mix" }
 -- (HC-63) odometer: rolling digit wheels for a total, for counts and distances; mix: one bar split into a part per
@@ -48,21 +54,49 @@ local function smallEnum(r)
   for _, d in ipairs(c and c.bigDims or {}) do if d == r.param.dim then return false end end
   return true
 end
+-- (HC-95) each display's own declaration, read by the engine's rules (Core/Rules.lua R9 to R14): `calcs` it takes,
+-- `sizes` it draws, `needsTarget`, `fits(reading)`, `values` (value kinds: a member value, HC-89, only on a number),
+-- `secretSafe` (may be handed the game's secret value as is, CS-9). HC-94 makes these registered displays.
 M.DISPLAYS = {
-  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" }, calcs = { total = true, perHour = true, recent = true, trend = true } },
-  bar = { sizes = { "line" }, calcs = { total = true, perHour = true }, needsTarget = true },
-  gauge = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
+  number = { sizes = { "large", "largeHalf", "half", "line", "lineHalf" },
+    calcs = { total = true, change = true, perHour = true, recent = true, trend = true, toTarget = true, toTargetRecent = true },
+    values = { number = true, member = true }, secretSafe = true },
+  -- (HC-95) the bar takes recent, as the gauge does (R9's debt)
+  bar = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true }, needsTarget = true },
+  -- (HC-96) the gauge takes trend as a pace dial: centred on "on pace", no target (`targetFree`: the calcs it draws
+  -- without one)
+  gauge = { sizes = { "line" }, calcs = { total = true, perHour = true, recent = true, trend = true }, needsTarget = true,
+    targetFree = { trend = true } },
   odometer = { sizes = { "line" }, calcs = { total = true },
     fits = function(r) return r ~= nil and ODO_FORMATTERS[r.formatter or "number"] == true end },
   mix = { sizes = { "line" }, calcs = { total = true }, fits = smallEnum },
 }
+ns.displaySpecs = M.DISPLAYS
 
---- Can the tile's reading be drawn with this display? (HC-63: an odometer counts, a mix needs members.)
+--- Can the tile's reading be drawn with this display? (HC-63: an odometer counts, a mix needs members; HC-89: a member
+--- value is drawn as a number only.) The engine's rules R12 and R13 (Core/Rules.lua), from the display's declaration.
+local fitQ = {}
 function M.DisplayFits(tile, display)
-  local d = M.DISPLAYS[display]
-  if not d then return false end
-  if not d.fits then return true end
-  return d.fits(ns.readings[tile.reading]) and true or false
+  if not M.DISPLAYS[display] then return false end
+  local r = ns.readings[tile.reading]
+  if not r then return not M.DISPLAYS[display].fits end
+  fitQ.reading, fitQ.display = r, display
+  local ok = ns.Fits(fitQ, "display")
+  fitQ.reading = nil
+  return ok and true or false
+end
+
+--- (HC-95, R14) May the tile be handed the game's secret value as is (CS-9)? A display that says it is safe, showing
+--- this character's value now.
+local secretQ = { secret = true }
+function M.SecretSafe(tile)
+  local r = tile.kind == "reading" and ns.readings[tile.reading]
+  if not r then return false end
+  local q = secretQ
+  q.reading, q.display, q.scope, q.who = r, M.TileDisplay(tile), tile.scope, tile.who
+  local ok = ns.Fits(q, "secret")
+  q.reading = nil
+  return ok and true or false
 end
 -- (0.5.0, the user: "Big half-width" and "Line half-width") five sizes: large (Big), largeHalf (Big, half width),
 -- half (Medium, half width), line (Line), lineHalf (Line, half width). The two new ones draw numbers only.
@@ -73,6 +107,15 @@ M.SIZES = { large = true, largeHalf = true, half = true, line = true, lineHalf =
 M.EXTRAS = { sparkline = true, vsUsual = true, trend = true }
 --- Displays drawn toward a target: choosing one for a tile without a target asks for one first (HC-33, statement 17b).
 M.NEEDS_TARGET = { bar = true, gauge = true }
+
+--- Does the tile, drawn with this display (its own when nil), need a target? A bar or a gauge does, except for the
+--- calcs the display draws without one (HC-96: a gauge of trend is a pace dial). calc: the tile's when nil.
+function M.NeedsTarget(tile, display, calc)
+  display = display or M.TileDisplay(tile)
+  if not M.NEEDS_TARGET[display] then return false end
+  local free = M.DISPLAYS[display] and M.DISPLAYS[display].targetFree
+  return not (free and free[calc or M.TileCalc(tile)])
+end
 --- The tile look before HC-51 (`style`), as display, size and extras. Packs' presets may still say `style`.
 M.STYLE_MAP = {
   hero = { display = "number", size = "large", extras = { sparkline = true, vsUsual = true } },
@@ -327,7 +370,30 @@ function M.Store()
     end
     B.v = 8
   end
+  if B.v < 9 then
+    -- v9 (HC-91, ontology S1): the board's own window is the scope "timer"; "run" now means the character's open run.
+    -- Every tile that read the board's timer reads it under its new name; a board's scope was never saved as "run"
+    -- (nil was the timer), but one that was goes back to the timer. Values don't change.
+    M.TimerScopes(B)
+    B.v = 9
+  end
   return B
+end
+
+--- (HC-91) A store saved before v9: tiles on "run" (then the board's timer) read "timer", and a board's scope "run"
+--- is the timer again (nil). The collection, the boards' own rows (a store older than v6 keeps its tiles there), and
+--- nothing else. Used on this character's store at its first use, and on copies from older stores (tileSpecs).
+function M.TimerScopes(B)
+  local function fix(t)
+    if type(t) == "table" and t.kind == "reading" and rawget(t, "scope") == "run" then t.scope = "timer" end
+  end
+  for _, t in pairs(type(B.tiles) == "table" and B.tiles or {}) do fix(t) end
+  for _, b in ipairs(type(B.list) == "table" and B.list or {}) do
+    if type(b) == "table" then
+      if b.scope == "run" then b.scope = nil end
+      for _, t in ipairs(type(b.tiles) == "table" and b.tiles or {}) do fix(t) end
+    end
+  end
 end
 
 --- Set a tile's display, size and extras from a `style` of before HC-51 (unknown or nil: a line number); the
@@ -365,6 +431,9 @@ function M.FoldAlias(t)
   elseif TWINS[t.reading] then target, calc = TWINS[t.reading], "perHour" end
   if not target then return false end
   t.reading = target
+  -- (HC-96) an alias that replaced a reading with calcs of its own maps them: hc:ttl's "recent" is the time to level
+  -- at the current pace, not XP per hour
+  if t.calc ~= nil and r and r.calcMap and r.calcMap[t.calc] then t.calc = r.calcMap[t.calc] end
   if t.calc == nil then t.calc = calc end
   return true
 end
@@ -395,10 +464,10 @@ local function defaultShow()
   return { combat = "show", instance = "show", runOnly = false, mouseoverFade = false }
 end
 
---- Does any tile read the board's timer (scope "run")? Then the board has a clock: the control row on a full board,
---- the dot and clock on the strip.
+--- Does any tile read the board's timer (scope "timer")? Then the board has a clock: the control row on a full
+--- board, the dot and clock on the strip.
 function M.UsesTimer(board)
-  for _, t in ipairs(board.tiles) do if t.kind == "reading" and t.scope == "run" then return true end end
+  for _, t in ipairs(board.tiles) do if t.kind == "reading" and t.scope == "timer" then return true end end
   return false
 end
 
@@ -414,15 +483,16 @@ function M.BoardOf(tile)
   return nil
 end
 
---- The scopes a board can have (HC-55): the tiles' own list, without `now` ("these scopes exist horizontally").
-M.BOARD_SCOPES = { "run", "session", "today", "week", "month", "year", "lifetime" }
+--- The scopes a board can have (HC-55): the tiles' own list, without `now` ("these scopes exist horizontally"). HC-91:
+--- the board's timer, then the open run.
+M.BOARD_SCOPES = { "timer", "run", "session", "today", "week", "month", "year", "lifetime" }
 local BOARD_SCOPE_SET = {}
 for _, s in ipairs(M.BOARD_SCOPES) do BOARD_SCOPE_SET[s] = true end
 
---- The board's scope: "run" (the board's timer, the default) or the one the player chose.
+--- The board's scope: "timer" (the board's timer, the default: board.scope nil) or the one the player chose.
 function M.BoardScope(board)
   local s = board and board.scope
-  return BOARD_SCOPE_SET[s] and s or "run"
+  return BOARD_SCOPE_SET[s] and s or "timer"
 end
 
 --- Default scope of a new tile (DESIGN §16.8, HC-55): the board's scope when the reading has it; else, on the board's
@@ -432,10 +502,16 @@ function M.DefaultScope(board, readingId)
   local r = ns.readings[readingId]
   if not r then return "session" end
   local bs = M.BoardScope(board)
+  if ns.IsStockReading(r) then
+    -- (HC-96) a level reads the same over a window, but a paused timer holds it: start where it was before HC-96
+    -- gave stocks the windows (their Change is a choice in the tile's Scope)
+    if r.scopeSet[bs] and not ns.CLOCK_SCOPES[bs] then return bs end
+    for _, s in ipairs(r.scopes) do if not ns.CLOCK_SCOPES[s] then return s end end
+  end
   if r.scopeSet[bs] then return bs end
   if r.scopeSet.session then return "session" end
-  if bs ~= "run" then
-    for _, s in ipairs(r.scopes) do if s ~= "run" then return s end end
+  if bs ~= "timer" then
+    for _, s in ipairs(r.scopes) do if s ~= "timer" then return s end end
   end
   return r.scopes[1]
 end
@@ -449,7 +525,7 @@ local function follow(tile, board)
   local bs = M.BoardScope(board)
   local s = tile.scope
   if r.scopeSet[bs] then s = bs
-  elseif s == "run" or not r.scopeSet[s] then s = M.DefaultScope(board, tile.reading) end
+  elseif s == "timer" or not r.scopeSet[s] then s = M.DefaultScope(board, tile.reading) end
   if s == tile.scope then return false end
   tile.scope = s
   M.FitCalc(tile)
@@ -461,7 +537,7 @@ end
 -- HardCountersDB.windows (Core/Odometer.lua), made the first time a tile needs it. It watches every counter, with the
 -- per-member totals of small dimensions, so a tile moved between boards shows its new board's whole period at once.
 -- A board with a tile for the whole account (HC-32) also has "b<wid>@account"; both start, pause and reset
--- together, and the clock shows the character's. Tiles with the "run" scope ("the board's timer") read it.
+-- together, and the clock shows the character's. Tiles with the "timer" scope ("the board's timer") read it.
 ---------------------------------------------------------------------------
 
 local Win = ns.Win
@@ -478,7 +554,7 @@ end
 local function watchOf(board, account)
   local out
   for _, t in ipairs(board.tiles) do
-    local r = t.kind == "reading" and t.scope == "run" and t.arg ~= nil and ns.readings[t.reading]
+    local r = t.kind == "reading" and t.scope == "timer" and t.arg ~= nil and ns.readings[t.reading]
     if r and r.param and not r.param.multi and ((t.who == "account") == (account and true or false)) then
       for _, id in ipairs({ r.counter or false, r.minus or false }) do
         local c = id and ns.counters[id]
@@ -529,7 +605,7 @@ function M.BoardWindows(board, out)
   local aw = existing(board, true)
   if not aw then
     for _, t in ipairs(board.tiles) do
-      if t.kind == "reading" and t.scope == "run" and t.who == "account" then aw = M.BoardWindow(board, true); break end
+      if t.kind == "reading" and t.scope == "timer" and t.who == "account" then aw = M.BoardWindow(board, true); break end
     end
   end
   if aw then out[#out + 1] = aw end
@@ -557,7 +633,7 @@ end
 --- The window a tile reads: its board's (the account's for an account tile), or nil (another scope, or its pack
 --- isn't loaded). board: the tile's board when the caller knows it.
 function M.TileWindow(tile, board)
-  if tile.kind ~= "reading" or tile.scope ~= "run" or not ns.readings[tile.reading] then return nil end
+  if tile.kind ~= "reading" or tile.scope ~= "timer" or not ns.readings[tile.reading] then return nil end
   board = board or M.BoardOf(tile)
   if not board then return nil end
   return M.BoardWindow(board, tile.who == "account")
@@ -600,7 +676,7 @@ end
 --- Is the board on its own timer with a tile reading it? Only then has it Pause, Reset and Save as run (HC-55: on
 --- another scope they are hidden, not greyed).
 function M.OnTimer(board)
-  return M.BoardScope(board) == "run" and M.UsesTimer(board)
+  return M.BoardScope(board) == "timer" and M.UsesTimer(board)
 end
 
 --- The board's state and clock for its control row and strip: its window's "running", "paused" or "stopped" and
@@ -612,13 +688,19 @@ function M.BoardState(board)
   return w.state, Win.Active(w)
 end
 
---- The clock a board shows (HC-55): "timer", state, active seconds on its own timer; "session", the session's state,
---- its active seconds on the session scope (time played since login); nil on a calendar scope (no clock).
+--- The clock a board shows (HC-55): "timer", state, active seconds on its own timer; "run", the open run's state and
+--- active seconds on the run (HC-91; nil while no run is open); "session", the session's state, its active seconds on
+--- the session scope (time played since login); nil on a calendar scope (no clock).
 function M.BoardClock(board)
   local bs = M.BoardScope(board)
-  if bs == "run" then
+  if bs == "timer" then
     local st, active = M.BoardState(board)
     if st then return "timer", st, active end
+    return nil
+  end
+  if bs == "run" then
+    local run = ns.OpenRun and ns.OpenRun()
+    if run then return "run", run.state, Win.Active(run) end
     return nil
   end
   if bs == "session" then
@@ -632,28 +714,29 @@ end
 --- scope when any reading tile is on it (the scope shown once: "Leveling · session").
 function M.HasHeader(board)
   local bs = M.BoardScope(board)
-  if bs == "run" then return M.UsesTimer(board) end
+  if bs == "timer" then return M.UsesTimer(board) end
   for _, t in ipairs(board.tiles) do if t.kind == "reading" and t.scope == bs then return true end end
   return false
 end
 
---- Set the board's scope ("run" is its timer): every following tile moves with it. Leaving the timer pauses it (it
---- would count with nothing to show it); coming back resumes it if leaving paused it. Returns true when it changed.
+--- Set the board's scope ("timer" is its timer, "run" the open run): every following tile moves with it. Leaving the
+--- timer pauses it (it would count with nothing to show it); coming back resumes it if leaving paused it. Returns
+--- true when it changed.
 function M.SetBoardScope(board, scope)
   if not BOARD_SCOPE_SET[scope] then return false end
   local old = M.BoardScope(board)
   if old == scope then return false end
-  if old == "run" and M.UsesTimer(board) and M.BoardState(board) == "running" then
+  if old == "timer" and M.UsesTimer(board) and M.BoardState(board) == "running" then
     for _, w in ipairs(M.BoardWindows(board)) do Win.Pause(w) end
     board.held = true
   end
-  board.scope = scope ~= "run" and scope or nil
+  board.scope = scope ~= "timer" and scope or nil
   for _, t in ipairs(board.tiles) do follow(t, board) end
-  if scope == "run" and board.held then
+  if scope == "timer" and board.held then
     board.held = nil
     for _, w in ipairs(M.BoardWindows(board)) do if w.state == "paused" then Win.Resume(w) end end
   end
-  if ns.ready and scope == "run" then watchTiles(board) end
+  if ns.ready and scope == "timer" then watchTiles(board) end
   return true
 end
 
@@ -696,16 +779,8 @@ end
 --- dimension's member nothing watched before, DESIGN §16.8); nil when the tile's number covers the whole period.
 function M.LateSince(tile, board)
   local r = tile.kind == "reading" and tile.arg ~= nil and ns.readings[tile.reading]
-  if not (r and r.param) or r.param.multi then return nil end
-  local w = M.TileWindow(tile, board)
-  local late = w and w.late
-  if not late then return nil end
-  local t
-  for _, id in ipairs({ r.counter or false, r.minus or false }) do
-    local x = id and late[id] and late[id][tile.arg]
-    if x and (not t or x > t) then t = x end
-  end
-  return t
+  if not r then return nil end
+  return ns.WindowLate(M.TileWindow(tile, board), r, tile.arg)    -- (HC-88: the engine's `late` mark)
 end
 
 ---------------------------------------------------------------------------
@@ -726,21 +801,21 @@ M.PRESETS = {
   -- (2026-11-25) "Farming": it was called "Run", a word that already means a saved stretch of play (the Runs tab);
   -- its key stays "run" (saved boards name it, /hc panel)
   run = { name = "Farming", mini = false, category = "activity", pack = "hc", tiles = {
-    reading("hc:gold", "run", "large", PH),
-    reading("hc:xpgained", "run", "half", PH), reading("hc:net", "run", "half", PH),
-    reading("hc:gold", "run", "half"), reading("hcfarm:items", "run", "half"),
-    reading("hcfarm:vendorph", "run", "half"), reading("hc:ttl", "run", "half"),
+    reading("hc:gold", "timer", "large", PH),
+    reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
+    reading("hc:gold", "timer", "half"), reading("hcfarm:items", "timer", "half"),
+    reading("hcfarm:vendorph", "timer", "half"), reading("hc:ttl", "timer", "half"),
     { kind = "splits" },
-    reading("hcfarm:best", "run", "line"),
+    reading("hcfarm:best", "timer", "line"),
   } },
   pocket = { name = "Pocket", mini = true, category = "activity", pack = "hc", tiles = {
-    reading("hc:gold", "run", "large", PH),
-    reading("hc:xpgained", "run", "half", PH), reading("hc:net", "run", "half", PH),
+    reading("hc:gold", "timer", "large", PH),
+    reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
   } },
   leveling = { name = "Leveling", mini = false, category = "activity", pack = "hc", tiles = {
-    reading("hc:xpgained", "run", "large", PH), reading("hc:xplevel", "now", "line", nil, "bar"),
-    reading("hc:ttl", "run", "half"), reading("hc:rested", "now", "half"),
-    reading("hc:xpgained", "run", "half"), reading("hc:gold", "run", "half", PH),
+    reading("hc:xpgained", "timer", "large", PH), reading("hc:xplevel", "now", "line", nil, "bar"),
+    reading("hc:ttl", "timer", "half"), reading("hc:rested", "now", "half"),
+    reading("hc:xpgained", "timer", "half"), reading("hc:gold", "timer", "half", PH),
   } },
 }
 M.PRESET_ORDER = { "run", "pocket", "leveling" }
@@ -748,8 +823,10 @@ M.PRESET_ORDER = { "run", "pocket", "leveling" }
 --- A pack's board preset (Character Stats' "Mage (Caster)", ...): `key` is namespaced like any id ("hcstats:mage.caster");
 --- optional category ("activity", "class", "role"), class ("MAGE", with "class"), role ("tank", "healer", "melee",
 --- "caster", "ranged"; 0.5.0, stored, read by nothing yet) and tip;
---- def = { name, mini (bool), tiles = { { reading = id, scope = "now"|"run"|..., display = "number"|"bar"|"gauge",
---- size = "large"|"half"|"line", calc = "total"|"perHour", arg }, ... } }. A tile's `style` (before HC-51: hero, grid,
+--- def = { name, mini (bool), tiles = { { reading = id, scope = "now"|"timer"|..., display = "number"|"bar"|"gauge",
+--- size = "large"|"half"|"line", calc = "total"|"perHour", arg }, ... } }. (HC-91) A tile's scope defaults to the
+--- board's timer, "timer"; "run" is read as "timer" too, as presets said before HC-91 (a preset can't name the open
+--- run: a board made from it can follow the run, by its menu's Scope). A tile's `style` (before HC-51: hero, grid,
 --- row, bar, gauge) is still read, through M.STYLE_MAP. A large number gets the sparkline and "vs your average here".
 --- It is offered under New board after Hard Counters' own; tiles whose reading isn't registered are left out when
 --- a board is made. Registering the same key again replaces it.
@@ -769,11 +846,13 @@ function HC:RegisterBoardPreset(key, def)
     if t.size ~= nil and not M.SIZES[t.size] then bad("size") end
     if t.calc ~= nil and not ns.CALCS[t.calc] then bad("calc") end
     if t.scope ~= nil and not ns.SCOPES[t.scope] then bad("scope") end
+    -- (HC-91) a preset's "run" is the board's timer, as it was before
+    local scope = (t.scope == nil or t.scope == "run") and "timer" or t.scope
     local tile
     if t.style ~= nil and t.display == nil and t.size == nil then
-      tile = M.ApplyStyle({ kind = "reading", reading = t.reading, scope = t.scope or "run", calc = t.calc }, t.style)
+      tile = M.ApplyStyle({ kind = "reading", reading = t.reading, scope = scope, calc = t.calc }, t.style)
     else
-      tile = reading(t.reading, t.scope or "run", t.size, t.calc, t.display)
+      tile = reading(t.reading, scope, t.size, t.calc, t.display)
     end
     if type(t.extras) == "table" then
       -- a list ({ "sparkline" }) or a set ({ sparkline = true }); unknown extras are dropped
@@ -886,12 +965,25 @@ local function userPresets()
   local s = ns.settings
   if type(s.boardPresets) ~= "table" then
     local legacy = M.SharedBoards()
-    s.boardPresets = legacy and type(legacy.presets) == "table" and legacy.presets or { list = {}, next = 1 }
+    s.boardPresets = legacy and type(legacy.presets) == "table" and legacy.presets or { list = {}, next = 1, v = 2 }
     if legacy then legacy.presets = nil end
   end
-  if type(s.boardPresets.list) ~= "table" then s.boardPresets.list = {} end
-  s.boardPresets.next = s.boardPresets.next or (#s.boardPresets.list + 1)
-  return s.boardPresets
+  local P = s.boardPresets
+  if type(P.list) ~= "table" then P.list = {} end
+  P.next = P.next or (#P.list + 1)
+  if (P.v or 1) < 2 then
+    -- (HC-91) v2: the presets' tiles on the board's timer say "timer" ("run" now means the open run), as the boards' v9
+    for _, p in ipairs(P.list) do
+      if type(p) == "table" then
+        if p.scope == "run" then p.scope = nil end
+        for _, t in ipairs(type(p.tiles) == "table" and p.tiles or {}) do
+          if type(t) == "table" and t.kind == "reading" and t.scope == "run" then t.scope = "timer" end
+        end
+      end
+    end
+    P.v = 2
+  end
+  return P
 end
 
 --- The player's presets, in order (their entries: change them through the calls below).
@@ -914,6 +1006,9 @@ end
 local function tileSpecs(board, from)
   local out = {}
   local tiles = (from or M.Store()).tiles
+  -- (HC-91) a store this character hasn't brought to v9 yet (another character's, not logged in since): its "run" is
+  -- the board's timer
+  local oldTimer = from ~= nil and ((type(from.v) == "number" and from.v) or 1) < 9
   for _, t in ipairs(board.tiles) do
     local ref = type(t) == "table" and rawget(t, "ref") or nil
     local raw = ref and type(tiles) == "table" and tiles[ref] or (ref == nil and t) or nil
@@ -925,6 +1020,7 @@ local function tileSpecs(board, from)
       if c.kind == "reading" then
         if c.style ~= nil then M.ApplyStyle(c, c.style) end
         if c.scope == "login" then c.scope = "session" end
+        if oldTimer and c.scope == "run" then c.scope = "timer" end
       end
       out[#out + 1] = c
     end
@@ -1015,7 +1111,7 @@ function M.Create(presetKey, opts)
         if type(c.extras) == "table" then c.extras = U.copy(c.extras) end
         if type(c.arg) == "table" then c.arg = U.copy(c.arg) end
         M.FoldAlias(c)                                -- a pack's preset may name an alias
-        if c.kind == "reading" and c.scope == "run" then c.follow = true end   -- (HC-55) all but `now` follow the board
+        if c.kind == "reading" and c.scope == "timer" then c.follow = true end   -- (HC-55) all but `now` follow the board
         -- (HC-67) a reading tile goes into the collection
         if c.kind == "reading" then c = adopt(B, c) end
         b.tiles[#b.tiles + 1] = c
@@ -1428,7 +1524,7 @@ function M.MoveTo(board, i, target)
   table.remove(board.tiles, i)
   target.tiles[#target.tiles + 1] = tile
   -- (HC-55) a following tile takes its new board's scope; one on the timer can't keep it on a board off its timer
-  if tile.kind == "reading" and tile.scope == "run" and M.BoardScope(target) ~= "run" then tile.follow = true end
+  if tile.kind == "reading" and tile.scope == "timer" and M.BoardScope(target) ~= "timer" then tile.follow = true end
   follow(tile, target)
   if ns.ready and M.TileWindow(tile, target) then watchTiles(target) end
   return tile, target
@@ -1459,7 +1555,7 @@ function M.CopyTo(board, i, target, shown)
   end
   target.tiles[#target.tiles + 1] = c
   if c.kind == "reading" then
-    if c.scope == "run" and M.BoardScope(target) ~= "run" then c.follow = true end
+    if c.scope == "timer" and M.BoardScope(target) ~= "timer" then c.follow = true end
     follow(c, target)
     if ns.ready and M.TileWindow(c, target) then watchTiles(target) end
   end
@@ -1473,7 +1569,8 @@ function M.CopyTargets(board)
   return out
 end
 
---- Change a tile's scope ("run" is the board's timer). The board's own scope makes the tile follow the board
+--- Change a tile's scope ("timer" is the board's timer, "run" the open run). The board's own scope makes the tile
+--- follow the board
 --- (HC-55); any other is the tile's own.
 function M.SetScope(tile, scope, board)
   if tile.kind ~= "reading" then return false end
@@ -1517,18 +1614,29 @@ function M.TileDisplay(tile)
 end
 function M.TileSize(tile) return M.SIZES[tile.size] and tile.size or "line" end
 
---- Calcs the tile can pick: { { calc, ok, why } }, in menu order. Greyed, with why: "display" (a bar takes no
---- recent), "scope" (recent needs the board's timer or the session), "account" (recent is this character's),
---- "zone" (no recent for one zone).
+--- (HC-95) Does calc c fit the tile, display included? The engine's rules about the calc (Core/Rules.lua: R1, R2, R4,
+--- R9). Returns true, or false, why and the words for it.
+local calcQ = {}
+local function calcFits(tile, r, c)
+  local q = calcQ
+  q.reading, q.calc, q.scope, q.who, q.arg, q.display = r, c, tile.scope, tile.who, tile.arg, M.TileDisplay(tile)
+  q.target = M.OwnTarget(tile) and true or nil        -- (HC-96, R16) a typed target lets Time to target count down
+  local ok, why, rule, extra = ns.Fits(q, "calc")
+  local text = not ok and ns.RuleText(rule, q, why, extra) or nil
+  q.reading, q.arg, q.target = nil, nil, nil
+  return ok, why, text
+end
+
+--- Calcs the tile can pick: { { calc, ok, why, text } }, in menu order. Greyed, with why and the words for it:
+--- "display" (an odometer takes the total only), "scope" (recent needs the timer, the run or the session), "zone"
+--- (no recent for a set of zones).
 function M.CalcChoices(tile)
   local out = {}
   local r = ns.readings[tile.reading]
   if not r then return out end
-  local accepts = M.DISPLAYS[M.TileDisplay(tile)].calcs
   for _, c in ipairs(ns.ReadingCalcs(r)) do
-    local ok, why = ns.CalcFits(r, c, tile.scope, tile.who, tile.arg)
-    if ok and not accepts[c] then ok, why = false, "display" end
-    out[#out + 1] = { calc = c, ok = ok, why = why }
+    local ok, why, text = calcFits(tile, r, c)
+    out[#out + 1] = { calc = c, ok = ok, why = why, text = text }
   end
   return out
 end
@@ -1538,11 +1646,8 @@ end
 function M.FitCalc(tile)
   if tile.calc == nil then return false end
   local r = ns.readings[tile.reading]
-  local function fits(c)
-    return ns.CalcAllowed(r, c) and ns.CalcFits(r, c, tile.scope, tile.who, tile.arg) and M.DISPLAYS[M.TileDisplay(tile)].calcs[c]
-  end
-  if not r or fits(tile.calc) then return false end
-  tile.calc = fits("perHour") and "perHour" or nil
+  if not r or calcFits(tile, r, tile.calc) then return false end
+  tile.calc = calcFits(tile, r, "perHour") and "perHour" or nil
   return true
 end
 
@@ -1553,8 +1658,7 @@ end
 
 function M.SetCalc(tile, calc)
   local r = ns.readings[tile.reading]
-  if tile.kind ~= "reading" or not ns.CalcAllowed(r, calc) then return false end
-  if not M.DISPLAYS[M.TileDisplay(tile)].calcs[calc] or not ns.CalcFits(r, calc, tile.scope, tile.who, tile.arg) then return false end
+  if tile.kind ~= "reading" or not r or not calcFits(tile, r, calc) then return false end
   tile.calc = calc
   return true
 end
@@ -1611,6 +1715,32 @@ function M.TrendBadge(tile, board)
   return v, ns.TrendState(v)
 end
 
+--- (HC-96) The pace dial: a gauge showing trend, centred on "on pace". Its needle's place from -1 (stopped: -100%)
+--- through 0 (on pace) to 1 (twice the pace or more), and the state ("up", "down", "flat": inside the ±10% band the
+--- needle stays at the centre, neutral). nil when the tile is no pace dial or its pace isn't settled yet.
+M.PACE_SPAN = 100      -- % from the centre to either end
+function M.PaceDial(tile, board)
+  if M.TileDisplay(tile) ~= "gauge" or M.TileCalc(tile) ~= "trend" then return nil end
+  local v, _, settled = M.TileValue(tile, board)
+  if type(v) ~= "number" or settled == false then return nil end
+  local st = ns.TrendState(v)
+  if st == "flat" then return 0, st end
+  local pos = v / M.PACE_SPAN
+  if pos > 1 then pos = 1 elseif pos < -1 then pos = -1 end
+  return pos, st
+end
+
+--- The dots a pace dial of n dots lights: from the centre to the needle (lo, hi, 1-based, lo <= hi), or nil.
+function M.PaceDots(pos, n)
+  if type(pos) ~= "number" then return nil end
+  local c = (n + 1) / 2
+  local k = floor(c + pos * (c - 1) + 0.5)
+  if k < 1 then k = 1 elseif k > n then k = n end
+  local centre = floor(c + 0.5)
+  if k < centre then return k, centre end
+  return centre, k
+end
+
 --- Is the extra on? (Drawn only on a large number, and only where it applies: a stock has no sparkline.)
 function M.HasExtra(tile, name)
   return type(tile.extras) == "table" and tile.extras[name] and true or false
@@ -1624,10 +1754,13 @@ local function needsHistory(r, s)
   return not (c and ns.ServesGrain(c, g))
 end
 
---- Scopes a tile can pick: { { scope, ok, why, board } } in order. Greyed ones need history (§3.4) or aren't
---- offered. With its board (HC-55): `board = true` marks the board's own scope (picking it makes the tile follow
---- the board), and off the board's timer the timer isn't offered (it would have no Pause). A collection tile that is
---- on no board (Window only, HC-67) has no timer to offer either.
+--- Scopes a tile can pick: { { scope, ok, why, kept, history, board } } in order. Greyed ones need history (§3.4:
+--- `history`, one click turns it on), or their member isn't kept that fine (`kept`: the grain it is kept by, HC-87),
+--- or another rule of the engine's table says no (HC-95: `why` is its words). With its board (HC-55): `board = true`
+--- marks the board's own scope (picking it makes the tile follow the board), and off the board's timer the timer
+--- isn't offered (it would have no Pause). A collection tile that is on no board (Window only, HC-67) has no timer
+--- to offer either.
+local scopeQ = {}
 function M.ScopeChoices(tile, board)
   local r = ns.readings[tile.reading]
   local out = {}
@@ -1638,11 +1771,20 @@ function M.ScopeChoices(tile, board)
     windowOnly = board == nil
   end
   local bs = board and M.BoardScope(board)
+  local q = scopeQ
   for _, s in ipairs(r.scopes) do
-    if not (s == "run" and (windowOnly or (bs and bs ~= "run"))) then
-      local ok, why = true, nil
-      if needsHistory(r, s) then ok, why = false, "needs history" end
-      out[#out + 1] = { scope = s, ok = ok, why = why, board = (bs == s) or nil }
+    if not (s == "timer" and (windowOnly or (bs and bs ~= "timer"))) then
+      -- (HC-95) the engine's rules about the scope (Core/Rules.lua). R8 (HC-87): "needs history" (one click turns
+      -- it on), or `kept`: history is on but this tile's member is kept by week, not by day (nothing to turn on)
+      q.reading, q.scope, q.who, q.arg = r, s, tile.who, tile.arg
+      local ok, why, rule, extra = ns.Fits(q, "scope")
+      local kept, history = nil, nil
+      if not ok then
+        if why == "coarser" then kept = extra elseif why == "needs history" then history = true end
+        why = ns.RuleText(rule, q, why, extra)
+      end
+      q.reading, q.arg = nil, nil
+      out[#out + 1] = { scope = s, ok = ok, why = why, kept = kept, history = history, board = (bs == s) or nil }
     end
   end
   return out
@@ -1711,7 +1853,7 @@ function M.Footprint(tile)
   local d = M.TileDisplay(tile)
   if d == "odometer" or d == "mix" then return d end
   if M.NEEDS_TARGET[d] then
-    if M.TileTarget(tile) then return d end
+    if not M.NeedsTarget(tile, d) or M.TileTarget(tile) then return d end
     return "row"
   end
   local s = M.TileSize(tile)
@@ -1813,10 +1955,21 @@ function M.Visibility(board, state)
   return true, alpha
 end
 
+--- Does the board show a reading that ticks (HC-90: a countdown, whose value moves with the clock alone)?
+function M.BoardTicks(board)
+  for _, t in ipairs(board and board.tiles or {}) do
+    local r = t.kind == "reading" and not rawget(t, "off") and ns.readings[t.reading]
+    if r and r.ticks then return true end
+  end
+  return false
+end
+
 --- Seconds between redraws: 0.5 s while the board's clock runs (its control row or strip shows it: its timer, or the
---- session's on a session board), else 5 s.
+--- session's on a session board), else 5 s; at most 1 s while it shows a ticking reading (HC-90). Hidden boards have
+--- no ticker at all.
 function M.TickRate(board, running)
   if running and M.BoardClock(board) then return 0.5 end
+  if M.BoardTicks(board) then return 1 end
   return 5
 end
 
@@ -1916,12 +2069,9 @@ end
 local samplesBuf = {}
 function M.RecentSparkline(tile, board, n, out)
   local r = ns.readings[tile.reading]
-  if not (r and r.counter) or tile.who == "account" then return nil end
+  if not (r and r.counter) then return nil end            -- (HC-86: an account tile's window keeps samples too)
   local w = M.TileWindow(tile, board)
-  if not w then
-    if tile.scope == "session" then w = ns.Session()
-    elseif tile.scope == "run" then w = ns.OpenRun() end
-  end
+  if not w and tile.scope ~= "timer" then w = ns.ClockWindow(tile.scope) end   -- (HC-91) the open run, the session
   if not w then return nil end
   local s = ns.Win.RecentSamples(w, r.counter, samplesBuf)
   if not s then return nil end
@@ -1958,8 +2108,8 @@ end
 --- A tile's label: its title, with the scope when it isn't the board's ("Gold/h · session" on a board on its timer;
 --- the board shows its clock or scope once, HC-41, HC-55), ", account" / "· account" for the whole account, and
 --- "(since 14:02)" when its member was counted only from then (M.LateSince).
-local SCOPE_WORD = { run = "timer", session = "session", today = "today", week = "week", month = "month", year = "year",
-  lifetime = "lifetime", now = "now" }
+local SCOPE_WORD = { timer = "timer", run = "run", session = "session", today = "today", week = "week", month = "month",
+  year = "year", lifetime = "lifetime", now = "now" }
 M.SCOPE_WORD = SCOPE_WORD
 function M.TileLabel(tile, board)
   if tile.kind ~= "reading" then return tile.text or "" end
@@ -1973,16 +2123,66 @@ function M.TileLabel(tile, board)
   return s
 end
 
---- value, text, settled, state for a reading tile; "needs Farmer"-style text when its pack isn't loaded.
---- board: the tile's board when the caller knows it. calc: another calc than the tile's (the trend badge).
-function M.TileValue(tile, board, calc)
+--- value, text, settled, state, note, quality for a reading tile; "needs Farmer"-style text when its pack isn't
+--- loaded. board: the tile's board when the caller knows it. calc: another calc than the tile's (the trend badge).
+--- quality (HC-88): a table to fill with the value's quality (nil: none asked for).
+function M.TileValue(tile, board, calc, quality)
+  if quality then for k in pairs(quality) do quality[k] = nil end end
   if not ns.readings[tile.reading] then return nil, "needs " .. (tostring(tile.reading):match("^([^:]+):") or "a pack"), true, "missing" end
   local w = M.TileWindow(tile, board)
   calc = calc or tile.calc
-  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc) end
+  local own = M.OwnTarget(tile)          -- (HC-96) Time to target counts down to it
+  if w then return ns.ReadingOver(tile.reading, w, tile.arg, tile.who, calc, quality, own) end
   local o = optsBuf
-  o.arg, o.who, o.calc = tile.arg, tile.who, calc
-  return HC:Reading(tile.reading, tile.scope, o)
+  o.arg, o.who, o.calc, o.quality, o.target = tile.arg, tile.who, calc, quality, own
+  local v, t, settled, st, note, q = HC:Reading(tile.reading, tile.scope, o)
+  o.quality = nil
+  return v, t, settled, st, note, q
+end
+
+--- (HC-96) What a Time to target tile counts down: gap (target - value), its text, and the pace's text ("450/h";
+--- a level's: its change over the period). nil when there is no target.
+function M.TargetGap(tile, board)
+  local r = ns.readings[tile.reading]
+  if not r then return nil end
+  local own = M.OwnTarget(tile)
+  local gap, holder
+  if own then
+    local v = M.TileValue(tile, board, "total")
+    if type(v) ~= "number" then return nil end
+    gap, holder = own - v, r
+  else
+    local t, tgt = ns.NaturalTarget(r, tile.arg, tile.who)
+    if not t then return nil end
+    local v = HC:Reading(t.id, t.readScope, { arg = t.param and tile.arg or nil })
+    if type(v) ~= "number" then return nil end
+    gap, holder = tgt - v, t
+  end
+  local pace
+  if ns.IsStockReading(r) then
+    local _, ct = M.TileValue(tile, board, "change")
+    pace = format(ns.L["%s over the period"], ct or "?")
+  else
+    local _, pt = M.TileValue(tile, board, M.TileCalc(tile) == "toTargetRecent" and "recent" or "perHour")
+    pace = pt
+  end
+  return gap, ns.FormatValue(holder.formatter, math.max(0, gap)), pace
+end
+
+--- The target the player typed for the tile (a number in the reading's units), or nil.
+function M.OwnTarget(tile)
+  if type(tile.target) == "number" and tile.target > 0 then return tile.target end
+  return nil
+end
+
+--- (HC-88) The HUD's presenter of a value's quality: what goes before the value ("~" for an estimate: the game's
+--- fonts have no "approximately" sign) and after the label ("as of 2 h ago"). Settling and stale stay the value's
+--- grey and the pack's word (Boards.lua), "since 14:02" stays in the label (M.TileLabel).
+function M.QualityMarks(q)
+  if not q then return "", "" end
+  local prefix = q.estimate and "~" or ""
+  local suffix = q.asOf and (ns.L["as of"] .. " " .. ns.AgoText(q.asOf)) or ""
+  return prefix, suffix
 end
 
 ---------------------------------------------------------------------------
@@ -1992,6 +2192,7 @@ end
 ---------------------------------------------------------------------------
 
 local explainBuf = {}
+local qualityBuf = {}
 
 local function clockAt(t)
   if type(t) ~= "number" then return "?" end
@@ -2006,9 +2207,10 @@ function M.Explain(tile, board, out)
   local function add(label, text, warn) if text and text ~= "" then out[#out + 1] = { label = label, text = text, warn = warn } end end
   if not tile or tile.kind ~= "reading" then return out end
   local r = ns.readings[tile.reading]
-  local _, t, settled, st, note = M.TileValue(tile, board)
+  local quality = qualityBuf
+  local _, t, settled, st, note = M.TileValue(tile, board, nil, quality)
   local L = ns.L
-  out.title, out.value = M.TileLabel(tile, board), t
+  out.title, out.value = M.TileLabel(tile, board), (quality.estimate and "~" or "") .. (t or "")
   if not r then
     add(L["What"], format(L["A number from %s, which is not loaded."], tostring(tile.reading):match("^([^:]+):") or "a pack"), true)
     return out
@@ -2035,6 +2237,12 @@ function M.Explain(tile, board, out)
     active = Win.Active(w)
     add(L["Period"], format(L["the board's timer: since %s, active %s, paused %s"], clockAt(w.start), U.duration(active),
       U.duration(w.pausedSeconds or 0)))
+  elseif tile.scope == "run" then
+    -- (HC-91) the character's open run: a dungeon's by itself, or one started by hand
+    local run = ns.OpenRun and ns.OpenRun()
+    active = run and Win.Active(run) or nil
+    add(L["Period"], run and format(L["the open run (%s): since %s, active %s"], run.label or L["no name"], clockAt(run.start),
+      U.duration(active or 0)) or L["the open run: none is open"])
   elseif tile.scope == "session" then
     local s = ns.Session and ns.Session()
     active = s and Win.Active(s) or nil
@@ -2061,6 +2269,21 @@ function M.Explain(tile, board, out)
     local _, rt = M.TileValue(tile, board, "recent")
     local _, pt = M.TileValue(tile, board, "perHour")
     add(L["The number"], format(L["now %s against %s on average: %s (within 10%% reads 'on pace')"], rt or "?", pt or "?", t or "?"))
+  elseif calc == "change" then
+    -- (HC-96) the level now against the level when the period began
+    local _, nt = M.TileValue(tile, board, "total")
+    add(L["The number"], format(L["%s now: %s since the period began"], nt or "?", t or "?"))
+  elseif ns.TO_TARGET[calc] then
+    -- (HC-96) what is left, at which pace
+    local gap, gapText, pace = M.TargetGap(tile, board)
+    if gap and gap <= 0 then
+      add(L["The number"], L["The target is reached."])
+    else
+      add(L["The number"], format(L["%s to go at %s: %s"], gapText or "?", pace or "?", t or "?"))
+    end
+    if settled ~= false and not st and t == "-" and gap and gap > 0 then
+      add(L["Note"], L["No time: at this pace it isn't getting any closer."], true)
+    end
   else
     add(L["The number"], format(L["%s over the period"], t or "?"))
   end
@@ -2078,15 +2301,51 @@ function M.Explain(tile, board, out)
   if settled == false and (calc == "perHour" or calc == "recent" or calc == "trend") then
     add(L["Note"], L["Under 5 active minutes (or too few gains): this rate still swings."], true)
   end
-  if calc == "recent" then add(L["Note"], L["Recent weighs the last 5 minutes as half of it: a big gain lifts it for about 20 minutes."], true) end
+  if settled == false and ns.TO_TARGET[calc] then
+    add(L["Note"], L["Under 5 active minutes (or too few gains): the pace still swings, so no time is given yet."], true)
+  end
+  if calc == "recent" or calc == "toTargetRecent" then
+    add(L["Note"], L["Recent weighs the last 5 minutes as half of it: a big gain lifts it for about 20 minutes."], true)
+  end
   local late = M.LateSince(tile, board)
   if late then add(L["Note"], format(L["Counted since %s, not since the period began."], clockAt(late)), true) end
   if st == "stale" then
     add(L["Note"], note and format(L["%s: the last value read before."], note) or L["The game hides this now: it is the last value read."], true)
   end
+  if st == "coarser" then
+    -- (HC-87) history is on; a long list or a crossed breakdown keeps no days
+    add(L["Note"], format(L["History is on, but this list is %s: a long list (every item, every route, a breakdown by zone) "
+      .. "keeps no days. Pick a longer scope, or Detailed history for its tracker."], L[ns.KeptText(note)]), true)
+  end
+  -- (HC-88) the value's quality, a line each
+  if quality.estimate then
+    local c = r.counter and ns.counters[r.counter]
+    local why = c and c.feasibility and c.feasibility.note
+    if quality.estimateWhy == "counter" then
+      add(L["Estimate"], why and format(L["This number is an estimate: %s."], why) or L["This number is an estimate."], true)
+    elseif quality.estimateShare then
+      add(L["Estimate"], format(L["About %d%% of it is estimated%s."], math.max(1, floor(quality.estimateShare * 100 + 0.5)),
+        why and (": " .. why) or ""), true)
+    else
+      add(L["Estimate"], why and format(L["Part of it is estimated: %s."], why) or L["Part of it is estimated."], true)
+    end
+  end
+  if quality.asOf then
+    add(L["Note"], format(L["As of %s (%s): read at an earlier login, not since."], ns.AgoText(quality.asOf), clockAt(quality.asOf)), true)
+  end
   if tile.who == "account" then
-    add(L["Note"], tile.scope == "now" and L["The sum of what each character last had when it logged out."]
-      or L["Characters without history for this period are not in it."], true)
+    if tile.scope == "now" then
+      add(L["Note"], L["The sum of what each character last had when it logged out."], true)
+    elseif quality.partial or not ns.CLOCK_SCOPES[tile.scope] then
+      add(L["Note"], L["Characters without history for this period are not in it."], true)
+    end
+  end
+  -- (HC-88, intent 6) a counter whose verdict isn't plain: said where the number is explained
+  local c = r.counter and ns.counters[r.counter]
+  local feas = c and c.feasibility
+  if feas and (feas.status == "degraded" or feas.status == "unverified") then
+    add(L["Note"], format(feas.status == "degraded" and L["Counted with known gaps%s."] or L["Not yet confirmed in game%s."],
+      feas.note and (": " .. feas.note) or ""), true)
   end
   return out
 end
@@ -2439,6 +2698,8 @@ end
 --- goal); nil when there is none.
 function M.TileTarget(tile)
   if tile.kind ~= "reading" then return nil end
+  local r = ns.readings[tile.reading]
+  if r and r.value == "member" then return nil end     -- (HC-89) nothing to fill toward
   if type(tile.target) == "number" and tile.target > 0 then return tile.target end
   if M.TileCalc(tile) ~= "total" then return nil end
   return ns.ReadingTarget(ns.readings[tile.reading], tile.arg)
@@ -2460,6 +2721,9 @@ end
 function M.Progress(tile, board)
   local target = M.TileTarget(tile)
   if not target then return nil end
+  local calc = M.TileCalc(tile)
+  if calc == "trend" then return nil end                  -- (HC-96) a % against the average: nothing fills toward it
+  if ns.TO_TARGET[calc] then return nil end                -- (HC-96) a duration: the time left, not the way there
   local v, text = M.TileValue(tile, board)
   if type(v) ~= "number" then return nil, text end
   local r = ns.readings[tile.reading]

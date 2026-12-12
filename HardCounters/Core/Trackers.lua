@@ -162,6 +162,121 @@ ns.HOUR_KEEP = { [24] = true, [48] = true, [168] = true, [336] = true }
 ns.WEEK_KEEP = { ["1y"] = true, ["2y"] = true, ["5y"] = true }
 
 ---------------------------------------------------------------------------
+-- History by shape (HC-87, DESIGN §18): how deep each aggregation set's history goes. By day is what costs: every
+-- day keeps its own copy of every set. So at Daily a flow's set with a big dimension (past ODO_MEMBER_CAP: items)
+-- or with more than one dimension (mode by zone, routes) keeps no days: week, month, year and lifetime only. The
+-- grand total, sets of one small dimension and stocks keep days. A pack's own `grains` on a set wins at every level
+-- (limited to what the level keeps). Lifetime keeps one grain anyway; Detailed keeps every set by hour and day.
+-- Needs LibGranaryDB r6 (`Supports("setGrains")`): with an older copy running, every set keeps every grain.
+---------------------------------------------------------------------------
+
+local GRAIN_RANK = ns.GRAIN_RANK
+
+--- For counter c at a history level with that level's grains: the `aggregations` to register with storage (nil
+--- when the counter declares none), what each set keeps ({ { dims, has = { dim = true }, keep = { grain = true },
+--- less = true when it keeps fewer grains than the counter } }, the grand total included), and a signature of it.
+function ns.SetShape(c, level, grains)
+  local can = ns.GDB and ns.GDB.Supports and ns.GDB:Supports("setGrains") or false
+  local all = {}
+  for _, g in ipairs(grains) do all[g] = true end
+  local aggs, keeps, sig = {}, {}, {}
+  for _, s in ipairs(c.sets or {}) do
+    local list
+    if can and s.own then
+      -- the pack's word for this set; "week" stands for whichever week the player counts by
+      local want = {}
+      for _, g in ipairs(s.own) do want[g] = true end
+      if want.week or want.resetweek then want.week, want.resetweek = true, true end
+      list = {}
+      for _, g in ipairs(grains) do if want[g] then list[#list + 1] = g end end
+      if #list == 0 then list = { grains[#grains] } end     -- none of them at this level: its coarsest grain
+    elseif can and level == PRESETS.daily and c.kind ~= "stock" and (s.big or #s.dims > 1) then
+      list = {}
+      for _, g in ipairs(grains) do if (GRAIN_RANK[g] or 0) > GRAIN_RANK.day then list[#list + 1] = g end end
+      if #list == 0 then list = nil end                     -- a counter of days only: nothing coarser to keep
+    end
+    if list and #list == #grains then list = nil end
+    local keep = all
+    if list then
+      keep = {}
+      for _, g in ipairs(list) do keep[g] = true end
+    end
+    keeps[#keeps + 1] = { dims = s.dims, has = s.has, keep = keep, less = list ~= nil or nil }
+    if not s.implied then
+      local entry = {}
+      for i, name in ipairs(s.dims) do entry[i] = name end
+      entry.grains = list
+      aggs[#aggs + 1] = entry
+    end
+    sig[#sig + 1] = list and table.concat(list, ",") or "*"
+  end
+  return #aggs > 0 and aggs or nil, keeps, table.concat(sig, ";")
+end
+
+--- Does storage keep counter c's dimension `dim` at `grain`? true; else false and the finest grain a set with that
+--- dimension keeps ("week": its tile says "kept by week"); false alone when no set holds the dimension, or the
+--- counter isn't stored. Allocation-free: a board asks at every redraw.
+function ns.DimServes(c, dim, grain)
+  local keeps = c and c.setKeep
+  if not keeps then return false end
+  local best, bestRank
+  for i = 1, #keeps do
+    local k = keeps[i]
+    if k.has[dim] then
+      if k.keep[grain] then return true end
+      for g in pairs(k.keep) do
+        local r = GRAIN_RANK[g]
+        if r and (not bestRank or r < bestRank) then best, bestRank = g, r end
+      end
+    end
+  end
+  if best == "resetweek" then best = "week" end
+  return false, best
+end
+
+--- What a tracker's history keeps, by depth, for the Trackers list (HC-87): { { grain = "day", sets = { "totals",
+--- "quality", "category + zone", ... } }, ... } from fine to coarse, each set under the finest grain it keeps; nil
+--- when none of its counters is stored. `mixed` is true when some set is kept less fine than its counter.
+function ns.TrackerKeeps(id)
+  local t = ns.trackers[id]
+  if not t then return nil end
+  local byGrain, order, mixed, any = {}, {}, false, false
+  for _, cid in ipairs(t.counters) do
+    local c = ns.counters[cid]
+    if c and c.h and c.setKeep then
+      any = true
+      for _, k in ipairs(c.setKeep) do
+        local best, bestRank
+        for g in pairs(k.keep) do
+          local r = GRAIN_RANK[g]
+          if r and (not bestRank or r < bestRank) then best, bestRank = g, r end
+        end
+        if best == "resetweek" then best = "week" end
+        if best then
+          if k.less then mixed = true end
+          local e = byGrain[best]
+          if not e then
+            e = { grain = best, rank = bestRank, sets = {}, seen = {} }
+            byGrain[best] = e
+            order[#order + 1] = e
+          end
+          local name = #k.dims == 0 and "totals" or table.concat(k.dims, " + ")
+          if not e.seen[name] then
+            e.seen[name] = true
+            e.sets[#e.sets + 1] = name
+          end
+        end
+      end
+    end
+  end
+  if not any then return nil end
+  table.sort(order, function(a, b) return a.rank < b.rank end)
+  for _, e in ipairs(order) do e.seen, e.rank = nil, nil end
+  order.mixed = mixed
+  return order
+end
+
+---------------------------------------------------------------------------
 -- Public: state and choices
 ---------------------------------------------------------------------------
 

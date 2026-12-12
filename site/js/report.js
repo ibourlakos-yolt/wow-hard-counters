@@ -1,7 +1,8 @@
 // The report helper page: paste, decode in the browser (hcreport.js), show what the report holds, then copy it and
-// open a GitHub form. Nothing is sent anywhere; the forms get only the player's note and the version in the link
+// open a GitHub form. Nothing is sent anywhere; the forms get only a title, the player's note and the version in the link
 // (a report is far longer than a link can carry, so the player pastes it).
-import { decodeReport, summarize, ReportError } from "./hcreport.js";
+import { decodeReport, summarize, issueTitle, ReportError } from "./hcreport.js";
+import { fromReport } from "./quests.js";
 
 const REPO = "https://github.com/ibourlakos-yolt/wow-hard-counters";
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,39 @@ function showError(message) {
   $("result").hidden = true;
   $("error-text").textContent = message;
   $("error").hidden = false;
+}
+
+// The site's quest list, fetched once and only when a report names quests (a turn-in from the game's quest log).
+let questList = null;
+async function quests() {
+  if (questList) return questList;
+  try {
+    const res = await fetch("data/quests.json", { cache: "no-cache" });
+    if (res.ok) questList = await res.json();
+  } catch { /* offline: the quests show by number alone */ }
+  return questList;
+}
+
+// A turn-in: say which quests the report names, and make the diagnostics form the first button.
+async function renderTurnIn(r) {
+  const named = Array.isArray(r.body.quests) && r.body.quests.length > 0;
+  $("turnin").hidden = !named;
+  $("copy-diag").classList.toggle("secondary", !named);
+  $("copy-bug").classList.toggle("secondary", named);
+  if (!named) return;
+  const list = $("turnin-list");
+  list.replaceChildren();
+  const known = await quests();
+  if (current !== r) return;                       // another report was read meanwhile
+  const rows = known ? fromReport(r.body, known) : r.body.quests.map((q) => ({ id: String(q.id), title: "", note: null }));
+  for (const q of rows) {
+    const li = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = q.title ? `${q.id} ${q.title}` : q.id;
+    li.append(name);
+    if (q.note) li.append(" " + q.note);
+    list.append(li);
+  }
 }
 
 function render(r) {
@@ -34,6 +68,7 @@ function render(r) {
     holds.append(li);
   }
   $("private").hidden = !lines.some((l) => l.flag === "private");
+  renderTurnIn(r);
 
   const shown = { ...r.body };
   if (r.granary) shown.granary = "(the storage report, below)";
@@ -85,10 +120,9 @@ async function copy() {
 function formLink(template) {
   const b = current.body;
   const p = new URLSearchParams({ template });
-  if (template === "bug.yml" && b.note) {
-    p.set("title", b.note.length > 80 ? b.note.slice(0, 77) + "..." : b.note);
-    p.set("what", b.note);
-  }
+  // the title is always filled in: nobody should have to think one up to post a report
+  p.set("title", issueTitle(template, b));
+  if (template === "bug.yml" && b.note) p.set("what", b.note);
   if (b.hc) p.set("version", String(b.hc));
   return `${REPO}/issues/new?${p}`;
 }

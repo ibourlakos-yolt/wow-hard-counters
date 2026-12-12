@@ -23,6 +23,9 @@ local STORAGE_FIELDS = {
   onIncompatible = true,
 }
 local DEFAULT_GRAINS = { "hour", "day", "week", "resetweek", "month", "year", "lifetime" }
+-- (HC-87) from fine to coarse; the two weeks are one step (the player picks which "this week" means)
+local GRAIN_RANK = { hour = 1, day = 2, week = 3, resetweek = 3, month = 4, year = 5, version = 6, phase = 6, lifetime = 7 }
+ns.GRAIN_RANK = GRAIN_RANK
 local ACCURACY = { exact = true, estimate = true, baseline = true }
 local FEASIBILITY = { feasible = true, degraded = true, infeasible = true, unverified = true }
 
@@ -106,8 +109,17 @@ local function buildCounter(def)
   -- read odometers since HC-29, and every history preset keeps lifetime when the counter declares it.)
   local dims, dimIndex = {}, {}
   for i, d in ipairs(def.dimensions or {}) do dims[i] = d.name; dimIndex[d.name] = i end
+  -- (HC-96) a stock keeps the first level of every period too: `change` over today is its last level less its first.
+  -- Adding a measure is a compatible change for storage; buckets written before it start keeping it at their next
+  -- write.
+  if def.kind == "stock" then
+    local list, has = {}, false
+    for i, m in ipairs(def.measures or { "last", "min", "max", "twa" }) do list[i] = m; if m == "first" then has = true end end
+    if not has then list[#list + 1] = "first" end
+    sdef.measures = list
+  end
   local measures = {}
-  for _, m in ipairs(def.measures or { "sum", "count" }) do measures[m] = true end
+  for _, m in ipairs(sdef.measures or def.measures or { "sum", "count" }) do measures[m] = true end
   local c = {
     id = def.id, kind = def.kind or "flow", unit = def.unit, title = def.title or def.id, category = def.category,
     icon = def.icon, capture = U.copy(def.capture), accuracy = def.accuracy or "exact",
@@ -115,6 +127,9 @@ local function buildCounter(def)
     dims = dims, dimIndex = dimIndex, measures = measures,
     runBreakdowns = {}, runLive = nil,
     sdef = sdef, owner = def.owner,
+    -- (HC-85) a per-character fact (a ready time, an expiry): a stock whose odometer keeps it with the time it was
+    -- observed; storage keeps no history of it unless the pack names its own grains
+    fact = def.fact and true or nil, ownGrains = def.grains ~= nil or nil,
   }
   for _, dim in ipairs(def.runBreakdowns or {}) do
     if not dimIndex[dim] then misuse(4, "RegisterCounter('%s'): runBreakdowns names unknown dimension '%s'", def.id, tostring(dim)) end
@@ -135,6 +150,27 @@ local function buildCounter(def)
   end
   if #small > 0 then c.memberDims = small end
   if #big > 0 then c.bigDims = big end
+  -- (HC-87) The aggregation sets, each with what decides how deep its history goes: `big` (a dimension past
+  -- ODO_MEMBER_CAP), crossed (more than one dimension), or the pack's own grains for it. Storage gets the plain
+  -- lists; the grains each set keeps are worked out per history level (ns.SetShape) at registration.
+  local isBig = {}
+  for _, name in ipairs(big) do isBig[name] = true end
+  local sets, plain, hasTotal = {}, {}, false
+  for i, set in ipairs(def.aggregations or {}) do
+    local s = { dims = {}, has = {}, own = set.grains and U.copy(set.grains) or nil }
+    for j, name in ipairs(set) do
+      s.dims[j] = name
+      s.has[name] = true
+      if isBig[name] then s.big = true end
+    end
+    if #s.dims == 0 then hasTotal = true end
+    sets[i] = s
+    plain[i] = U.copy(s.dims)
+  end
+  -- storage always adds the grand total: known here, never passed (storage puts it where it always did)
+  if not hasTotal then sets[#sets + 1] = { dims = {}, has = {}, implied = true } end
+  c.sets = sets
+  if def.aggregations then sdef.aggregations = plain end
   if def.runLive then
     local rl = def.runLive
     local idx = rl.member and dimIndex[rl.member]
@@ -157,17 +193,21 @@ local function reconcileCounter(c)
     c.rate = ns.GDB.RateWindow:New({ slots = 60, slotSeconds = 10, now = W.time })
   end
   if active and not was then ns.Fire("HC_COUNTER_REGISTERED", c.id) end
+  -- (HC-85, ontology E3 (6)) day history of a deadline means nothing: a fact keeps none unless its pack asks
+  if c.fact and not c.ownGrains then level = 0 end
   if not active or level == 0 or not ns.db then
-    c.h, c.grainSet, c.shape = nil, nil, nil
+    c.h, c.grainSet, c.shape, c.setKeep = nil, nil, nil, nil
     return
   end
   local grains, retention = ns.HistoryShape(level, days, c.sdef.grains)
+  local aggs, setKeep, setSig = ns.SetShape(c, level, grains)
   local shape = table.concat(grains, ",") .. "|" .. tostring(retention and retention.hour) .. ","
-    .. tostring(retention and retention.day) .. "," .. tostring(retention and retention.week)
+    .. tostring(retention and retention.day) .. "," .. tostring(retention and retention.week) .. "|" .. setSig
   if c.h and c.shape == shape then return end
   local sdef = {}
   for k, v in pairs(c.sdef) do sdef[k] = v end
   sdef.grains = grains
+  sdef.aggregations = aggs
   local ret = {}
   for k, v in pairs(c.sdef.retention or {}) do ret[k] = v end
   for k, v in pairs(retention or {}) do ret[k] = v end
@@ -176,11 +216,12 @@ local function reconcileCounter(c)
   local ok, err = pcall(ns.db.RegisterCounter, ns.db, sdef)
   if not ok then
     ns.Log("error", c.ownerTag or "HC", "counter %s rejected by storage: %s", c.id, tostring(err))
-    c.h, c.grainSet, c.shape = nil, nil, nil
+    c.h, c.grainSet, c.shape, c.setKeep = nil, nil, nil, nil
     return
   end
   c.h = ns.db:Handle(c.id)
   c.shape = shape
+  c.setKeep = setKeep
   if ns.RememberCounterName then ns.RememberCounterName(c) end   -- (HC-48) "Not loaded" names it when its pack is gone
   c.grainSet = {}
   for _, g in ipairs(grains) do c.grainSet[g] = true end
@@ -225,6 +266,8 @@ end
 ---   runBreakdowns = { dim, ... } (snapshotted per run; keep them small),
 ---   runLive = { member = dim, cap = 500, max = true } (tallied live during a run; e.g. Farmer's items),
 ---   liveRate (bool: keep a 10-minute in-memory rate window for HardCounters:Live).
+---   fact (bool, stocks: a per-character fact such as a ready time or an expiry, HC-85: kept with the time it was
+---     observed, HardCounters:ObservedAt; no storage history unless the def names its own grains).
 --- The id is "<pack namespace>:<name>"; register the pack first. Returns the id.
 function HC:RegisterCounter(def)
   if type(def) ~= "table" then misuse(2, "RegisterCounter(def): def must be a table") end
@@ -234,6 +277,24 @@ function HC:RegisterCounter(def)
   if def.accuracy ~= nil and not ACCURACY[def.accuracy] then misuse(2, "RegisterCounter('%s'): bad accuracy '%s'", def.id, tostring(def.accuracy)) end
   if def.feasibility ~= nil and (type(def.feasibility) ~= "table" or not FEASIBILITY[def.feasibility.status]) then
     misuse(2, "RegisterCounter('%s'): feasibility.status must be feasible, degraded, infeasible or unverified", def.id)
+  end
+  if def.fact ~= nil and (def.fact ~= true or def.kind ~= "stock") then
+    misuse(2, "RegisterCounter('%s'): fact = true is for a stock (kind = \"stock\")", def.id)
+  end
+  -- (HC-87) a set's own grains are read here, before storage sees the definition: say what is wrong at the call
+  if def.aggregations ~= nil then
+    if type(def.aggregations) ~= "table" then misuse(2, "RegisterCounter('%s'): aggregations must be an array of arrays", def.id) end
+    for _, set in ipairs(def.aggregations) do
+      if type(set) ~= "table" then misuse(2, "RegisterCounter('%s'): aggregations must be an array of arrays", def.id) end
+      if set.grains ~= nil then
+        if type(set.grains) ~= "table" or #set.grains == 0 then
+          misuse(2, "RegisterCounter('%s'): a set's grains must be a non-empty array, like { \"week\", \"month\", \"year\", \"lifetime\" }", def.id)
+        end
+        for _, g in ipairs(set.grains) do
+          if not GRAIN_RANK[g] then misuse(2, "RegisterCounter('%s'): a set's grains name unknown grain '%s'", def.id, tostring(g)) end
+        end
+      end
+    end
   end
   local c = buildCounter(def)
   c.pack, c.ownerTag, c.liveRate = pack, tag, def.liveRate and true or false
@@ -256,7 +317,7 @@ function HC:GetCounter(id)
   if not c then return nil end
   return { id = c.id, title = c.title, kind = c.kind, unit = c.unit, category = c.category, icon = c.icon,
     dimensions = U.copy(c.dims), accuracy = c.accuracy, feasibility = U.copy(c.feasibility), formatter = c.formatter,
-    capture = U.copy(c.capture), active = c.active or false, stored = c.h ~= nil }
+    capture = U.copy(c.capture), active = c.active or false, stored = c.h ~= nil, fact = c.fact or false }
 end
 
 function HC:Counters()
@@ -355,16 +416,20 @@ local function odoAdd(c, v, ...)
   end
 end
 
---- A stock's last value per member of its small dimensions (o.lb), next to its last value overall.
+--- A stock's last value per member of its small dimensions (o.lb), next to its last value overall, each with the
+--- time it was observed (HC-85: o.lt, o.lbt; UTC epoch seconds): "as of" for a value from an earlier login.
+--- Allocation only at a stock's or a member's first observation.
 local function odoObserve(c, v, ...)
   local odo = ns.odo
   local o = odo[c.id]
   if not o then o = {}; odo[c.id] = o end
-  o.l = v
+  local now = W.now()
+  o.l, o.lt = v, now
   local dims = c.memberDims
   if dims then
-    local lb = o.lb
+    local lb, lbt = o.lb, o.lbt
     if not lb then lb = {}; o.lb = lb end
+    if not lbt then lbt = {}; o.lbt = lbt end
     for i = 1, #dims do
       local dim = dims[i]
       local key = select(c.dimIndex[dim], ...)
@@ -372,8 +437,26 @@ local function odoObserve(c, v, ...)
       local m = lb[dim]
       if not m then m = {}; lb[dim] = m end
       m[key] = v
+      local mt = lbt[dim]
+      if not mt then mt = {}; lbt[dim] = mt end
+      mt[key] = now
     end
   end
+end
+
+--- (HC-85) When this character last observed a stock (or one member of it): UTC epoch seconds, or nil (never, or
+--- only before this was kept).
+function ns.ObservedAt(counterId, dim, key)
+  local o = ns.odo and ns.odo[counterId]
+  if not o then return nil end
+  if dim == nil then return o.lt end
+  local m = o.lbt and o.lbt[dim]
+  return m and m[key] or nil
+end
+
+function HC:ObservedAt(counterId, dim, member)
+  if type(counterId) ~= "string" then misuse(2, "ObservedAt(counterId[, dim, member]): counterId must be a counter id") end
+  return ns.ObservedAt(counterId, dim, member)
 end
 
 local function afterWrite(c, v, ctx, ...)
@@ -401,6 +484,11 @@ local function storageRefused(c)
   if ns.db and ns.db.IsReadOnly then ro, why = ns.db:IsReadOnly() end
   ns.Log("warn", "HC", "storage refused a write to %s%s: live numbers keep counting, history isn't saved this session",
     tostring(c.id), ro and (" (read-only: " .. tostring(why) .. ")") or "")
+  -- (2026-12-04) said once; a read-only store was already said at load (Core/Engine.lua)
+  if not ro and ns.Notify then
+    ns.Notify("important", ns.L["History stopped saving this session (the storage refused a write). Live numbers "
+      .. "still count. /hc report helps us find out why."])
+  end
 end
 
 --- Add v to a flow counter. Dimensions in declared order. Returns true when counted, false when refused (secret
@@ -416,6 +504,18 @@ function HC:Emit(id, v, ...)
   if h and not h:Add(v, ...) then storageRefused(c) end
   afterWrite(c, v, nil, ...)
   return true
+end
+
+--- (HC-88) Add v to a flow counter and mark it estimated (Traveler's distance inside dungeons, from the game's
+--- speed): counted as Emit counts it, and the odometer keeps the estimated part beside the sum (o.e), so a window
+--- knows how much of its value was estimated. Storage periods carry only the counter's own `accuracy`.
+function HC:EmitEstimate(id, v, ...)
+  local ok = HC.Emit(self, id, v, ...)
+  if ok then
+    local o = ns.odo[id]
+    if o then o.e = (o.e or 0) + v end
+  end
+  return ok
 end
 
 --- Add v with a context table for records (max/min with context). The table is read, never kept: reuse it.

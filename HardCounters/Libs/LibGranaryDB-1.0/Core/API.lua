@@ -56,7 +56,8 @@ local misuse = U.misuse
 ---@field unit? string free text
 ---@field measures? string[] flow: sum count min max first last; stock: last min max twa first
 ---@field dimensions? GranaryDB.Dimension[] ordered; Add/Observe take members in this order
----@field aggregations? string[][] materialized dimension sets; {} (grand total) is always added
+---@field aggregations? (string|string[])[][] materialized dimension sets; {} (grand total) is always added. r6: a set may
+--- keep only some of the counter's grains, { "item", grains = { "week", "month", "lifetime" } } (probe Supports("setGrains"))
 ---@field grains? string[] hour day week resetweek month year version phase lifetime
 ---@field retention? table<string, string|integer> hour/day/week/resetweek: "48h", "400d", "2y" or a period count
 ---@field context? {min?: string[], max?: string[]} context fields kept with extremes
@@ -131,6 +132,7 @@ M.EVENTS = EVENTS
 
 local FEATURES = { flow = true, stock = true, context = true, export = true, import = true, resetweek = true,
   account = true, async = true, ratewindow = true, budgets = true, drop = true, keepRemoved = true, members = true,
+  setGrains = true,
   hist = false, journal = false, segments = false }
 
 local OPTION_DEFAULTS = {

@@ -44,7 +44,7 @@ files["HardCounters/Basics/**"] = {
 
 files["HardCounters/UI/CopyBox.lua"] = { read_globals = { "CreateFrame", "UIParent", "ChatFontNormal", "UISpecialFrames", "tinsert" } }
 files["HardCounters/UI/Slash.lua"] = {
-  read_globals = { "DEFAULT_CHAT_FRAME" },
+  read_globals = { "DEFAULT_CHAT_FRAME", "C_Timer", "GetChatWindowInfo", "NUM_CHAT_WINDOWS", "GetCVar" },
   globals = { "SLASH_HARDCOUNTERS1", "SLASH_HARDCOUNTERS2", "SlashCmdList" },
 }
 files["HardCounters/UI/Options.lua"] = { read_globals = AL }
@@ -71,6 +71,7 @@ files["HardCounters/UI/BoardCatalog.lua"] = { read_globals = {} }
 files["HardCounters/UI/BoardDialog.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert" } }
 files["HardCounters/UI/BoardsTab.lua"] = { read_globals = { "CreateFrame", "GameTooltip", "C_Timer" } }
 files["HardCounters/UI/Guide.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
+files["HardCounters/UI/Quests.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/Welcome.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert", "C_Timer" } }
 files["HardCounters/UI/Boards.lua"] = {
   read_globals = { "CreateFrame", "UIParent", "C_Timer", "UISpecialFrames", "tinsert", "StaticPopup_Show", "YES", "NO", "OKAY",

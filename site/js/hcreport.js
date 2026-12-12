@@ -246,6 +246,9 @@ export function summarize(body) {
   const out = [];
   const line = (text, flag) => out.push({ text, flag: flag || null });
   if (body.note != null) line("Your note on what went wrong");
+  if (Array.isArray(body.quests) && body.quests.length > 0) {
+    line(`Playtest quests you accepted: ${body.quests.map((q) => String(q.id)).join(", ")} (and how often each tracker fired since: counts only)`);
+  }
   const c = body.client || {};
   line(`Versions: Hard Counters ${body.hc}, game client ${c.version} (${c.build}), ${c.locale}`);
   line(`Error and warning counts, and the last ${(body.warn || []).length} warnings`);
@@ -275,4 +278,34 @@ export function summarize(body) {
   if (!body.addons && !body.truncated) line("No addon list");
   if (body.truncated) line("Shortened to fit: the oldest parts were left out");
   return out;
+}
+
+/**
+ * The title for the GitHub issue a report goes into, so the player never has to think one up (GitHub won't post
+ * an issue without a title). template is "bug.yml" or "diagnostics.yml".
+ *   a bug          the player's own note, cut to 80 letters; without one, "Bug report (0.5.0-beta6, mage)"
+ *   a turn-in      "Quest turn-in: Q-9, Q-12 (0.5.0-beta6, mage)", from the quests the report names
+ *   diagnostics    "Diagnostics report (0.5.0-beta6, mage)"
+ * The version and the class are in the report already (the class only if the player left it ticked); nothing
+ * else of the report goes into the link.
+ */
+export function issueTitle(template, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const about = [];
+  if (b.hc != null && String(b.hc).trim() !== "") about.push(String(b.hc).trim().slice(0, 24));
+  const cls = b.who && typeof b.who.class === "string" ? b.who.class.trim().toLowerCase() : "";
+  if (/^[a-z ]{1,20}$/.test(cls)) about.push(cls);
+  const tail = about.length ? ` (${about.join(", ")})` : "";
+  if (template === "bug.yml") {
+    const note = typeof b.note === "string" ? b.note.trim() : "";
+    if (note) return note.length > 80 ? note.slice(0, 77) + "..." : note;
+    return "Bug report" + tail;
+  }
+  const ids = [];
+  for (const q of Array.isArray(b.quests) ? b.quests : []) {
+    const id = q && typeof q.id === "string" ? q.id : "";
+    if (/^Q-[1-9][0-9]{0,5}$/.test(id) && !ids.includes(id) && ids.length < 6) ids.push(id);
+  }
+  if (ids.length) return `Quest turn-in: ${ids.join(", ")}` + tail;
+  return "Diagnostics report" + tail;
 }

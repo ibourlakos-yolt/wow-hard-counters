@@ -162,6 +162,27 @@ local function cleanupRemoved(db, rc, ce)
       end
     end
   end
+  -- r6 (LG-19): a set that no longer keeps a grain leaves rows in that grain's open bucket from before; drop them, as
+  -- for a removed set. Packed chunks keep theirs: hours, days and weeks age out with retention, as orphans' do. A bucket
+  -- is checked once (writes never add such rows), so the cost is one walk per bucket and session.
+  if rc.def.setGrains and rc.ntup > 0 then
+    rc.sgClean = rc.sgClean or setmetatable({}, { __mode = "k" })
+    local done = rc.sgClean
+    for gid, b in pairs(e.o) do
+      if not done[b] then
+        done[b] = true
+        for c, col in pairs(b) do
+          if c ~= "k" and type(col) == "table" then
+            for tid in pairs(col) do
+              local si = rc.tupleSet[tid]
+              local gs = si and rc.def.sets[si].gset
+              if gs and not gs[gid] then col[tid] = nil end
+            end
+          end
+        end
+      end
+    end
+  end
   -- orphan tuples (their set was removed from the definition): drop from open buckets
   if rc.ntup > 0 then
     local orphans

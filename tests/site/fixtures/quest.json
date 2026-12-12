@@ -1,0 +1,102 @@
+{
+  "body": {
+    "api": 1,
+    "at": 1794657660,
+    "client": {
+      "build": "70938",
+      "interface": 16001,
+      "locale": "enUS",
+      "version": "1.60.1"
+    },
+    "counters": 1,
+    "field": [
+      {
+        "b": 0,
+        "bs": 0,
+        "e": 0,
+        "hist": 1,
+        "i": "none",
+        "m": "login",
+        "t": 1794657600,
+        "trk": 1,
+        "v": "0.5.0-beta6",
+        "w": 0,
+        "z": 1429
+      }
+    ],
+    "fmt": 1,
+    "granary": "!GranaryDBReport:1!n:daf0619c:pmNhcGkEYmF0Gmr4TXxjZm10AWVob3N0c4GoZWJ5dGVzGQlfaGNvdW50ZXJzAWdlbnRyaWVzGJlkaG9zdGxIYXJkQ291bnRlcnNicm/0ZnNjaGVtYQFlc3RhdHOrbWJ1Y2tldHNDbG9zZWQAZmJ1ZGdldABlZHJvcHMAa2xhdGVEcm9wcGVkAGttYWludGVuYW5jZQFqbWlncmF0aW9ucwBtb3RoZXJPdmVyZmxvdwBlcGFja3MAbXJlYWRPbmx5RHJvcHMAb3JlamVjdGVkSW52YWxpZABvcmVqZWN0ZWRTZWNyZXRzAGR3YXJugGNsaWIFZnNjaGVtYQE=!End:GranaryDBReport:1!",
+    "hc": "0.5.0-beta6",
+    "health": {
+      "lifetime": [],
+      "session": []
+    },
+    "lib": {
+      "api": 4,
+      "minor": 5,
+      "schema": 1
+    },
+    "packs": [
+      {
+        "health": [],
+        "name": "Env_env",
+        "version": "?"
+      }
+    ],
+    "quests": [
+      {
+        "id": "Q-9",
+        "rev": 1,
+        "t": 1794657600
+      },
+      {
+        "id": "Q-12",
+        "rev": 1,
+        "seen": {
+          "hc:money": 3,
+          "hctravel:taxi": 1
+        },
+        "t": 1794657660
+      }
+    ],
+    "runs": {
+      "kept": 0,
+      "open": false
+    },
+    "warn": [],
+    "who": {
+      "class": "MAGE"
+    }
+  },
+  "granary": {
+    "api": 4,
+    "at": 1794657660,
+    "fmt": 1,
+    "hosts": [
+      {
+        "bytes": 2399,
+        "counters": 1,
+        "entries": 153,
+        "host": "HardCounters",
+        "ro": false,
+        "schema": 1,
+        "stats": {
+          "bucketsClosed": 0,
+          "budget": 0,
+          "drops": 0,
+          "lateDropped": 0,
+          "maintenance": 1,
+          "migrations": 0,
+          "otherOverflow": 0,
+          "packs": 0,
+          "readOnlyDrops": 0,
+          "rejectedInvalid": 0,
+          "rejectedSecrets": 0
+        },
+        "warn": []
+      }
+    ],
+    "lib": 5,
+    "schema": 1
+  }
+}

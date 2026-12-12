@@ -58,7 +58,7 @@ local function labelColor(fs) fs:SetTextColor(C_LABEL[1], C_LABEL[2], C_LABEL[3]
 
 local function valueColor(fs, settled, stateWord, tile, board)
   if stateWord == "off" or stateWord == "missing" or stateWord == "needs history" or stateWord == "stale"
-      or stateWord == "inapplicable" then fs:SetTextColor(0.5, 0.5, 0.5)
+      or stateWord == "inapplicable" or stateWord == "coarser" then fs:SetTextColor(0.5, 0.5, 0.5)
   elseif settled == false then fs:SetTextColor(0.5, 0.5, 0.5)
   elseif tile then fs:SetTextColor(M.TileColor(tile, board))
   else fs:SetTextColor(1, 1, 1) end
@@ -104,6 +104,14 @@ end
 
 local STATE_DOT = { running = DOT_RUN, paused = DOT_PAUSE, stopped = DOT_NONE }
 
+-- The scope menus' tips (the board's Scope; HC-91: the tile's Scope says what the run is too)
+local SCOPE_MENU_TIP = {
+  timer = "Its own clock, with Pause, Reset and Save as run.",
+  -- (HC-91) the character's open run
+  run = "The open run: a dungeon's, which starts by itself, or one started with /hc run start. Each run as it goes.",
+  session = "Since you logged in on this character.",
+}
+
 --- Is this board in edit mode? (Every board, or this one on its own.)
 local function isEditing(board) return editAll or (board ~= nil and editIds[board.id] == true) end
 local function anyEditing() return editAll or next(editIds) ~= nil end
@@ -143,27 +151,40 @@ end
 -- (0.4.0) the same controls from the Hard Counters window: the Boards tab's panels and the Explorer
 Boards.Control, Boards.ToggleTimer, Boards.SaveBoard = controlAll, toggleAll, saveBoard
 
---- A board's clock in words for the window: "running 12:34", "paused 12:34", "stopped", the session's, or the scope
---- word for a calendar scope. Second value: "running" | "paused" | "stopped" | nil.
+--- (HC-91) The open run's name for a board on the run: its label (a dungeon's own), else "run"; "no run open" when
+--- there is none.
+function Boards.RunWord()
+  local run = ns.OpenRun and ns.OpenRun()
+  if not run then return L["no run open"] end
+  return run.label or L["run"]
+end
+
+--- A board's clock in words for the window: "running 12:34", "paused 12:34", "stopped", the session's, the open
+--- run's ("Deadmines running 12:34", HC-91), or the scope word for a calendar scope. Second value: "running" |
+--- "paused" | "stopped" | nil.
 function Boards.ClockText(board)
   local kind, st, active = M.BoardClock(board)
-  if kind == "timer" or kind == "session" then
+  if kind == "timer" or kind == "session" or kind == "run" then
     local word = st == "running" and L["running"] or (st == "paused" and L["paused"] or L["stopped"])
     if kind == "session" then word = L["session"] .. " " .. word end
+    if kind == "run" then word = Boards.RunWord() .. " " .. word end
     return word .. " " .. U.duration(active or 0), st
   end
   local bs = M.BoardScope(board)
-  return bs and bs ~= "run" and L[bs] or "", nil
+  if bs == "run" then return Boards.RunWord(), nil end
+  return bs and bs ~= "timer" and L[bs] or "", nil
 end
 
 local function compareFor(board, i)
   local tile = board.tiles[i]
   if not (tile and tile.kind == "reading" and M.Footprint(tile) == "hero" and M.HasExtra(tile, "vsUsual")
-    and tile.scope == "run") or M.ReadsPart(tile) or tile.who == "account" then return nil end
+    and (tile.scope == "timer" or tile.scope == "run")) or M.ReadsPart(tile) or tile.who == "account" then return nil end
   local zone = HC:ZoneKey()
   local calc = M.TileCalc(tile)
   if calc == "recent" then calc = "perHour" end   -- past runs have no recent rate: their per hour
   if calc == "trend" then return nil end          -- a % against the average already: nothing to compare it with
+  if calc == "change" then return nil end         -- (HC-96) past runs keep no level's change
+  if ns.TO_TARGET[calc] then return nil end       -- (HC-96) nor a time to a target
   local key = tostring(tile.reading) .. "@" .. tostring(zone) .. "@" .. tostring(calc)
   local avg = compareCache[key]
   if avg == nil then
@@ -551,14 +572,15 @@ end
 -- Drawing values
 ---------------------------------------------------------------------------
 
+local qualityBuf = {}
 local function drawReading(board, i, fsLabel, fsValue)
   local tile = board.tiles[i]
-  local v, t, settled, st, note = M.TileValue(tile, board)
+  local v, t, settled, st, note, quality = M.TileValue(tile, board, nil, qualityBuf)
   local label = M.TileLabel(tile, board)             -- after the value: reading a member may mark it "since"
   -- (CS-9) a stale value the game still gives, as a secret: handed straight to the font string, never touched.
   -- Only a plain number tile of the character's current value: bars, gauges and account sums need arithmetic.
   local live, fmt
-  if st == "stale" and tile.scope == "now" and tile.who ~= "account" and M.TileDisplay(tile) == "number" then
+  if st == "stale" and M.SecretSafe(tile) then                -- (HC-95: R14, from the engine's table)
     local r = ns.readings[tile.reading]
     fmt = ns.LiveFormat(r)
     live = fmt and ns.ReadingLive(r, tile.arg)
@@ -570,8 +592,11 @@ local function drawReading(board, i, fsLabel, fsValue)
     return "live", v
   end
   if st == "stale" and note then label = label .. " \194\183 " .. note end   -- the pack's word: "in combat"
+  -- (HC-88) the value's quality, as the HUD shows it: "~" before an estimate, "as of 2 h ago" after the label
+  local prefix, suffix = M.QualityMarks(quality)
+  if suffix ~= "" then label = label .. " \194\183 " .. suffix end
   fsLabel:SetText(label)
-  fsValue:SetText(valueText(t, st))
+  fsValue:SetText(st == nil and (prefix .. (t or "-")) or valueText(t, st))
   valueColor(fsValue, settled, st, tile, board)
   if st == nil and settled ~= false and M.TileCalc(tile) == "trend" then
     local c = TREND_RGB[ns.TrendState(v)]
@@ -742,6 +767,7 @@ local function drawRow(w, board)
   if row.kind == "run" then
     -- the board's timer: state, clock, Pause, Reset. Off the timer (HC-55): the board's scope once ("Leveling ·
     -- session"), the session's clock on session, no clock on a calendar scope, no Pause or Reset (hidden, not greyed).
+    -- (HC-91) On the open run: the run's name and clock ("Dungeon · Deadmines  12:34"), "no run open" between runs.
     local kind, st, active = M.BoardClock(board)
     local timer = kind == "timer"
     w.pause:SetShown(timer)
@@ -759,7 +785,10 @@ local function drawRow(w, board)
       if w.pause.isIcon then
         setIcon(w.pause, st == "running" and (ICON_FALLBACK and "bars" or ICON_PAUSE) or ICON_PLAY)
       end
-    elseif bs ~= "run" then
+    elseif bs == "run" then
+      w.name:SetText(board.name .. " \194\183 " .. Boards.RunWord())
+      w.clock:SetText(kind and U.duration(active) or "")
+    elseif bs ~= "timer" then
       w.name:SetText(board.name .. " \194\183 " .. L[M.SCOPE_WORD[bs] or bs])
       w.clock:SetText(kind and U.duration(active) or "")
     else
@@ -820,6 +849,20 @@ local function drawRow(w, board)
       w.fill:Hide()                                   -- no target now (a reading's own went away): no empty bar
     end
     w.track:SetShown(frac ~= nil)
+  elseif row.kind == "gauge" and M.TileCalc(tile) == "trend" then
+    -- (HC-96) the pace dial: the centre dot is "on pace"; the dots from it to the needle light in the trend's colour
+    -- (green faster, red slower); inside the ±10% band only the centre lights, white. The words are the value's.
+    drawReading(board, i, w.label, w.value)
+    local pos, st = M.PaceDial(tile, board)
+    local lo, hi = M.PaceDots(pos, GAUGE_N)
+    local centre = floor((GAUGE_N + 1) / 2 + 0.5)
+    local c = TREND_RGB[st or "flat"]
+    for k = 1, GAUGE_N do
+      local dot = w.dots[k]
+      if lo and k >= lo and k <= hi then dot:SetColorTexture(c[1], c[2], c[3], 0.9)
+      elseif k == centre then dot:SetColorTexture(1, 1, 1, 0.35)          -- the mark: where "on pace" sits
+      else dot:SetColorTexture(1, 1, 1, 0.12) end
+    end
   elseif row.kind == "gauge" then
     drawReading(board, i, w.label, w.value)
     local frac, ptext, done = M.Progress(tile, board)
@@ -871,9 +914,11 @@ local function stripText(board)
   end
   if kind == "timer" then
     parts[#parts + 1] = st == "running" and U.duration(active) or L[st]
-  elseif kind == "session" then
+  elseif kind == "session" or kind == "run" then
     parts[#parts + 1] = U.duration(active)
-  elseif bs ~= "run" then
+  elseif bs == "run" then
+    parts[#parts + 1] = L["no run open"]
+  elseif bs ~= "timer" then
     parts[#parts + 1] = L[M.SCOPE_WORD[bs] or bs]
   end
   return table.concat(parts, "  "), kind == "timer" and st or nil
@@ -992,6 +1037,10 @@ local function buildEditChrome(f)
   bar.done:SetHeight(NAMEBAR_H - 2)
   bar.done:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
   Wd.Tip(bar.done, function()
+    if state.combat then   -- (2026-12-04) edit mode stays through a fight; Escape is the game's until it ends
+      return editAll and L["Stop editing boards (Escape does it after the fight)"]
+        or L["Stop editing this board (Escape does it after the fight)"]
+    end
     return editAll and L["Stop editing boards (Escape does it too)"] or L["Stop editing this board (Escape does it too)"]
   end)
   bar.text = text(bar, "GameFontNormalSmall")
@@ -1502,13 +1551,29 @@ end
 
 -- Escape leaves edit mode: an invisible frame in UISpecialFrames, shown while any board is edited. The game hides
 -- the shown special frames on Escape; hiding it ends edit mode everywhere.
+-- (the user, 2026-12-04: a board in edit mode stays in it through a fight, so the player can finish what they were
+-- doing) The game also hides every special frame when the player loses control (a stun, a fear: Forever's
+-- PLAYER_CONTROL_LOST calls CloseAllWindows_WithExceptions) or dies, and Escape in a fight is for the target. So
+-- in combat the frame is out of UISpecialFrames' way (hidden by us, which ends nothing) and back after the fight;
+-- Done on the name bar still ends edit mode in combat. A hide that isn't ours is judged on the next frame: a stun
+-- that starts the fight can come before PLAYER_REGEN_DISABLED.
+local quietHide = false        -- SyncEscape is hiding it: not an Escape
+
+local function inCombatNow() return state.combat or ns.wow.inCombat() end
+
 local function ensureEscaper()
   if escaper then return escaper end
   local e = CreateFrame("Frame", "HardCountersBoardEdit", UIParent)
   e:SetSize(1, 1)
   e:SetPoint("TOP", 0, 0)
   e:Hide()                                             -- created shown: hide before the handler is set
-  e:SetScript("OnHide", function() if anyEditing() then Boards.SetEditing(false) end end)
+  e:SetScript("OnHide", function()
+    if quietHide or not anyEditing() then return end
+    C_Timer.After(0, function()
+      if not anyEditing() then return end
+      if inCombatNow() then Boards.SyncEscape() else Boards.SetEditing(false) end
+    end)
+  end)
   tinsert(UISpecialFrames, "HardCountersBoardEdit")
   escaper = e
   return e
@@ -1516,10 +1581,12 @@ end
 
 function Boards.SyncEscape()
   local e = ensureEscaper()
-  if anyEditing() then
+  if anyEditing() and not state.combat then
     if not e:IsShown() then e:Show() end
   elseif e:IsShown() then
+    quietHide = true
     e:Hide()
+    quietHide = false
   end
 end
 
@@ -1542,8 +1609,10 @@ end
 -- mode on every board (also one edited before). Its EventRegistry callbacks reach addons on Forever (probe, 2026-11-20:
 -- once per visit; the manager frame shows and hides twice, so not that). Our work runs on the next frame, outside
 -- Blizzard's call, so nothing of ours runs inside its secure code path.
+-- (2026-12-04) Leaving it in combat ends nothing: a stun closes Blizzard's Edit Mode too, and the boards stay edited
+-- through the fight (Done ends it, or Escape after the fight).
 function Boards.OnBlizzardEditMode(entering)
-  if entering then Boards.SetEditing(true, true) else Boards.SetEditing(false) end
+  if entering then Boards.SetEditing(true, true) elseif not inCombatNow() then Boards.SetEditing(false) end
 end
 
 local function mirrorLater(entering)
@@ -1649,7 +1718,8 @@ end
 
 --- The trackers a board's tiles read, switched on with their history (ns.ActivateTracker; 0.4.0, the user: a pack's
 --- trackers go on as soon as one of their tiles is placed, with history). force: the player's own act (a tile added,
---- a board made). Says once in chat what it switched on. Returns the titles.
+--- a board made). The first time ever, a hint says what that means (2026-12-04: once per account, not at every tile;
+--- the Explorer lists what counts). Returns the titles.
 function Boards.ActivateTrackers(board, force, only)
   local seen, titles = {}, {}
   if not ns.ActivateTracker then return titles end
@@ -1664,8 +1734,9 @@ function Boards.ActivateTrackers(board, force, only)
       end
     end
   end
-  if #titles > 0 and ns.Print then
-    ns.Print(L["Counting now, with daily history: %s (Explorer tab: change or switch off)."], table.concat(titles, ", "))
+  if #titles > 0 and ns.Hint then
+    ns.Hint("counting", L["Counting now, with daily history: %s. A tile you place switches its tracker on; the Explorer "
+      .. "tab lists every tracker, what it keeps and what it takes on disk."], table.concat(titles, ", "))
   end
   return titles
 end
@@ -1901,15 +1972,17 @@ end
 Boards.CopyItems = copyItems
 
 -- The words of the tile menu's Show as, Display and Size (HC-51; the names are the user's call in HC-39(e))
-local CALC_NAME = { total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" }
+local CALC_NAME = M.CALC_NAME
 local CALC_TIP = { total = "Everything counted over the period.", perHour = "The total divided by your active hours in the period (AFK doesn't count).",
+  change = "How much the level went up or down over the period: now against when the period began.",
+  toTarget = "How long until the target at your pace over the period: what is left, divided by the rate. "
+    .. "Uses the target you set, or the reading's own (the next level).",
+  toTargetRecent = "The same at your pace now (the last few minutes count most).",
   recent = "Your pace now: per hour, with the last few minutes counting most (half of it is the last 5 minutes).",
   trend = "Your pace now against your average over this period: faster, slower, or on pace (within 10%)." }
-local CALC_WHY = { display = "not on this display", scope = "needs the board's timer or session", account = "this character only",
-  zone = "not for one zone" }
 local DISPLAY_NAME = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }
 local DISPLAY_TIP = { number = "The number itself.", bar = "A bar filling toward a target.",
-  gauge = "A half dial of dots filling toward a target.",
+  gauge = "A half dial of dots filling toward a target. Shown as Trend, a pace dial: on pace at the top, faster to the right, slower to the left.",
   odometer = "Rolling digits, like a car's odometer. The total only.",
   mix = "One bar split by kind: each part's share of the total, largest first." }
 local SIZE_NAME = { large = "Big", largeHalf = "Big, half width", half = "Medium, half width", line = "Line",
@@ -1976,12 +2049,17 @@ function Boards.TileSettingsItems(tile, board, anchor)
     end
     local scopes = {}
     for _, c in ipairs(M.ScopeChoices(tile, board)) do
-      local word = c.scope == "run" and L["the board's timer"] or c.scope
+      local word = c.scope == "timer" and L["the board's timer"] or c.scope
       -- (HC-55) the board's own scope: picking it makes the tile follow the board
-      if c.board and c.scope ~= "run" then word = word .. "  (" .. L["the board's"] .. ")" end
-      local item = { text = word .. (c.ok and "" or ("  (" .. L["needs history"] .. ")")), checked = tile.scope == c.scope,
-        func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok }
-      if not c.ok then
+      if c.board and c.scope ~= "timer" then word = word .. "  (" .. L["the board's"] .. ")" end
+      local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
+        func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok,
+        tip = c.scope == "run" and L[SCOPE_MENU_TIP.run] or nil }
+      if c.kept then
+        -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
+        item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
+          .. "lifetime, not by day. Detailed history keeps it by day."]
+      elseif c.history then
         local r = ns.readings[tile.reading]
         local tr = r and r.tracker and HC:GetTracker(r.tracker)
         item.onDisabled = tr and function()
@@ -2000,7 +2078,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
     local calcs = {}
     local curCalc = M.TileCalc(tile)
     for _, c in ipairs(M.CalcChoices(tile)) do
-      calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[CALC_WHY[c.why] or "not here"] .. ")")),
+      calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[c.text or "not here"] .. ")")),
         tip = L[CALC_TIP[c.calc] or ""], checked = curCalc == c.calc, disabled = not c.ok,
         func = function() M.SetCalc(tile, c.calc); done() end }
     end
@@ -2009,7 +2087,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
     local curDisplay = M.TileDisplay(tile)
     for _, d in ipairs(M.DISPLAY_ORDER) do
       displays[#displays + 1] = { text = L[DISPLAY_NAME[d]], tip = L[DISPLAY_TIP[d]], checked = curDisplay == d, func = function()
-        if M.NEEDS_TARGET[d] and not M.TileTarget(tile) then
+        if M.NeedsTarget(tile, d) and not M.TileTarget(tile) then
           -- no empty bars or dials (statement 17b): ask what toward; cancelling keeps the old display
           local money = ns.readings[tile.reading] and ns.readings[tile.reading].formatter == "money"
           local ask = money and L["%s toward (gold):"] or L["%s toward:"]
@@ -2058,8 +2136,11 @@ function Boards.TileSettingsItems(tile, board, anchor)
     end
     local tgt = M.TileTarget(tile)
     local tdef = ns.readings[tile.reading]
-    items[#items + 1] = { text = tgt and format(L["Target: %s (change)"], ns.FormatReading(tdef or {}, tgt, M.TileCalc(tile))) or L["Set a target..."],
-      tip = L["A goal for this tile. The bar and gauge displays draw the number toward it."], func = function()
+    -- (HC-96) a time to target counts down to an amount of the reading: say it as one
+    local tcalc = M.TileCalc(tile)
+    if ns.TO_TARGET[tcalc] then tcalc = "total" end
+    items[#items + 1] = { text = tgt and format(L["Target: %s (change)"], ns.FormatReading(tdef or {}, tgt, tcalc)) or L["Set a target..."],
+      tip = L["A goal for this tile. The bar and gauge displays draw the number toward it; Time to target counts down to it."], func = function()
         local money = tdef and tdef.formatter == "money"
         askText(money and L["Target in gold (empty: none)"] or L["Target (empty: none)"], "", function(s)
           M.SetTarget(tile, s)
@@ -2164,10 +2245,6 @@ function Boards.AllItems(board)
   return items
 end
 
-local SCOPE_MENU_TIP = {
-  run = "Its own clock, with Pause, Reset and Save as run.",
-  session = "Since you logged in on this character.",
-}
 
 --- The board's scope (HC-55): following tiles move with it; tiles set to another scope keep theirs. A calendar
 --- scope whose tiles keep no history is greyed; clicking it offers to turn their history on.
@@ -2175,7 +2252,7 @@ function Boards.ScopeItems(board)
   local items = {}
   local cur = M.BoardScope(board)
   for _, c in ipairs(M.BoardScopeChoices(board)) do
-    local word = c.scope == "run" and L["the board's timer"] or L[c.scope]
+    local word = c.scope == "timer" and L["the board's timer"] or L[c.scope]
     local item = { text = word .. (c.ok and "" or ("  (" .. L["needs history"] .. ")")), checked = cur == c.scope,
       tip = SCOPE_MENU_TIP[c.scope] and L[SCOPE_MENU_TIP[c.scope]] or nil, disabled = not c.ok,
       func = function() M.SetBoardScope(board, c.scope); Boards.RefreshAll(true) end }
@@ -2355,7 +2432,9 @@ function Boards.Created(b, empty)
   Boards.RefreshAll(true)
   if b.shown then Boards.Flash(b.id) end
   if ns.Print then
-    if b.shown then ns.Print(L["Board %s made, on your HUD: /hc board %s takes it off or puts it back."], b.name, b.name:lower())
+    -- (2026-12-04) on the HUD it is in sight, with a flash: a first-time hint only
+    if b.shown then
+      if ns.Hint then ns.Hint("boardMade", L["Board %s made, on your HUD: /hc board %s takes it off or puts it back."], b.name, b.name:lower()) end
     else ns.Print(L["Board %s made, in the Boards tab only. Its On HUD switch there, or /hc board %s, puts it on screen."], b.name, b.name:lower()) end
   end
   if ns.RefreshBoards then ns.RefreshBoards() end
@@ -2492,9 +2571,14 @@ end, "Boards")
 ns.On("PLAYER_REGEN_DISABLED", function()
   state.combat = true
   if ns.Synopsis and ns.Synopsis.IsShown("tip") then ns.Synopsis.Hide() end   -- (G3) a fight starts: the tooltip goes
+  Boards.SyncEscape()          -- edit mode stays through the fight; Escape, a stun or a death can't end it
   Boards.RefreshAll()
 end, "Boards")
-ns.On("PLAYER_REGEN_ENABLED", function() state.combat = false; Boards.RefreshAll() end, "Boards")
+ns.On("PLAYER_REGEN_ENABLED", function()
+  state.combat = false
+  Boards.SyncEscape()          -- the fight is over: Escape leaves edit mode again
+  Boards.RefreshAll()
+end, "Boards")
 
 local owner = {}
 local function onRun(event)

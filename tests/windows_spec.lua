@@ -575,7 +575,7 @@ describe("boards on screen", function()
       assert.is_true(ctx.hc.Menu.IsShown())
       B.AddReading(b, "hc:gold")
       assert.are.equal("hc:gold", b.tiles[#b.tiles].reading)
-      assert.are.equal("run", b.tiles[#b.tiles].scope)   -- the board's timer
+      assert.are.equal("timer", b.tiles[#b.tiles].scope)   -- the board's timer
       B.TileMenu(f.rowFrames[1], b, 1)
       B.BoardMenu(f.nameBar, b)
       B.StripMenu(f.strip, b)
@@ -654,8 +654,9 @@ describe("boards on screen", function()
       assert.is_true(fa:IsMouseEnabled())
       assert.is_false(fb:IsMouseEnabled())
       assert.are.equal(0, B.Hover(1))
-      -- Escape: the game hides the special frames
+      -- Escape: the game hides the special frames (judged on the next frame: a stun can come before the fight's start)
       esc:Hide()
+      ctx.env:advance(0.1)
       assert.is_false(B.IsEditing())
       assert.is_false(fa:IsMouseEnabled())
       -- the cursor leaves: the handle goes
@@ -709,6 +710,70 @@ describe("boards on screen", function()
       B.RefreshAll()
       assert.is_false(B.IsEditing())
       assert.is_false(esc:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  -- (the user, 2026-12-04) a fight doesn't end edit mode. Forever's PLAYER_CONTROL_LOST (stun, fear) and PLAYER_DEAD
+  -- call CloseAllWindows, which hides every UISpecialFrames frame: the escaper with them.
+  it("keeps edit mode through a fight: stuns, death and Escape end nothing; Done does; the board still moves", function()
+    UI.with(function(ctx)
+      local B, M = ctx.hc.Boards, ctx.hc.BoardModel
+      local a = M.Store().list[1]
+      a.mini = false
+      a.show = { combat = "hide" }                       -- even a board that hides in combat stays up while edited
+      B.Refresh(a.id, true)
+      local fa = B.Frame(a.id)
+      B.EditBoard(a.id, true)
+      local esc = _G.HardCountersBoardEdit
+      assert.is_true(esc:IsShown())
+      -- the fight starts: the escaper steps aside, edit mode stays
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      assert.is_false(esc:IsShown())
+      ctx.env:advance(0.1)
+      assert.is_true(B.IsEditing(a.id))
+      assert.is_true(fa:IsShown())
+      assert.is_true(fa:IsMouseEnabled())
+      assert.is_true(fa.nameBar:IsShown())
+      assert.is_true(fa.addBtn:IsShown())
+      assert.is_true(fa.grip:IsShown())
+      -- the name bar still drags the board, and the drop is saved
+      local moved, stopped = 0, 0
+      fa.StartMoving = function() moved = moved + 1 end
+      fa.StopMovingOrSizing = function() stopped = stopped + 1 end
+      fa.nameBar:GetScript("OnDragStart")(fa.nameBar)
+      fa.nameBar:GetScript("OnDragStop")(fa.nameBar)
+      assert.are.equal(1, moved)
+      assert.are.equal(1, stopped)
+      fa:GetScript("OnDragStart")(fa)                    -- the board itself drags too
+      assert.are.equal(2, moved)
+      -- another board edited in combat: still no escaper (Escape is the game's in a fight)
+      local b = M.Store().list[2] or B.NewBoard(nil)
+      B.EditBoard(b.id, true)
+      assert.is_false(esc:IsShown())
+      B.EditBoard(b.id, false)
+      -- Blizzard's Edit Mode closing in combat (a stun closes it too) ends nothing
+      B.OnBlizzardEditMode(false)
+      assert.is_true(B.IsEditing(a.id))
+      -- the fight ends: Escape leaves again
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(esc:IsShown())
+      assert.is_true(B.IsEditing(a.id))
+      -- a stun that opens a fight hides the escaper before PLAYER_REGEN_DISABLED, in the same frame
+      esc:Hide()
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      ctx.env:advance(0.1)
+      assert.is_true(B.IsEditing(a.id))
+      -- Done ends it in combat
+      fa.nameBar.done:GetScript("OnClick")(fa.nameBar.done)
+      assert.is_false(B.IsEditing())
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_false(esc:IsShown())
+      -- out of combat a hide is an Escape, as before
+      B.EditBoard(a.id, true)
+      esc:Hide()
+      ctx.env:advance(0.1)
+      assert.is_false(B.IsEditing())
       assert.are.same({}, ctx.env.errors)
     end)
   end)
@@ -1523,14 +1588,14 @@ describe("a new character", function()
     end, { newCharacter = true, settings = altSettings() })
   end)
 
-  it("after the account's first one, gets a chat line saying where boards are made, no window", function()
+  it("after the account's first one, gets the login line saying where boards are made, no window", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local printed
       ns.Print = function(fmt) printed = fmt end
       ctx.env:advance(3)
       assert.is_nil(ns.TutorialFrame())
-      assert.truthy(printed and printed:find("no boards yet", 1, true))
+      assert.truthy(printed and printed:find("no boards on this character yet", 1, true))
       assert.are.equal(0, #ns.BoardModel.Store().list)
       assert.are.same({}, ctx.env.errors)
     end, { newCharacter = true, settings = altSettings({ introSeen = true, tutorialSeen = true }) })
@@ -1549,5 +1614,78 @@ describe("a new character", function()
       ctx.env:advance(3)
       assert.is_nil(ns.TutorialFrame())                                -- an account that has seen it
     end, { settings = { global = { tutorialSeen = true } } })
+  end)
+end)
+
+-- BugGrabber, 2026-12-06, in a dungeon: the window built for the first time in a fight called the two keyboard
+-- functions the game blocks in combat ([ADDON_ACTION_BLOCKED], UI/Windows.lua ensureMain)
+describe("the window's keys in combat", function()
+  it("first opened in a fight: no keyboard call until the fight ends, then both, once", function()
+    UI.with(function(ctx)
+      local ns, Win = ctx.hc, ctx.hc.Windows
+      assert.is_nil(Win.Host("_main"))                             -- not built before it is first opened
+      local fighting = true
+      ns.wow.inCombat = function() return fighting end
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      assert.is_true(main:IsShown())                               -- the window opens all the same
+      assert.is_nil(main._keyCalls)
+      assert.is_nil(main:GetScript("OnKeyDown"))
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(main._keyboard)
+      assert.is_true(main._propagate)                              -- every key passes on to the game
+      assert.truthy(main:GetScript("OnKeyDown"))
+      assert.are.equal(2, main._keyCalls)
+      fighting = true                                              -- the next fight changes nothing
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.are.equal(2, main._keyCalls)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("first opened out of combat: both calls at once, as before", function()
+    UI.with(function(ctx)
+      local Win = ctx.hc.Windows
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      assert.is_true(main._keyboard)
+      assert.is_true(main._propagate)
+      assert.truthy(main:GetScript("OnKeyDown"))
+      assert.are.equal(2, main._keyCalls)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("a key kept by Ctrl+K passes on again when a fight starts before the next frame", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      ns.ShowExplorer(true, "readings")
+      local main = ns.Windows.Host("_main")
+      ns.ExplorerBrowser.searchBox.SetFocus = function() end
+      _G.IsControlKeyDown = function() return true end
+      local fighting = false
+      ns.wow.inCombat = function() return fighting end
+      -- the fight starts in the same frame: PLAYER_REGEN_DISABLED comes before the game locks frames
+      main:GetScript("OnKeyDown")(main, "K")
+      assert.is_false(main._propagate)
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      assert.is_true(main._propagate)
+      -- locked already when the next frame comes: no call in the fight, the fight's end passes keys on
+      main:GetScript("OnKeyDown")(main, "K")
+      local calls = main._keyCalls
+      fighting = true
+      ctx.env:advance(0.1)
+      assert.is_false(main._propagate)
+      assert.are.equal(calls, main._keyCalls)
+      fighting = false
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      assert.is_true(main._propagate)
+      _G.IsControlKeyDown = nil
+      assert.are.same({}, ctx.env.errors)
+    end)
   end)
 end)

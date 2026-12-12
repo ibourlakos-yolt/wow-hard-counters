@@ -66,15 +66,15 @@ describe("merged readings", function()
     assert.are.equal("2589 in bags", ns.ReadingTitle(ns.readings["t:bags"], 2589))
   end)
 
-  it("keeps recent and trend for a set reading that reads everything, not for some kinds", function()
+  it("keeps recent and trend for a set reading, whole or some kinds (HC-95: a rate per member)", function()
     local env = boot()
     local ns = env.ns
     local r = ns.readings["t:gold"]
     assert.is_true((ns.CalcFits(r, "recent", "session", nil, nil)))
     assert.is_true((ns.CalcFits(r, "trend", "session", nil, nil)))
-    assert.is_false((ns.CalcFits(r, "recent", "session", nil, { "loot" })))
+    assert.is_true((ns.CalcFits(r, "recent", "session", nil, { "loot" })))
     assert.are_not.equal("calc", select(4, env.HC:Reading("t:gold", "session", { calc = "recent" })))
-    assert.are.equal("calc", select(4, env.HC:Reading("t:gold", "session", { calc = "recent", arg = { "loot" } })))
+    assert.are_not.equal("calc", select(4, env.HC:Reading("t:gold", "session", { calc = "recent", arg = { "loot" } })))
   end)
 
   it("hides folded readings and unit twins from the catalog, and lists whole-total readings in runs", function()

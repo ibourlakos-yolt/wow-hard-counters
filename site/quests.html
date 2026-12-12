@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hard Counters Playtest quests</title>
+  <meta name="description" content="Play a bit of WoW Forever with Hard Counters, send the report, and earn a place in the Hall of supporters.">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/questspage.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <a href="./">Feedback</a>
+        <a href="quests.html" aria-current="page">Quests</a>
+        <a href="report.html">Check a report</a>
+        <a href="privacy.html">Your data</a>
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <img src="img/logo.png" alt="Hard Counters logo" width="112" height="112">
+      <div>
+        <h1>Playtest quests</h1>
+        <p>Some things we can't check by ourselves: a mount we don't have, a class we don't play, a dungeon we
+          haven't run. Pick a quest, play it the way you would anyway, and send us the report. If it teaches us
+          something, you earn points and a place in the Hall of supporters.</p>
+      </div>
+    </section>
+
+    <!-- Everything with class "log-only" speaks of the game's quest log (/hc quests). It stays hidden until a
+         release has the log: quests.json "logSince" names that version, and questspage.js then shows these. -->
+    <aside class="egg log-only" aria-label="The quest log in the game" hidden>
+      <span class="quest-mark" aria-hidden="true">!</span>
+      <div>
+        <p><strong>The quests are in the game too.</strong> From version <span class="log-since"></span> on, open
+          <strong>Problems &amp; Feedback</strong> and click <strong>Quests</strong>, or type
+          <code>/hc quests</code>. Accept a quest there and your report names it by itself: no quest to pick in the
+          form, and no way to pick the wrong one.</p>
+      </div>
+    </aside>
+
+    <h2 id="how">How to turn one in</h2>
+    <ol class="prose">
+      <li>In the game's Hard Counters window, open the <strong>Packs</strong> tab and tick what the quest needs.
+        <strong>Diagnostics</strong> is on in every beta. A pack's trackers start switched off: switch on the one
+        the quest is about (the <strong>Explorer</strong> tab, under Trackers), or put its board on your screen.</li>
+      <li>Play the quest.<span class="log-only" hidden> With the quest log: <strong>Accept</strong> it first, play,
+        then <strong>Turn in</strong>.</span></li>
+      <li>Open the <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>) and copy the report: click
+        in the box, <kbd>Ctrl</kbd>+<kbd>A</kbd>, <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+      <li><a href="report.html">Check it</a>, then open the
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml">Diagnostics
+        form</a> and paste. Pick the quests there<span class="log-only" hidden> if you didn't accept them in the
+        game</span>. Where a quest says
+        <strong>Tell us</strong>, answer under <strong>What did you see?</strong>; a screenshot helps (drag it into
+        the box). Tick <strong>List me in the Hall of supporters</strong> if you want your GitHub name below.</li>
+    </ol>
+
+    <h2 id="open">Open quests</h2>
+    <nav class="jump" id="jump" aria-label="Quest categories"></nav>
+    <div id="quests"><p class="note">Loading the quests…</p></div>
+
+    <section id="future" hidden>
+      <h2>Coming next</h2>
+      <p class="prose">We ship a feature's checks before the feature itself, so the game tells us what it allows
+        before we build on it. These quests open in the beta their checks ship in.</p>
+      <div id="quests-soon"></div>
+    </section>
+
+    <h2 id="points">Points</h2>
+    <p class="prose"><strong>Every report that teaches us something earns points, not only the first.</strong> A
+      quest stays open after its first finisher: another class, another client or another set of addons still tells
+      us something new, and earns its points too. Points reward what we learn, not the minutes it took.</p>
+    <table class="hall points">
+      <thead><tr><th scope="col">Your report</th><th scope="col">Points</th></tr></thead>
+      <tbody>
+        <tr><td><strong>New insight:</strong> it answers something we didn't know</td><td>3</td></tr>
+        <tr><td><strong>Confirmed:</strong> it shows the same thing on another class, client or set of addons</td><td>1</td></tr>
+        <tr><td><strong>Bug found:</strong> it shows a bug we can see or make happen again</td><td>5</td></tr>
+        <tr><td>The first report that finishes a quest also gets an honorable mention</td><td>&nbsp;</td></tr>
+      </tbody>
+    </table>
+    <p class="prose">Points add up to a rank beside your name:</p>
+    <ul class="ranks" id="ranks"></ul>
+
+    <h2 id="rules">What happens to your report</h2>
+    <div class="prose rules">
+      <details open>
+        <summary>After you send it</summary>
+        <p>We read every report ourselves, usually within a week. Then we answer on your issue: what it earned and
+          why, or a question. Points show here at the next site update. If we ask and hear nothing for 30 days we
+          close the issue; answer any time and we look again.</p>
+      </details>
+      <details>
+        <summary>What earns nothing</summary>
+        <p>The same thing sent again from the same setup. A quest that needs Diagnostics, played with it off. A
+          "Tell us" left empty. A report from an old version, when the quest's steps changed since. We say which
+          it was, so you can send it again.</p>
+      </details>
+      <details>
+        <summary>How much one report can carry</summary>
+        <p>One report can turn in several quests: as many as you pick in the form<span class="log-only" hidden>, or
+          up to five accepted in the game's quest log</span>. The report itself is capped at 24,000 characters. When it would be longer it leaves out its oldest
+          and least useful parts and says <strong>Shortened to fit</strong>; a turn-in keeps the part a quest is
+          judged by the longest. A whole GitHub issue holds about 65,000 characters, so the report and your notes
+          fit. Screenshots are attachments and don't count.</p>
+      </details>
+      <details>
+        <summary>Doing a quest again</summary>
+        <p>Welcome, when something is different: another class, another client language, another set of addons, a
+          new beta. One person can score up to three times on one quest. Bugs aren't capped.</p>
+      </details>
+      <details>
+        <summary>Two people, one finding</summary>
+        <p>The earlier issue gets the new insight and the first. The later one confirms it, for a point, when it
+          comes from another setup. A report scores for one person only: the one whose game made it.</p>
+      </details>
+      <details>
+        <summary>Staying unnamed</summary>
+        <p>Leave the Hall box unticked. Your report still counts for the quest, and if it was the first, the quest
+          says "a supporter who stays unnamed". Change your mind either way on your issue.</p>
+      </details>
+      <details>
+        <summary>When a quest retires</summary>
+        <p>A quest retires when we know enough, or when the feature changed. Everyone who earned points on it moves
+          to the <a href="#hall-of-legends">Hall of legends</a>, for good. Quest numbers are never used again.</p>
+      </details>
+      <details>
+        <summary>Who can't score, and mistakes</summary>
+        <p>We don't score: Yolt Labs' own reports earn nothing. If we got an award wrong, say so on your issue.
+          Every award is a line in a public file, with its history.</p>
+      </details>
+    </div>
+
+    <h2 id="hall-of-supporters">Hall of supporters</h2>
+    <p class="note">Points earned on open quests, and bugs found anywhere.</p>
+    <div id="hall"><p class="note">Loading…</p></div>
+
+    <h2 id="hall-of-legends">Hall of legends</h2>
+    <p class="note">Points earned on quests that have retired: the checks that got us where we are.</p>
+    <div id="legends"><p class="note">Loading…</p></div>
+
+    <h2 id="honorable-mentions">Honorable mentions</h2>
+    <div id="mentions"><p class="note">Loading…</p></div>
+
+    <div class="callout">
+      <p><strong>The Halls show your GitHub name and nothing else,</strong> and only if you tick the box. No character
+        names, ever. Want off the list? Say so on your issue and we take you off.
+        <a href="privacy.html#hall">More on your data</a>.</p>
+      <p>Points are thanks, not currency: nothing to buy, nothing in game. Testing without a GitHub account? Send the
+        report to whoever asked you, and tell them the name you'd like us to use.</p>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">source</a></p>
+      <p>Designed, directed and play-tested by Yolt Labs, with most of the code and text written with Claude, Anthropic's AI.
+        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters#how-its-made">How it's made</a>.</p>
+    </div>
+  </footer>
+</body>
+</html>

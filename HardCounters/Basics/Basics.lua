@@ -258,25 +258,21 @@ HC:RegisterReading("hc:goldfrom", { title = "Gold from %s", tracker = "hc:goldph
 HC:RegisterReading("hc:spenton", { title = "Spent on %s", tracker = "hc:goldph", counter = OUT,
   param = { dim = "sink", type = "enum", label = moneyLabel }, scopes = ALL, formatter = "money", order = 27,
   foldInto = "hc:goldout", foldArg = "set", description = "Gold out to one sink." })
+-- (HC-96) XP gained moves toward XP this level's target, the next level: its Time to target is the time to level
 HC:RegisterReading("hc:xpgained", { title = "XP gained", rateTitle = "XP/h", tracker = "hc:xpph", counter = XP,
   param = { dim = "source", multi = true, members = XP_SOURCES, label = moneyLabel },
-  scopes = ALL, formatter = "number", order = 22,
-  description = "Experience gained. Pick the sources on the tile (default: all; kills and quests need the Farmer pack)." })
+  scopes = ALL, formatter = "number", order = 22, toward = "hc:xplevel",
+  toTargetTitle = "Time to level", toTargetRecentTitle = "Time to level (current pace)",
+  description = "Experience gained. Pick the sources on the tile (default: all; kills and quests need the Farmer pack)."
+    .. " Show as Time to level: the XP left in this level at your pace." })
 HC:RegisterReading("hc:xpph", { aliasOf = "hc:xpgained", calc = "perHour", headline = true, order = 12,
   description = "Experience per active hour." })
 
-HC:RegisterReading("hc:ttl", { title = "Time to level", tracker = "hc:xpph", scopes = { "run", "session" },
-  formatter = "duration", order = 23, inputs = { "hc:xpph" },
-  calcs = { "total", "recent" }, recentTitle = "Time to level (current pace)",
-  description = "XP left in this level divided by your XP per hour over the same scope (or your recent XP per hour).",
-  compute = function(get, _, _, calc)
-    -- (HC-52) "total": at your average pace over the scope; "recent": at your recent pace
-    local rate = get("hc:xpph", nil, calc == "recent" and "recent" or nil)
-    if not rate or rate <= 0 then return nil end
-    local a, m = UnitXP("player"), UnitXPMax("player")
-    if not HC:Readable(a, m) or type(a) ~= "number" or type(m) ~= "number" or m <= 0 then return nil end
-    return (m - a) / rate * 3600
-  end })
+-- (HC-96) Time to level was a reading of its own (a compute over XP/h); it is XP gained shown as Time to target now.
+-- The old id stays as an alias: saved tiles fold into XP gained, its "recent" is the current pace.
+HC:RegisterReading("hc:ttl", { aliasOf = "hc:xpgained", calc = "toTarget", order = 23,
+  calcMap = { total = "toTarget", recent = "toTargetRecent" },
+  description = "XP left in this level divided by your XP per hour over the same scope (or your recent XP per hour)." })
 
 HC:RegisterReading("hc:rested", { title = "Rested XP", tracker = "hc:xpph", scopes = { "now" },
   formatter = "number", order = 24, description = "Rested bonus experience left (double XP from kills).",
@@ -313,6 +309,9 @@ HC:RegisterReading("hc:level", { title = "Level", tracker = "hc:xpph", scopes = 
     return l
   end })
 
+-- (HC-96) over the board's timer and the session too: its Change is "+12g this session" (the level over a window is
+-- the level now, as over today)
 HC:RegisterReading("hc:owned", { title = "Gold owned", tracker = "hc:goldph", counter = OWNED,
-  scopes = { "now", "today", "week", "month", "year", "lifetime" }, formatter = "money", order = 25,
-  description = "The gold this character has (with history: its last value in that period)." })
+  scopes = { "run", "session", "now", "today", "week", "month", "year", "lifetime" }, formatter = "money", order = 25,
+  description = "The gold this character has (with history: its last value in that period). Show as Change: how much"
+    .. " it went up or down over the period." })

@@ -5,8 +5,75 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 
 ## Next
 
-### Added
-- **Character Stats: Against a target.** A new section (a tracker, off until you turn it on) with what your stats
+### History
+- **History takes less room.** With Daily history, long lists are now kept by week, month, year and lifetime
+  instead of day by day: every item you loot, every flight route, and breakdowns crossed with zones (a fish in
+  one zone, a way of moving in one zone). Totals and short breakdowns (by source, by quality, by zone) are kept
+  by day as before. On our test character those long lists by day were most of what history took.
+- **What changes on a board:** a tile for **one** item, one route or one kind in one zone no longer counts
+  **today**. It reads "kept by week", and its Scope menu says the same. This week, this month, lifetime, the
+  board's timer and the session count as before, and so does every total ("Items looted today").
+- **Days you already have stay** until they are older than the days you keep, then go as days always did. The
+  file shrinks over that time, not at once.
+- **Want those by day?** Explorer, Trackers, History..., Advanced, **Detailed** keeps every list by day (and
+  takes more room).
+- **The Explorer says what is kept.** A tracker's details list what it keeps by day and what by week; a
+  reading's periods mark the one its list doesn't keep.
+- **You can't go back to an older version over this data and keep writing history.** After this version has
+  run, an older Hard Counters stops adding to your history, and may not show it, until you update again. Nothing
+  is lost.
+
+### Playtest quests
+- **A quest log, in Problems & Feedback.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
+  from the feedback site, inside the game: the tab has a **Quests** button now (or type `/hc quests`). Accept a
+  quest, play it, turn in your report; **Back to the report** returns to the report. While a quest is accepted the
+  tab wears a yellow "?". The log warns when a quest needs a pack that isn't loaded or a tracker that is switched
+  off.
+- **A report says which quests it is for.** Quests you accepted are named in the report, with how often each
+  tracker fired since you accepted (counts only, as always). Nothing to pick on the site's form, and no way to
+  pick the wrong quest. The Problems & Feedback tab lists it under "What is in it", and so does the site's checker.
+- **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
+  now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
+
+### Boards
+- **A board can follow the run.** A board's menu, Scope, now has **run**: the open run, a dungeon's (which starts by
+  itself at the door) or one you start with `/hc run start`. Its header names the run and shows the run's clock,
+  and its tiles show each run as it goes: a Dungeon board counts every dungeon from zero, by itself. Between runs it
+  says "no run open". One tile can take the run too, on any board (its menu, Scope).
+- **The board's timer is still the board's timer.** Your boards and tiles count exactly what they counted before;
+  the timer is only called by its own name inside now, so "run" can mean the run.
+- **Best drop follows a board on the session.** Farmer's Best drop (and any best single value) now has the
+  session and the run as well as the board's timer: a board on the session keeps it.
+- **Updating:** a `/reload` is enough for this part. Your boards, tiles and your own presets are moved to the new
+  name once, at the first use of each character.
+
+### Tiles
+- **Show as Change, for a level.** A Gold owned tile can show how much your gold went up or down over the
+  period: "+12g" this session, today, this week. Today's change counts from when your gold is first seen after updating.
+- **Show as Time to target.** Any tile with a target counts down to it at your pace: set a target of 200g on a
+  Gold in tile and see how long until you've made it. "Pace now" uses your recent pace. With no pace yet the tile
+  stays grey; past the target it says "reached".
+- **Time to level is now XP gained shown as Time to target.** Your Time to level tiles keep working and become
+  that; to add a new one, add XP gained and pick Time to target (or Time to target, pace now) in Show as.
+- **A pace dial.** A gauge shown as Trend needs no target: on pace at the top, it swings green to the right when
+  you are faster than your average and red to the left when slower.
+- **Recent and Trend for the whole account.** An account tile on a board can show your pace now and whether
+  you're faster or slower than usual. The pace carries across logins and characters on that board.
+- **Recent and Trend for one zone and for a filter.** "Gold looted in Elwynn, recent" counts only your time in
+  Elwynn; a set such as "On foot" adds up each kind's pace. Not yet for a set of zones.
+- **A bar can show Recent**, like the gauge.
+- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the timer, the run or
+  the session", "not for another character", "kept by week") instead of missing.
+- **"~" means estimated.** A number that is partly an estimate gets "~" before it, and Alt+click says how much.
+  First case: Traveler's distance and time inside dungeons, where the game gives no position.
+- **"as of 2 h ago".** A level read at an earlier login, not yet seen in this one, says when it was read.
+- **Alt+click says more**: how much of a number is estimated, a counter counted with known gaps or not yet
+  confirmed in game. The Explorer shows the same under a reading's **Quality**, and marks "~" or "(degraded)" on
+  its row.
+- **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
+
+### Character Stats
+- **Against a target.** A new section (a tracker, off until you turn it on) with what your stats
   mean against an opponent's level: **Armor reduction**, **Enemy miss on you**, **Enemy crit on you**, **Crushing
   blows on you**, **Defense to crit immunity**, and for casters **Spell miss** and **Spell hit to cap**. A tile
   follows your **current target** (a healer's readings about attacks on you follow your target's target) or keeps
@@ -16,8 +83,66 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   are the formulas Blizzard's character pane code uses), not measured in fights. In combat your own stats are the
   last ones read before the fight; the target is live.
 
-Developer notes: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member
-(`HC:Supports("computeInapplicable")`).
+### For pack authors
+- CS-15: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member
+  (`HC:Supports("computeInapplicable")`).
+- DESIGN §21 (docs/API.md §4, §5.1): the scope `timer` is a board's own window; `run` is the character's open run on
+  tiles and boards too (`HC:Reading(id, "run")` is unchanged). A reading's `scopes` name kinds: `run` or `session`
+  admits the timer, the run and the session alike; `HC:GetReading(id).scopes` lists `run` and `session` both. A
+  `best` reading takes clock scopes only (the session keeps a best per counter now). A preset's tile `scope = "run"`
+  is read as `"timer"`, so presets keep working. New reading state `"notimer"` (`HC:Reading(id, "timer")`: no
+  board's window). `HC:Supports("scopeKinds")`.
+- DESIGN §20 (docs/API.md §5.1): the calcs `change` (a whole stock), `toTarget` and `toTargetRecent` (every flow;
+  a whole stock), a reading's `toward` and titles for them, `HC:Reading`'s `target` option, an alias's `calcMap`,
+  the rule R16 "needs a target"; every stock keeps storage's `first`. A gauge takes `trend` with no target.
+  `HC:Supports("change")`, `"paceDial"`, `"toTarget"`.
+- DESIGN §19 (docs/API.md §2 to §7): `fact = true` stocks and `HC:ObservedAt`; `ticks = true` readings;
+  `value = "member"` readings with `memberLabel`; `HC:EmitEstimate` and `HC:Reading`'s `quality` option (a sixth
+  return); every rule between a tile's axes in `Core/Rules.lua` (`ns.Fits`). `HC:Supports("facts")`, `"ticks"`,
+  `"memberValues"`, `"quality"`.
+- Storage is LibGranaryDB r6. `HC:Supports("setGrains")`; an aggregation set may name its own `grains`; the
+  new reading state `"coarser"` with the grain as `note` (docs/API.md §4.1, §5.1; docs/DESIGN.md §18).
+
+## 0.5.0-beta6 (2026-12-07)
+
+### Boards
+- **Edit mode lasts through a fight.** A board you're editing stays in edit mode when combat starts, so you can
+  finish: drag it by its name bar, change its width, add or change tiles. Before, a stun, a fear, a death or Escape
+  in a fight could end it. In a fight Escape is the game's again (your target); use **Done**, or Escape after the
+  fight.
+
+### Runs
+- **A paused run no longer stops dungeons from recording themselves.** A run you started and paused waits
+  outside while the dungeon records its own run, and comes back, still paused, when you leave. Before, it kept
+  every dungeon out of the Runs tab until you stopped it. A run you left running still carries on through the
+  dungeon, as before.
+
+### The window
+- **No more "blocked action" error when you first open the window in a fight.** Opening Hard Counters for the
+  first time in a session during combat (the minimap button, say) made the game report that the addon tried to
+  call a protected function. The window now waits for the fight to end before it listens for Ctrl+K; until then
+  the key is the game's, as it always is in combat.
+
+## 0.5.0-beta5 (2026-12-04)
+
+A beta, **still experimental**. Hard Counters says less in chat, and what it says matters: one line at login,
+first-time hints once, and a word when history can't be saved. New in Options: a **Chat** group.
+
+### Chat: informed, not spammed
+- **One line at login:** the version, then any news in the same line (a pack loaded, new trackers, a run you left
+  open, a new character with no boards yet). After an update it says what you updated from. A `/reload` with no news
+  says nothing. Options, Chat: **Version and news** or **Only news**.
+- **The Explorer no longer opens by itself** at login when a pack adds trackers: the login line says so, and the
+  Explorer marks them New.
+- **First-time hints:** what a tile placed, a board made or history switched on means is said the first time only,
+  once for the whole account, instead of at every tile. Options, Chat: switch hints off, or **Show hints again**.
+- **Leaving a dungeon** says the run was kept, with its active time (Options, Chat, can switch it off).
+- **If history can't be saved** this session (the storage is read-only or refused a write), one line says so. It
+  used to be silent.
+- **A caught error** gets one line a session pointing to `/hc report`, only when nothing else would show it (no
+  BugSack, the game's Lua errors off).
+- Lines that come by themselves wait for the end of a fight. **Options, Chat, Chat window:** pick the chat tab
+  Hard Counters writes to.
 
 ## 0.5.0-beta4 (2026-12-03)
 

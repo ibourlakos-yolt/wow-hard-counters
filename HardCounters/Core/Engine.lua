@@ -56,7 +56,14 @@ local function attach()
   local db = GDB:Attach(SV, { host = ADDON, region = W.region(), adapters = adapters, dayStartHour = dsh })
   ns.db = db
   local ro, why = db:IsReadOnly()
-  if ro then ns.Log("warn", "HC", "storage is read-only: %s", tostring(why)) end
+  if ro then
+    ns.Log("warn", "HC", "storage is read-only: %s", tostring(why))
+    -- (2026-12-04) the player loses history without it: one line, never switched off (UI/Slash.lua)
+    if ns.Notify then
+      ns.Notify("important", ns.L["History can't be saved this session: the storage is read-only. Live numbers still "
+        .. "count. /hc report helps us find out why."])
+    end
+  end
   ns.guid = W.playerGUID()
   -- (HC-74) has this character loaded Hard Counters before? Read before this login adds it to the list: a new
   -- character gets the starter board and no copy of 0.2's shared boards (UI/BoardModel.lua)

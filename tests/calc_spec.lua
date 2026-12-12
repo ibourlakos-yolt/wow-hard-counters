@@ -56,11 +56,11 @@ describe("the calc (HC-51)", function()
     assert.are.equal(2000, (HC:Reading("hc:spenton", "session", { arg = "repair", calc = "perHour" })))
   end)
 
-  it("allows what the reading's kind allows: a stock and a computed reading total only; else state calc", function()
+  it("allows what the reading's kind allows: a stock total and change (HC-96), a computed reading its list; else state calc", function()
     local env = boot()
     local HC, ns = env.HC, env.ns
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hc:gold").calcs)   -- (recent: HC-52)
-    assert.are.same({ "total" }, HC:GetReading("hc:owned").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hc:gold").calcs)   -- (recent: HC-52)
+    assert.are.same({ "total", "change", "toTarget" }, HC:GetReading("hc:owned").calcs)   -- (HC-96)
     assert.are.same({ "total", "recent" }, HC:GetReading("hc:ttl").calcs)   -- (it lists them: HC-52)
     local v, text, settled, state = HC:Reading("hc:owned", "now", { calc = "perHour" })
     assert.is_nil(v)
@@ -90,7 +90,7 @@ describe("the calc (HC-51)", function()
     assert.are.same({ "perHour", "recent", "trend" }, HC:GetReading("tp:fishph").calcs)
     assert.are.equal("activeHour", HC:GetReading("tp:fishph").per)
     assert.are.equal("calc", select(4, HC:Reading("tp:fishph", "session", { calc = "total" })))
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("tp:fish").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("tp:fish").calcs)
     assert.are.equal(500, (HC:Reading("tp:fish", "session", { calc = "total" })))
     assert.are.equal(1000, (HC:Reading("tp:fish", "session")))
   end)
@@ -179,7 +179,7 @@ describe("a tile's calc, display and size (HC-51)", function()
       tiles = tiles } }, nextId = 2, seeded = true, v = 2 } })
     local M = env.M
     local b = M.Store().list[1]
-    assert.are.equal(8, M.Store().v)                   -- (and on to v8)
+    assert.are.equal(9, M.Store().v)                   -- (and on to v9)
     local t = b.tiles
     assert.are.same({ kind = "reading", reading = "hc:gold", scope = "session", calc = "perHour", display = "number",
       size = "large", extras = { sparkline = true, vsUsual = true } }, (function(x) return { kind = x.kind, reading = x.reading,
@@ -258,8 +258,8 @@ describe("a tile's calc, display and size (HC-51)", function()
     local gold = M.AddReading(b, "hc:gold")
     local owned = M.AddReading(b, "hc:owned")
     local function calcs(t) local o = {} for _, c in ipairs(M.CalcChoices(t)) do o[#o + 1] = c.calc end return o end
-    assert.are.same({ "total", "perHour", "recent", "trend" }, calcs(gold))
-    assert.are.same({ "total" }, calcs(owned))
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, calcs(gold))
+    assert.are.same({ "total", "change", "toTarget" }, calcs(owned))   -- (HC-96)
     assert.are.equal("total", M.TileCalc(gold))
     assert.is_true(M.SetCalc(gold, "perHour"))
     assert.are.equal("Gold/h", M.TileTitle(gold))

@@ -1,13 +1,15 @@
 # Pages: test the report decoder, then publish site/ to https://ibourlakos-yolt.github.io/wow-hard-counters/.
 # Runs when the site or its tests change on main, or by hand. Separate from ci.yml so a release never waits on it.
-# The tests run on Node 22 in CI only (tests/site/hcreport.test.mjs; fixtures from
+# The tests run on Node 22 in CI only (tests/site/*.test.mjs; fixtures from
 # tests/site/make_fixtures.lua). One-time setup, in the repo's Settings > Pages: Source = "GitHub Actions".
 name: Pages
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'tests/site/**', '.github/workflows/pages.yml']
+    # (the quests' two copies: the issue form's list and the game's Core/QuestData.lua are tested against site/data)
+    paths: ['site/**', 'tests/site/**', '.github/workflows/pages.yml', '.github/ISSUE_TEMPLATE/diagnostics.yml',
+      'HardCounters/Core/QuestData.lua']
   workflow_dispatch:
 
 permissions:

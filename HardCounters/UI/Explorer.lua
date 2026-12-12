@@ -46,13 +46,13 @@ local function confirm(text, fn) if Bo() and Bo().Confirm then Bo().Confirm(text
 -- Tiles: every tile of every board
 ---------------------------------------------------------------------------
 
-local CALC_WORD = { total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" }
+local CALC_WORD = ns.BoardModel.CALC_NAME
 local DISPLAY_WORD = { number = "Number", bar = "Bar", gauge = "Gauge", odometer = "Odometer", mix = "Mix" }
 local SIZE_WORD = { large = "Big", largeHalf = "Big, half width", half = "Medium, half width", line = "Line",
   lineHalf = "Line, half width" }
 
 local function scopeWord(scope)
-  if scope == "run" then return L["board timer"] end
+  if scope == "timer" then return L["board timer"] end
   return scope and L[scope] or ""
 end
 
@@ -70,7 +70,7 @@ local function tileValue(e)
   local M = BM()
   local ok, v, text, settled = pcall(M.TileValue, e.tile, e.board)
   if not ok then return "?" end
-  if M.NEEDS_TARGET[M.TileDisplay(e.tile)] and M.TileTarget(e.tile) then
+  if M.NeedsTarget(e.tile) and M.TileTarget(e.tile) then
     local okP, _, ptext = pcall(M.Progress, e.tile, e.board)
     if okP and ptext then text = ptext end
   end
@@ -189,7 +189,7 @@ local function tileDetail(row)
       items[#items + 1] = { text = L[DISPLAY_WORD[d]], grey = d ~= cur, value = d == cur and L["(this one)"] or nil,
         button = d ~= cur and { text = L["Use"], tip = format(L["Draw this tile as a %s."], L[DISPLAY_WORD[d]]:lower()),
           func = function()
-            if M.NEEDS_TARGET[d] and not M.TileTarget(e.tile) then
+            if M.NeedsTarget(e.tile, d) and not M.TileTarget(e.tile) then
               -- a bar or a gauge needs a target: the tile's own Display menu asks for one
               local edit = Bo().TileSettingsItems(e.tile, e.board, content)
               if #edit > 0 then ns.Menu.Show(content, edit) end
@@ -267,6 +267,42 @@ local function readingNodes()
   return out
 end
 
+--- (HC-88) What the Explorer says of a reading's quality before it is added: the counter's accuracy, the share its
+--- pack marked estimated so far (this character's odometer), and the counter's feasibility verdict when it isn't
+--- plain. The badge on its row: "~" for an estimate (or a pack that marked some of it), "(degraded)". "Unverified"
+--- only in the details: most counters still say it, so a badge would mark nearly every row.
+local function counterQuality(r)
+  local c = r and r.counter and ns.counters[r.counter]
+  if not c then return nil end
+  local o = ns.odo and ns.odo[c.id]
+  local share = o and o.e and o.s and o.s > 0 and o.e / o.s or nil
+  return c, share
+end
+
+local function qualityBadge(r)
+  local c, share = counterQuality(r)
+  if not c then return "" end
+  local s = ""
+  if c.accuracy == "estimate" or share then s = s .. "  |cff808080~|r" end
+  if c.feasibility and c.feasibility.status == "degraded" then s = s .. "  |cff808080" .. L["(degraded)"] .. "|r" end
+  return s
+end
+
+local function qualityText(r)
+  local c, share = counterQuality(r)
+  if not c then return nil end
+  local parts = {}
+  if c.accuracy == "estimate" then parts[#parts + 1] = L["an estimate"]
+  elseif share then parts[#parts + 1] = format(L["exact, but about %d%% of what you counted was estimated"], math.max(1, math.floor(share * 100 + 0.5)))
+  else parts[#parts + 1] = L["exact"] end
+  local f = c.feasibility
+  if f and f.status == "degraded" then parts[#parts + 1] = L["counted with known gaps"]
+  elseif f and f.status == "unverified" then parts[#parts + 1] = L["not yet confirmed in game"] end
+  local text = table.concat(parts, "; ")
+  if f and f.note and (c.accuracy == "estimate" or share or f.status ~= "feasible") then text = text .. " (" .. f.note .. ")" end
+  return text
+end
+
 local function readingRows(node, search)
   local out, placed = {}, placedCounts()
   for _, rid in ipairs(ns.allReadingOrder or {}) do
@@ -277,7 +313,7 @@ local function readingRows(node, search)
       if matches(search, title) or matches(search, r.description) then
         local applies = ns.ReadingApplies(r) ~= false
         out[#out + 1] = { key = "r:" .. rid, reading = r, grey = not applies,
-          cells = { name = title, tracker = t and (t.title .. (t.on and "" or "  |cff808080" .. L["(off)"] .. "|r")) or "",
+          cells = { name = title .. qualityBadge(r), tracker = t and (t.title .. (t.on and "" or "  |cff808080" .. L["(off)"] .. "|r")) or "",
             scopes = TC().ScopeChips(r), placed = placed[rid] and tostring(placed[rid]) or "" } }
       end
     end
@@ -297,9 +333,14 @@ local function readingDetail(row)
       tip = { title = t.title, state = t.on and L["Now: on, counting"] or L["Now: off"], on = t.on,
         text = L["A tile of this reading switches its tracker on."], click = L["Click: open it under Trackers."] },
       func = function() browser:Select(t.id, "trackers") end } or nil },
-    { text = L["Periods"], value = TC().ScopeChips(r) },
+    { text = L["Periods"], value = (TC().ScopeChips(r)) },
     { text = L["Grey periods need history; a tile placed turns daily history on."], grey = true },
   }
+  -- (HC-87) history is on, but this reading's list keeps no days: the starred period says what it is kept by
+  local _, coarser = TC().ScopeChips(r)
+  if coarser then
+    items[#items + 1] = { text = format(L["* this list is %s: a long list keeps no days."], L[ns.KeptText(coarser)]), grey = true }
+  end
   -- (0.5.0, G1) "what is this number, and is it what I want before I add it?"
   local function ctitle(id) local c = id and ns.counters[id]; return c and c.title or id end
   local from
@@ -315,13 +356,15 @@ local function readingDetail(row)
   table.insert(items, 1, { text = L["Counted from"], value = from })
   local calcs = {}
   for _, c in ipairs(ns.CALC_ORDER or {}) do
-    if ns.CalcAllowed(r, c) then calcs[#calcs + 1] = L[({ total = "Total", perHour = "Per hour", recent = "Recent", trend = "Trend" })[c] or c] end
+    if ns.CalcAllowed(r, c) then calcs[#calcs + 1] = L[CALC_WORD[c] or c] end
   end
   if #calcs > 0 then table.insert(items, 2, { text = L["Can show as"], value = table.concat(calcs, ", ") }) end
   local fits = {}
   local probe = { kind = "reading", reading = r.id }
   for _, d in ipairs(BM().DISPLAY_ORDER) do if BM().DisplayFits(probe, d) then fits[#fits + 1] = L[DISPLAY_WORD[d] or d] end end
   table.insert(items, 3, { text = L["Fits"], value = table.concat(fits, ", ") })
+  local quality = qualityText(r)
+  if quality then table.insert(items, 4, { text = L["Quality"], value = quality }) end
   if t and t.on and not r.param then
     local ok, _, text = pcall(HC.Reading, HC, r.id, "session", nil)
     if ok and text then table.insert(items, 1, { text = L["This session"], value = text }) end
@@ -350,9 +393,9 @@ end
 ---------------------------------------------------------------------------
 
 local DISPLAY_TEXT = {
-  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes Total, Per hour, Recent and Trend.",
+  number = "The number itself, in five sizes: Big (with a small graph of the last minutes), Big half width, Medium half width, Line and Line half width. Takes every Show as; Change and Time to target show only as a number.",
   bar = "A bar filling toward a target: the next level, a skill's cap, or a target you type. Total or per hour.",
-  gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent.",
+  gauge = "A dial toward a target, for a rate you want to keep up: total, per hour or recent. Shown as Trend it is a pace dial with no target: on pace at the top, faster to the right, slower to the left.",
   odometer = "Rolling digits for a running total: counts and distances.",
   mix = "One bar split by kind: gold by source, loot by quality. For readings with a few members.",
 }
@@ -382,11 +425,12 @@ local function displayDetail(row)
   local M, d = BM(), row.display
   local spec = M.DISPLAYS[d]
   local calcs = {}
-  for _, c in ipairs({ "total", "perHour", "recent", "trend" }) do if spec.calcs[c] then calcs[#calcs + 1] = L[CALC_WORD[c]] end end
+  for _, c in ipairs(ns.CALC_ORDER) do if spec.calcs[c] then calcs[#calcs + 1] = L[CALC_WORD[c] or c] end end
   local items = {
     { text = L["Sizes"], value = row.cells.sizes },
     { text = L["Shows as"], value = table.concat(calcs, ", ") },
-    { text = L["Needs a target"], value = spec.needsTarget and L["yes: the reading's own, or one you type"] or L["no"] },
+    { text = L["Needs a target"], value = spec.needsTarget and (spec.targetFree and L["yes, except shown as Trend"]
+      or L["yes: the reading's own, or one you type"]) or L["no"] },
   }
   local mine = {}
   for _, e in ipairs(tileEntries()) do if M.TileDisplay(e.tile) == d then mine[#mine + 1] = e end end

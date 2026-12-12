@@ -60,6 +60,12 @@ local frameMethods = {
   SetVerticalScroll = function(self, v) self._vscroll = v end,
   SetClampRectInsets = function(self, ...) self._clamp = { ... } end,
   IsMouseEnabled = function(self) return self._mouse or false end,
+  -- keyboard: the game blocks both calls in combat (BugGrabber, 2026-12-06), so the window tests count them
+  EnableKeyboard = function(self, v) self._keyboard = v and true or false; self._keyCalls = (self._keyCalls or 0) + 1 end,
+  SetPropagateKeyboardInput = function(self, v)
+    self._propagate = v and true or false
+    self._keyCalls = (self._keyCalls or 0) + 1
+  end,
   GetStringWidth = function() return 50 end,
   GetEffectiveScale = function() return 1 end,
   -- (0.5.0) the frame's type as created ("Button", "Frame"...): Widgets.RightMenu keeps a button's left click

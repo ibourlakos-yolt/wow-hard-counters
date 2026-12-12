@@ -20,6 +20,14 @@ local FEATURES = {
   boardLook = true,               -- 0.5.0: a preset's valueColor, alpha, bg, bgAlpha; a tile's color
   packMenus = true,               -- 0.5.0: HC:ShowMenu, HC:AddTile, HC:ShowTracker (a pack window's right-click menu)
   computeInapplicable = true,     -- CS-15: a compute returning nil, nil, "inapplicable" reads "n/a" for that member
+  facts = true,                  -- (HC-85) a stock's time of observation: counter `fact`, HC:ObservedAt
+  ticks = true,                   -- (HC-90) reading `ticks`: shown boards redraw it every second
+  memberValues = true,            -- (HC-89) reading `value = "member"`, `memberLabel`: a member key as the value
+  quality = true,                 -- (HC-88) HC:Reading's quality (opts.quality), HC:EmitEstimate
+  change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
+  paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
+  toTarget = true,                -- (HC-96) the calcs "toTarget" and "toTargetRecent", a reading's "toward", ReadingOver's target
+  scopeKinds = true,              -- (HC-91) the scope "timer"; "run" the open run on tiles too; scopes name kinds
   hist = false, autoRuns = false, journal = false,
 }
 
@@ -27,6 +35,8 @@ local FEATURES = {
 function HC:Supports(feature)
   -- dimensions with caps up to 4096 (LibGranaryDB API_VERSION 2; only the newest embedded copy runs)
   if feature == "bigDimensions" then return (ns.GDB and ns.GDB.API_VERSION or 0) >= 2 end
+  -- (HC-87) history by shape: an aggregation set's own `grains`, the reading state "coarser" (LibGranaryDB r6)
+  if feature == "setGrains" then return (ns.GDB and ns.GDB.Supports and ns.GDB:Supports("setGrains")) == true end
   return FEATURES[feature] == true
 end
 

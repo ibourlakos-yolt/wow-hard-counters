@@ -101,9 +101,14 @@ describe("a tile's filter (sets of members)", function()
     -- per hour divides by all active time
     env:advance(3600)
     assert.are.equal(800, (HC:Reading("t:travelled", "session", { arg = { "walk", "run" }, calc = "perHour" })))
-    -- a set's recent rate and trend are not offered yet
-    assert.are.equal("calc", select(4, HC:Reading("t:travelled", "session", { calc = "recent" })))
-    assert.is_false((ns.CalcFits(ns.readings["t:travelled"], "trend", "session")))
+    -- (HC-95) a set's recent rate is the sum of its members' rates (the same weights: the rate of the sum)
+    local some = HC:Reading("t:travelled", "session", { arg = { "walk", "run" }, calc = "recent" })
+    local walk = HC:Reading("t:travelled", "session", { arg = { "walk" }, calc = "recent" })
+    local run = HC:Reading("t:travelled", "session", { arg = { "run" }, calc = "recent" })
+    assert.is_number(some)
+    assert.is_near(walk + run, some, 1e-9)
+    assert.is_true(run > walk)
+    assert.is_true((ns.CalcFits(ns.readings["t:travelled"], "trend", "session")))
     -- the open run
     HC:StartRun()
     HC:Emit("t:dist", 50, "run")

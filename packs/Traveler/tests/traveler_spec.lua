@@ -120,6 +120,35 @@ describe("Traveler on Hard Counters", function()
     assert.is_true(near(read(env, "hctravel:topspeed", "lifetime"), 14, 0.5))
   end)
 
+  it("writes a dungeon's yards as estimates: the tile says ~ (HC-88)", function()
+    local env = boot()
+    env:advance(1)
+    move(env, 7, 20)                                              -- outdoors: exact, from positions
+    env:advance(2)
+    local _, _, _, _, _, q = env.HC:Reading("hctravel:distance", "session", { quality = true })
+    assert.is_nil(q.estimate)
+    env.zone = 100036                                             -- into The Deadmines: no position inside
+    env:fire("ZONE_CHANGED_NEW_AREA")
+    env.game.x = nil
+    env:advance(1)
+    env.game.v = 7
+    for _ = 1, 200 do env:advance(0.05) end                       -- 10 s at the game's speed: estimated
+    env.game.v = 0
+    env:advance(2)
+    local v
+    v, _, _, _, _, q = env.HC:Reading("hctravel:distance", "session", { quality = true })
+    assert.is_true(near(v, 210, 8), tostring(v))
+    assert.is_true(q.estimate)
+    assert.are.equal("writes", q.estimateWhy)
+    -- the tile reads a set (everything but teleports): "part of it"; the window knows the whole counter's share
+    assert.is_nil(q.estimateShare)
+    local ns = env.ns
+    local est = ns.Win.Total(ns.Session(), "hctravel:dist", "est")
+    assert.is_true(near(est, 70, 8), tostring(est))                -- (the poll steps: within a step)
+    -- the counter still says exact: storage periods carry only that
+    assert.are.equal("exact", env.HC:GetCounter("hctravel:dist").accuracy)
+  end)
+
   it("keeps counting in a fight (speed secret, position plain), and Speed now works there", function()
     local env = boot()
     env:advance(1)

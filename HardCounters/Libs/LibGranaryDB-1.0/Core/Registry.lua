@@ -113,33 +113,7 @@ local function validate(def, internal)
     nd.dims[i] = { name = d.name, cap = cap, private = d.private == true }
     nd.dimIndex[d.name] = i
   end
-  -- aggregation sets
-  local aggs = def.aggregations or { {} }
-  if type(aggs) ~= "table" or not M.U.isArray(aggs) then fail("'%s': 'aggregations' must be an array of arrays", id) end
-  nd.sets, nd.setByKey = {}, {}
-  local function addSet(names, where)
-    if type(names) ~= "table" or not M.U.isArray(names) then fail("'%s': %s must be an array of dimension names", id, where) end
-    local idx, seen = {}, {}
-    for _, name in ipairs(names) do
-      local di = nd.dimIndex[name]
-      if not di then fail("'%s': %s names unknown dimension '%s'", id, where, tostring(name)) end
-      if seen[di] then fail("'%s': %s lists '%s' twice", id, where, name) end
-      seen[di] = true
-      idx[#idx + 1] = di
-    end
-    table.sort(idx)
-    local key = concat(idx, ",")
-    if not nd.setByKey[key] then
-      local set = { key = key, n = #idx }
-      for k = 1, #idx do set[k] = idx[k] end
-      nd.sets[#nd.sets + 1] = set
-      nd.setByKey[key] = #nd.sets
-    end
-  end
-  addSet({}, "the grand total")
-  for i, a in ipairs(aggs) do addSet(a, "aggregation " .. i) end
-  if #nd.sets > R.MAX_SETS then fail("'%s': at most %d aggregation sets", id, R.MAX_SETS) end
-  -- grains
+  -- grains (before the sets: a set's own grains are a subset of these)
   local grains = def.grains or R.DEFAULT_GRAINS
   if type(grains) ~= "table" or #grains == 0 then fail("'%s': 'grains' must be a non-empty array", id) end
   local gset, glist = {}, {}
@@ -150,6 +124,81 @@ local function validate(def, internal)
   end
   table.sort(glist)
   nd.grains, nd.gset = glist, gset
+  -- aggregation sets. r6 (LG-19): a set may keep only some of the counter's grains,
+  -- { "item", grains = { "week", "month", "lifetime" } }; set.gset is nil when it keeps all of them.
+  local aggs = def.aggregations or { {} }
+  if type(aggs) ~= "table" or not M.U.isArray(aggs) then fail("'%s': 'aggregations' must be an array of arrays", id) end
+  nd.sets, nd.setByKey = {}, {}
+  local function setGrains(sg, where)
+    if type(sg) ~= "table" or not M.U.isArray(sg) or #sg == 0 then
+      fail("'%s': %s: 'grains' must be a non-empty array of the counter's grains", id, where)
+    end
+    local s, n = {}, 0
+    for _, g in ipairs(sg) do
+      local gid = M.Cal.GRAIN_ID[g]
+      if not gid or not gset[gid] then
+        fail("'%s': %s keeps grain '%s', which the counter doesn't declare in 'grains'", id, where, tostring(g))
+      end
+      if not s[gid] then s[gid] = true; n = n + 1 end
+    end
+    if n == #glist then return nil end -- every grain: no restriction
+    return s
+  end
+  local function addSet(entry, where, implicit)
+    if type(entry) ~= "table" then fail("'%s': %s must be an array of dimension names", id, where) end
+    for k in pairs(entry) do
+      if k ~= "grains" and (type(k) ~= "number" or k < 1 or k > #entry or k ~= floor(k)) then
+        fail("'%s': %s must be an array of dimension names (and optionally grains = { ... })", id, where)
+      end
+    end
+    local idx, seen = {}, {}
+    for _, name in ipairs(entry) do
+      local di = nd.dimIndex[name]
+      if not di then fail("'%s': %s names unknown dimension '%s'", id, where, tostring(name)) end
+      if seen[di] then fail("'%s': %s lists '%s' twice", id, where, name) end
+      seen[di] = true
+      idx[#idx + 1] = di
+    end
+    table.sort(idx)
+    local key = concat(idx, ",")
+    local sg = entry.grains ~= nil and setGrains(entry.grains, where) or nil
+    local si = nd.setByKey[key]
+    if not si then
+      local set = { key = key, n = #idx, gset = sg, implicit = implicit or nil }
+      for k = 1, #idx do set[k] = idx[k] end
+      nd.sets[#nd.sets + 1] = set
+      nd.setByKey[key] = #nd.sets
+    else
+      local set = nd.sets[si]
+      if set.implicit then
+        set.implicit, set.gset = nil, sg -- the grand total, now declared
+      elseif entry.grains ~= nil or set.gset ~= nil then
+        local same = (sg == nil) == (set.gset == nil)
+        if same and sg then
+          for gid in pairs(sg) do if not set.gset[gid] then same = false end end
+          for gid in pairs(set.gset) do if not sg[gid] then same = false end end
+        end
+        if not same then fail("'%s': %s repeats a set declared earlier, with other grains", id, where) end
+      end
+    end
+  end
+  addSet({}, "the grand total", true)
+  for i, a in ipairs(aggs) do addSet(a, "aggregation " .. i) end
+  if #nd.sets > R.MAX_SETS then fail("'%s': at most %d aggregation sets", id, R.MAX_SETS) end
+  nd.setGrains = false
+  for _, set in ipairs(nd.sets) do
+    set.implicit = nil
+    if set.gset then nd.setGrains = true end
+  end
+  if nd.setGrains then
+    for _, gid in ipairs(glist) do
+      local kept = false
+      for _, set in ipairs(nd.sets) do if not set.gset or set.gset[gid] then kept = true; break end end
+      if not kept then
+        fail("'%s': no aggregation set keeps grain '%s'; remove it from 'grains'", id, M.Cal.GRAINS[gid])
+      end
+    end
+  end
   -- retention
   local ret = def.retention or {}
   if type(ret) ~= "table" then fail("'%s': 'retention' must be a table", id) end
@@ -256,10 +305,25 @@ function R.fingerprint(nd)
   table.sort(sk)
   parts[#parts + 1] = concat(sk, "|")
   parts[#parts + 1] = concat(nd.grains, ",")
+  if nd.setGrains then
+    -- r6 (LG-19): only counters that restrict a set's grains get this part, so every other fingerprint is unchanged
+    local sg = {}
+    for _, s in ipairs(nd.sets) do
+      if s.gset then
+        local gl = {}
+        for gid in pairs(s.gset) do gl[#gl + 1] = gid end
+        table.sort(gl)
+        sg[#sg + 1] = s.key .. "=" .. concat(gl, ",")
+      end
+    end
+    table.sort(sg)
+    parts[#parts + 1] = "sg:" .. concat(sg, "|")
+  end
   return M.Codec.adler32(concat(parts, ";"))
 end
 
---- The canonical, data-only form of a normalised definition (stored and exported).
+--- The canonical, data-only form of a normalised definition (stored and exported). r6 (LG-19): a set that keeps fewer
+--- grains than the counter carries them, { "item", grains = { "week", … } }; r5 and older can't read such a form.
 function R.canonical(nd)
   local d = { id = nd.id, version = nd.version, kind = nd.kind, unit = nd.unit, scope = nd.scope }
   d.measures = M.U.copy(nd.measures)
@@ -271,6 +335,13 @@ function R.canonical(nd)
   for i, s in ipairs(nd.sets) do
     local names = {}
     for k = 1, s.n do names[k] = nd.dims[s[k]].name end
+    if s.gset then
+      local gl = {}
+      for _, gid in ipairs(nd.grains) do
+        if s.gset[gid] then gl[#gl + 1] = M.Cal.GRAINS[gid] end
+      end
+      names.grains = gl
+    end
     d.aggregations[i] = names
   end
   d.grains = {}

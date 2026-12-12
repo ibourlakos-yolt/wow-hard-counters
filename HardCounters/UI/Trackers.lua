@@ -19,8 +19,9 @@ local TIP_LIVE = "No history: these numbers cover this session and your runs, an
 local HISTORY_TIP = {
   off = "Live only: this session and your runs. Nothing on disk.",
   lifetime = "All-time totals and records.",
-  daily = "Today, this week, month, year and lifetime, and the Ledger. Days are kept for the number of days you choose.",
-  detailed = "All of Daily plus the last 48 hours by hour.",
+  daily = "Today, this week, month, year and lifetime, and the Ledger. Days are kept for the number of days you choose. "
+    .. "Long lists (every item, every route, a breakdown by zone) are kept by week, not by day.",
+  detailed = "All of Daily plus the last 48 hours by hour, and every list by day.",
 }
 
 ---------------------------------------------------------------------------
@@ -80,9 +81,7 @@ local function switch(t, on)
   if on then
     local function go()
       HC:SetTrackerOn(t.id, true)
-      if t.needsHistory and ns.Print then
-        ns.Print(L["%s keeps %s history; it starts now: nothing before today can be filled in."], t.title, t.needsHistory)
-      end
+      if t.needsHistory and ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
       refresh()
     end
     if t.needsHistory and t.chosenHistory ~= t.needsHistory then
@@ -104,7 +103,8 @@ local function setHistory(t, preset, days)
   local before = ns.HISTORY_PRESETS[t.history] or 0
   HC:SetTrackerHistory(t.id, preset, days)
   local after = ns.HISTORY_PRESETS[preset] or 0
-  if after > before and ns.Print then ns.Print(L["History starts now; nothing before today can be filled in."]) end
+  -- (a first-time hint since 2026-12-04)
+  if after > before and ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
   refresh()
 end
 
@@ -140,7 +140,7 @@ local function toggleHistory(t)
     return
   end
   HC:SetTrackerKeepHistory(t.id, true)
-  if ns.Print then ns.Print(L["History starts now; nothing before today can be filled in."]) end
+  if ns.Hint then ns.Hint("historyNow", L["History starts now; nothing before today can be filled in."]) end
   refresh()
 end
 
@@ -189,12 +189,11 @@ local function addToBoard(readingId, anchor, given)
       local board = getBoard()
       ns.Boards.AddReading(board, readingId, nil, arg, function(tile)
         ns.Boards.Reveal(board, tile)
-        if ns.Print and r then
-          if board.shown then
-            ns.Print(L["%s added to the board %s, on your HUD (hover it, Edit, to arrange it)."], ns.ReadingTitle(r, arg), board.name)
-          else
-            ns.Print(L["%s added to the board %s. It is in the Boards tab; the board is not on your HUD."], ns.ReadingTitle(r, arg), board.name)
-          end
+        -- (2026-12-04) on the HUD the tile is in sight: a first-time hint only; off it, where it went
+        if r and board.shown then
+          if ns.Hint then ns.Hint("tileOnHud", L["Tile added on your HUD: hover its board, Edit, to arrange it."]) end
+        elseif r and ns.Print then
+          ns.Print(L["%s added to the board %s. It is in the Boards tab; the board is not on your HUD."], ns.ReadingTitle(r, arg), board.name)
         end
       end)
     end
@@ -236,18 +235,33 @@ local function categoryOf(t) return t.category or packOf(t) end
 local function liveOnly(t) return #(t.counters or {}) == 0 end
 
 local function scopeChips(r)
-  local parts = {}
+  local parts, coarser = {}, nil
   for _, s in ipairs(r.scopes) do
-    local g = ns.ScopeGrain(s)
-    local ok = true
-    if g and r.counter then
-      local c = ns.counters[r.counter]
-      ok = c and ns.ServesGrain(c, g) or false
-    end
-    parts[#parts + 1] = ok and s or ("|cff707070" .. s .. "\194\183|r")    -- "·" marks "needs history"
+    -- "·" marks "needs history"; "*" (HC-87) a member's list that is kept less fine than the scope asks
+    local gap, finest = ns.ScopeGap(r, s)
+    if gap == "needs history" then parts[#parts + 1] = "|cff707070" .. s .. "\194\183|r"
+    elseif gap then parts[#parts + 1] = "|cff707070" .. s .. "*|r"; coarser = finest
+    else parts[#parts + 1] = s end
   end
-  return table.concat(parts, "  ")
+  return table.concat(parts, "  "), coarser
 end
+
+--- (HC-87) What a tracker's history keeps, in words: "By day: totals, quality, zone. By week: item, category + zone."
+--- Empty when every set goes as deep as the preset says (the preset's own words cover it).
+local GRAIN_WORD = { hour = "By hour", day = "By day", week = "By week", month = "By month", year = "By year",
+  lifetime = "Lifetime only" }
+local function keepsText(t)
+  local keeps = ns.TrackerKeeps and ns.TrackerKeeps(t.id)
+  if not (keeps and keeps.mixed) then return nil end
+  local parts = {}
+  for _, e in ipairs(keeps) do
+    local names = {}
+    for i, name in ipairs(e.sets) do names[i] = name == "totals" and L["totals"] or name end
+    parts[#parts + 1] = format("%s: %s.", L[GRAIN_WORD[e.grain] or e.grain], table.concat(names, ", "))
+  end
+  return table.concat(parts, " ")
+end
+ns.TrackerKeepsText = keepsText
 
 --- A tracker this character has no use for: every reading it offers says so (HC-28's `applies`).
 local function usable(readings)
@@ -354,6 +368,9 @@ local function detail(row)
     state[#state + 1] = format(L["%s on disk"], ns.TrackerSizeText(HC:TrackerSize(t.id, sizes)))
   end
   lines[#lines + 1] = table.concat(state, "  \194\183  ")
+  -- (HC-87) what each breakdown keeps, when some keep less than the preset's days
+  local keeps = not liveOnly(t) and t.on and keepsText(t)
+  if keeps then lines[#lines + 1] = "|cff808080" .. keeps .. "|r" end
   if not usable(row.readings) then lines[#lines + 1] = "|cff808080" .. L["Not used by this character."] .. "|r" end
   -- (0.5.0, G1) "what does it cost me and what do I get": who uses it
   local BM = ns.BoardModel
@@ -377,8 +394,10 @@ local function detail(row)
           items[#items + 1] = { text = L["Not used by this character"], grey = true }
           unusedHead = true
         end
-        items[#items + 1] = { text = listTitle(r) .. "     " .. scopeChips(r), grey = pass == 2, reading = r.id,
-          tip = (r.description and (r.description .. "\n") or "") .. L["Grey scopes need history (History...)."],
+        local chips, coarser = scopeChips(r)
+        items[#items + 1] = { text = listTitle(r) .. "     " .. chips, grey = pass == 2, reading = r.id,
+          tip = (r.description and (r.description .. "\n") or "") .. L["Grey scopes need history (History...)."]
+            .. (coarser and ("\n" .. format(L["* this list is %s: a long list keeps no days."], L[ns.KeptText(coarser)])) or ""),
           button = { text = L["Add tile"], func = function(btn) addToBoard(r.id, btn) end, tip = addTip } }
       end
     end
@@ -525,25 +544,21 @@ local owner = {}
 HC.RegisterCallback(owner, "HC_TRACKERS_CHANGED", function() refresh() end)
 HC.RegisterCallback(owner, "HC_HISTORY_DELETED", function() refresh() end)
 
--- First use: a line about history, once (§3.4); a new pack's trackers: the Explorer opens once on them, marked New
--- (§2.3)
+-- A new pack's trackers: said once in the login line, marked New in the Explorer (§2.3). (2026-12-04: the Explorer
+-- no longer opens by itself at login, and the first-use line about history went: the tutorial and the Packs tab say it.)
 ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin, isReload)
   if not ns.ready or not ns.settings then return end
   local s = ns.settings
-  s.tips = type(s.tips) == "table" and s.tips or {}
-  if not s.tips.history and ns.Print then
-    s.tips.history = true
-    ns.Print(L["A tile you place switches its tracker on, with daily history. The Explorer tab (/hc explorer) lists "
-      .. "every tracker, what it keeps and what it takes on disk."])
-  end
   if not (isInitialLogin or isReload) then return end
   s.trackersAnnounced = type(s.trackersAnnounced) == "table" and s.trackersAnnounced or {}
-  local fresh = false
+  local fresh = 0
   for _, t in ipairs(HC:Trackers()) do
     if t.new and not s.trackersAnnounced[t.id] then
       s.trackersAnnounced[t.id] = true
-      fresh = true
+      fresh = fresh + 1
     end
   end
-  if fresh then ns.ShowTrackers(true) end
+  if fresh > 0 and ns.LoginNews then
+    ns.LoginNews(fresh == 1 and L["a new tracker (Explorer tab)"] or format(L["%d new trackers (Explorer tab)"], fresh))
+  end
 end, "Trackers")

@@ -253,8 +253,9 @@ describe("Farmer on Hard Counters", function()
     assert.are.equal("hcfarm:vendor", HC:GetReading("hcfarm:vendorph").aliasOf)
     assert.are.equal(8, (HC:Reading("hcfarm:items", "run", { calc = "perHour" })))
     assert.are.equal(6, (HC:Reading("hcfarm:looted", "run", { arg = 2589, calc = "perHour" })))
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hcfarm:rep").calcs)
-    assert.are.same({ "total", "perHour", "recent", "trend" }, HC:GetReading("hcfarm:looted").calcs)
+    -- (HC-96) every flow reading also counts down to a target
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hcfarm:rep").calcs)
+    assert.are.same({ "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }, HC:GetReading("hcfarm:looted").calcs)
     for _, id in ipairs({ "hcfarm:best", "hcfarm:standing", "hcfarm:inbags" }) do
       assert.are.same({ "total" }, HC:GetReading(id).calcs)
     end

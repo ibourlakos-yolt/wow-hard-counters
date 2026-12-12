@@ -63,8 +63,8 @@ describe("boards", function()
     assert.is_true(list[1].mini)
     assert.is_true(list[1].shown)
     -- on the board's timer (HC-41): the strip's dot pauses them
-    assert.same({ "hc:gold@run:perHour:number:large", "hc:xpgained@run:perHour:number:half",
-      "hc:net@run:perHour:number:half" }, ids(list[1]))
+    assert.same({ "hc:gold@timer:perHour:number:large", "hc:xpgained@timer:perHour:number:half",
+      "hc:net@timer:perHour:number:half" }, ids(list[1]))
     assert.is_true(M.UsesTimer(list[1]))
     env.HC:StartRun("manual")                         -- a run no longer brings a board with it (HC-30)
     assert.are.equal(1, #list)
@@ -75,8 +75,8 @@ describe("boards", function()
     M.Delete(M.Store().list[#M.Store().list].id)
     assert.is_true(M.UsesTimer(run))
     local lev = M.Create("leveling")
-    assert.same({ "hc:xpgained@run:perHour:number:large", "hc:xplevel@now:-:bar:line", "hc:ttl@run:-:number:half",
-      "hc:rested@now:-:number:half", "hc:xpgained@run:-:number:half", "hc:gold@run:perHour:number:half" }, ids(lev))
+    assert.same({ "hc:xpgained@timer:perHour:number:large", "hc:xplevel@now:-:bar:line", "hc:xpgained@timer:toTarget:number:half",
+      "hc:rested@now:-:number:half", "hc:xpgained@timer:-:number:half", "hc:gold@timer:perHour:number:half" }, ids(lev))
     -- without Farmer its tiles are left out of the preset
     for _, t in ipairs(run.tiles) do assert.is_nil(t.reading and t.reading:match("^hcfarm")) end
   end)
@@ -104,11 +104,11 @@ describe("boards", function()
     local env = boot()
     local M = env.M
     local run, pocket = M.Create("run"), M.Create("pocket")
-    assert.are.equal("run", M.DefaultScope(run, "hc:goldph"))
-    assert.are.equal("run", M.DefaultScope(pocket, "hc:goldph"))
+    assert.are.equal("timer", M.DefaultScope(run, "hc:goldph"))
+    assert.are.equal("timer", M.DefaultScope(pocket, "hc:goldph"))
     assert.are.equal("now", M.DefaultScope(pocket, "hc:rested"))
     local t = M.AddReading(pocket, "hc:gold")
-    assert.are.equal("run", t.scope)
+    assert.are.equal("timer", t.scope)
     assert.are.equal("number", t.display)
     assert.are.equal("line", t.size)
     run.shown, pocket.shown = false, true             -- HC-36: the [+] offers boards on screen first
@@ -300,7 +300,7 @@ describe("boards", function()
     local vals = M.Sparkline("hc:goldph", 5, 60)
     assert.same({ 100, 200, 300, 400, 0 }, vals)      -- oldest first; the minute now running is empty
     assert.same({ 3, 5, 8, 10, 1 }, M.SparkHeights(vals, 10))
-    assert.is_nil(M.Sparkline("hc:ttl", 5, 60))       -- computed: no counter, no sparkline
+    assert.is_nil(M.Sparkline("hc:rested", 5, 60))    -- computed: no counter, no sparkline
     assert.are.equal("Gold/h \194\183 session", M.TileLabel({ kind = "reading", reading = "hc:goldph", scope = "session" }))
     local _, text, _, state = M.TileValue({ kind = "reading", reading = "hcfarm:best", scope = "run" })
     assert.are.equal("needs hcfarm", text)
@@ -479,7 +479,7 @@ describe("the board's timer", function()
     local b = M.Store().list[1]
     assert.are.equal(1, #b.tiles)                      -- the control-row tile went, at the profile's first use
     assert.is_nil(b.tiles[1].wid)                      -- and the tile's own window
-    assert.are.equal(8, M.Store().v)                   -- (and on to v7, HC-67, HC-73)
+    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
     local rows = M.Layout(b)
     assert.are.equal("run", rows[1].kind)
     assert.are.equal(0, #rows[1].tiles)
@@ -621,7 +621,7 @@ describe("the board's timer", function()
       nextId = 2, seeded = true, v = 3 } })
     local M, HC = env.M, env.HC
     local b = M.Store().list[1]
-    assert.are.equal(8, M.Store().v)                   -- (and on to v7, HC-67, HC-73)
+    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
     assert.are.equal("session", b.tiles[1].scope)
     assert.are.equal("today", b.tiles[2].scope)
     assert.are.equal("Gold in \194\183 session", M.TileLabel(b.tiles[1], b))
@@ -642,14 +642,14 @@ describe("the board's timer", function()
       nextId = 2, seeded = true, v = 4 } })
     local M = env.M
     local b = M.Store().list[1]
-    assert.are.equal(8, M.Store().v)                   -- (and on to v7, HC-67, HC-73)
-    assert.are.equal("run", M.BoardScope(b))
+    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
+    assert.are.equal("timer", M.BoardScope(b))
     assert.is_nil(b.scope)
     assert.is_true(b.tiles[1].follow)
     assert.is_nil(b.tiles[2].follow)
     assert.is_nil(b.tiles[3].follow)
-    assert.are.equal("run", b.tiles[1].scope)        -- values don't change
-    for _, t in ipairs(M.Create("leveling").tiles) do assert.are.equal(t.scope == "run" or nil, t.follow) end
+    assert.are.equal("timer", b.tiles[1].scope)      -- values don't change (HC-91: the timer's new name)
+    for _, t in ipairs(M.Create("leveling").tiles) do assert.are.equal(t.scope == "timer" or nil, t.follow) end
   end)
 
   it("moves every following tile when the board's scope changes; tiles with their own scope stay", function()
@@ -663,16 +663,16 @@ describe("the board's timer", function()
     assert.are.equal("session", b.scope)
     local by = {}
     for _, t in ipairs(b.tiles) do by[#by + 1] = t.reading .. "@" .. t.scope end
-    assert.same({ "hc:xpgained@session", "hc:xplevel@now", "hc:ttl@session", "hc:rested@now", "hc:xpgained@session",
+    assert.same({ "hc:xpgained@session", "hc:xplevel@now", "hc:xpgained@session", "hc:rested@now", "hc:xpgained@session",
       "hc:gold@session", "hc:net@today" }, by)
     -- the scope is said once, by the board: following tiles carry no word, others theirs
     assert.are.equal("XP gained", M.TileLabel(b.tiles[5], b))
     assert.are.equal("Net gold \194\183 today", M.TileLabel(today, b))
     assert.are.equal("XP this level \194\183 now", M.TileLabel(b.tiles[2], b))
     -- back on the timer, the following tiles come back; on the timer a session tile says so again
-    M.SetBoardScope(b, "run")
+    M.SetBoardScope(b, "timer")
     assert.is_nil(b.scope)
-    assert.are.equal("run", b.tiles[1].scope)
+    assert.are.equal("timer", b.tiles[1].scope)
     assert.are.equal("today", today.scope)
     assert.is_false(M.SetBoardScope(b, "now"))         -- not a board's scope
   end)
@@ -715,12 +715,12 @@ describe("the board's timer", function()
     M.SetBoardScope(b, "session")
     assert.are.equal("paused", w.state)
     env:advance(500)
-    M.SetBoardScope(b, "run")
+    M.SetBoardScope(b, "timer")
     assert.are.equal("running", w.state)
     assert.are.equal(100, env.ns.Win.Elapsed(w))      -- the time on session isn't on its clock
     M.ControlAll(b, "pause")                           -- paused by the player: stays paused after a trip away
     M.SetBoardScope(b, "session")
-    M.SetBoardScope(b, "run")
+    M.SetBoardScope(b, "timer")
     assert.are.equal("paused", w.state)
   end)
 
@@ -737,8 +737,8 @@ describe("the board's timer", function()
     assert.is_nil(rested.follow)
     local choices = {}
     for _, c in ipairs(M.ScopeChoices(gold, b)) do choices[#choices + 1] = c.scope .. (c.board and "*" or "") end
-    assert.same({ "session*", "today", "week", "month", "year", "lifetime" }, choices)   -- no timer off the timer
-    assert.are.equal("run", M.ScopeChoices(gold)[1].scope)                              -- (no board: as before)
+    assert.same({ "run", "session*", "today", "week", "month", "year", "lifetime" }, choices)   -- no timer off the timer; the open run (HC-91)
+    assert.are.equal("timer", M.ScopeChoices(gold)[1].scope)                              -- (no board: as before)
     M.SetScope(gold, "week", b)
     assert.is_nil(gold.follow)
     M.SetBoardScope(b, "month")
@@ -773,7 +773,7 @@ describe("the board's timer", function()
     local net = M.AddReading(day, "hc:net", nil, "week")
     local farm = M.Create("pocket")
     M.MoveTo(day, 1, farm)
-    assert.are.equal("run", gold.scope)
+    assert.are.equal("timer", gold.scope)
     assert.is_true(gold.follow)
     M.MoveTo(day, 1, farm)
     assert.are.equal("week", net.scope)
@@ -814,15 +814,19 @@ describe("the tile collection", function()
     local M, U, HC = env.M, env.ns.U, env.HC
     local before = beta1()
     -- what each board looked like under 0.2.0-beta1: its layout and its tile labels, from the old tiles
+    -- (HC-91) read with today's names: beta1's tile scope "run" was the board's timer
     local looks = {}
-    for i, b in ipairs(before.boards.list) do
+    for i, b in ipairs(beta1().boards.list) do
+      for _, t in ipairs(b.tiles) do
+        if t.scope == "run" then t.scope = "timer" end
+      end
       local rows, h = M.Layout(b)
       local labels = {}
       for j, t in ipairs(b.tiles) do labels[j] = M.TileLabel(t, b) end
       looks[i] = { rows = rows, h = h, labels = labels }
     end
     local B = M.Store()
-    assert.are.equal(8, B.v)
+    assert.are.equal(9, B.v)
     assert.is_nil(B.sections)                                     -- (HC-73) no sections: the Overview groups by board
     assert.are.equal(7, #M.CollectionTiles())                     -- the seven reading tiles; heading and splits stay
     for i, b in ipairs(B.list) do
@@ -832,7 +836,10 @@ describe("the tile collection", function()
         local o = old.tiles[j]
         if o.kind == "reading" then
           assert.is_true(M.IsPlacement(p))
-          for k, v in pairs(o) do assert.are.same(v, p[k], b.name .. " tile " .. j .. " " .. k) end
+          for k, v in pairs(o) do
+            if k == "scope" and v == "run" then v = "timer" end      -- (HC-91, v9) the board's timer's own name
+            assert.are.same(v, p[k], b.name .. " tile " .. j .. " " .. k)
+          end
           -- what is saved on the board: the reference and the size, nothing else
           local keys = {}
           for k in pairs(p) do keys[#keys + 1] = k end
@@ -855,6 +862,7 @@ describe("the tile collection", function()
     for _, pair in ipairs({ { 1, 4 }, { 1, 5 }, { 2, 1 } }) do
       local b, j = B.list[pair[1]], pair[2]
       local old = U.deepcopy(before.boards.list[pair[1]].tiles[j])
+      if old.scope == "run" then old.scope = "timer" end         -- (HC-91) beta1's "run" was the board's timer
       assert.are.same({ M.TileValue(old, b) }, { M.TileValue(b.tiles[j], b) })
     end
     -- after a /reload the saved placements have no metatable: they are live again at the next use
@@ -883,7 +891,7 @@ describe("the tile collection", function()
     local before = {}
     for _, e in ipairs(M.CollectionTiles()) do before[#before + 1] = { e.id, e.board and e.board.id } end
     M.Store()
-    assert.are.equal(8, B.v)
+    assert.are.equal(9, B.v)
     assert.is_nil(B.sections)
     local after = {}
     for _, e in ipairs(M.CollectionTiles()) do
@@ -968,7 +976,7 @@ describe("the tile collection", function()
         tiles = { { ref = "t1", size = "large" } } } } } })
     local M = env.M
     local B = M.Store()
-    assert.are.equal(8, B.v)
+    assert.are.equal(9, B.v)
     assert.are.equal(2, #B.list)
     assert.are.equal("Farming", B.list[1].name)
     assert.is_true(B.list[1].shown)                    -- a board on the HUD stays there

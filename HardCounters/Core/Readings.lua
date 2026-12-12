@@ -8,17 +8,23 @@
 --   local value, text, settled, state = HardCounters:Reading("hc:goldph", "session")
 --
 -- Scopes, and where their numbers come from (all hot data: no reading ever touches closed buckets):
---   run      the open run: a window over the odometers (Runs.lua, Odometer.lua)
+--   timer    a board's own window, "the board's timer" (HC-41; HC-91: "run" until then): only a tile reads it, through
+--            ns.ReadingOver, which hands the window over
+--   run      the character's open run: a window over the odometers (Runs.lua, Odometer.lua), a tile's too since HC-91
 --   session  the session window over the odometers (Odometer.lua): a /reload carries on, a login starts over
 --            ("login" until HC-49, 2026-11-19: the player sees "session", so the code says it too)
+-- (HC-91, ontology S2) A reading's `scopes` name kinds, not windows: `run` or `session` (or `timer`) in its list admits
+-- every window of ours with a clock (timer, run, session); each keeps the base with small dimensions' members, the
+-- best single value per counter and the recent state, so a reading works over all of them alike.
 --   today, week, month, year, lifetime   the open bucket of that grain in storage (needs history of that grain)
 --   now      a stock's last value, from its odometer (gold owned, a character stat): kept across logins
 -- A computed reading has `compute(get, scope)` instead of a counter: get(readingId[, scope]) returns another
 -- reading's value (nil when it has none), so derived numbers (time to level) are never stored.
 --
 -- The calc (DESIGN §16.9, HC-51): which number of a reading over its scope. `total` (the scope's value) or
--- `perHour` (÷ active time over the same scope). Flows allow both, stocks `total`; a `compute` reading lists its
--- `calcs` and receives the calc. A reading registered with `per = "activeHour"` defaults to perHour. An alias
+-- `perHour` (÷ active time over the same scope). Flows allow both, stocks `total` and `change` (HC-96: the level
+-- now minus the level when the scope began); a `compute` reading lists its `calcs` and receives the calc. A
+-- reading registered with `per = "activeHour"` defaults to perHour. An alias
 -- (`aliasOf` + `calc`: "hc:goldph" is "hc:gold" per hour) is hidden from the catalog and reads as its target.
 local ADDON, ns = ...
 
@@ -33,11 +39,18 @@ local allIds = {}           -- every id, aliases included
 local aliasDefs = {}        -- alias id -> its def (rebuilt when its target is registered again)
 
 --- The calcs (DESIGN §16.9), in menu order.
-ns.CALC_ORDER = { "total", "perHour", "recent", "trend" }
-local CALCS = { total = true, perHour = true, recent = true, trend = true }
+ns.CALC_ORDER = { "total", "change", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }
+local CALCS = { total = true, change = true, perHour = true, recent = true, trend = true, toTarget = true,
+  toTargetRecent = true }
 ns.CALCS = CALCS
 local ONLY_TOTAL = { "total" }
-local FLOW_CALCS = { "total", "perHour", "recent", "trend" }
+-- (HC-96) a stock's level: its total (the level), its change over the scope, and the time to its target at the
+-- scope's pace (a level keeps no recent rate)
+local STOCK_CALCS = { "total", "change", "toTarget" }
+-- (HC-96) toTarget: (target - value) / the rate over the scope (per hour); toTargetRecent the same at the recent rate
+local FLOW_CALCS = { "total", "perHour", "recent", "trend", "toTarget", "toTargetRecent" }
+local TO_TARGET = { toTarget = true, toTargetRecent = true }
+ns.TO_TARGET = TO_TARGET
 local ONLY_RATE = { "perHour", "recent", "trend" }
 --- trend (HC-53): inside this band (in %) it is shown neutral (user, 2026-11-19: ±10%)
 ns.TREND_BAND = 10
@@ -45,10 +58,14 @@ ns.TREND_BAND = 10
 local RATE_CALC = { perHour = true, recent = true }
 ns.RATE_CALC = RATE_CALC
 --- Scopes that are windows with their own clock: `recent` is kept only there (HC-52; on a calendar period it would
---- equal the session's).
-local CLOCK_SCOPES = { run = true, session = true }
+--- equal the session's). HC-91: the board's timer, the open run, the session (HC-92 adds the fight).
+local CLOCK_SCOPES = { timer = true, run = true, session = true }
+ns.CLOCK_SCOPES = CLOCK_SCOPES     -- (HC-95: Rules.lua's R2, R5 to R7)
+--- (HC-91) The clock kinds in order: a reading that lists one of them is read over all of them.
+local CLOCK_ORDER = { "timer", "run", "session" }
+ns.CLOCK_ORDER = CLOCK_ORDER
 
-ns.SCOPE_ORDER = { "run", "session", "today", "week", "month", "year", "lifetime", "now" }
+ns.SCOPE_ORDER = { "timer", "run", "session", "today", "week", "month", "year", "lifetime", "now" }
 local SCOPES = {}
 for i, s in ipairs(ns.SCOPE_ORDER) do SCOPES[s] = i end
 ns.SCOPES = SCOPES
@@ -109,22 +126,38 @@ local function sortOrder()
     if not r.aliasOf and not r.hidden then all[#all + 1] = id end
     -- (a reading with a parameter has no single run value, unless its choice defaults to the whole total: an
     -- optional member, or a set with no default)
-    if r.scopeSet.run and not r.hidden and (not r.param or ns.ReadsWhole(r)) then runs[#runs + 1] = id end
+    -- (HC-89) a member is no run value either: records keep sums, and a word can't be summed
+    -- (HC-96) nor is a stock's level: a stint's start and stop levels are in its counts already
+    if r.scopeSet.run and not r.hidden and r.value ~= "member" and (not r.param or ns.ReadsWhole(r))
+      and not ns.IsStockReading(r) then runs[#runs + 1] = id end
   end
   ns.allReadingOrder = all
   ns.readingOrder = runs
+end
+
+--- Does the reading read a stock's level (a counter of kind stock, its last value: no measure of its own)? Not a
+--- computed one, not a best.
+function ns.IsStockReading(r)
+  if not r or r.compute or r.best or r.measure ~= nil then return false end
+  local c = r.counter and ns.counters and ns.counters[r.counter]
+  return c ~= nil and c.kind == "stock"
 end
 
 --- The calcs a reading allows, in menu order (a shared list: don't change it).
 function ns.ReadingCalcs(r)
   if not r then return ONLY_TOTAL end
   if r.calcs then return r.calcs end
+  if r.value == "member" then return ONLY_TOTAL end   -- (HC-89) a member is no amount: no rate of it
   if r.legacyPer then return ONLY_RATE end       -- `per` without a total title: "Fish/h" can't be shown as a total
   if r.compute or r.best then return ONLY_TOTAL end
   local m = r.measure
   if m ~= nil and m ~= "sum" and m ~= "count" then return ONLY_TOTAL end
   local c = r.counter and ns.counters and ns.counters[r.counter]
-  if c and c.kind == "stock" then return ONLY_TOTAL end
+  if c and c.kind == "stock" then
+    -- (HC-96) the whole level changes over a scope; one member's level keeps no start in our windows
+    if r.param then return ONLY_TOTAL end
+    return STOCK_CALCS
+  end
   return FLOW_CALCS
 end
 
@@ -134,19 +167,19 @@ function ns.CalcAllowed(r, calc)
   return false
 end
 
---- Does a calc the reading allows fit where it is asked? `recent` needs a window with its own clock (the board's
---- timer, the open run, the session), this character, and no zone argument (its rate would need the time in that
---- zone weighted the same way). Returns true, or false and why: "scope", "account", "zone".
---- arg: the tile's member or set (a set reading reading everything, or an optional one with no member, keeps
---- recent: it is the whole counter).
+--- Does a calc fit where it is asked? The rules about the calc in Rules.lua (HC-95): the reading allows it (R1),
+--- `recent` and `trend` need a window with its own clock (R2), not a set of zones (R4). Returns true, or false, why
+--- ("reading", "scope", "zone") and the rule. (HC-86: the account's windows keep recent too; HC-95: one zone, with
+--- its own active time, and a set of members, a rate per member.)
+local calcQ = {}
 function ns.CalcFits(r, calc, scope, who, arg)
-  if calc ~= "recent" and calc ~= "trend" then return true end   -- (trend is made of recent)
-  if not CLOCK_SCOPES[scope] then return false, "scope" end
-  if who == "account" then return false, "account" end
-  if r and r.param and r.param.dim == "zone" then return false, "zone" end
-  -- (HC-60: a set's recent rate, later; everything is the whole counter's)
-  if r and r.param and r.param.multi and ns.ReadingSet(r, arg) ~= nil then return false, "set" end
-  return true
+  if not r then return true end
+  local q = calcQ
+  q.reading, q.calc, q.scope, q.who, q.arg = r, calc, scope, who, arg
+  local ok, why, rule = ns.Fits(q, "calc")
+  q.reading, q.arg = nil, nil
+  if ok then return true end
+  return false, why, rule
 end
 
 --- Does the reading, with no member or set chosen, read its counter's whole total? (An optional single member, or
@@ -233,6 +266,8 @@ function ns.DefaultCalc(r)
   return ns.ReadingCalcs(r)[1]
 end
 
+local calcTitle
+
 --- Build (or rebuild) an alias's reading from its target's: same counters, scopes and rules, hidden from the
 --- catalog, read with its own calc by default.
 local function makeAlias(id, def)
@@ -240,8 +275,15 @@ local function makeAlias(id, def)
   local a = {}
   for k, v in pairs(t) do a[k] = v end
   a.id, a.aliasOf, a.defaultCalc = id, def.aliasOf, def.calc
+  a.calcMap = def.calcMap        -- (HC-96) the calcs of the reading it replaced, as the target's: hc:ttl's recent
+  if def.calcMap then
+    -- to a caller it is still the reading it replaced: those calcs only ("trend" of Time to level is no calc)
+    local list = {}
+    for _, c in ipairs(ns.CALC_ORDER) do if def.calcMap[c] then list[#list + 1] = c end end
+    a.calcs = list
+  end
   a.totalTitle = t.title
-  a.title = def.title or (def.calc == "perHour" and ns.RateTitle(t)) or t.title
+  a.title = def.title or (def.calc ~= ns.DefaultCalc(t) and calcTitle(t, def.calc)) or t.title
   a.headline = def.headline and true or false
   a.order = def.order or t.order
   a.description = def.description or t.description
@@ -249,12 +291,21 @@ local function makeAlias(id, def)
 end
 
 --- def = { title, counter | compute, tracker, measure ("sum"|"count"|"last"), minus (a second counter subtracted),
----   per = "activeHour", scopes = { ... }, best (the run's best single value, from runLive.max; run scope only),
+---   per = "activeHour", scopes = { ... } (HC-91: kinds; "run" or "session" admits the board's timer, the open run
+---   and the session alike), best (the best single value over a window with a clock, from runLive.max: clock scopes only),
 ---   formatter ("money"|"duration"|"number"|"percent"|"distance"|"speed"|"speedpct"), headline, order, description, inputs = { readingId, ... }
 ---   (what a computed reading reads, for the Trackers window), rateTitle (the per-hour title; default title .. "/h"),
----   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }) }.
---- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order? } (registered after its
---- target). Returns the id.
+---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
+---   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second),
+---   value = "member" (HC-89: compute returns a member key, such as "swim", not a number; its text is
+---   memberLabel(key); total only, drawn as a number only) }.
+---   toward = readingId (HC-96: the reading whose natural target this one moves toward, read over its own first
+---   scope with the same member: XP gained moves toward XP this level's next level; its toTarget is then
+---   (that target - that value) / this reading's rate), toTargetTitle, toTargetRecentTitle, changeTitle (the titles
+---   for those calcs: "Time to level") }.
+--- Or an alias: def = { aliasOf = readingId, calc = "perHour", title?, headline?, order?, calcMap? } (registered
+--- after its target; calcMap = { recent = "toTargetRecent" }: a calc asked of the alias, as the target's, for an
+--- alias that replaced a reading with calcs of its own, HC-96's hc:ttl). Returns the id.
 function HC:RegisterReading(id, def)
   if not U.validId(id) then misuse("RegisterReading: id must be \"namespace:name\", got %s", tostring(id)) end
   if type(def) ~= "table" then misuse("RegisterReading('%s', def): def must be a table", id) end
@@ -264,8 +315,14 @@ function HC:RegisterReading(id, def)
       misuse("RegisterReading('%s'): aliasOf must name a registered reading that is no alias", id)
     end
     if def.calc ~= nil and not CALCS[def.calc] then misuse("RegisterReading('%s'): unknown calc '%s'", id, tostring(def.calc)) end
+    if def.calcMap ~= nil then
+      if type(def.calcMap) ~= "table" then misuse("RegisterReading('%s'): calcMap must be a table of calcs", id) end
+      for k, v in pairs(def.calcMap) do
+        if not CALCS[v] then misuse("RegisterReading('%s'): calcMap names unknown calc '%s' for '%s'", id, tostring(v), tostring(k)) end
+      end
+    end
     local d = { aliasOf = def.aliasOf, calc = def.calc or ns.DefaultCalc(t), title = def.title, headline = def.headline,
-      order = def.order, description = def.description }
+      order = def.order, description = def.description, calcMap = def.calcMap and U.copy(def.calcMap) or nil }
     if not ns.readings[id] then allIds[#allIds + 1] = id end
     aliasDefs[id] = d
     ns.readings[id] = makeAlias(id, d)
@@ -285,12 +342,20 @@ function HC:RegisterReading(id, def)
   local scopes = def.scopes or DEFAULT_SCOPES
   if type(scopes) ~= "table" or #scopes == 0 then misuse("RegisterReading('%s'): scopes must be a non-empty array", id) end
   local list, set = {}, {}
+  local clock = false
   for _, s in ipairs(scopes) do
     if not SCOPES[s] then misuse("RegisterReading('%s'): unknown scope '%s'", id, tostring(s)) end
+    if CLOCK_SCOPES[s] then clock = true end
+    if def.best and not CLOCK_SCOPES[s] then misuse("RegisterReading('%s'): best readings have clock scopes only (run, session)", id) end
     if not set[s] then set[s] = true; list[#list + 1] = s end
   end
+  -- (HC-91, S2) kinds, not windows: one clock scope admits every window of ours with a clock
+  if clock then
+    for _, s in ipairs(CLOCK_ORDER) do
+      if not set[s] then set[s] = true; list[#list + 1] = s end
+    end
+  end
   table.sort(list, function(a, b) return SCOPES[a] < SCOPES[b] end)
-  if def.best and (#list ~= 1 or list[1] ~= "run") then misuse("RegisterReading('%s'): best readings have the run scope only", id) end
   if def.target ~= nil and type(def.target) ~= "number" and type(def.target) ~= "function" then
     misuse("RegisterReading('%s'): target must be a number or a function", id)
   end
@@ -299,6 +364,22 @@ function HC:RegisterReading(id, def)
   if def.stale ~= nil and type(def.stale) ~= "function" then misuse("RegisterReading('%s'): stale must be a function", id) end
   if def.live ~= nil and type(def.live) ~= "function" then misuse("RegisterReading('%s'): live must be a function", id) end
   if def.liveFormat ~= nil and type(def.liveFormat) ~= "string" then misuse("RegisterReading('%s'): liveFormat must be a format string", id) end
+  -- (HC-89) a value that is a member key of a small dimension ("swim" of Traveler's mode), not a number: text comes
+  -- only from its label, so the value stays language-free (intent 7). Read by a compute; total only; Number only.
+  if def.value ~= nil and def.value ~= "number" and def.value ~= "member" then
+    misuse("RegisterReading('%s'): value must be \"number\" or \"member\"", id)
+  end
+  if def.value == "member" then
+    if def.compute == nil then misuse("RegisterReading('%s'): a member value comes from compute", id) end
+    if def.calcs ~= nil or def.per ~= nil or def.target ~= nil or def.best or def.minus ~= nil or def.param ~= nil then
+      misuse("RegisterReading('%s'): a member value takes no calcs, per, target, best, minus or param", id)
+    end
+  end
+  if def.memberLabel ~= nil and type(def.memberLabel) ~= "function" then
+    misuse("RegisterReading('%s'): memberLabel must be a function", id)
+  end
+  -- (HC-90) a value that moves with the clock alone (a countdown: deadline - now): a board showing it redraws every second
+  if def.ticks ~= nil and def.ticks ~= true then misuse("RegisterReading('%s'): ticks must be true", id) end
   local param
   if def.param ~= nil then
     local p = def.param
@@ -373,6 +454,11 @@ function HC:RegisterReading(id, def)
   if def.rateTitle ~= nil and type(def.rateTitle) ~= "string" then misuse("RegisterReading('%s'): rateTitle must be a string", id) end
   if def.recentTitle ~= nil and type(def.recentTitle) ~= "string" then misuse("RegisterReading('%s'): recentTitle must be a string", id) end
   if def.mixList ~= nil and def.mixList ~= true then misuse("RegisterReading('%s'): mixList must be true", id) end
+  -- (HC-96) what toTarget moves toward, and the titles of the new calcs
+  if def.toward ~= nil and type(def.toward) ~= "string" then misuse("RegisterReading('%s'): toward must be a reading id", id) end
+  for _, k in ipairs({ "toTargetTitle", "toTargetRecentTitle", "changeTitle" }) do
+    if def[k] ~= nil and type(def[k]) ~= "string" then misuse("RegisterReading('%s'): %s must be a string", id, k) end
+  end
   local calcs
   if def.calcs ~= nil then
     if def.compute == nil then misuse("RegisterReading('%s'): only a computed reading lists its calcs", id) end
@@ -388,6 +474,7 @@ function HC:RegisterReading(id, def)
   local r = {
     id = id, title = def.title or id, tracker = def.tracker, counter = def.counter, measure = def.measure,
     minus = def.minus, scopes = list, scopeSet = set, best = def.best and true or false,
+    readScope = list[1] == "timer" and list[2] or list[1],   -- (HC-91) HC:Reading's default: the first it reads (the run)
     formatter = def.formatter, headline = def.headline and true or false, order = def.order,
     description = def.description, compute = def.compute, inputs = def.inputs and U.copy(def.inputs) or nil,
     param = param, target = def.target, refresh = def.refresh and U.copy(def.refresh) or nil,
@@ -397,6 +484,11 @@ function HC:RegisterReading(id, def)
     foldInto = def.foldInto, foldArg = def.foldArg, unitOf = def.unitOf, unitLabel = def.unitLabel,
     pickTitle = def.pickTitle,
     mixList = def.mixList or nil,     -- (2026-11-25) its mix lists the parts one per line, with amounts
+    ticks = def.ticks or nil,         -- (HC-90) moves with the clock: shown boards redraw it every second
+    value = def.value == "member" and "member" or nil,   -- (HC-89) its value is a member key; nil: a number
+    memberLabel = def.memberLabel,
+    toward = def.toward, toTargetTitle = def.toTargetTitle, toTargetRecentTitle = def.toTargetRecentTitle,
+    changeTitle = def.changeTitle,
     -- `per = "activeHour"` (before HC-51): per hour by default; with no rateTitle its title is the rate's, so it
     -- offers only perHour
     defaultCalc = per and "perHour" or nil, legacyPer = per and not calcs and def.rateTitle == nil or nil,
@@ -412,17 +504,26 @@ function HC:RegisterReading(id, def)
   return id
 end
 
+--- (HC-91) The scopes HC:Reading reads a reading over: its own, without the board's timer (a tile's only: the
+--- window is the board's).
+local function publicScopes(r)
+  local out = {}
+  for _, s in ipairs(r.scopes) do if s ~= "timer" then out[#out + 1] = s end end
+  return out
+end
+
 local function publicCopy(r)
-  local def = ns.DefaultCalc(r)
+  local def = r.calcMap and r.calcs[1] or ns.DefaultCalc(r)   -- (HC-96) hc:ttl is still read as "total"
   return { id = r.id, title = r.title, tracker = r.tracker, counter = r.counter, measure = r.measure, minus = r.minus,
     per = def == "perHour" and "activeHour" or nil,     -- (before HC-51; read `calc` now)
     calc = def, calcs = U.copy(ns.ReadingCalcs(r)), rateTitle = ns.RateTitle(r), aliasOf = r.aliasOf,
-    scopes = U.copy(r.scopes), best = r.best, formatter = r.formatter, headline = r.headline,
+    scopes = publicScopes(r), best = r.best, formatter = r.formatter, headline = r.headline,
     order = r.order, description = r.description, computed = r.compute ~= nil, inputs = r.inputs and U.copy(r.inputs),
     param = r.param and { dim = r.param.dim, type = r.param.type, multi = r.param.multi, optional = r.param.optional,
       members = r.param.members and U.copy(r.param.members), presets = r.param.presets and U.copy(r.param.presets),
       default = r.param.defaultName or (r.param.defaultSet and U.copy(r.param.defaultSet)) } or nil,
-    hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel,
+    hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel, ticks = r.ticks or false,
+    value = r.value or "number",
     applies = ns.ReadingApplies(r) }   -- (evaluated now: HC-28's rule for this character)
 end
 
@@ -533,17 +634,31 @@ local function winValue(w, c, counterId, measure)
   return ns.Win.Total(w, counterId, measure)
 end
 
+--- (HC-91) The window behind a clock scope: the board's (w, handed over by ns.ReadingOver) for `timer`, the open run
+--- for `run`, the session for `session`. nil and a state when there is none: "notimer" (the timer asked with no
+--- board's window), "norun" (no run is open).
+local function clockWindow(scope, w)
+  if scope == "timer" then
+    if w then return w end
+    return nil, "notimer"
+  elseif scope == "run" then
+    local run = ns.OpenRun()
+    if run then return run end
+    return nil, "norun"
+  elseif scope == "session" then
+    return ns.Session()
+  end
+  return nil
+end
+ns.ClockWindow = clockWindow
+
 local function raw(counterId, measure, scope, w)
   local c = ns.counters[counterId]
   if not c then return nil, "unknown" end
-  if scope == "run" then
-    local run = w or ns.OpenRun()
-    if not run then return nil, "norun" end
-    return winValue(run, c, counterId, measure)
-  elseif scope == "session" then
-    local s = ns.Session()
-    if not s then return nil end
-    return winValue(s, c, counterId, measure)
+  if CLOCK_SCOPES[scope] then
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, st end
+    return winValue(win, c, counterId, measure)
   elseif scope == "now" then
     if curWho then return accountLast(counterId) end
     local o = ns.odo[counterId]
@@ -596,19 +711,14 @@ local MEMBER_TTL = 10
 local memberCache = {}
 
 --- One member's number of a counter over a scope (DESIGN §16.4): value, or nil and a state ("norun", "needs
---- history", "unknown", "capped" = past a cap, counted in "other"). v1: sums only in our windows.
+--- history", "unknown", "capped" = past a cap, counted in "other", "coarser" = its set isn't kept this fine, with
+--- the finest grain it keeps as a third value). v1: sums only in our windows.
 local function rawMember(counterId, measure, scope, w, dim, key)
   local c = ns.counters[counterId]
   if not c or not c.dimIndex[dim] then return nil, "unknown" end
-  if scope == "run" or scope == "session" then
-    local win = w
-    if scope == "session" then
-      win = ns.Session()
-    elseif not win then
-      win = ns.OpenRun()
-      if not win then return nil, "norun" end
-    end
-    if not win then return nil end
+  if CLOCK_SCOPES[scope] then
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, st end
     if measure ~= "sum" then return nil, "unknown" end
     local rl = c.runLive
     if win.live and rl and rl.member == dim then
@@ -630,6 +740,10 @@ local function rawMember(counterId, measure, scope, w, dim, key)
   end
   local grain = ns.ScopeGrain(scope)
   if not servesGrain(c, grain) then return nil, "needs history" end
+  -- (HC-87) history is on, but the sets with this dimension keep nothing this fine (items by day): say what they
+  -- keep ("kept by week"), never "needs history"
+  local kept, finest = ns.DimServes(c, dim, grain)
+  if not kept and finest then return nil, "coarser", finest end
   local ck = counterId .. "|" .. measure .. "|" .. grain .. "|" .. dim .. "|" .. tostring(key) .. (curWho and "|account" or "")
   local hit = memberCache[ck]
   local now = ns.wow.now()
@@ -671,7 +785,7 @@ local function counterValue(id, measure, scope, w, dim, arg)
     end
     return rawMember(id, measure, scope, w, dim, arg)
   end
-  local v, state = raw(id, measure, scope, w)
+  local v, state = raw(id, measure, scope, w)   -- (a member's "coarser" comes with its grain: rawMember's third)
   if ex and type(v) == "number" then
     for i = 1, #ex do
       local x = rawMember(id, "sum", scope, w, ex[i][1], ex[i][2])
@@ -686,9 +800,9 @@ end
 local function setValue(id, measure, scope, w, dim, set)
   local sum, any, capped = 0, false, 0
   for i = 1, #set do
-    local v, state = counterValue(id, measure, scope, w, dim, set[i])
+    local v, state, note = counterValue(id, measure, scope, w, dim, set[i])
     if state == "capped" then capped = capped + 1
-    elseif state then return nil, state
+    elseif state then return nil, state, note
     elseif type(v) == "number" then sum, any = sum + v, true end
   end
   if capped > 0 and capped == #set then return nil, "capped" end
@@ -772,6 +886,15 @@ function ns.MemberLabel(r, arg)
   return tostring(arg)
 end
 
+--- (HC-89) The text of a member value: the reading's memberLabel, else the key as is.
+function ns.MemberValueText(r, key)
+  if r and r.memberLabel then
+    local ok, text = pcall(r.memberLabel, key)
+    if ok and type(text) == "string" and text ~= "" then return text end
+  end
+  return tostring(key)
+end
+
 --- A reading's per-hour title: its `rateTitle`, else its total title .. "/h" ("Gold earned/h" is better named:
 --- Basics names its own).
 function ns.RateTitle(r)
@@ -782,7 +905,9 @@ end
 
 --- The title for a calc: the reading's own for its default calc, the rate title for perHour, the total title for
 --- total (an alias's target's).
-local function calcTitle(r, calc)
+calcTitle = function(r, calc)
+  -- (HC-96) an alias that replaced a reading names those calcs as its target's: "Time to level (current pace)"
+  if r.calcMap and calc and calc ~= r.calcs[1] and r.calcMap[calc] then return calcTitle(ns.readings[r.aliasOf], r.calcMap[calc]) end
   if calc == nil or calc == ns.DefaultCalc(r) then return r.title end
   if calc == "perHour" then return ns.RateTitle(r) end
   if calc == "recent" then
@@ -794,6 +919,13 @@ local function calcTitle(r, calc)
   if calc == "trend" then
     if r.compute then return r.title .. " (trend)" end
     return ns.RateTitle(r) .. " trend"
+  end
+  -- (HC-96) "Gold owned change"; a reading may name its own
+  if calc == "change" then return r.changeTitle or ((r.totalTitle or r.title) .. " change") end
+  -- (HC-96) "Time to level"; else "Gold owned (time to target)"
+  if calc == "toTarget" then return r.toTargetTitle or ((r.totalTitle or r.title) .. " (time to target)") end
+  if calc == "toTargetRecent" then
+    return r.toTargetRecentTitle or ((r.totalTitle or r.title) .. " (time to target, pace now)")
   end
   return r.totalTitle or r.title
 end
@@ -819,25 +951,123 @@ function ns.ReadingTitle(r, arg, calc)
   return title .. ": " .. label
 end
 
-local readValue
+local readValue, readInner
 local curScope, curWin, curArg
 --- (inside a compute) another reading's value over the same scope, or another; calc: its default when nil
 local function get(id, scope, calc)
   local r = ns.readings[id]
   if not r then return nil end
   local s = scope or curScope
-  local v = readValue(r, s, s == "run" and curWin or nil, r.param and curArg or nil, curWho, calc)
+  local v = readValue(r, s, s == "timer" and curWin or nil, r.param and curArg or nil, curWho, calc)
   return v
 end
 
+--- The window a reading over `scope` counts in (w: a board's, for the timer), or nil for storage and now.
+local function windowOf(scope, w)
+  return (clockWindow(scope, w))
+end
+
+--- (HC-96) A stock's change over a scope: its level now minus its level when the scope began. Our windows keep the
+--- level they started at (Win.Total "start"); a calendar period keeps the first level observed in it (storage's
+--- `first`, which every stock keeps: Registry.lua). Returns value, settled, state like readInner.
+local function stockChange(c, scope, w)
+  if CLOCK_SCOPES[scope] then
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
+    local a, b = ns.Win.Total(win, c.id, "start"), ns.Win.Total(win, c.id, "last")
+    if a == nil or b == nil then return nil, true end
+    return b - a, true
+  end
+  local grain = ns.ScopeGrain(scope)
+  if not grain then return nil, true end
+  if not servesGrain(c, grain) then return nil, true, "needs history" end
+  local first = ns.db:Query({ counter = c.id, measure = "first", grain = grain })
+  local last = ns.db:Query({ counter = c.id, measure = "last", grain = grain })
+  local a, b = first and first.total, last and last.total
+  if type(a) ~= "number" or type(b) ~= "number" then return nil, true end
+  return b - a, true
+end
+
+--- (HC-96) The target a reading moves toward with no target of the tile's: its `toward` reading's natural target
+--- (XP this level's next level), else its own (a stock's). Returns the reading that holds it (to read its value)
+--- and the target; nil for the account (whose level would that be?).
+function ns.NaturalTarget(r, arg, who)
+  if not r or who == "account" then return nil end
+  if r.toward then
+    local t = ns.readings[r.toward]
+    if not t then return nil end
+    local tgt = ns.ReadingTarget(t, t.param and arg or nil)
+    if tgt then return t, tgt end
+    return nil
+  end
+  local tgt = ns.ReadingTarget(r, arg)
+  if tgt then return r, tgt end
+  return nil
+end
+
+--- (HC-96) What is left to the target: target - value. With the tile's own target (`target`), the reading's value
+--- over the scope (a flow's total: "200 Linen this session"; a stock's level). Without one, the natural target's
+--- reading over its own first scope (XP this level, now). nil when there is none.
+local function targetGap(r, scope, w, arg, target)
+  if target then
+    local v = readValue(r, scope, w, arg, curWho, "total")
+    if type(v) ~= "number" then return nil end
+    return target - v
+  end
+  local t, tgt = ns.NaturalTarget(r, arg, curWho)
+  if not t then return nil end
+  local s = t.readScope
+  local v
+  if t == r then v = readValue(r, scope, w, arg, curWho, "total")
+  else v = readValue(t, s, s == "timer" and w or nil, t.param and arg or nil, nil, nil) end
+  if type(v) ~= "number" then return nil end
+  return tgt - v
+end
+
+--- (HC-96) The calc toTarget: (target - value) / the rate over the scope, in seconds: per hour (toTarget) or the
+--- recent rate (toTargetRecent); a stock's rate is its change per active hour. 0 once the target is reached; none
+--- while the rate is not settled (the settling mark says so) or not toward the target (no gain, or a loss).
+local function toTarget(r, c, scope, w, arg, calc, target)
+  local gap = targetGap(r, scope, w, arg, target)
+  if gap == nil then return nil, true end
+  if gap <= 0 then return 0, true end
+  local rate, settled, state
+  if c and c.kind == "stock" then
+    local d, _, st = stockChange(c, scope, w)
+    if st then return nil, true, st end
+    local active = raw(TIME, "sum", scope, w)
+    if type(d) ~= "number" then return nil, true end
+    if type(active) ~= "number" or active <= 0 then return nil, false end    -- no pace yet: settling
+    rate, settled = d / active * 3600, active >= ns.RATE_SETTLE
+  else
+    rate, settled, state = readInner(r, scope, w, arg, calc == "toTargetRecent" and "recent" or "perHour")
+    if state then return nil, true, state end
+  end
+  if type(rate) ~= "number" or not settled then return nil, false end    -- no pace yet, or a young one
+  if rate <= 0 then return nil, true end
+  return gap / rate * 3600, true
+end
+
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
---- "scope" = not offered, "norun", "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
+--- "scope" = not offered, "norun", "notimer" (HC-91: the timer with no board's window),
+--- "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
 --- without an argument, "capped" = the member is past a cap, "inapplicable" = the reading's `applies` says it
---- isn't used by this character, "calc" = the calc isn't one the reading allows). A value can also come with the
---- state "stale" (readValue: the reading's `stale` says it is the last value read, not the current one).
-local function readInner(r, scope, w, arg, calc)
-  if not r.scopeSet[scope] then return nil, true, "scope" end
-  if not ns.CalcAllowed(r, calc) or not ns.CalcFits(r, calc, scope, curWho, arg) then return nil, true, "calc" end
+--- isn't used by this character, "calc" = the calc isn't one the reading allows, "coarser" = history is on but the
+--- member's set isn't kept this fine (HC-87: an item by day), with the finest grain it keeps as a fourth value).
+--- A value can also come with the state "stale" (readValue: the reading's `stale` says it is the last value read,
+--- not the current one).
+local readQ = {}
+--- target: the tile's own target (HC-96: toTarget counts down to it), nil for none.
+function readInner(r, scope, w, arg, calc, target)
+  -- (HC-95) every rule between the axes asked here, from the one table (Rules.lua); storage answers R8 itself
+  local q = readQ
+  q.reading, q.scope, q.calc, q.who, q.arg, q.target = r, scope, calc, curWho, arg, target ~= nil or nil
+  local fits, _, rule = ns.Fits(q, nil, true)
+  q.reading, q.arg, q.target = nil, nil, nil
+  if not fits then
+    if rule.state then return nil, true, rule.state end
+    return nil, true
+  end
   if r.applies and not ns.ReadingApplies(r) then return nil, true, "inapplicable" end
   if r.param and arg == nil and not r.param.multi and not r.param.optional then return nil, true, "noarg" end
   -- switched off (HC-19): its tracker is off, or nothing keeps its counter running. Shown as "off", never 0.
@@ -857,24 +1087,30 @@ local function readInner(r, scope, w, arg, calc)
     end
     -- (CS-15, 2026-11-30) a compute may say its value means nothing for this member right now ("n/a": a crushing
     -- blow against a player), with nil, nil, "inapplicable"; the reading stays listed (`applies` decides that)
-    if type(v) ~= "number" then
+    if type(v) ~= "number" and not (r.value == "member" and type(v) == "string") then
       if why == "inapplicable" then return nil, true, "inapplicable" end
       return nil, settled ~= false
     end
     return v, settled ~= false
   end
   if r.best then
-    -- the best single value: a board's window keeps one per counter (w.max, Runs.lua); else the open run's tallies
-    if w and not w.live then
-      local m = w.max and w.max[r.counter]
-      return type(m) == "table" and m.v or nil, true
+    -- the best single value: every window with a clock keeps one per counter (HC-91): a board's and the session's in
+    -- w.max (Runs.lua), the open run in its tallies
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
+    if win.live then
+      local L = win.live[r.counter]
+      return L and L.max and L.max.v or nil, true
     end
-    local run = w or ns.OpenRun()
-    if not run then return nil, true, "norun" end
-    local L = run.live[r.counter]
-    return L and L.max and L.max.v or nil, true
+    local m = win.max and win.max[r.counter]
+    return type(m) == "table" and m.v or nil, true
   end
   local c = ns.counters[r.counter]
+  if calc == "change" then
+    if not c then return nil, true, "unknown" end
+    return stockChange(c, scope, w)
+  end
+  if TO_TARGET[calc] then return toTarget(r, c, scope, w, arg, calc, target) end
   local measure = r.measure or (c and c.kind == "stock" and "last" or "sum")
   local dim = r.param and r.param.dim
   -- the whole counter: an optional member with none chosen, or a set reading reading everything
@@ -890,35 +1126,43 @@ local function readInner(r, scope, w, arg, calc)
     return (rec / per - 1) * 100, true
   end
   if calc == "recent" then
-    -- (HC-52) the window with its own clock: the board's (w), the open run, the session
-    local win = w
-    if scope == "session" then win = ns.Session()
-    elseif not win then
-      win = ns.OpenRun()
-      if not win then return nil, true, "norun" end
+    -- (HC-52) the window with its own clock: the board's timer (w), the open run, the session
+    local win, st = clockWindow(scope, w)
+    if not win then return nil, true, st end
+    local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
+    if set then
+      -- (HC-95) a set of members: the sum of each member's rate (the same weights, so the rate of the sum)
+      local v, gains = 0, 0
+      for i = 1, #set do
+        local x, g = ns.Win.Recent(win, r.counter, measure, dim, set[i])
+        if x == nil then return nil, true end
+        v, gains = v + x, gains + g
+        if r.minus then v = v - (ns.Win.Recent(win, r.minus, measure, dim, set[i]) or 0) end
+      end
+      return v, ns.Win.Active(win) >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
     end
-    if not win then return nil, true end
     if dim and c and c.bigDims then ns.WatchMember(r.counter, dim, arg) end   -- a big dimension counts from the first ask
-    local v, gains = ns.Win.Recent(win, r.counter, measure, dim, arg)
+    -- (HC-95) one zone: its rate decays on the time spent in that zone (Win.Recent), and settles on it
+    local v, gains, active = ns.Win.Recent(win, r.counter, measure, dim, arg)
     if v == nil then return nil, true end
     if r.minus then
       local m = ns.Win.Recent(win, r.minus, measure, dim, arg)
       v = v - (m or 0)
     end
-    return v, ns.Win.Active(win) >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
+    return v, active >= ns.RATE_SETTLE and gains >= ns.RECENT_MIN_GAINS
   end
   local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
   if r.param and r.param.multi and not set then dim = nil end    -- everything: the whole total
-  local v, state
-  if set then v, state = setValue(r.counter, measure, scope, w, dim, set)
-  else v, state = counterValue(r.counter, measure, scope, w, dim, arg) end
-  if state then return nil, true, state end
+  local v, state, note
+  if set then v, state, note = setValue(r.counter, measure, scope, w, dim, set)
+  else v, state, note = counterValue(r.counter, measure, scope, w, dim, arg) end
+  if state then return nil, true, state, note end
   if v == nil then return nil, true end
   if r.minus then
-    local m, mstate
-    if set then m, mstate = setValue(r.minus, measure, scope, w, dim, set)
-    else m, mstate = counterValue(r.minus, measure, scope, w, dim, arg) end
-    if mstate then return nil, true, mstate end
+    local m, mstate, mnote
+    if set then m, mstate, mnote = setValue(r.minus, measure, scope, w, dim, set)
+    else m, mstate, mnote = counterValue(r.minus, measure, scope, w, dim, arg) end
+    if mstate then return nil, true, mstate, mnote end
     v = v - (m or 0)
   end
   local settled = true
@@ -935,11 +1179,12 @@ end
 --- who: "account" for the whole account (DESIGN §16.5), nil for this character. It changes the storage scopes
 --- (every character with history) and `now` (the sum of last known values); our windows count whoever plays.
 --- calc: nil for the reading's default (DESIGN §16.9).
-function readValue(r, scope, w, arg, who, calc)
+function readValue(r, scope, w, arg, who, calc, target)
   local saved = curWho
   curWho = who
-  local v, settled, state = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r))
+  local v, settled, state, note = readInner(r, scope, w, arg, calc or ns.DefaultCalc(r), target)
   curWho = saved
+  if state == "coarser" then return nil, settled, state, note end   -- (HC-87) note: the finest grain its set keeps
   if v ~= nil and state == nil and r.stale then
     -- (HC-28) the pack says the value is the last one read: shown, marked, with the pack's word for why
     local ok, isStale, why = pcall(r.stale, arg)
@@ -974,41 +1219,188 @@ end
 --- perHour and recent, except on a computed reading: its formatter says what it is).
 function ns.FormatReading(r, v, calc)
   if v == nil then return "-" end
+  if r and r.value == "member" then return ns.MemberValueText(r, v) end
+  calc = calc or ns.DefaultCalc(r)
   if calc == "trend" then return ns.TrendText(v) end
+  -- (HC-96) a change carries its sign: "+12g", "-3s 5c", "0"
+  if calc == "change" then
+    if v == 0 then return ns.FormatValue(r.formatter, 0) end
+    return (v > 0 and "+" or "-") .. ns.FormatValue(r.formatter, math.abs(v))
+  end
+  -- (HC-96) a time to the target is a duration, whatever the reading counts; 0: there
+  if TO_TARGET[calc] then
+    if v <= 0 then return "reached" end
+    return ns.FormatValue("duration", v)
+  end
   local text = ns.FormatValue(r.formatter, v)
-  if RATE_CALC[calc or ns.DefaultCalc(r)] and not r.compute then text = text .. "/h" end
+  if RATE_CALC[calc] and not r.compute then text = text .. "/h" end
   return text
 end
 
-local function answer(r, calc, v, settled, state, note)
-  if state == "off" then return nil, "off", true, state end
-  if state == "capped" then return nil, "over the limit", true, state end
-  if state == "inapplicable" then return nil, "n/a", true, state end
-  return v, ns.FormatReading(r, v, calc), settled, state, note
+--- (HC-87) What a set keeps, for a tile that asked for less: "kept by week" (note: the finest grain it keeps).
+local KEPT_TEXT = { hour = "kept by hour", day = "kept by day", week = "kept by week", month = "kept by month",
+  year = "kept by year", lifetime = "lifetime only" }
+function ns.KeptText(grain) return KEPT_TEXT[grain] or "not kept" end
+
+--- The dimension a reading asks storage for with this argument, or nil for the whole counter (as readInner reads).
+local function readingDim(r, arg)
+  local p = r.param
+  if not (p and p.dim) then return nil end
+  if arg == nil and (p.optional or (p.multi and not p.defaultSet)) then return nil end
+  if p.multi and not ns.ReadingSet(r, arg) then return nil end
+  return p.dim
 end
 
---- A reading's value over a scope (default: its first scope): value, text, settled, state, note. See readValue;
---- note is the pack's word for a "stale" value ("in combat"), else nil.
+--- (HC-87) Why a reading can't count a calendar scope, before anyone asks it to: nil (it can, or the scope isn't a
+--- calendar one), "needs history" (its counter keeps no such grain: history is off or lower), or "coarser" and the
+--- finest grain the member's set keeps (history is on; an item is kept by week, not by day). arg: the tile's member;
+--- nil reads the whole counter where the reading allows that, else it stands for "some member".
+function ns.ScopeGap(r, scope, arg)
+  local g = ns.ScopeGrain(scope)
+  if not (g and r and r.counter) then return nil end
+  local c = ns.counters[r.counter]
+  if not (c and servesGrain(c, g)) then return "needs history" end
+  local dim = readingDim(r, arg)
+  if dim then
+    local kept, finest = ns.DimServes(c, dim, g)
+    if not kept and finest then return "coarser", finest end
+  end
+  return nil
+end
+
+---------------------------------------------------------------------------
+-- A value's quality (HC-88, ontology §7 V1, V2; DESIGN §19.6): the marks that come WITH a value, each with its
+-- reason. Availability (why there is no value) stays the state; a value with marks is still a value.
+--   settling       a rate still swinging (under 5 active minutes, or too few gains): `settled` false
+--   stale          the pack's word for a value read before ("in combat"), or true; the state says "stale" too
+--   estimate       true when some of it is estimated; estimateWhy "counter" (the counter's accuracy says so) or
+--                  "writes" (some writes were marked, HC:EmitEstimate); estimateShare 0..1 when known (a window's
+--                  whole counter: its estimated part over its sum)
+--   late           a member counted only from this time on, not since the period began (a big dimension's member)
+--   partial        an account value some known character is not in (it never counted this)
+--   asOf           this character's stock from an earlier login: when it was observed (HC-85)
+-- One presenter per surface draws them: the HUD (grey, "~", the word, "since 14:02", "as of 2 h ago"), Alt+click
+-- (a line each), the Explorer (the counter's accuracy and feasibility).
+---------------------------------------------------------------------------
+
+local QUALITY_KEYS = { "settling", "stale", "estimate", "estimateWhy", "estimateShare", "late", "partial", "asOf" }
+
+--- The time a member started being counted on a window, after its period began (a big dimension's member nothing
+--- watched before, DESIGN §16.8); nil when the number covers the whole period. (UI's LateSince asks this.)
+function ns.WindowLate(w, r, arg)
+  if not (w and w.late and r and r.param and arg ~= nil) or r.param.multi then return nil end
+  local t
+  for _, id in ipairs({ r.counter or false, r.minus or false }) do
+    local x = id and w.late[id] and w.late[id][arg]
+    if x and (not t or x > t) then t = x end
+  end
+  return t
+end
+
+--- Fill `out` (cleared first) with the quality of a value read as readValue read it. Returns out.
+function ns.Quality(r, scope, w, arg, who, v, settled, state, note, out)
+  for i = 1, #QUALITY_KEYS do out[QUALITY_KEYS[i]] = nil end
+  if v == nil then
+    -- (HC-96) no value yet because its rate is still swinging (a time to target, a trend): say that, not nothing
+    if settled == false then out.settling = true end
+    return out
+  end
+  if settled == false then out.settling = true end
+  if state == "stale" then out.stale = note or true end
+  local c = r.counter and ns.counters[r.counter]
+  if not c then return out end
+  local m = r.minus and ns.counters[r.minus]
+  local win = CLOCK_SCOPES[scope] and windowOf(scope, w) or nil
+  if c.accuracy == "estimate" or (m and m.accuracy == "estimate") then
+    out.estimate, out.estimateWhy, out.estimateShare = true, "counter", nil
+  elseif win then
+    local est = ns.Win.Total(win, r.counter, "est")
+    if est > 0 then
+      out.estimate, out.estimateWhy = true, "writes"
+      -- the share is known for the whole counter; a member or a set of them only knows "partly"
+      local whole = readingDim(r, arg) == nil and not r.minus
+      local sum = whole and ns.Win.Total(win, r.counter, "sum") or 0
+      if sum > 0 then out.estimateShare = est / sum end
+    end
+  end
+  if win then out.late = ns.WindowLate(win, r, arg) end
+  if who == "account" and not CLOCK_SCOPES[scope] then
+    for _, odo in pairs(ns.SV and ns.SV.odo or {}) do
+      if type(odo) == "table" and odo[r.counter] == nil then out.partial = true; break end
+    end
+  end
+  if scope == "now" and who == nil and c.kind == "stock" then
+    local p = r.param
+    local lt = ns.ObservedAt(r.counter, p and arg ~= nil and not p.multi and p.dim or nil, arg)
+    local login = HC:LoginStart()
+    if lt and login and lt < login then out.asOf = lt end
+  end
+  return out
+end
+
+--- "2 h ago", "5 min ago", "3 d ago" (an "as of" time).
+function ns.AgoText(t)
+  local age = math.max(0, ns.wow.now() - (t or 0))
+  if age < 60 then return "just now" end
+  if age < 3600 then return format("%d min ago", math.floor(age / 60)) end
+  if age < 86400 then return format("%d h ago", math.floor(age / 3600)) end
+  return format("%d d ago", math.floor(age / 86400))
+end
+
+local function answer(r, calc, v, settled, state, note, quality)
+  if state == "off" then return nil, "off", true, state, nil, quality end
+  if state == "capped" then return nil, "over the limit", true, state, nil, quality end
+  if state == "coarser" then return nil, ns.KeptText(note), true, state, note, quality end
+  if state == "inapplicable" then return nil, "n/a", true, state, nil, quality end
+  return v, ns.FormatReading(r, v, calc), settled, state, note, quality
+end
+
+--- readValue, then answer, with the quality filled when asked (a table to fill, or true for a new one).
+local function readAnswer(r, scope, w, arg, who, calc, quality, target)
+  -- (HC-96) an alias that replaced a reading with calcs of its own reads them as its target's (hc:ttl's recent)
+  -- (nil: the first of them); a calc it never had stays, for the rules to refuse
+  if r.calcMap then
+    local c = r.calcMap[calc or r.calcs[1]]
+    if c then calc, r = c, ns.readings[r.aliasOf] end
+  end
+  local v, settled, state, note = readValue(r, scope, w, arg, who, calc, target)
+  if quality then
+    if quality == true then quality = {} end
+    ns.Quality(r, scope, w, arg, who, v, settled, state, note, quality)
+  end
+  return answer(r, calc, v, settled, state, note, quality or nil)
+end
+
+--- A reading's value over a scope (default: its first scope): value, text, settled, state, note, quality. See
+--- readValue; note is the pack's word for a "stale" value ("in combat"), else nil.
 --- The third argument is `arg` or an options table (HC-51, DESIGN §16.9):
 ---   HC:Reading("hcfarm:repwith", "session", 576)                       -- arg: the member of a reading's parameter
 ---   HC:Reading("hc:gold", "session", { calc = "perHour", arg = nil, who = "account" })
 --- `calc` is "total" or "perHour" (nil: the reading's default); one the reading doesn't allow gives the state
 --- "calc". Reuse the options table if you call this every frame.
---- "run" here is the character's open run; a tile with that scope reads its board's window (ns.ReadingOver).
+--- (HC-88) `quality = true` (a new table) or a table of yours (cleared and filled: reuse one) adds the value's
+--- quality as a sixth return: see ns.Quality above for its fields.
+--- "run" here is the character's open run (HC-91: a tile's too); "timer" is a board's own window, read by a tile
+--- through ns.ReadingOver (asked here, with no window, it has no value: the state "notimer").
+--- (HC-96) `target` (a number in the reading's units, copper for money) is the tile's own target: calc "toTarget"
+--- counts down to it. Without one, toTarget uses the reading's natural target (`toward`, or its own).
 function HC:Reading(id, scope, arg, who)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  local calc
-  if type(arg) == "table" then arg, who, calc = arg.arg, arg.who, arg.calc end
-  scope = scope or r.scopes[1]
-  return answer(r, calc, readValue(r, scope, nil, arg, who == "account" and "account" or nil, calc))
+  local calc, quality, target
+  if type(arg) == "table" then
+    arg, who, calc, quality, target = arg.arg, arg.who, arg.calc, arg.quality, arg.target
+  end
+  if type(target) ~= "number" or target ~= target then target = nil end
+  scope = scope or r.readScope
+  return readAnswer(r, scope, nil, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
---- The same over a window of ours (a board's): value, text, settled, state. Never "norun".
-function ns.ReadingOver(id, w, arg, who, calc)
+--- The same over a board's window, the scope `timer` (HC-91): value, text, settled, state, note, quality.
+function ns.ReadingOver(id, w, arg, who, calc, quality, target)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
-  return answer(r, calc, readValue(r, "run", w, arg, who == "account" and "account" or nil, calc))
+  return readAnswer(r, "timer", w, arg, who == "account" and "account" or nil, calc, quality, target)
 end
 
 --- The counters a window must watch to serve a reading: a set, or nil for "all of them" (a computed reading that

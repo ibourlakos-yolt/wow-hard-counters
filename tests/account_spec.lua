@@ -18,6 +18,9 @@ local function setup(env, history)
   HC:RegisterReading("t:from", { title = "Gold from %s", tracker = "t:all", counter = "t:gold", param = { dim = "source" }, scopes = ALL })
   HC:RegisterReading("t:looted", { title = "%s looted", tracker = "t:all", counter = "t:items", param = { dim = "item", type = "item" }, scopes = ALL })
   HC:RegisterReading("t:owned", { title = "Owned", tracker = "t:all", counter = "t:owned", scopes = { "now" } })
+  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count", "max" }, runLive = { max = true } })
+  Env.trackAll(env, "t:drops", { "t:drop" }, history or "off")
+  HC:RegisterReading("t:best", { title = "Best drop", tracker = "t:drops", counter = "t:drop", best = true, scopes = { "run" } })
 end
 
 local function start(env, history)
@@ -149,6 +152,54 @@ describe("a tile for the whole account", function()
     for k in pairs(alt.sv.HardCountersDB.windows) do assert.is_nil(tostring(k):match("@account$")) end   -- no timer tile
     -- the login scope and the open run are whoever is playing: the same either way
     assert.are.equal(14, (HC:Reading("t:gold", "session", nil, "account")))
+  end)
+end)
+
+describe("recent and trend for the whole account (HC-86)", function()
+  it("keeps the account window's recent rate across logins, whoever plays, with its sparkline", function()
+    local env = boot()
+    local M, HC, ns = env.M, env.HC, env.ns
+    local b = M.Create(nil, { name = "Gold" })
+    local all = M.AddReading(b, "t:gold", { calc = "recent" })
+    assert.is_true(M.SetWho(all, "account"))
+    assert.are.equal("recent", all.calc)
+    for _ = 1, 10 do env:advance(60); HC:Emit("t:gold", 100, "loot"); ns.FoldRecent() end
+    local before = M.TileValue(all, b)
+    assert.is_number(before)
+    assert.is_true(#M.RecentSparkline(all, b, 10, {}) == 10)
+    local w = M.TileWindow(all, b)
+    assert.truthy(w.account and w.ew and w.ew["t:gold"])           -- folded like a character's window
+
+    local alt = login(env, ALT, 7200)                               -- two hours offline: nothing decays
+    local ab = alt.M.Store().list[#alt.M.Store().list]
+    local ta = ab.tiles[1]
+    assert.is_near(before, (alt.M.TileValue(ta, ab)), before * 1e-6)
+    -- the alt carries on at the same pace: the rate holds; then much faster: it climbs
+    for _ = 1, 10 do alt:advance(60); alt.HC:Emit("t:gold", 100, "loot"); alt.ns.FoldRecent() end
+    local same = alt.M.TileValue(ta, ab)
+    assert.is_near(6000, same, 600)
+    for _ = 1, 10 do alt:advance(60); alt.HC:Emit("t:gold", 400, "loot"); alt.ns.FoldRecent() end
+    local v, _, settled = alt.M.TileValue(ta, ab)
+    assert.is_true(v > same * 2)
+    assert.is_true(settled)
+    local tv = alt.M.TileValue(ta, ab, "trend")
+    assert.is_true(tv > 10)                                          -- faster than the window's average
+  end)
+
+  it("keeps a flow's best on the account's board window, whoever plays (D5: nothing to build)", function()
+    local env = boot()
+    local M, HC = env.M, env.HC
+    local b = M.Create(nil, { name = "Drops" })
+    local best = M.AddReading(b, "t:best")
+    assert.is_true(M.SetWho(best, "account"))
+    HC:Emit("t:drop", 40)
+    assert.are.equal(40, (M.TileValue(best, b)))
+    local alt = login(env, ALT)
+    local ab = alt.M.Store().list[#alt.M.Store().list]
+    alt.HC:Emit("t:drop", 25)
+    assert.are.equal(40, (alt.M.TileValue(ab.tiles[1], ab)))
+    alt.HC:Emit("t:drop", 90)
+    assert.are.equal(90, (alt.M.TileValue(ab.tiles[1], ab)))
   end)
 end)
 

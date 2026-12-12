@@ -516,9 +516,8 @@ ns.On("PLAYER_ENTERING_WORLD", function()
   if not ns.ready then return end
   C_Timer.After(1, function()
     local done = Packs.FinishPending()
-    if #done > 0 and ns.Print then
-      ns.Print(L["%s: loaded. Its numbers are in + Tile and New board...: a tile placed starts its tracker, with history."], table.concat(done, ", "))
-    end
+    -- (2026-12-04) one piece of the login line; what a pack adds is the Packs tab's to say
+    if #done > 0 and ns.LoginNews then ns.LoginNews(format(L["%s loaded"], table.concat(done, ", "))) end
     refresh()
   end)
 end, "Packs")

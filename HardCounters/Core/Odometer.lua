@@ -3,6 +3,7 @@
 -- An odometer is a counter's running total for one character. It only grows, while the counter is active, and is
 -- saved with the account's data, so it survives /reload and logout:
 --   HardCountersDB.odo[characterKey][counterId] = { s = sum, n = count,            -- flows
+--                                                   e = the estimated part of s (HC-88, HC:EmitEstimate),
 --                                                   by = { dim = { member = sum } }, bn = { dim = members },
 --                                                   rc = { bigDim = { member, ... } },  -- written last (HC-34)
 --                                                   l = last value }                -- stocks
@@ -14,7 +15,9 @@
 --   w.acc       what was banked at earlier boundaries: { [counterId] = { sum, count, by, start, stop } }
 --   w.ids       optional set of counter ids; nil = every counter
 --   w.board     a board's window (HC-41): it keeps the best single value per counter (w.max[counterId]) and notes
---               members of big dimensions that started being kept after its period began (w.late[counterId][member])
+--               members of big dimensions that started being kept after its period began (w.late[counterId][member]).
+--               (HC-91) The session keeps both too: every window with a clock keeps the same things (the open run
+--               keeps its best in its tallies, run.live, and every member of a tallied dimension from its start)
 --   w.watch     big-dimension members its tiles show, { [counterId] = { [dim] = { [member] = true } } }: kept on
 --               every character before the window takes a base there
 -- A value over a window is acc + (odometer now - base). Any number of windows can be open at once: the run, the
@@ -55,15 +58,15 @@ end
 
 local attaching           -- the window taking a base right now (Win.Attach): not late for what it watches itself
 
---- A member of a big dimension starts being kept now: every board window of this character (and the account's)
---- whose period began earlier counted none of it so far, so its tiles say "since" (DESIGN §16.8). The odometer
---- member starts at 0, so a window counting now counts it exactly from here.
+--- A member of a big dimension starts being kept now: every board window of this character (and the account's), and
+--- the session (HC-91), whose period began earlier counted none of it so far, so its tiles say "since" (DESIGN
+--- §16.8). The odometer member starts at 0, so a window counting now counts it exactly from here.
 local function markLate(counterId, key)
   local all = ns.SV and ns.SV.windows
   if type(all) ~= "table" then return end
   local now = W.now()
-  for _, w in pairs(all) do
-    if type(w) == "table" and w.board and w ~= attaching and (w.char == ns.guid or w.account)
+  for name, w in pairs(all) do
+    if type(w) == "table" and (w.board or name == "session") and w ~= attaching and (w.char == ns.guid or w.account)
         and Win.Elapsed(w, now) > 0 then
       w.late = w.late or {}
       local m = w.late[counterId]
@@ -125,7 +128,7 @@ local function baseline(w, char)
   local out = {}
   for id, o in pairs(odoOf(char) or {}) do
     if wanted(w, id) then
-      local b = { s = o.s, n = o.n, l = o.l }
+      local b = { s = o.s, n = o.n, l = o.l, e = o.e }
       if o.by and not w.noBy then
         b.by = {}
         for dim, m in pairs(o.by) do b.by[dim] = U.copy(m) end
@@ -150,6 +153,10 @@ local function diffInto(w, into, withBy)
       if o.s then
         d.sum = (d.sum or 0) + o.s - (b and b.s or 0)
         d.count = (d.count or 0) + (o.n or 0) - (b and b.n or 0)
+        if o.e then
+          local x = o.e - (b and b.e or 0)
+          if x ~= 0 then d.est = (d.est or 0) + x end
+        end
         if withBy and o.by and not w.noBy then
           d.by = d.by or {}
           for dim, m in pairs(o.by) do
@@ -178,6 +185,7 @@ local function addInto(dst, src)
     if not d then d = {}; dst[id] = d end
     if s.sum then d.sum = (d.sum or 0) + s.sum end
     if s.count then d.count = (d.count or 0) + s.count end
+    if s.est then d.est = (d.est or 0) + s.est end
     if s.by then
       d.by = d.by or {}
       for dim, mb in pairs(s.by) do
@@ -331,6 +339,11 @@ local function extend(w, id, v)
   if not a then a = {}; w.acc[id] = a end
   if a.lo == nil or v < a.lo then a.lo = v end
   if a.hi == nil or v > a.hi then a.hi = v end
+  -- (HC-96) a stock first observed after the window started (a first login): its first level is where it began
+  if a.start == nil then
+    local b = w.base[id]
+    if not (b and b.l ~= nil) then a.start = v end
+  end
 end
 
 function ns.ObserveWindows(id, v)
@@ -351,10 +364,22 @@ local function further(v, x, low)
 end
 
 --- One number of a window, without allocating. measure: "sum" (default) or "count"; for stocks "start", "stop" or
---- "last" (= stop). Flows are 0 when nothing was counted; a stock nobody has observed is nil.
+--- "last" (= stop); "est" (HC-88): how much of the sum was estimated. Flows are 0 when nothing was counted; a stock
+--- nobody has observed is nil.
 function Win.Total(w, id, measure)
   local a = w.acc[id]
   local live = w.base ~= nil and w.baseChar == ns.guid
+  if measure == "est" then
+    local v = a and a.est or 0
+    if live then
+      local o = ns.odo[id]
+      if o and o.e then
+        local b = w.base[id]
+        v = v + o.e - (b and b.e or 0)
+      end
+    end
+    return v
+  end
   if measure == nil or measure == "sum" or measure == "count" then
     local key = measure == "count" and "count" or "sum"
     local v = a and a[key] or 0
@@ -415,7 +440,7 @@ end
 function Win.Deltas(w, withBy)
   local d = {}
   for id, x in pairs(w.acc) do
-    d[id] = { sum = x.sum, count = x.count, start = x.start, stop = x.stop, lo = x.lo, hi = x.hi }
+    d[id] = { sum = x.sum, count = x.count, start = x.start, stop = x.stop, lo = x.lo, hi = x.hi, est = x.est }
     if withBy and x.by then d[id].by = U.deepcopy(x.by) end
   end
   if w.base then
@@ -513,8 +538,11 @@ local function entryOf(w, id, measure, dim, member, a)
   local e = w.ew
   if not e then e = {}; w.ew = e end
   if dim then
-    local m = e.m
-    if not m then m = {}; e.m = m end
+    -- (HC-95) a zone's members on their own clock: the time spent in that zone ("mz"), so they never mix with an
+    -- entry folded on the window's whole active time
+    local key = dim == "zone" and "mz" or "m"
+    local m = e[key]
+    if not m then m = {}; e[key] = m end
     local mi = m[id]
     if not mi then mi = {}; m[id] = mi end
     local md = mi[dim]
@@ -535,16 +563,18 @@ local function entryOf(w, id, measure, dim, member, a)
   return t, x
 end
 
---- The recent rate per hour of a counter (or of one member of a small dimension) over a window, and the gains it
---- counts toward "settled" (a counter: the writes in the window; a member: the gains seen since it was first asked).
---- nil under one active minute, like per hour.
+--- The recent rate per hour of a counter (or of one member of a small dimension) over a window, the gains it
+--- counts toward "settled" (a counter: the writes in the window; a member: the gains seen since it was first asked),
+--- and the active seconds it decays on. nil under one active minute, like per hour. (HC-95) One zone's rate decays
+--- only on the time spent in that zone (hc:time.active's member), as its per hour divides by it.
 function Win.Recent(w, id, measure, dim, member)
-  local a = Win.Active(w)
+  local a
+  if dim == "zone" then a = Win.MemberTotal(w, TIME(), "zone", member) else a = Win.Active(w) end
   local t, x = entryOf(w, id, measure, dim, member, a)
   fold(t, x, a)
-  if a < 60 then return nil, 0 end
+  if a < 60 then return nil, 0, a end
   local gains = dim and (t.n or 0) or Win.Total(w, id, "count")
-  return t.s / weightOf(a) * 3600, gains
+  return t.s / weightOf(a) * 3600, gains, a
 end
 
 --- The last minutes of a counter's recent rate over a window, oldest first, into `out` (reused); nil with fewer
@@ -558,9 +588,11 @@ function Win.RecentSamples(w, id, out)
   return out
 end
 
---- Fold every flow of a counting window of this character (not the account's: no recent there), and sample.
+--- Fold every flow of a window counting on this character, and sample. (HC-86) The account's windows too: one has
+--- its own clock and one player at a time, and its totals and active time carry on across logins (banked at each,
+--- Win.AtLogin), so its recent rate carries on with them: a gain is folded as it comes, whoever plays.
 local function foldWindow(w)
-  if not (w.base ~= nil and w.baseChar == ns.guid) or w.account then return end
+  if not (w.base ~= nil and w.baseChar == ns.guid) then return end
   local a = Win.Active(w)
   -- every active flow, written yet or not: its first gain is then dated, not spread over the window
   for id, c in pairs(ns.counters or {}) do

@@ -104,6 +104,10 @@ Everything goes through the **[feedback site](https://ibourlakos-yolt.github.io/
 needed. **Asked to run a check?** Use the
 [diagnostics form](https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml).
 
+**Want to help us test?** Pick a **[playtest quest](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)**
+(ride a mount, take a flight, run a dungeon...), play it, and turn the report in on the diagnostics form. Reports
+that teach us something earn points and a place in the Hall of supporters, if you want one.
+
 No GitHub account? Leave a comment on the [CurseForge page](https://www.curseforge.com/wow/addons/hard-counters) and
 we'll take it from there.
 

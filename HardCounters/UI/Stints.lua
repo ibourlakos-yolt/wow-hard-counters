@@ -1,8 +1,8 @@
 -- The Stints tab (0.4.0; the run list and its summary card before): stretches of play you kept, on the shared
 -- browser (UI/Browser.lua) like the Boards and Trackers tabs. "Stint" is the player's word (the design lead, 0.4.0:
--- "a stint is a stretch of play you kept"); the code, the saved data (HardCountersDB.runs), the tile scope "run" and
--- the HC_RUN_* callbacks keep "run", so nothing saved moves. Tree: All stints, This character, Places (one per main
--- zone). List: When, Name, Where, Active, the headline reading. Detail, at the bottom as on the other tabs: the
+-- "a stint is a stretch of play you kept"); the code, the saved data (HardCountersDB.runs), the tile scope "run" (the
+-- open run itself since HC-91) and the HC_RUN_* callbacks keep "run", so nothing saved moves. Tree: All stints, This
+-- character, Places (one per main zone). List: When, Name, Where, Active, the headline reading. Detail, at the bottom as on the other tabs: the
 -- stint's numbers, its counts with their top breakdowns, what dropped, the best single values, its splits. Actions:
 -- Rename..., Copy as text, Delete; at the top right, Start stint or Stop and keep. /hc stints opens it.
 local ADDON, ns = ...
@@ -710,7 +710,24 @@ end)
 
 local owner = {}
 HC.RegisterCallback(owner, "HC_RUN_STARTED", function() refresh() end)
-HC.RegisterCallback(owner, "HC_RUN_STOPPED", function() refresh() end)
+-- (2026-12-04) a dungeon's run, kept by itself as the player left: one line (Options, Chat). A run stopped by hand or
+-- by a board already gets its reply; a run too short to keep is dropped quietly.
+local function sayKept(id)
+  local rec = ns.Notify and HC:GetRunRecord(id)
+  if not (rec and rec.src == "instance") then return end
+  ns.Notify("run", L["%s: kept as run #%d (%s active). /hc runs"], rec.label or L["Dungeon"], rec.id,
+    U.duration(rec.activeSeconds or 0))
+end
+HC.RegisterCallback(owner, "HC_RUN_STOPPED", function(_, id) refresh(); sayKept(id) end)
+
+-- (2026-12-04) a run started by hand and left open: said in the login line, so it isn't forgotten for days
+ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin)
+  if not (isInitialLogin and ns.ready and ns.LoginNews) then return end
+  local run = HC:GetRun({ live = false })
+  if not run or run.auto then return end
+  ns.LoginNews(format(run.state == "paused" and L["run %s still open, paused"] or L["run %s still open"],
+    run.label and ("\"" .. run.label .. "\"") or ("#" .. run.id)))
+end, "Runs")
 HC.RegisterCallback(owner, "HC_RUN_DELETED", function() refresh() end)
 
 -- (0.5.0, H1) "runs" again; "stints" (0.4's word) still answers, unlisted. The window id stays "stints".
@@ -730,7 +747,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   effect = "Runs are your yardstick: a big per-hour tile on a board compares what you do now with your past runs in the same place. Deleting a run only removes that record; your counters and history are untouched.",
   tour = {
     { title = "One row per run", text = "Each row is a run: {When} it started, its {Name}, {Where} you spent most of it and how long you were {Active}; the last column is your headline number. A dungeon names its run after itself." },
-    { title = "Where runs come from", text = "Three ways: walk into a dungeon (it records itself and keeps the run when you leave), a board with a timer of its own (its menu keeps the stretch its clock counted), or {Start run} here and {Stop and keep} when you are done." },
+    { title = "Where runs come from", text = "Three ways: walk into a dungeon (it records itself and keeps the run when you leave; a run of yours left paused waits outside and comes back paused), a board with a timer of its own (its menu keeps the stretch its clock counted), or {Start run} here and {Stop and keep} when you are done." },
     { title = "Look inside one", text = "Click a run and its numbers fill the bottom of the tab: per hour and totals, what dropped, the best single values, the splits. {Copy as text} shows all of it there as text, selected, to paste anywhere." },
   },
 })
