@@ -103,13 +103,34 @@ describe("load smoke test", function()
       assert.truthy(cs.STATS and cs.RefreshWindow)
       HC:ShowWindow(cs.WINDOW, true)
       local n = cs.RefreshWindow()
-      assert.are.equal(#cs.TRACKERS, n)                              -- all off: one heading each
+      assert.are.equal(#cs.SECTIONS, n)                              -- all off: one heading each
+      -- (HC-103) Against a target is dormant: no section, no tracker in any list, no reading offered; it collects
+      -- (counts as on) and still reads
+      assert.are.equal(#cs.TRACKERS - 1, #cs.SECTIONS)
+      for _, t in ipairs(cs.SECTIONS) do assert.are_not.equal("hcstats:target", t.id) end
+      for _, t in ipairs(HC:Trackers()) do assert.are_not.equal("hcstats:target", t.id) end
+      for _, r in ipairs(HC:Readings()) do assert.are_not.equal("hcstats:target", r.tracker) end
+      assert.is_true(HC:IsTrackerOn("hcstats:target"))
+      assert.is_true(HC:IsDormant("hcstats:target"))
+      assert.truthy(HC:GetReading("hcstats:vsarmor"))
       HC:SetTrackerOn("hcstats:defence", true)
       assert.is_true(cs.RefreshWindow() > n)
       _G.SlashCmdList.HARDCOUNTERS("stats")
       local M, B = nsHC.BoardModel, nsHC.Boards
       for _, key in ipairs({ "hcstats:mage.caster", "hcstats:warrior.melee", "hcstats:hunter.ranged", "hcstats:druid.tank" }) do
         local b = M.Create(key)
+        B.Refresh(b.id, true)
+      end
+      -- (HC-103) a tile of a dormant reading (kept from before, or added by a pack) is in no list and takes no row
+      do
+        local b = M.Store().list[1]
+        local tiles, rows = #M.CollectionTiles(), #M.Layout(b)
+        local key = M.LayoutKey(b)
+        HC:AddTile("hcstats:vsarmor")                            -- (no anchor: the first board)
+        assert.are.equal(tiles, #M.CollectionTiles())
+        assert.are.equal(rows, #M.Layout(b))
+        assert.is_false(M.TileOnHud(b.tiles[#b.tiles]))
+        assert.are.equal(key + 1001, M.LayoutKey(b))
         B.Refresh(b.id, true)
       end
       -- (0.5.0, D0 row 14) a stat's row: right-click for Add tile... and Its tracker

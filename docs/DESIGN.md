@@ -2693,3 +2693,32 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
   oddities, an error caught, an event the client lacks); `load_spec` (the new Diagnostics events).
 - **Not built:** reading spans (P2), the pickers and options (P3), the context snapshot's use, pinned board lines
   (P2: boards don't count from lines yet), hand-drawn lines (`/hc line`, P3), item-complete segments (M6b open).
+
+## 23. Dormant features (HC-103; built 2026-12-13 for the quest log and Against a target)
+
+The user, 2026-12-13: "implement them but don't let them surface; install probes and make it collect data but no
+packs, no tiles visually". A dormant feature is in the build and runs; the player meets nothing of it.
+
+- **One switch table**, `ns.DORMANT` in `Core/Registry.lua`, keyed by a pack's name, a tracker's id or a feature's
+  word. Waking one is deleting its line (and putting its changelog lines back: the ones taken out on 2026-12-13 are
+  in git, the merge of branch `dormant`). `ns.IsDormant(id)`, `ns.IsDormantReading(id)` (its tracker or its pack),
+  public `HC:IsDormant(id)`.
+- **What dormant means, part by part:** a tracker counts as on (`isOn`: its counters write, its readings read, so
+  data is there the day it wakes), is left out of `HC:Trackers()` (every list: Trackers tab, Packs tab, Explorer,
+  Overview, the LDB menu, field notes); its readings are left out of every catalog the way `hidden` ones are
+  (`sortOrder`: `ns.allReadingOrder`, `ns.readingOrder`, `HC:Readings()`), still readable by id; a tile of one stays
+  in the saved boards but takes no row on the HUD, no LDB text and no place in the collection (`BoardModel`
+  `offHud`, `CollectionTiles`); a dormant pack leaves the Guide's pack list. A pack's own window asks
+  `HC:IsDormant` (Character Stats leaves the section and its tour step out).
+- **Dormant now:**
+  - `quests`: the playtest quest log. No call or button on Problems & Feedback, no "?" on its tab, no `/hc quests`
+    (nor its `/hc help` line), no Guide section, no tour step or help line, and the report names no quest even when
+    one was accepted before. `Core/Quests.lua` still loads (its data, the accepted list); the site's Quests page is
+    the site's own.
+  - `hcstats:target`: Character Stats' Against a target (CS-15's readings). CS-23 joins it when built.
+- **Next to go dormant when built:** the Abilities pack, the Countdowns pack (the user, 2026-12-13). A whole pack
+  needs one more surface: the Packs tab lists the addons by folder, so a dormant pack's addon must leave that list
+  (not built: no dormant pack exists yet).
+- **Tests:** `quests_spec` wakes the quests (`Env.awake = { "quests" }`, also in `ui_boot`) and checks the sleep in
+  its own block; `load_spec` (no section, no tracker, no reading offered, collects, a dormant tile takes no row);
+  Character Stats' `stats_spec` (seven trackers listed).

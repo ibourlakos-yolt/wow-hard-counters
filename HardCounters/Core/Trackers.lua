@@ -53,6 +53,7 @@ local function conf(id)
 end
 
 local function isOn(t)
+  if ns.IsDormant(t.id) then return true end      -- (HC-103) a dormant tracker collects, unseen
   local st = store()
   local c = st and st[t.id]
   if type(c) == "table" and c.on ~= nil then return c.on and true or false end
@@ -299,7 +300,11 @@ end
 
 function HC:Trackers()
   local out = {}
-  for _, id in ipairs(ns.trackerOrder) do out[#out + 1] = trackerCopy(ns.trackers[id]) end
+  for _, id in ipairs(ns.trackerOrder) do
+    local t = ns.trackers[id]
+    -- (HC-103) a dormant tracker, or one of a dormant pack, is in no list
+    if not (ns.IsDormant(id) or ns.IsDormant(t.pack)) then out[#out + 1] = trackerCopy(t) end
+  end
   return out
 end
 

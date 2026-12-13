@@ -123,12 +123,14 @@ local function sortOrder()
   for _, id in ipairs(allIds) do
     local r = ns.readings[id]
     -- hidden (a reading merged into another, a unit twin): readable, not offered
-    if not r.aliasOf and not r.hidden then all[#all + 1] = id end
+    -- (HC-103) and a dormant one: readable, never offered
+    local dormant = ns.IsDormantReading(id)
+    if not r.aliasOf and not r.hidden and not dormant then all[#all + 1] = id end
     -- (a reading with a parameter has no single run value, unless its choice defaults to the whole total: an
     -- optional member, or a set with no default)
     -- (HC-89) a member is no run value either: records keep sums, and a word can't be summed
     -- (HC-96) nor is a stock's level: a stint's start and stop levels are in its counts already
-    if r.scopeSet.run and not r.hidden and r.value ~= "member" and (not r.param or ns.ReadsWhole(r))
+    if r.scopeSet.run and not r.hidden and not dormant and r.value ~= "member" and (not r.param or ns.ReadsWhole(r))
       and not ns.IsStockReading(r) then runs[#runs + 1] = id end
   end
   ns.allReadingOrder = all

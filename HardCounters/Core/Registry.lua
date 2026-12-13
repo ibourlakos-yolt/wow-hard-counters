@@ -11,6 +11,30 @@ ns.counters, ns.counterOrder = {}, {}
 ns.sources, ns.sourceOrder = {}, {}
 ns.packs, ns.packOrder = {}, {}
 
+-- (HC-103) Dormant features (the user, 2026-12-13: "implement them but don't let them surface; install probes and
+-- make it collect data but no packs, no tiles visually"). A dormant pack, tracker or feature loads and collects:
+-- a dormant tracker counts as on, its counters write, its readings read. Nothing of it shows: the tracker leaves
+-- HC:Trackers() (every list), its readings leave every catalog (like `hidden` ones), a tile of one is not drawn, a
+-- dormant pack leaves the Packs tab and the Guide. Waking one is deleting its line here.
+ns.DORMANT = {
+  quests = true,                 -- the playtest quests: the quest log, /hc quests, the call on the report
+  ["hcstats:target"] = true,     -- Character Stats' Against a target (CS-15)
+}
+--- Is this pack, tracker or feature (an id in ns.DORMANT) dormant?
+function ns.IsDormant(id) return id ~= nil and ns.DORMANT[id] == true end
+--- Is this reading dormant: its tracker, or its pack, is?
+function ns.IsDormantReading(id)
+  local r = ns.readings and ns.readings[id]
+  if not r then return false end
+  if r.aliasOf and ns.readings[r.aliasOf] then r = ns.readings[r.aliasOf] end
+  if ns.IsDormant(r.tracker) then return true end
+  local nsName = U.namespace(id)
+  for name, p in pairs(ns.packs) do if p.namespace == nsName then return ns.IsDormant(name) end end
+  return false
+end
+--- Public: a pack may ask whether one of its parts is dormant in this build.
+function HC:IsDormant(id) return ns.IsDormant(id) end
+
 --- Members a counter total keeps per dimension before the rest go to "other". A dimension whose cap is at most this
 --- is "small" (zones, sources, factions): every member is kept. Bigger ones (items): only watched members.
 ns.ODO_MEMBER_CAP = 500

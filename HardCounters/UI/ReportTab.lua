@@ -54,7 +54,8 @@ end
 --- and a "?" on the tab (so a player with a quest open sees it from any tab).
 local function questCall()
   local Q = ns.Quests
-  local accepted = Q and Q.Accepted() or {}
+  local dormant = ns.IsDormant("quests")                             -- (HC-103) no call, no button, no "?"
+  local accepted = (Q and not dormant) and Q.Accepted() or {}
   local def = ns.Windows.Def(ID)
   local icon = #accepted > 0 and QUEST_MARK or LETTER
   if def and def.icon ~= icon then
@@ -63,6 +64,9 @@ local function questCall()
   end
   local f = content
   if not f then return end
+  f.questCall:SetShown(not dormant)
+  f.questBtn:SetShown(not dormant)
+  if dormant then return end
   if #accepted == 0 then
     f.questCall:SetText("|cffffd200!|r  " .. L["Nothing broke? Take a playtest quest: play a bit, send the report, earn a place in the Hall."])
   else
@@ -209,7 +213,8 @@ local function build(f)
 
   -- left: the note, the ticks, what is in it
   f.noteLabel = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  f.noteLabel:SetPoint("TOPLEFT", f.questCall, "BOTTOMLEFT", 0, -16)
+  if ns.IsDormant("quests") then f.noteLabel:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -14)
+  else f.noteLabel:SetPoint("TOPLEFT", f.questCall, "BOTTOMLEFT", 0, -16) end
   f.noteLabel:SetText(L["What went wrong? (optional)"])
   local nb = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
   nb:SetSize(LEFT_W - 10, 20)
@@ -331,7 +336,7 @@ end
 function showFace(which)
   local f = content
   if not f then return end
-  face = which == "quests" and ns.QuestLog and "quests" or "report"
+  face = which == "quests" and ns.QuestLog and not ns.IsDormant("quests") and "quests" or "report"
   if face == "quests" then
     f.noteBox:ClearFocus()                               -- (keeps the note: the box's focus-lost handler)
     f.edit:ClearFocus()
@@ -396,24 +401,31 @@ end
 if ns.OnReady then ns.OnReady(questCall) end
 
 -- This tab's help and tutorial (UI/Help.lua): change them with the tab.
+-- (HC-103) while the quests are dormant, the lines and the step about them are left out
+local QUESTS = not ns.IsDormant("quests")
+local function present(t)
+  local out = {}
+  for i = 1, table.maxn(t) do if t[i] then out[#out + 1] = t[i] end end
+  return out
+end
 -- luacheck: push no max line length
 local _ = ns.Help and ns.Help.Register(ID, {
   what = "Problems & Feedback is where you tell us how Hard Counters is going. It makes the report to paste when something breaks, and gives the feedback site's address: there you check that report and post it, tell us how it plays, or send a check we asked for. It is also where the playtest quests are: short things to play that we can't check by ourselves. It is there with or without Diagnostics; with Diagnostics loaded the report also carries its checks of the game's API.",
-  can = {
+  can = present({
     "{Select link} selects the feedback site's address; Ctrl+C copies it, then paste it in your browser. Check a report there shows what yours holds before you post it, Tell us how it feels needs no report at all.",
     "Say in a line what went wrong (optional): it goes in the report as you write it.",
     "Choose what goes in: {Include my character's class} and {Include my addon list} start ticked, {Include my character's name} does not. They start that way every time and are never saved.",
     "Read what the report holds under What is in it, then {Select all} and press Ctrl+C. A right-click on the text offers {Select all} too.",
     "With Diagnostics loaded: {Run the checks first} for fresh results, and {Mark the log now} just before you make the problem happen again.",
-    "{Quests} opens the playtest quests: a yellow ! is open, a ? is one you accepted, a tick is one you turned in. {Accept} takes one (five at most), {Abandon} drops it, and {Back to the report} returns here.",
-    "With a quest accepted, the report names it and counts how often each tracker fired since, counts only. {Turn in} brings you back to the report to copy; {I sent it} marks the quest turned in, on your word.",
-  },
+    QUESTS and "{Quests} opens the playtest quests: a yellow ! is open, a ? is one you accepted, a tick is one you turned in. {Accept} takes one (five at most), {Abandon} drops it, and {Back to the report} returns here.",
+    QUESTS and "With a quest accepted, the report names it and counts how often each tracker fired since, counts only. {Turn in} brings you back to the report to copy; {I sent it} marks the quest turned in, on your word.",
+  }),
   effect = "Nothing here changes your play or leaves your computer. The report and the address are text you copy and paste yourself; whatever you post on GitHub is public.",
-  tour = {
+  tour = present({
     { title = "Problem or feedback, one place", text = "The feedback site's address is at the top: {Select link}, Ctrl+C, and paste it in your browser. Something broke? Bring the report below. Just want to tell us how it plays? The site's questionnaire needs no report." },
     { title = "Say what happened, tick what may go in", text = "Write a line on what went wrong if you like, then tick or untick your class, your addon list and your name. The report on the right is made again at each change." },
     { title = "Select all, Ctrl+C, paste", text = "{Select all} selects the whole report; Ctrl+C copies it. On the site, Check a report shows what it holds and opens the bug form with your line filled in: paste it there. Or send it to whoever asked you for it." },
-    { title = "Nothing broke? Take a quest", text = "{Quests} lists playtests as quests: what to do, how we'll know, what it needs ticked in the Packs tab. {Accept} one, play it, then {Turn in}: the report now says which quest it is for. Paste it into the site's Diagnostics form and click {I sent it}." },
-  },
+    QUESTS and { title = "Nothing broke? Take a quest", text = "{Quests} lists playtests as quests: what to do, how we'll know, what it needs ticked in the Packs tab. {Accept} one, play it, then {Turn in}: the report now says which quest it is for. Paste it into the site's Diagnostics form and click {I sent it}." },
+  }),
 })
 -- luacheck: pop

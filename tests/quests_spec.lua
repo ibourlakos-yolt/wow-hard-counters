@@ -14,7 +14,13 @@ end
 
 local function click(b) b:GetScript("OnClick")(b) end
 
+local Env = require("env")
+
 describe("playtest quests", function()
+  -- (HC-103) the quests are dormant in this build: these tests wake them; the last block checks the sleep
+  setup(function() Env.awake = { "quests" } end)
+  teardown(function() Env.awake = nil end)
+
   it("ships a sound list: categories, ids once, and every open quest complete", function()
     UI.with(function(ctx)
       local data = ctx.hc.QuestData
@@ -436,6 +442,38 @@ describe("playtest quests", function()
       assert.is_nil(least.note)
       assert.are.equal("Q-1", least.quests[1].id)
       assert.is_nil(least.quests[1].seen)
+    end, seen())
+  end)
+end)
+
+-- (HC-103, the user 2026-12-13: "implement them but don't let them surface") the quests, dormant: the tab has no call,
+-- no button, no "?"; there is no /hc quests; the report names no quest even when one was accepted; the tab's help and
+-- tour and the Guide say nothing of them
+describe("playtest quests, dormant", function()
+  it("leave no trace in the game while dormant", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Win = ns.Windows
+      assert.is_true(ns.IsDormant("quests"))
+      ctx.env:advance(3)
+      for _, c in ipairs(ns.SlashList()) do assert.are_not.equal("quests", c.name) end
+      ns.Quests.Accept("Q-1")                                       -- (an account that accepted one before)
+      _G.SlashCmdList.HARDCOUNTERS("report")
+      local f = Win.Content("report")
+      assert.is_false(f.questCall:IsShown())
+      assert.is_false(f.questBtn:IsShown())
+      assert.are.equal("Interface\\Icons\\INV_Letter_15", Win.Def("report").icon)
+      assert.is_nil(ns.ReportBody().quests)
+      _G.SlashCmdList.HARDCOUNTERS("quests")                        -- unknown now: nothing opens the log
+      assert.are.equal("report", ns.ReportFace())
+      local help = ns.Help.For("report")
+      assert.is_true(#help.can >= 5)
+      for _, s in ipairs(help.can) do assert.is_nil(s:find("{Quests}", 1, true)) end
+      for _, s in ipairs(help.tour) do assert.are_not.equal("Nothing broke? Take a quest", s.title) end
+      local page
+      for _, p in ipairs(ns.Guide.Pages()) do if p.key == "feedback" then page = p.text() end end
+      assert.truthy(page:find("Tell us how it feels", 1, true))
+      assert.is_nil(page:find("Playtest quests", 1, true))
     end, seen())
   end)
 end)
