@@ -291,4 +291,23 @@ describe("marks", function()
     assert.truthy(S(env).odd["no such event: QUEST_REMOVED"])
     assert.truthy(F)
   end)
+
+  it("take the gold the counter total last saw when the game reads 0 (at a logout on Forever), and note it", function()
+    local env = boot()
+    env.money = 217494
+    env.ns.totals["hc:money.owned"] = { l = 217494 }
+    env.ns.Marks.Mark("line")
+    assert.are.equal(217494, last(env).c.g)
+    assert.is_nil(S(env).odd["gold reads 0 at logout"])
+    env.money = 0                                          -- what GetMoney() returned at PLAYER_LOGOUT in play
+    env:fire("PLAYER_LOGOUT")
+    assert.are.equal("logout", last(env).k)
+    assert.are.equal(217494, last(env).c.g)
+    assert.are.equal(1, S(env).odd["gold reads 0 at logout"].n)
+    env.ns.totals["hc:money.owned"] = nil                  -- no gold ever seen: 0 stays 0, nothing noted
+    env.ns.Marks.Mark("line")
+    assert.are.equal(0, last(env).c.g)
+    assert.is_nil(S(env).odd["gold reads 0 at line"])
+    noErrors(env)
+  end)
 end)

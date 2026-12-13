@@ -2680,6 +2680,9 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
   with an example: an event it doesn't have, `QUEST_ACCEPTED`'s argument shape, a secret encounter result, an
   encounter or fight end without a start, no weekly reset time, a slow line (over 20 ms). `marks.stats`: lines per
   kind, the time lines take, roster updates against size changes, lines folded and dropped.
+- **Found in play (2026-12-13, the first session on P1):** `GetMoney()` reads 0 at `PLAYER_LOGOUT` on Forever. A
+  line whose gold reads 0 takes the gold the counter total last saw (`hc:money.owned`) and notes
+  `odd["gold reads 0 at <kind>"]`.
 - `/hc report` carries the counts (`body.marks`: lines, kinds, checks, errors, oddities by name). Diagnostics also
   watches `QUEST_ACCEPTED`, `QUEST_REMOVED`, `GROUP_JOINED`, `GROUP_LEFT`, `GROUP_ROSTER_UPDATE` (P0).
 - **Measured on a copy of a playtest file (2026-12-13):** one character's totals (22 counters, 552 members): a line
