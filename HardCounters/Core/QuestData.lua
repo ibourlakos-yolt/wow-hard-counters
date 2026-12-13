@@ -337,5 +337,13 @@ ns.QuestData = {
         "Opens with the next beta: the Quests button in the Problems & Feedback tab.",
       },
     },
+    { id = "Q-35", category = "future", title = "Big game", status = "soon", rev = 1,
+      proof = "report", needs = { "diagnostics" },
+      who = "Anyone who runs dungeons",
+      why = "So a boss fight can stand on its own in your numbers: whether the game tells an addon when a boss fight starts and ends, kill or wipe, and whether a boss reads as one.",
+      steps = {
+        "Opens when the boss checks ship in Diagnostics.",
+      },
+    },
   },
 }
