@@ -224,11 +224,18 @@ local function activeNow()
   return ((o and o.s) or 0) + pending()
 end
 
-local function context()
+local function context(kind)
   local c = {}
   local z = ns.currentZone
   if type(z) == "number" then c.z = z end
   c.l, c.g, c.n = W.level(), W.money(), W.groupSize()
+  -- Played 2026-12-13: GetMoney() reads 0 at PLAYER_LOGOUT on Forever. Take the gold the counter total last saw.
+  local owned = ns.totals and ns.totals["hc:money.owned"]
+  local last = owned and owned.l
+  if c.g == 0 and type(last) == "number" and last > 0 then
+    odd("gold reads 0 at " .. tostring(kind), last)
+    c.g = last
+  end
   return c
 end
 
@@ -242,7 +249,7 @@ function M.Mark(kind, x)
   local t0 = W.ms()
   local C = mine()
   local d, best = closeSegment(C)
-  local m = { t = W.now(), k = kind, a = activeNow(), c = context() }
+  local m = { t = W.now(), k = kind, a = activeNow(), c = context(kind) }
   if x ~= nil then m.x = x end
   if d then m.d = d end
   if best then m.b = best end
