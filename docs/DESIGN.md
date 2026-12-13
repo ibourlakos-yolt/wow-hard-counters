@@ -561,6 +561,8 @@ It has its own SavedVariable, so debug data never mixes with statistics.
 - **Opt-in and visible:** the user sees the box and copies it. Nothing is sent automatically, and addons have no network access anyway.
 - **Scrubbed by default:** no character names, realms or other players' data.
 - **The list of other installed addons** is behind a separate checkbox: useful for finding conflicts, but more personal.
+- (HC-101, 2026-12-13) The body carries `marks`: the timeline's counts (lines per kind, the run checks, errors,
+  oddities by name; §22). No times or places.
 - **As built (HC-61, 2026-11-24): the report window and the probes.** `/hc report` and the Diagnostics console's
   Report button open one window: what the report is for (fixing and improving Hard Counters; the addon sends nothing;
   pasted into GitHub it is public; zone, map and spell IDs hint at where you play), a plain list of what is in it
@@ -2636,3 +2638,54 @@ scopes named windows where they meant kinds.
   the run, `HC:Reading`'s `run` and `timer`, kinds, the session's best and late mark); boards, calc, load, measures,
   params, readings, rules, trend and windows specs follow the new names.
 - **Not built:** the fight scope (HC-92, with Abilities); a pack preset naming the open run.
+
+## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow)
+
+The plan (in the notes: pre-plan of 2026-12-13, decisions M1 to M7) replaces runs and stints with a timeline per
+character. Lines are drawn on it for the player (login, a dungeon's door, a boss, a fight, a group, a quest, a level,
+a death, the day's end) and by the player (P3). Between two lines in a row sits a **segment**: what the counter
+totals (§16.2) gained in it. Any **span** between two lines is the sum of its segments, so a span can be looked at,
+compared and kept after the fact. Words for players (user, 2026-12-13): **span**; a kept span's name is open (M7).
+Three layers: what is stored (this section, P1), what can be asked (P2: scopes and the API read spans), what is
+shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
+
+### 22.1 As built (P1, 2026-12-13): stored beside runs, read by nothing
+
+- **`Core/Marks.lua`**, `HardCountersDB.marks.chars[character].list`: lines oldest first, `{ t, k = kind, a = active
+  seconds, c = { z = zone, l = level, g = gold, n = group size }, x = what the kind says, d = the segment ending
+  here, b = its best single values }`. A segment keeps only what changed (no zero sums, counts or members; a stock
+  only when it moved). The open segment is a window over the counter totals (`C.w`) that no tile reads; it is
+  watched like a board's (bests, a stock's low and high). Drawing a line flushes nothing: active seconds not yet
+  written sit beside the base (`w.pend`) and come off at the close, so a line changes no other number.
+- **Kinds and tiers:** coarse (kept 10 days): `login`, `logout`, `enter`, `leave` (dungeon doors), `level`,
+  `death`, `line`, `boss`, `bossend` (`ENCOUNTER_START`, `ENCOUNTER_END`: kill or wipe), `group` (the group's size
+  changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (`QUEST_REMOVED` with no turn-in
+  within 2 s), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
+  stop, drop, for the check below). Fine (1 day; the latest fight always): `fight`, `fightend` (combat start and
+  end, not each pull). Days (30 days): `day` (the day's end, only while logged in), `week` (the weekly reset).
+  Notices (30 days): `build` (a version changed: Hard Counters, Diagnostics, a pack; flagged when a migration or
+  the counters changed with it), `pack` (came or went), `tracker` (on or off, at load or when switched),
+  `counters` (the active counters changed with no build change).
+- **A `/reload` is not a line:** the logout line it wrote goes at the next load and its segment returns to the open
+  one. A real login after no logout line (a crash) is noted as an oddity.
+- **Retention** (P1 runs the pre-plan's defaults; the options come in P3): an expired fine or coarse line folds its
+  segment into the next line kept, so every span still kept sums the same; expired day lines and notices go with
+  their segments. At each load and hourly. A cap of 50 000 lines per character is a safety only.
+- **The shadow check:** at a run's end, the run's totals (sum, count, a stock's stop) against the sum of its segments
+  with its paused stretches left out. A match counts in `marks.checks.ok`; a mismatch in `bad`, with the counter and
+  both values in `checks.last`, and a warning (origin "Marks"). Runs a board saved and runs already open when this
+  build came are skipped, by reason.
+- **Errors and what the plan doesn't know:** every handler is guarded. An error goes to `marks.errors` (count, the
+  last 30) and the warnings, never to the player. `marks.odd` counts what this client does that the plan leaves open,
+  with an example: an event it doesn't have, `QUEST_ACCEPTED`'s argument shape, a secret encounter result, an
+  encounter or fight end without a start, no weekly reset time, a slow line (over 20 ms). `marks.stats`: lines per
+  kind, the time lines take, roster updates against size changes, lines folded and dropped.
+- `/hc report` carries the counts (`body.marks`: lines, kinds, checks, errors, oddities by name). Diagnostics also
+  watches `QUEST_ACCEPTED`, `QUEST_REMOVED`, `GROUP_JOINED`, `GROUP_LEFT`, `GROUP_ROSTER_UPDATE` (P0).
+- **Measured on a copy of a playtest file (2026-12-13):** one character's totals (22 counters, 552 members): a line
+  takes about 1.3 ms of CPU in the test harness, a fight line about 240 bytes saved.
+- **Tests:** `tests/marks_spec.lua` (lines and context, exact active seconds, `/reload` against logout and login,
+  the check with pauses, a mismatch logged, retention, day lines, notices, boss, group, quest and dungeon lines,
+  oddities, an error caught, an event the client lacks); `load_spec` (the new Diagnostics events).
+- **Not built:** reading spans (P2), the pickers and options (P3), the context snapshot's use, pinned board lines
+  (P2: boards don't count from lines yet), hand-drawn lines (`/hc line`, P3), item-complete segments (M6b open).
