@@ -119,7 +119,7 @@ describe("min, max and avg (HC-27)", function()
     assert.truthy(row and row.ctx)
     assert.are.equal("6", tostring(row.ctx.buffs))           -- (context comes back as stored: text)
     assert.are.equal("1583", tostring(row.ctx.zone))
-    assert.are.equal(1200, env.ns.odo["t:ap"].l)          -- the odometer keeps the last level, as Observe does
+    assert.are.equal(1200, env.ns.totals["t:ap"].l)          -- the counter total keeps the last level, as Observe does
     assert.is_false(HC:ObserveCtx("t:ap", env:secretValue(), ctx, 1429))
     assert.is_false(HC:ObserveCtx("t:none", 1, ctx))
   end)

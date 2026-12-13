@@ -42,19 +42,19 @@ local today = HC:Query({ counter = "mypack:fish", grain = "day" }).total
 | `HC:RegisterPhase(id, label, startUTC)` | Content phases for the `phase` grain. Forever's launch and the Dec 9 unlock are built in. |
 | `HC:RegisterDisplay(id, { title, accepts, create(parent, opts) })` | Display plugins; `HC:CreateDisplay(id, parent, opts)`, `HC:Displays()`. |
 | `HC:RegisterWindow(id, def)`, `HC:RegisterWindowHelp(id, def)`, `HC:RegisterSlash(name, fn, help)` | A pack's windows, their Help page and tour, and `/hc` subcommands; see §9. |
-| `HC:CounterMembers(counterId, dim)` → list | (2026-11-25, `HC:Supports("counterMembers")`) The members of a counter's **small** dimension (cap up to 500) this character has counted, a new unsorted list ("other" and "none" left out). Kept in the saved odometer: with or without history, across `/reload` and logins. A big dimension gives only the members a tile watches. Farmer's "Fish in bags" sums the bag counts of every item ever fished. |
+| `HC:CounterMembers(counterId, dim)` → list | (2026-11-25, `HC:Supports("counterMembers")`) The members of a counter's **small** dimension (cap up to 500) this character has counted, a new unsorted list ("other" and "none" left out). Kept in the saved counter total: with or without history, across `/reload` and logins. A big dimension gives only the members a tile watches. Farmer's "Fish in bags" sums the bag counts of every item ever fished. |
 
 **Hard Counters counter fields:** `title`, `category`, `icon`, `formatter` (`"money"`, `"duration"`, `"number"`,
 `"distance"`, `"speed"`, `"speedpct"`, `"seconds"`, `"decimal"`: as for readings, below),
 `capture = { mode, source }`, `accuracy` (`"exact"|"estimate"|"baseline"`),
 `feasibility = { status = "feasible"|"degraded"|"infeasible"|"unverified", note, ref }`,
-`runBreakdowns = { dim, ... }` (the counter's odometer keeps a total per member of these dimensions, so runs and
+`runBreakdowns = { dim, ... }` (the counter's counter total keeps a total per member of these dimensions, so runs and
 windows can break it down; each needs the aggregation set `{ dim }`; keep them small: 500 members, then "other"),
 (`runTracked` was deleted by HC-49, 2026-11-19: every active counter is in every run; a pack still passing it is ignored), `runLive = { member = dim, cap = 500, max = true }` (per-member tallies and the best
 single value with context, kept live during a run: use it for big dimensions such as items instead of a breakdown),
 `liveRate` (bool: a 10-minute in-memory rate window for `HC:Live`),
 `fact` (`true`, stocks only, HC-85, `HC:Supports("facts")`, DESIGN §19.1: a per-character fact such as a ready time
-or an expiry; its odometer keeps it with the time it was observed, `HC:ObservedAt`, and storage keeps no history
+or an expiry; its counter total keeps it with the time it was observed, `HC:ObservedAt`, and storage keeps no history
 of it unless the counter names its own `grains`).
 `accuracy = "estimate"` marks every value of the counter as an estimate (HC-88: tiles put "~" before it); when only
 some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate`.
@@ -63,9 +63,9 @@ some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate`
 
 | Call | Returns |
 |---|---|
-| `HC:Emit(id, value, dim1, ..., dim6)` | `true` counted; `false` refused (secret or invalid value, unknown counter, storage not ready). Dimensions in declared order. When storage is read-only the value still counts live (odometers, windows, boards) and only history misses it (counted as `storageRefused`, one warning per session). Same for `EmitCtx` and `Observe`. |
+| `HC:Emit(id, value, dim1, ..., dim6)` | `true` counted; `false` refused (secret or invalid value, unknown counter, storage not ready). Dimensions in declared order. When storage is read-only the value still counts live (counter totals, windows, boards) and only history misses it (counted as `storageRefused`, one warning per session). Same for `EmitCtx` and `Observe`. |
 | `HC:EmitCtx(id, value, ctx, dims...)` | Same, with a context table for records (read, never kept: reuse one table). |
-| `HC:EmitEstimate(id, value, dims...)` | (HC-88, `HC:Supports("quality")`, DESIGN §19.6) `HC:Emit` whose amount is an estimate (Traveler's yards inside a dungeon, where the map gives no position). The odometer keeps the estimated part beside the sum, so a window knows how much of its number is estimated ("about 12%"); tiles put "~" before it. Storage keeps the sum only. |
+| `HC:EmitEstimate(id, value, dims...)` | (HC-88, `HC:Supports("quality")`, DESIGN §19.6) `HC:Emit` whose amount is an estimate (Traveler's yards inside a dungeon, where the map gives no position). The counter total keeps the estimated part beside the sum, so a window knows how much of its number is estimated ("about 12%"); tiles put "~" before it. Storage keeps the sum only. |
 | `HC:Observe(id, value, dims...)` | Stocks (levels such as gold owned). |
 | `HC:ObserveCtx(id, value, ctx, dims...)` | Stocks, with a context table for records (HC-26): storage keeps it with a new lowest or highest value, if the counter declares `context = { max = { ... } }` (or `min`). Read, never kept: reuse one table. Query rows give it back as `row.ctx`, values as text. |
 
@@ -113,9 +113,9 @@ saved data keep their names.
 scope (not hidden ones; a reading with a `param` only when its choice defaults to the whole total: `optional`, or a
 set with no `default`), `HC:RunReading(id)` → value, text, settled is `HC:Reading(id, "run")` (nil when no run is open).
 
-Totals are exact, with or without history: each active counter has an odometer (a running total per character,
-saved, kept across `/reload` and logout) and a run is a window over the odometers: what it banked at earlier
-pauses and splits plus the odometer now minus its baseline (HC-29, DESIGN §16.2). Nothing is read from storage.
+Totals are exact, with or without history: each active counter has a counter total (a running total per character,
+saved, kept across `/reload` and logout) and a run is a window over the counter totals: what it banked at earlier
+pauses and splits plus the counter total now minus its baseline (HC-29, DESIGN §16.2). Nothing is read from storage.
 `GetRunTotal` for a stock nobody has observed is nil, not 0. Records with context (best drop) and big
 per-member lists come from `runLive`. A run carries on across `/reload` and logout: it is banked at the next login
 and resumes when its own character logs in; time offline and other characters' sessions are not on its clock, and
@@ -149,7 +149,7 @@ HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" },
 | Active source | Some counter in its `feeds` is active (no `feeds`: always). Inactive: events unregistered, poll paused, hook calls ignored |
 | History | Per tracker: `off` (default: **Live only**), `lifetime`, `daily` (day retention 14, 30, 90 or 365 days), `detailed` (hours 48 h, days 90 d, weeks 2 y). A counter keeps the most any active tracker asks for; `needsHistory` raises a tracker's own |
 | History by shape | (HC-87, DESIGN §18; `HC:Supports("setGrains")`) At `daily`, a flow's aggregation set with a dimension whose `cap` is above 500, or with more than one dimension, keeps week, month, year and lifetime and **no days**; the grand total, sets of one small dimension and every set of a stock keep days. `lifetime` and `detailed` derive nothing. To decide for a set yourself, give it `grains`: they hold at every preset, limited to what the preset keeps, and `"week"` means the player's week. A reading of one member over a set that isn't kept as fine as the scope has no value and the state `"coarser"` (§5.1) |
-| Live only | No storage at all: its odometer still counts (saved, survives `/reload` and logout), so the session scope and runs are exact; storage scopes read "needs history" |
+| Live only | No storage at all: its counter total still counts (saved, survives `/reload` and logout), so the session scope and runs are exact; storage scopes read "needs history" |
 | Freeze, never lose | History lowered or a tracker off: data is frozen (LibGranaryDB r3 `removed = "keep"`, or simply not registered), resumes with a gap. Storage registration can't be undone within a session: switching off stops writes at once and takes full effect at the next `/reload` |
 | Delete | The only removal: `HC:DeleteTrackerHistory(id[, "hourly"|"daily"])`, `HC:DeleteCounterData(counterId)` (LibGranaryDB `DropCounter`); both return the estimated bytes freed |
 
@@ -309,10 +309,10 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 
 | Scope | Where the number comes from | Needs history |
 |---|---|---|
-| `run` | the open run: a window over the odometers | no |
-| `session` | the session window over the odometers: a `/reload` carries on, a new login starts over (`login` before HC-49) | no |
+| `run` | the open run: a window over the counter totals | no |
+| `session` | the session window over the counter totals: a `/reload` carries on, a new login starts over (`login` before HC-49) | no |
 | `today`, `week`, `month`, `year`, `lifetime` | the open bucket of that grain in storage | that grain |
-| `now` | a stock's last value, from its odometer: known from the first load after a login, before it is observed again | no |
+| `now` | a stock's last value, from its counter total: known from the first load after a login, before it is observed again | no |
 
 `HC:Reading(id[, scope[, opts]])` → value, text, settled, state, note[, quality]. `opts = { arg, who, calc, quality, target }` (HC-51; reuse the
 table if you call it every frame); the form before HC-51, `HC:Reading(id, scope, arg, who)`, still works (`arg` is

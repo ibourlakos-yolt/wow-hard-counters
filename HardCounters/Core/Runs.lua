@@ -2,8 +2,8 @@
 -- hand (/hc run start), or by itself on entering an instance (HC-30). Records also come from a board's window
 -- ("Save as run", ns.SaveWindowRecord, HC-41): every counter, no item lists.
 --
--- The run is a window over the odometers (Odometer.lua, HC-29): its totals are what was banked at earlier
--- boundaries (run.acc) plus the odometers now minus the run's base. Every active counter is in it, with or
+-- The run is a window over the counter totals (CounterTotals.lua, HC-29): its totals are what was banked at earlier
+-- boundaries (run.acc) plus the counter totals now minus the run's base. Every active counter is in it, with or
 -- without history; nothing is read from storage. Pause banks and drops the base, resume takes a new one. Splits are
 -- named sub-ranges cut at the same boundaries: each bank also goes into the current split.
 --
@@ -179,7 +179,7 @@ end
 local function curSplit(run) return run.splits[#run.splits].acc end
 
 --- A run saved by a build before HC-29 kept its open segment as live sums (run.seg) over a storage snapshot
---- (run.segStart). Fold the sums into the run and carry on over the odometers.
+--- (run.segStart). Fold the sums into the run and carry on over the counter totals.
 local function adoptOldRun(run)
   if run.seg == nil and run.segStart == nil then return end
   if run.state == "running" then
@@ -530,7 +530,7 @@ HC.RegisterCallback({}, "HC_ZONE_CHANGED", instanceCheck)
 ns.On("PLAYER_ENTERING_WORLD", function()
   if not ns.ready then return end
   if ns.isInitialLogin then
-    -- offline nothing changes: bank every run left counting from its character's saved odometers
+    -- offline nothing changes: bank every run left counting from its character's saved counter totals
     for _, run in pairs(store().opens) do
       if type(run) == "table" and type(run.splits) == "table" then Win.AtLogin(run, curSplit(run)) end
     end

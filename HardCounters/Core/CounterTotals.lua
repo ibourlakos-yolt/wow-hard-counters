@@ -1,17 +1,17 @@
--- Odometers and windows (DESIGN §16.1, §16.2; HC-29).
+-- Counter totals and windows (DESIGN §16.1, §16.2; HC-29).
 --
--- An odometer is a counter's running total for one character. It only grows, while the counter is active, and is
+-- A counter total is a counter's running total for one character. It only grows, while the counter is active, and is
 -- saved with the account's data, so it survives /reload and logout:
---   HardCountersDB.odo[characterKey][counterId] = { s = sum, n = count,            -- flows
---                                                   e = the estimated part of s (HC-88, HC:EmitEstimate),
---                                                   by = { dim = { member = sum } }, bn = { dim = members },
---                                                   rc = { bigDim = { member, ... } },  -- written last (HC-34)
---                                                   l = last value }                -- stocks
+--   HardCountersDB.counterTotals[characterKey][counterId] = { s = sum, n = count,            -- flows
+--                                                            e = the estimated part of s (HC-88, HC:EmitEstimate),
+--                                                            by = { dim = { member = sum } }, bn = { dim = members },
+--                                                            rc = { bigDim = { member, ... } },  -- written last (HC-34)
+--                                                            l = last value }                -- stocks
 -- The emit path writes it (Registry.lua). It has nothing to do with history: a Live only counter has one too.
 --
 -- A window is a stretch of time with pauses. It holds no totals of its own, only bookmarks:
---   w.base      the odometers when the window last started counting (nil while it isn't counting)
---   w.baseChar  the character those odometers belong to
+--   w.base      the counter totals when the window last started counting (nil while it isn't counting)
+--   w.baseChar  the character those counter totals belong to
 --   w.acc       what was banked at earlier boundaries: { [counterId] = { sum, count, by, start, stop } }
 --   w.ids       optional set of counter ids; nil = every counter
 --   w.board     a board's window (HC-41): it keeps the best single value per counter (w.max[counterId]) and notes
@@ -20,10 +20,10 @@
 --               keeps its best in its tallies, run.live, and every member of a tallied dimension from its start)
 --   w.watch     big-dimension members its tiles show, { [counterId] = { [dim] = { [member] = true } } }: kept on
 --               every character before the window takes a base there
--- A value over a window is acc + (odometer now - base). Any number of windows can be open at once: the run, the
+-- A value over a window is acc + (counter total now - base). Any number of windows can be open at once: the run, the
 -- login session ("session" scope) and, from HC-41, one per board (HC-30 had one per tile). Pausing banks the
 -- difference and drops the base; resuming takes a new one. Offline nothing changes, so a window left counting at
--- logout is banked at the next login from the saved odometers of the character it was counting.
+-- logout is banked at the next login from the saved counter totals of the character it was counting.
 --
 -- Plain data only: windows are saved (the open run in HardCountersDB.runs.open, the rest in HardCountersDB.windows).
 local ADDON, ns = ...
@@ -36,19 +36,29 @@ ns.Win = Win
 
 local function TIME() return ns.TIME_ID end
 
---- The saved odometers of a character (the table itself: internal).
-local function odoOf(char)
-  local all = ns.SV and ns.SV.odo
+--- The saved counter totals of a character (the table itself: internal).
+local function totalsOf(char)
+  local all = ns.SV and ns.SV.counterTotals
   return all and all[char] or nil
 end
 
---- Bind ns.odo to the logged-in character's odometers (Engine.lua, once storage is attached).
-function ns.BindOdometers()
+--- Bind ns.totals to the logged-in character's counter totals (Engine.lua, once storage is attached).
+function ns.BindCounterTotals()
   local SV = ns.SV
-  SV.odo = type(SV.odo) == "table" and SV.odo or {}
+  -- (HC-102, user 2026-12-13) builds before 0.5.0-beta7 kept them as HardCountersDB.odo ("odometers"): moved once,
+  -- here and not in Migrations.lua, which runs after this creates the new key. No way back for older builds.
+  if type(SV.odo) == "table" then
+    if type(SV.counterTotals) ~= "table" then
+      SV.counterTotals = SV.odo
+    else
+      ns.Log("warn", "HC", "both odo and counterTotals were saved: kept counterTotals")
+    end
+    SV.odo = nil
+  end
+  SV.counterTotals = type(SV.counterTotals) == "table" and SV.counterTotals or {}
   local key = ns.guid or "?"
-  SV.odo[key] = type(SV.odo[key]) == "table" and SV.odo[key] or {}
-  ns.odo = SV.odo[key]
+  SV.counterTotals[key] = type(SV.counterTotals[key]) == "table" and SV.counterTotals[key] or {}
+  ns.totals = SV.counterTotals[key]
 end
 
 local function wanted(w, id)
@@ -60,7 +70,7 @@ local attaching           -- the window taking a base right now (Win.Attach): no
 
 --- A member of a big dimension starts being kept now: every board window of this character (and the account's), and
 --- the session (HC-91), whose period began earlier counted none of it so far, so its tiles say "since" (DESIGN
---- §16.8). The odometer member starts at 0, so a window counting now counts it exactly from here.
+--- §16.8). The counter total member starts at 0, so a window counting now counts it exactly from here.
 local function markLate(counterId, key)
   local all = ns.SV and ns.SV.windows
   if type(all) ~= "table" then return end
@@ -76,7 +86,7 @@ local function markLate(counterId, key)
   end
 end
 
---- Have this character's odometer keep a total for one member of a big dimension (items), from now on. Small
+--- Have this character's counter total keep a total for one member of a big dimension (items), from now on. Small
 --- dimensions keep every member anyway. Returns true if the member is (now) kept.
 function ns.WatchMember(counterId, dim, key)
   local c = ns.counters[counterId]
@@ -85,8 +95,8 @@ function ns.WatchMember(counterId, dim, key)
   local big = false
   for _, d in ipairs(c.bigDims or {}) do if d == dim then big = true end end
   if not big then return true end
-  local o = ns.odo[counterId]
-  if not o then o = { s = 0, n = 0 }; ns.odo[counterId] = o end
+  local o = ns.totals[counterId]
+  if not o then o = { s = 0, n = 0 }; ns.totals[counterId] = o end
   o.by = o.by or {}
   o.by[dim] = o.by[dim] or {}
   if o.by[dim][key] == nil then
@@ -96,11 +106,11 @@ function ns.WatchMember(counterId, dim, key)
   return true
 end
 
---- Members of a counter's dimension this character's odometer knows, as a list (unsorted; "other" and "none" left
+--- Members of a counter's dimension this character's counter total knows, as a list (unsorted; "other" and "none" left
 --- out): what a picker can offer with history off.
-function ns.OdoMembers(counterId, dim, out)
+function ns.TotalMembers(counterId, dim, out)
   out = out or {}
-  local o = ns.odo[counterId]
+  local o = ns.totals[counterId]
   for _, t in ipairs({ o and o.by and o.by[dim], o and o.lb and o.lb[dim] }) do
     for k in pairs(t) do
       if k ~= "other" and k ~= "none" then
@@ -114,19 +124,19 @@ function ns.OdoMembers(counterId, dim, out)
 end
 
 --- The members of a big dimension this character wrote last, newest first (a copy; at most ns.RECENT_MEMBERS):
---- "recently looted" for an item picker (HC-34). Kept in the saved odometer, so a /reload or a login keeps them.
+--- "recently looted" for an item picker (HC-34). Kept in the saved counter total, so a /reload or a login keeps them.
 function ns.RecentMembers(counterId, dim, out)
   out = out or {}
-  local o = ns.odo[counterId]
+  local o = ns.totals[counterId]
   local list = o and o.rc and o.rc[dim]
   if list then for i = 1, #list do out[#out + 1] = list[i] end end
   return out
 end
 
---- A copy of the odometers a window needs.
+--- A copy of the counter totals a window needs.
 local function baseline(w, char)
   local out = {}
-  for id, o in pairs(odoOf(char) or {}) do
+  for id, o in pairs(totalsOf(char) or {}) do
     if wanted(w, id) then
       local b = { s = o.s, n = o.n, l = o.l, e = o.e }
       if o.by and not w.noBy then
@@ -139,11 +149,11 @@ local function baseline(w, char)
   return out
 end
 
---- into[id] += (odometer - base), for every counter of the window. A counter with no base started from zero after
+--- into[id] += (counter total - base), for every counter of the window. A counter with no base started from zero after
 --- the window did. Stocks: start is the level at the base, stop the last one seen.
 local function diffInto(w, into, withBy)
   local base = w.base
-  local odo = base and odoOf(w.baseChar)
+  local odo = base and totalsOf(w.baseChar)
   if not odo then return end
   for id, o in pairs(odo) do
     if wanted(w, id) then
@@ -256,7 +266,7 @@ function Win.Restart(w)
   Win.Attach(w, true)
 end
 
---- Start counting from the logged-in character's odometers (flushes in-memory seconds first unless flush = false).
+--- Start counting from the logged-in character's counter totals (flushes in-memory seconds first unless flush = false).
 function Win.Attach(w, flush)
   if flush ~= false then ns.FlushAll() end
   if w.watch then
@@ -275,7 +285,7 @@ function Win.Attach(w, flush)
 end
 
 --- Bank what has accumulated since the base into w.acc (and into `also`, e.g. a run's current split), and stop
---- counting. Works for a base on another character: its odometers are saved. Returns true if there was a base.
+--- counting. Works for a base on another character: its counter totals are saved. Returns true if there was a base.
 function Win.Bank(w, also, flush)
   if not w.base then return false end
   if flush ~= false and w.baseChar == ns.guid then ns.FlushAll() end
@@ -372,7 +382,7 @@ function Win.Total(w, id, measure)
   if measure == "est" then
     local v = a and a.est or 0
     if live then
-      local o = ns.odo[id]
+      local o = ns.totals[id]
       if o and o.e then
         local b = w.base[id]
         v = v + o.e - (b and b.e or 0)
@@ -384,7 +394,7 @@ function Win.Total(w, id, measure)
     local key = measure == "count" and "count" or "sum"
     local v = a and a[key] or 0
     if live then
-      local o = ns.odo[id]
+      local o = ns.totals[id]
       if o and o.s then
         local b = w.base[id]
         if key == "sum" then v = v + o.s - (b and b.s or 0) else v = v + (o.n or 0) - (b and b.n or 0) end
@@ -398,7 +408,7 @@ function Win.Total(w, id, measure)
     return b and b.l or nil
   elseif measure == "stop" or measure == "last" then
     if live then
-      local o = ns.odo[id]
+      local o = ns.totals[id]
       if o and o.l ~= nil then return o.l end
     end
     return a and a.stop or nil
@@ -411,7 +421,7 @@ function Win.Total(w, id, measure)
     if live then
       local b = w.base[id]
       v = further(v, b and b.l, low)
-      local o = ns.odo[id]
+      local o = ns.totals[id]
       v = further(v, o and o.l, low)
     end
     return v
@@ -419,13 +429,13 @@ function Win.Total(w, id, measure)
   return nil
 end
 
---- One member's sum over a window (small dimensions kept by the odometer), without allocating.
+--- One member's sum over a window (small dimensions kept by the counter total), without allocating.
 function Win.MemberTotal(w, id, dim, member)
   local a = w.acc[id]
   local m = a and a.by and a.by[dim]
   local v = m and m[member] or 0
   if w.base ~= nil and w.baseChar == ns.guid then
-    local o = ns.odo[id]
+    local o = ns.totals[id]
     local om = o and o.by and o.by[dim]
     if om and om[member] then
       local b = w.base[id]
@@ -454,7 +464,7 @@ function Win.Deltas(w, withBy)
   return d
 end
 
---- At a real login: a window still counting was counting when the game closed. Bank it from the saved odometers
+--- At a real login: a window still counting was counting when the game closed. Bank it from the saved counter totals
 --- (offline nothing changes). Its clock stands still from when it was last seen until Win.Resume, which may be
 --- much later (another character logs in first). Returns true if it was counting.
 function Win.AtLogin(w, also)
@@ -662,7 +672,7 @@ end
 --- The logged-in character's window for `key`, or nil; second value true when it was made just now. With `make`
 --- (a function returning Win.New options) it is created and started when missing.
 --- account = true: one window for the whole account ("<key>@account", DESIGN §16.5, HC-32). It counts whoever is
---- logged in: banked at each login like any window, then it carries on with that character's odometers, so its
+--- logged in: banked at each login like any window, then it carries on with that character's counter totals, so its
 --- value is the sum over characters of what each added while it ran.
 function Windows.Get(key, make, account)
   local cache = account and shared or mine
@@ -731,7 +741,7 @@ function ns.OnSession(isInitialLogin, oldMem)
       for id, m in pairs(oldMem) do
         if type(m) == "table" then
           if (m.n or 0) > 0 then seed[id] = { sum = m.s or 0, count = m.n } end
-          if m.l ~= nil and ns.odo[id] == nil then ns.odo[id] = { l = m.l } end
+          if m.l ~= nil and ns.totals[id] == nil then ns.totals[id] = { l = m.l } end
         end
       end
     end

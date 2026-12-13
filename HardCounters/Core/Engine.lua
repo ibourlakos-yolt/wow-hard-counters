@@ -1,6 +1,6 @@
 -- Engine: attach LibGranaryDB at ADDON_LOADED, track "this login", run init hooks, flush at logout.
 -- Hard Counters owns ONE LibGranaryDB root (DESIGN §4): HardCountersDB.__granary. Its own saved data sits next to
--- it under other keys (health, runs, login, odo, windows), which the library never touches.
+-- it under other keys (health, runs, login, counterTotals, windows, marks), which the library never touches.
 local ADDON, ns = ...
 
 local W, HC = ns.wow, ns.HC
@@ -30,10 +30,10 @@ function ns.FlushAll()
   end
 end
 
--- The logged-in character's odometers (Odometer.lua, DESIGN §16.2): one running total per counter, saved, written
--- by the emit path (Registry.lua). Bound to HardCountersDB.odo[character] once storage is attached; until then
+-- The logged-in character's counter totals (CounterTotals.lua, DESIGN §16.2): one running total per counter, saved, written
+-- by the emit path (Registry.lua). Bound to HardCountersDB.counterTotals[character] once storage is attached; until then
 -- nothing counts. The "session" scope is a window over them.
-ns.odo = {}
+ns.totals = {}
 
 local LOG_LEVEL = { error = "error", warn = "warn", info = "info", debug = "debug" }
 
@@ -69,7 +69,7 @@ local function attach()
   -- character gets the starter board and no copy of 0.2's shared boards (UI/BoardModel.lua)
   ns.knownCharacter = type(SV.chars) == "table" and type(SV.chars[ns.guid]) == "table"
   db:SetEntity(ns.guid, W.entityInfo())
-  ns.BindOdometers()
+  ns.BindCounterTotals()
 
   db:RegisterCallback("OnNewExtreme", function(_, counterId, measure, value, ctx, previous)
     ns.Fire("HC_NEW_RECORD", counterId, measure, value, ctx and ns.U.fixCtx(ns.U.copy(ctx)), previous)
@@ -112,7 +112,7 @@ ns.On("PLAYER_ENTERING_WORLD", function(_, isInitialLogin)
   else
     ns.isInitialLogin = false
   end
-  -- the "session" scope is a window over the odometers; L.mem is what builds before HC-29 kept (carried over once)
+  -- the "session" scope is a window over the counter totals; L.mem is what builds before HC-29 kept (carried over once)
   ns.OnSession(ns.isInitialLogin, type(L) == "table" and L.mem or nil)
   ns.SV.login.mem = nil
   if ns.OnLoginState then ns.OnLoginState(ns.isInitialLogin) end

@@ -215,8 +215,8 @@ HardCounters:RegisterSource("hc:position", {
   keep no days (§18, HC-87). The preset's grains are intersected with what
   the counter declares; run-tracked counters always keep lifetime when they keep anything (runs subtract it).
 - **Live only** (history off, the default): no LibGranaryDB registration. Emits validate the number themselves and
-  feed the counter's odometer (§16.2, HC-29) and the rate window. Runs and the login scope are windows over the
-  odometers, so they are exact whatever the history setting; nothing reads storage for them.
+  feed the counter's total (§16.2, HC-29) and the rate window. Runs and the login scope are windows over the
+  counter totals, so they are exact whatever the history setting; nothing reads storage for them.
 - **Every storage registration says `removed = "keep"`** (LibGranaryDB r3): lowering history freezes grains;
   switching a tracker off leaves its counters unregistered at the next `/reload`, so their data is frozen too.
   Within a session a registration can't be undone, so switching off stops writes at once. Delete is the only
@@ -293,7 +293,7 @@ is left. `HardCountersDB.migrations.hc25` marks it done.
 One reading API (`RegisterReading`, `Reading(id, scope)`, API §5.1) replaces run readings; `RegisterRunReading` is a
 wrapper for one release. Scopes and how they are served:
 - **`run`:** the run mechanism above.
-- **`login`:** the session window (`HardCountersDB.windows.session`, HC-29): a baseline of the odometers taken at
+- **`login`:** the session window (`HardCountersDB.windows.session`, HC-29): a baseline of the counter totals taken at
   the real login, so a `/reload` carries on and a new login starts over. The same mechanism as a run (§16.2).
   Active time for the scope is `hc:time.active`'s window total plus its unwritten seconds.
 - **`today`, `week`, `month`, `year`, `lifetime`:** one query on the open bucket of that grain; only for counters
@@ -779,7 +779,7 @@ Both point at counters.
 
 | Notion | What it is | State it holds |
 |---|---|---|
-| **Counter** | Something counted: a flow or a stock, with dimensions | A running total that only grows (the odometer) |
+| **Counter** | Something counted: a flow or a stock, with dimensions | A running total that only grows (the counter total) |
 | **Reading** | A formula over counters: counter, measure, minus, per hour, parameter; or a computation | None |
 | **Window** | A stretch of time with pauses: start, end or open, active seconds | Start, pauses |
 | **Baseline** | The join of window and counter: the counter's total when the window opened | One number per counter (per member, if kept) |
@@ -798,26 +798,28 @@ Both point at counters.
 
 **Where the code still departs (after HC-30):** `runLive` item lists are kept only for the character's open run
 (a dungeon run or `/hc run start`), so a record saved from a tile or a board has none; `runTracked` is ignored and
-`runBreakdowns` names the dimensions the odometer keeps per member; `norun` survives only for the bare call
+`runBreakdowns` names the dimensions the counter total keeps per member; `norun` survives only for the bare call
 `HC:Reading(id, "run")` with no run open, never on a tile.
 
-### 16.2 Odometers and baselines (HC-29, the foundation; built 2026-11-18)
+### 16.2 Counter totals and baselines (HC-29, the foundation; built 2026-11-18)
 
-- Each active counter keeps **one running total per character** (`HardCountersDB.odo[character][counterId] =
+- Each active counter keeps **one running total per character** (`HardCountersDB.counterTotals[character][counterId] =
   { s, n, by, bn, l }`), written by the emit path, saved with the account's data and kept across `/reload` and
-  logout. Stocks keep their last value the same way (`l`), so `now` is known right after a login.
-- A window (`Core/Odometer.lua`, `ns.Win`) is a baseline of the odometers plus what it banked earlier (`acc`); any
+  logout. (HC-102, 2026-12-13: called "odometers" and saved as `odo` until 0.5.0-beta6; the name went to the
+  Odometer display alone, and the key moves once at login.) Stocks keep their last value the same way (`l`), so
+  `now` is known right after a login.
+- A window (`Core/CounterTotals.lua`, `ns.Win`) is a baseline of the counter totals plus what it banked earlier (`acc`); any
   number can be open at once. Pause banks the difference and drops the baseline; resume takes a new one. Active
-  time comes from `hc:time.active`'s odometer the same way. A window can watch every counter or a set (`ids`).
+  time comes from `hc:time.active`'s counter total the same way. A window can watch every counter or a set (`ids`).
 - The run and the session (`login` scope) are both windows; a split banks into the run and into itself.
   `Runs.lua` keeps the records, the run list and the live tallies (`runLive`). No run or login value reads storage
   any more, so history on, off or switched mid-run makes no difference to them.
 - **Offline nothing changes,** so a window left counting when the game closes is banked at the next login from the
-  saved odometers of the character it was counting (`Win.AtLogin`), and the time offline comes off its clock.
-- Per-member totals (§16.4): the odometer keeps them for the counter's `runBreakdowns` dimensions (500 members,
+  saved counter totals of the character it was counting (`Win.AtLogin`), and the time offline comes off its clock.
+- Per-member totals (§16.4): the counter total keeps them for the counter's `runBreakdowns` dimensions (500 members,
   then "other"); `Win.MemberTotal` reads one. HC-31 widens which dimensions are kept.
 - **Upgrade:** the first `/reload` into this code carries the old login totals (`login.mem`) into the session and
-  folds an open run's live segment into the run. Odometers start at zero then: nothing before the update is in them.
+  folds an open run's live segment into the run. Counter totals start at zero then: nothing before the update is in them.
 - **Left as it was:** counters with `runTracked` still get the `lifetime` grain forced when they keep history
   (`Core/Registry.lua`). **Decided 2026-11-19 (§16.7.5): it goes with the flag (HC-49).** No shipped counter
   declares its own grains and every history preset includes `lifetime` when declared, so nothing stored changes.
@@ -918,7 +920,7 @@ adds:
   to `enum`). A reading with a parameter asked without an argument has no value (state `noarg`), never the total.
   It is left out of the run lists (no single run value). Titles: `%s` is replaced by the member's label
   (`ns.ReadingTitle`), without `%s` it reads "Title: member"; lists show "... rep" until a member is picked.
-- **The odometer keeps a total per member of every small dimension** (declared cap up to 500; `runBreakdowns` no
+- **The counter total keeps a total per member of every small dimension** (declared cap up to 500; `runBreakdowns` no
   longer decides it), and for a stock its last value per member (`o.lb`). A big dimension keeps only watched
   members (`ns.WatchMember`: a tile with that argument, or the first `HC:Reading` that asks), from then on.
 - **Where a member's value comes from now:**
@@ -927,17 +929,17 @@ adds:
 |---|---|
 | today, week, month, year, lifetime | `db:Query` with `filter`, kept 10 s (about 3 ms each on a 4,096-member bucket: LibGranaryDB BENCHMARKS §9). No aggregation set with that dimension: "needs history" |
 | the open run, the counter's `runLive` dimension (items) | the run's own tally; past its cap: `capped` |
-| the open run, other dimensions; login; a tile's window | `Win.MemberTotal` over the odometer |
-| now (stocks) | the odometer's last value for that member; never observed: no value |
+| the open run, other dimensions; login; a tile's window | `Win.MemberTotal` over the counter total |
+| now (stocks) | the counter total's last value for that member; never observed: no value |
 
 - **`param.dim` is not required to have its own aggregation set**: our windows don't need storage. Only the
   storage scopes do, and they say "needs history" without it.
 - **A tile with an argument** owns a window that baselines that one member (`w.mem`); changing the member starts
   it over (`BoardModel.SetArg`).
-- **A member past a cap** reads "over the limit" (state `capped`), never 0: the odometer's 500 per dimension, the
+- **A member past a cap** reads "over the limit" (state `capped`), never 0: the counter total's 500 per dimension, the
   open run's `runLive.cap`, and (HC-34) storage's own cap in the storage scopes.
 - **Picking a member:** the + menu and the Trackers window open a picker by the parameter's type (HC-34, below);
-  for `enum` and `zone` it is the list of the members known so far (this character's odometer, plus storage when
+  for `enum` and `zone` it is the list of the members known so far (this character's counter total, plus storage when
   the counter keeps history; 40 at most, by label). "Other..." to type a name or an id is always there. The
   tile's menu has "Showing: X (change)".
 - **Computed readings get the argument** (`compute(get, scope, arg)`; `get` passes it on to readings that take
@@ -952,8 +954,8 @@ adds:
   Cloth looted", "Add: Linen Cloth in bags"). On a tile that shows another item the menu starts with "This tile:
   ... (starts over)"; on a tile still waiting for its item it is set at once, no menu. With no pack that has an
   item reading, a chat line says so. `Boards.DropItem`, `BoardModel.DropChoices`.
-- **An item, from recent loot.** The odometer remembers the last 20 members written to a big dimension, newest
-  first (`odo[character][counter].rc[dim]`, saved, so a `/reload` keeps them; no allocation on the emit path once
+- **An item, from recent loot.** The counter total remembers the last 20 members written to a big dimension, newest
+  first (`counterTotals[character][counter].rc[dim]`, saved, so a `/reload` keeps them; no allocation on the emit path once
   the list exists). The item picker lists them under "Recent:", then items a tile already watches. It never lists
   storage's members for a big dimension (thousands).
 - **A faction, from the game's list** (`C_Reputation.GetNumFactions` / `GetFactionDataByIndex`, `ns.wow.factions`):
@@ -1191,7 +1193,7 @@ Writes should mark tiles dirty and redraw on the next frame; tickers stay for ra
 
 Agreed in the playtest (QUEUE HC-41): a board has one window and one clock; tiles follow it; to pause one tile, move
 it to a board of its own; "Save as run" is per board. This note says how, from a reading of what HC-30 built
-(`BoardModel.TileWindow`, `Core/Odometer.lua`). **The user agreed it on 2026-11-18, taking the recommended choice on
+(`BoardModel.TileWindow`, `Core/CounterTotals.lua`). **The user agreed it on 2026-11-18, taking the recommended choice on
 all four points marked "decided" below.**
 
 **What changes.** Today a tile with the `run` scope owns a window `t<wid>@<character>` that watches only its
@@ -1221,7 +1223,7 @@ After HC-41:
 - **A plain reading, or one whose argument is in a small dimension** (a source, a sink, a zone, a faction): the new
   board's whole period at once. Every per-member total of a small dimension is in the board's base, so
   `Win.MemberTotal` reads it exactly. Same for "Gold/h", "Net gold/h": per hour divides by the board's active time.
-- **An argument in a big dimension** (an item): the odometer keeps such a member only once something watches it
+- **An argument in a big dimension** (an item): the counter total keeps such a member only once something watches it
   (HC-31). If the member was watched before the board's base was taken, it is in the base: exact. If not, the
   board counts it **from when it was first watched** (`ns.WatchMember` adds it to every counting window's base at
   0 and notes the time in that window, `w.late[counter][member]`). The tile then says so: "Linen Cloth looted
@@ -1296,7 +1298,7 @@ nearest it has, never the timer off the timer, and comes back when the board doe
 **Built on this, later:** HC-51 (a tile's calc, §16.9) divides by the board's active time; HC-42's edit handle
 and HC-22's drag handle use Move to. **Not in HC-41:** splits (the open run's), the comparison line (records).
 
-**Size:** `Core/Odometer.lua` (watch adds to bases, `w.late`, best per counter), `UI/BoardModel.lua` (board windows
+**Size:** `Core/CounterTotals.lua` (watch adds to bases, `w.late`, best per counter), `UI/BoardModel.lua` (board windows
 replace tile windows, `MoveTile`, labels, records), `UI/Boards.lua` (menus, the control row), `Core/Runs.lua` (best per
 counter), `Core/Migrations.lua` (the update). No new files. Specs: the tile-window specs are rewritten for board
 windows; new ones for a moved tile (small and big dimensions, best, account), the late marker and the update.
@@ -1307,9 +1309,9 @@ windows; new ones for a moved tile (small and big dimensions, best, account), th
   its timer is placed or drawn; a board with only `login`, `now` or history tiles has none, and no clock or control
   row. `board.wid` comes from `windowSeq`. Deleting the board drops its windows on every character; removing or
   moving a tile drops nothing.
-- **Late items** (`Core/Odometer.lua`): when `ns.WatchMember` starts keeping a member, every board window of this
+- **Late items** (`Core/CounterTotals.lua`): when `ns.WatchMember` starts keeping a member, every board window of this
   character (and the account's) that has run before notes the time in `w.late[counter][member]`. Nothing is added to
-  the bases: the odometer's member starts at 0, which gives the same count. The tile's label says "Linen Cloth looted
+  the bases: the counter total's member starts at 0, which gives the same count. The tile's label says "Linen Cloth looted
   (since 14:02)" until Reset (or a start after Stop); a pause doesn't clear it. Each window keeps a list of the
   members its tiles show (`w.watch`) and keeps them before taking a base, so an account window arriving on another
   character counts them from its first moment there, without a marker.
@@ -1337,7 +1339,7 @@ windows; new ones for a moved tile (small and big dimensions, best, account), th
   first use (`M.Store`, `boards.v = 2`), loses its `kind = "run"` tiles and `tile.wid`. Existing tiles keep their
   scope, so Pocket's tiles that were on `login` stay there; a tile that was on its own timer is now on the board's,
   from zero. Nothing is saved as a run on the way.
-- **Cost:** a base per board window copies every counter's odometer with the members of small dimensions, at each
+- **Cost:** a base per board window copies every counter's counter total with the members of small dimensions, at each
   start, resume and login (a few KB per counting board); nothing while paused.
 - **Not built:** item lists in board records (HC-2(c)); a marker for a tracker switched on mid-period.
 
@@ -1443,7 +1445,7 @@ points: §16.7.6.
 
 **As built (HC-52, 2026-11-19; not seen in game, checklist part R).**
 
-- **The rate** (`Core/Odometer.lua`, `Win.Recent`): over the window's active seconds A, S = the gains each weighted
+- **The rate** (`Core/CounterTotals.lua`, `Win.Recent`): over the window's active seconds A, S = the gains each weighted
   `exp(-(A - A_gain) / tau)`, T = `tau * (1 - exp(-A / tau))`, rate = S / T per second × 3600. The same as the
   per-tick formula above, in closed form, so T needs no state and the decay is applied lazily. Half-life 300 s.
 - **State** in the window, saved: `w.ew[counter] = { s, x, a, n, r, ra }` (S; the window's total and A when last
@@ -2327,7 +2329,7 @@ looted today" to save "Linen Cloth by day".
   | a set of one small dimension | a **crossed** set: more than one dimension |
   | every set of a stock | |
 
-  "Big" is the engine's own line between small and big dimensions (the one the odometers already use), with no
+  "Big" is the engine's own line between small and big dimensions (the one the counter totals already use), with no
   second threshold. Only day goes: a week is one bucket a week and a year one a year, so they stay. Today that
   means Farmer's `{item}` (cap 4096), `{category, zone}` and `{fish, zone}`, and Traveler's `{mode, zone}` and
   `{from, to}`. Farmer's `{fish}` (200) and Traveler's `{zone}` (400), `{from}` and `{to}` (300) keep days, with
@@ -2382,15 +2384,15 @@ over that time instead of arriving at once.
 
 Six small pieces from the ontology review (`ontology-2026-12-08` in the notes, decisions D4, D5, V1 to V4, O1,
 O2), built in the review's order: HC-95 before HC-88, so a refusal and a mark live in one place. None needs a
-migration: the new fields on odometers and windows are written from now on and read as absent before.
+migration: the new fields on counter totals and windows are written from now on and read as absent before.
 
 ### 19.1 A stock's time of observation (HC-85, D4)
 
-A stock's odometer keeps **when it was last observed**: `o.lt` beside `o.l`, and per member `o.lbt[dim][key]`.
+A stock's counter total keeps **when it was last observed**: `o.lt` beside `o.l`, and per member `o.lbt[dim][key]`.
 `HC:ObservedAt(counterId[, dim, member])` returns that time (UTC epoch seconds), nil if never observed or observed only before this was kept.
 
 A pack's per-character **fact** (a ready time, an expiry, the level a cooldown comes back) is a stock registered
-with `fact = true`: its odometer is the fact and its time, and storage keeps **no history** of it (day rows of a
+with `fact = true`: its counter total is the fact and its time, and storage keeps **no history** of it (day rows of a
 deadline mean nothing), unless the pack names the counter's own `grains`. `fact` on a flow is a misuse. A
 countdown is a ticking reading (§19.3) whose `compute` reads the fact and the clock. The pack's own store stays
 for lists and sets only. The "as of" mark (§19.6) reads this time.
@@ -2456,7 +2458,7 @@ readers).
 | `asOf` | this character's stock from an earlier login (§19.1) | "as of 2 h ago" after the label | "As of 2 h ago (14:02): read at an earlier login, not since." |
 
 **Estimates come from both ends (V2).** A counter's `accuracy` marks every value of it. A **write** can be marked:
-`HC:EmitEstimate(id, v, ...)` is `HC:Emit` whose amount is an estimate, and the odometer keeps the estimated part
+`HC:EmitEstimate(id, v, ...)` is `HC:Emit` whose amount is an estimate, and the counter total keeps the estimated part
 beside the sum (`o.e`), so a window knows its whole counter's share exactly ("12% estimated"). A member or a set
 says "estimated in part" without a share. Storage periods carry only the counter's accuracy. **The first user:**
 Traveler's distance and time inside dungeons, where the map gives no position (it was declared `exact` and
@@ -2471,7 +2473,7 @@ The game's fonts have no "≈" (it is not Latin-1): the HUD and the Explorer wri
 ### 19.7 As built (2026-12-11)
 
 - `Core/Registry.lua`: `fact`, `o.lt`, `o.lbt`, `HC:ObservedAt`, `HC:EmitEstimate`, `o.e`.
-- `Core/Odometer.lua`: account windows fold; a zone member's recent uses the zone's active time; windows carry
+- `Core/CounterTotals.lua`: account windows fold; a zone member's recent uses the zone's active time; windows carry
   `est` (`Win.Total(w, id, "est")`).
 - `Core/Readings.lua`: `ticks`, `value = "member"`, `memberLabel`, `ns.CLOCK_SCOPES`, `ns.CalcFits` over
   `ns.Fits`, the quality section (`ns.Quality`, `ns.WindowLate`, `ns.AgoText`), `HC:Reading`'s `quality` option,
@@ -2496,7 +2498,7 @@ in `Core/Rules.lua` (§19.5) with its words.
 
 A whole stock's level now minus its level when the scope began: "Gold owned: +12g this session". Signed in its
 text, "+" for up, "-" for down, 0 plain. Over a window (`run`, `session`, the board's timer) it is the window's
-last level less its start level. A stock first observed after the window opened starts there (`Odometer.extend`
+last level less its start level. A stock first observed after the window opened starts there (`CounterTotals.extend`
 sets the start). Over a calendar period it is the period's last less its **first**: storage gains the measure
 `first` on every stock (added by `buildCounter`, a compatible re-registration: no migration, and a period's change
 counts from the first write after this version).
@@ -2565,7 +2567,7 @@ mapped calc. It leaves the catalog: Time to level is now found as XP gained's Sh
   `ns.NaturalTarget`, the `target` option of `HC:Reading` and `ns.ReadingOver`; the `settling` mark for a value
   that waits on its pace.
 - `Core/Rules.lua`: R1, R2, R7, R9, R10 follow; R16 added.
-- `Core/Registry.lua`: `first` on every stock. `Core/Odometer.lua`: a window's start for a stock first seen late.
+- `Core/Registry.lua`: `first` on every stock. `Core/CounterTotals.lua`: a window's start for a stock first seen late.
 - `Basics/Basics.lua`: Gold owned's scopes; XP gained's `toward` and titles; `hc:ttl` an alias.
 - `UI/BoardModel.lua`: `CALC_NAME`, the displays' calcs and `targetFree`, `NeedsTarget`, `PaceDial`, `PaceDots`,
   `OwnTarget`, `TargetGap`, Explain's lines. `UI/Boards.lua`: the pace dial's drawing, the Show as tips, the
@@ -2623,7 +2625,7 @@ scopes named windows where they meant kinds.
 - `Core/Readings.lua`: `CLOCK_SCOPES` (timer, run, session), `CLOCK_ORDER`, `SCOPE_ORDER` with `timer`; `ns.ClockWindow`
   (one window per clock scope, with `"notimer"` and `"norun"`); the scopes' expansion and `readScope`; the best and
   recent branches over any clock window; `ns.ReadingOver` reads `timer`; the public copy's `scopes`.
-- `Core/Runs.lua`: the session keeps a best per counter (`keepBest`). `Core/Odometer.lua`: late marks on the session.
+- `Core/Runs.lua`: the session keeps a best per counter (`keepBest`). `Core/CounterTotals.lua`: late marks on the session.
 - `Core/Rules.lua`: R0's note, R2's words. `Core/API.lua`: `HC:Supports("scopeKinds")`.
 - `UI/BoardModel.lua`: v9 and `M.TimerScopes`; the presets' v2; `timer` wherever the board's window was `run`;
   `BoardClock`'s `"run"`; `SCOPE_WORD`; Explain's period for the run. `UI/Boards.lua`: the header and strip on the

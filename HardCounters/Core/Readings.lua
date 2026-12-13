@@ -10,14 +10,14 @@
 -- Scopes, and where their numbers come from (all hot data: no reading ever touches closed buckets):
 --   timer    a board's own window, "the board's timer" (HC-41; HC-91: "run" until then): only a tile reads it, through
 --            ns.ReadingOver, which hands the window over
---   run      the character's open run: a window over the odometers (Runs.lua, Odometer.lua), a tile's too since HC-91
---   session  the session window over the odometers (Odometer.lua): a /reload carries on, a login starts over
+--   run      the character's open run: a window over the counter totals (Runs.lua, CounterTotals.lua), a tile's too since HC-91
+--   session  the session window over the counter totals (CounterTotals.lua): a /reload carries on, a login starts over
 --            ("login" until HC-49, 2026-11-19: the player sees "session", so the code says it too)
 -- (HC-91, ontology S2) A reading's `scopes` name kinds, not windows: `run` or `session` (or `timer`) in its list admits
 -- every window of ours with a clock (timer, run, session); each keeps the base with small dimensions' members, the
 -- best single value per counter and the recent state, so a reading works over all of them alike.
 --   today, week, month, year, lifetime   the open bucket of that grain in storage (needs history of that grain)
---   now      a stock's last value, from its odometer (gold owned, a character stat): kept across logins
+--   now      a stock's last value, from its counter total (gold owned, a character stat): kept across logins
 -- A computed reading has `compute(get, scope)` instead of a counter: get(readingId[, scope]) returns another
 -- reading's value (nil when it has none), so derived numbers (time to level) are never stored.
 --
@@ -595,7 +595,7 @@ local curWho
 --- not in it.
 local function accountLast(counterId, dim, key)
   local sum
-  for _, odo in pairs(ns.SV and ns.SV.odo or {}) do
+  for _, odo in pairs(ns.SV and ns.SV.counterTotals or {}) do
     local o = odo[counterId]
     local v
     if dim then
@@ -610,7 +610,7 @@ local function accountLast(counterId, dim, key)
 end
 
 --- One number of a counter over a window of ours (HC-27 adds min, max, avg). A stock's min and max are its lowest
---- and highest level over the window (Odometer.lua keeps them as it is observed); a flow's max is its best single
+--- and highest level over the window (CounterTotals.lua keeps them as it is observed); a flow's max is its best single
 --- value where a window keeps one (a board's w.max, the open run's runLive tallies). Over the account's windows a
 --- stock's level is whoever is playing, so min and max have no meaning there: nil.
 local function winValue(w, c, counterId, measure)
@@ -661,7 +661,7 @@ local function raw(counterId, measure, scope, w)
     return winValue(win, c, counterId, measure)
   elseif scope == "now" then
     if curWho then return accountLast(counterId) end
-    local o = ns.odo[counterId]
+    local o = ns.totals[counterId]
     if o and o.l ~= nil then return o.l end
     if servesGrain(c, "lifetime") then
       local rows = ns.db:Query({ counter = counterId, measure = "last", grain = "lifetime" })
@@ -683,10 +683,10 @@ local function raw(counterId, measure, scope, w)
 end
 ns.RawValue = raw
 
---- Is `key` missing from a counter's small dimension because the odometer's cap was reached? (Then its writes
+--- Is `key` missing from a counter's small dimension because the counter total's cap was reached? (Then its writes
 --- went to "other": say so, never show 0.)
 local function overCap(counterId, dim, key)
-  local o = ns.odo[counterId]
+  local o = ns.totals[counterId]
   local m = o and o.by and o.by[dim]
   if not m or m[key] ~= nil then return false end
   return ((o.bn and o.bn[dim]) or 0) >= ns.ODO_MEMBER_CAP
@@ -734,7 +734,7 @@ local function rawMember(counterId, measure, scope, w, dim, key)
     return v
   elseif scope == "now" then
     if curWho then return accountLast(counterId, dim, key) end
-    local o = ns.odo[counterId]
+    local o = ns.totals[counterId]
     local m = o and o.lb and o.lb[dim]
     return m and m[key] or nil
   end
@@ -1325,7 +1325,7 @@ function ns.Quality(r, scope, w, arg, who, v, settled, state, note, out)
   end
   if win then out.late = ns.WindowLate(win, r, arg) end
   if who == "account" and not CLOCK_SCOPES[scope] then
-    for _, odo in pairs(ns.SV and ns.SV.odo or {}) do
+    for _, odo in pairs(ns.SV and ns.SV.counterTotals or {}) do
       if type(odo) == "table" and odo[r.counter] == nil then out.partial = true; break end
     end
   end

@@ -1,4 +1,4 @@
--- Odometers and windows (HC-29, DESIGN §16.2): saved running totals per character, windows as baselines over them.
+-- Counter totals and windows (HC-29, DESIGN §16.2): saved running totals per character, windows as baselines over them.
 -- Everything here runs with history off (Live only): none of it may depend on storage.
 local Env = require("env")
 
@@ -37,7 +37,7 @@ local function again(env, opts)
   return start(r, opts.login and true or false)
 end
 
-describe("odometers", function()
+describe("counter totals", function()
   it("keep a running total per character across /reload and logout, with history off", function()
     local env = boot()
     local HC = env.HC
@@ -47,14 +47,14 @@ describe("odometers", function()
     HC:Observe("t:owned", 7000)
     assert.is_false(HC:Emit("t:offc", 5))                       -- its tracker is off: nothing counts
     local r = again(env)                                        -- /reload
-    assert.are.equal(150, r.ns.odo["t:gold"].s)
+    assert.are.equal(150, r.ns.totals["t:gold"].s)
     assert.are.equal(150, (r.HC:Reading("t:gold", "session")))    -- the login carries on
     r.HC:Emit("t:gold", 25, "loot")
     local l = again(r, { login = true, offline = 3600 })
-    assert.are.equal(175, l.ns.odo["t:gold"].s)                 -- the odometer never starts over
-    assert.are.equal(3, l.ns.odo["t:gold"].n)
-    assert.are.same({ loot = 125, vendor = 50 }, l.ns.odo["t:gold"].by.source)
-    assert.is_nil(l.ns.odo["t:offc"])
+    assert.are.equal(175, l.ns.totals["t:gold"].s)                 -- the counter total never starts over
+    assert.are.equal(3, l.ns.totals["t:gold"].n)
+    assert.are.same({ loot = 125, vendor = 50 }, l.ns.totals["t:gold"].by.source)
+    assert.is_nil(l.ns.totals["t:offc"])
     assert.are.equal(0, (l.HC:Reading("t:gold", "session")))      -- the login scope does
     l.HC:Emit("t:gold", 10, "loot")
     assert.are.equal(10, (l.HC:Reading("t:gold", "session")))
@@ -75,7 +75,7 @@ describe("odometers", function()
     assert.is_true(HC:EmitCtx("t:gold", 5, { zone = 1 }, "loot"))
     assert.is_true(HC:Observe("t:owned", 7000))
     env:advance(120)                                            -- two flushes of active time
-    assert.are.equal(155, ns.odo["t:gold"].s)
+    assert.are.equal(155, ns.totals["t:gold"].s)
     assert.are.equal(155, (HC:Reading("t:gold", "session")))
     assert.are.equal(7000, (HC:Reading("t:owned", "now")))
     assert.is_true(ns.Win.Active(ns.Session()) - active0 >= 119)
@@ -86,29 +86,45 @@ describe("odometers", function()
     end
     assert.are.equal(1, warned)
     assert.is_false(HC:Emit("t:gold", 0 / 0, "loot"))           -- an invalid value is still refused
-    assert.are.equal(155, ns.odo["t:gold"].s)
+    assert.are.equal(155, ns.totals["t:gold"].s)
   end)
 
   it("are per character: an alt has its own, and the main's are untouched", function()
     local env = boot()
     env.HC:Emit("t:gold", 100, "loot")
     local alt = again(env, { login = true, guid = "Player-1-00000002" })
-    assert.is_nil(alt.ns.odo["t:gold"])
+    assert.is_nil(alt.ns.totals["t:gold"])
     alt.HC:Emit("t:gold", 7, "loot")
     assert.are.equal(7, (alt.HC:Reading("t:gold", "session")))
-    local all = alt.sv.HardCountersDB.odo
+    local all = alt.sv.HardCountersDB.counterTotals
     assert.are.equal(100, all["Player-1-00000001"]["t:gold"].s)
     assert.are.equal(7, all["Player-1-00000002"]["t:gold"].s)
+  end)
+
+  it("move from the key builds before HC-102 saved them under (odo) and carry on counting", function()
+    local env = boot()
+    env.HC:Emit("t:gold", 5, "loot")
+    env:fire("PLAYER_LOGOUT")
+    local db = Env.svCopy(env.sv.HardCountersDB)
+    db.odo, db.counterTotals = db.counterTotals, nil                  -- what 0.5.0-beta6 saved
+    local r = Env.new({ t = env.t, guid = env.guid, sv = { HardCountersDB = db }, settings = env.ns.settings })
+    start(r, true)
+    local saved = r.sv.HardCountersDB
+    assert.is_nil(saved.odo)
+    assert.are.equal(5, saved.counterTotals[env.guid]["t:gold"].s)
+    r.HC:Emit("t:gold", 2, "loot")
+    assert.are.equal(7, r.ns.totals["t:gold"].s)
+    assert.are.same({}, r.errors)
   end)
 
   it("send members past the cap to 'other'", function()
     local env = boot()
     for i = 1, 502 do env.HC:Emit("t:gold", 1, "m" .. i) end
-    local by = env.ns.odo["t:gold"].by.source
+    local by = env.ns.totals["t:gold"].by.source
     assert.are.equal(1, by.m500)
     assert.is_nil(by.m501)
     assert.are.equal(2, by.other)
-    assert.are.equal(502, env.ns.odo["t:gold"].s)
+    assert.are.equal(502, env.ns.totals["t:gold"].s)
   end)
 end)
 
@@ -205,7 +221,7 @@ describe("windows", function()
   end)
 end)
 
-describe("runs and the login scope on odometers", function()
+describe("runs and the login scope on counter totals", function()
   it("a run is exact across a logout with history off", function()
     local env = boot({ settings = { runAtLogin = "resume" } })
     local id = env.HC:StartRun("Live only")
@@ -230,8 +246,8 @@ describe("runs and the login scope on odometers", function()
     env.HC:Emit("t:gold", 5, "loot")
     env:fire("PLAYER_LOGOUT")
     local db = Env.svCopy(env.sv.HardCountersDB)
-    -- what the old build had saved: no odometers or windows, login totals in login.mem, the run's open segment
-    db.odo, db.windows = nil, nil
+    -- what the old build had saved: no counter totals or windows, login totals in login.mem, the run's open segment
+    db.counterTotals, db.windows = nil, nil
     db.login.mem = { ["t:gold"] = { s = 300, n = 4 }, ["t:owned"] = { s = 0, n = 0, l = 9000 } }
     db.runs = { nextId = 8, list = {}, open = { id = 7, char = env.guid, charName = "Tester", start = env.t - 600,
       state = "running", pausedSeconds = 0, lastSeen = env.t, live = {},

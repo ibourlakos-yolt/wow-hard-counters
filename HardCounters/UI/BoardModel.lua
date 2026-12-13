@@ -614,7 +614,7 @@ end
 
 --- Keep what the board's tiles show (big-dimension members) on this character from now on, in both windows'
 --- lists, so a later base (a login, an account window on another character) has them. A member kept for the first
---- time is "late" on windows whose period began earlier (Odometer.lua): the tile says since when.
+--- time is "late" on windows whose period began earlier (CounterTotals.lua): the tile says since when.
 local function watchTiles(board)
   if not (ns.ready and board.wid) then return end
   for _, account in ipairs({ false, true }) do
@@ -2448,7 +2448,7 @@ function M.SetArg(tile, arg, board)
 end
 
 --- Members a picker can offer for a reading's parameter: { { arg, label }, ... } sorted by label, at most
---- MEMBER_CHOICES (more = true when there are more; `all`: no limit). From this character's odometer (works with
+--- MEMBER_CHOICES (more = true when there are more; `all`: no limit). From this character's counter total (works with
 --- history off) and from storage when the counter keeps history.
 function M.MemberChoices(readingId, all)
   local r = ns.readings[readingId]
@@ -2459,7 +2459,7 @@ function M.MemberChoices(readingId, all)
     return out, false
   end
   if not (r and r.param and r.counter) then return out, false end
-  local keys = ns.OdoMembers(r.counter, r.param.dim)
+  local keys = ns.TotalMembers(r.counter, r.param.dim)
   local c = ns.counters[r.counter]
   local big = false
   for _, d in ipairs(c and c.bigDims or {}) do if d == r.param.dim then big = true end end
@@ -2549,7 +2549,7 @@ function M.RecentChoices(readingId)
   local out = {}
   if not (r and r.param and r.counter) then return out end
   local keys = ns.RecentMembers(r.counter, r.param.dim)
-  for _, k in ipairs(ns.OdoMembers(r.counter, r.param.dim)) do
+  for _, k in ipairs(ns.TotalMembers(r.counter, r.param.dim)) do
     local seen = false
     for i = 1, #keys do if keys[i] == k then seen = true; break end end
     if not seen then keys[#keys + 1] = k end

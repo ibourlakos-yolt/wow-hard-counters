@@ -79,8 +79,8 @@ local function hc25(SV, db)
     ns.Log("info", "HC", "HC-25: dropped %d counters with text zone keys: %s", #ids, table.concat(ids, ", "))
   end
   local n = type(SV.runs) == "table" and scrubRuns(SV.runs) or 0
-  -- odometers and windows (HC-29) hold per-zone totals too; a key gone from both sides drops out of every window
-  if type(SV.odo) == "table" then n = n + scrubZones(SV.odo, 0) end
+  -- counter totals and windows (HC-29) hold per-zone totals too; a key gone from both sides drops out of every window
+  if type(SV.counterTotals) == "table" then n = n + scrubZones(SV.counterTotals, 0) end
   if type(SV.windows) == "table" then n = n + scrubZones(SV.windows, 0) end
   if n > 0 then ns.Log("info", "HC", "HC-25: removed %d text zone keys from runs", n) end
 end
