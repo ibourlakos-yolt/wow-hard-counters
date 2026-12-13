@@ -42,7 +42,7 @@ M.KEEP = { fine = 86400, coarse = 10 * 86400, days = 30 * 86400, notice = 30 * 8
 M.CAP = 50000            -- lines per character, whatever the tiers say (a safety: past it the oldest go)
 M.SLOW_MS = 20           -- a line taking longer than this is an oddity worth seeing
 local ERRORS_KEPT, ODD_KEYS, CHECKS_KEPT = 30, 100, 20
-local QUEST_GAP = 2      -- seconds: QUEST_REMOVED this close to QUEST_TURNED_IN is the turn-in, not an abandon
+local QUEST_GAP = 2      -- seconds: QUEST_REMOVED this close to QUEST_TURNED_IN (or to Abandon) belongs to it
 
 local TIME = function() return ns.TIME_ID end
 
@@ -674,16 +674,29 @@ listen("QUEST_REMOVED", function(_, id)
   local qid = num(id, "QUEST_REMOVED")
   if not qid then return end
   stat({ "events", "QUEST_REMOVED" })
-  local function turnedIn()
-    local t = state.turned[qid]
-    return t and math.abs(W.now() - t) <= QUEST_GAP
-  end
-  if turnedIn() then return end
+  local function near(t) return t and math.abs(W.now() - t) <= QUEST_GAP end
+  if near(state.turned[qid]) then return end
+  if near(state.abandoned) then state.abandoned = nil; return M.Mark("questdrop", qid) end
   -- the turn-in may come right after on some clients: look again in a moment
   W.after(1, guard("QUEST_REMOVED later", function()
-    if not turnedIn() then M.Mark("questdrop", qid) end
+    if near(state.turned[qid]) then return end
+    if state.hooked then
+      -- neither handed in nor abandoned: a failed or escort quest, or a way out the plan doesn't know
+      return odd("a quest removed with no turn-in or abandon", qid)
+    end
+    M.Mark("questdrop", qid)  -- no Abandon to watch on this client: removed with no turn-in counts as dropped
   end))
 end)
+
+-- The player abandons a quest through AbandonQuest() (the quest log's Abandon, or an addon calling it); its
+-- QUEST_REMOVED follows. Hooked once at the first load.
+local function hookAbandon()
+  if state.hookTried then return end
+  state.hookTried = true
+  if type(rawget(_G, "AbandonQuest")) ~= "function" then return odd("no such function: AbandonQuest") end
+  local ok, err = pcall(W.hook, "AbandonQuest", function() state.abandoned = W.now() end)
+  if ok then state.hooked = true else noteError("hook AbandonQuest", err) end
+end
 
 callback("HC_ZONE_CHANGED", function(_, z) instanceCheck(z) end)
 callback("HC_TRACKERS_CHANGED", function() trackerNotices(mine()) end)
@@ -720,6 +733,7 @@ end
 
 ns.OnReady(function()
   for _, e in ipairs(early) do odd(e[1], e[2]) end
+  hookAbandon()
   early = {}
   ns.Every(60, guard("day", timeCheck))
   ns.Every(3600, guard("prune", function() if ns.guid then M.Prune(mine(), W.now()) end end))

@@ -71,7 +71,7 @@ function E.new(opts)
     timers = {}, seq = 0,
     secret = setmetatable({}, { __mode = "k" }),
     afk = false, zone = 1429, guid = opts.guid or "Player-1-00000001",
-    sv = opts.sv or {}, settings = opts.settings,
+    sv = opts.sv or {}, settings = opts.settings, noAbandon = opts.noAbandon,
     chars = opts.chars, global = opts.global, legacyBoards = opts.legacyBoards,
     errors = {},
   }, E)
@@ -107,6 +107,8 @@ function E:installGlobals()
     env.hooks[name] = env.hooks[name] or {}
     table.insert(env.hooks[name], fn)
   end
+  -- the quest log's Abandon (marks hook it); env.noAbandon: a client without it
+  _G.AbandonQuest = (not env.noAbandon) and function() end or nil
 end
 
 --- Call a hooked global function: runs every post-hook registered with hooksecurefunc.

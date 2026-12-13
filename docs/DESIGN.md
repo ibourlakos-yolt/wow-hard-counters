@@ -2659,8 +2659,9 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
   written sit beside the base (`w.pend`) and come off at the close, so a line changes no other number.
 - **Kinds and tiers:** coarse (kept 10 days): `login`, `logout`, `enter`, `leave` (dungeon doors), `level`,
   `death`, `line`, `boss`, `bossend` (`ENCOUNTER_START`, `ENCOUNTER_END`: kill or wipe), `group` (the group's size
-  changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (`QUEST_REMOVED` with no turn-in
-  within 2 s), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
+  changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (the quest log's Abandon: `AbandonQuest` hooked, its
+  `QUEST_REMOVED` within 2 s; removed with neither a turn-in nor Abandon is an oddity, not a line; a client without
+  `AbandonQuest` falls back to "removed with no turn-in"), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
   stop, drop, for the check below). Fine (1 day; the latest fight always): `fight`, `fightend` (combat start and
   end, not each pull). Days (30 days): `day` (the day's end, only while logged in), `week` (the weekly reset).
   Notices (30 days): `build` (a version changed: Hard Counters, Diagnostics, a pack; flagged when a migration or
