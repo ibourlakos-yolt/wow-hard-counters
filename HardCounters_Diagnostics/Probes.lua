@@ -1567,6 +1567,8 @@ local EVENTS = {
   "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST", "CONFIRM_XP_LOSS", "AREA_SPIRIT_HEALER_IN_RANGE",
   "AREA_SPIRIT_HEALER_OUT_OF_RANGE", "CORPSE_IN_RANGE", "CORPSE_OUT_OF_RANGE", "RESURRECT_REQUEST",
   "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS",
+  -- HC-101 (marks, 2026-12-13): a boss fight's edges, whatever you target (the bosses sampler below)
+  "ENCOUNTER_START", "ENCOUNTER_END", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "BOSS_KILL",
 }
 -- CS-1: unit stat events, for the player only (RegisterUnitEvent where the client has it; UNIT_AURA fires for every
 -- unit around you otherwise)
@@ -1590,8 +1592,10 @@ local CHAT_PATTERNS = {
 -- Lines that carry a suffix after the formatted part ("(+75 exp Rested bonus)"): match without the end anchor, as
 -- Farmer's parser does.
 local OPEN_END = { CHAT_MSG_COMBAT_XP_GAIN = true, CHAT_MSG_COMBAT_FACTION_CHANGE = true }
--- Events whose first argument is a small enum worth counting (interaction type: which window).
-local COUNT_ARG1 = { PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true }
+-- Events whose first argument is a small enum worth counting (interaction type: which window; the encounter's ID,
+-- a game ID like a zone's).
+local COUNT_ARG1 = { PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true,
+  ENCOUNTER_START = true, ENCOUNTER_END = true, BOSS_KILL = true }
 
 local compiled = {}
 local function patternsFor(event)
@@ -1838,6 +1842,69 @@ local function startCs15(p)
   end)
 end
 
+---------------------------------------------------------------------------
+-- HC-101 (marks, 2026-12-13): can an addon tell a boss fight on Forever? Two ways, counted across loads in
+-- HardCountersDiagDB.probes.bosses, by instance type:
+--   encounters  ENCOUNTER_START and ENCOUNTER_END, a scripted boss's edges whatever you target: [inst][start], and
+--               each end by its result: kill, wipe, "secret", or "?" when the flag is something else
+--   units       how target and boss1 read 2 s into an encounter ("encounter") and 2 s into every fight inside an
+--               instance ("fight"): [inst][when][unit]["<UnitClassification>/<UnitIsBossMob>"], or none, secret,
+--               missing, error. Says whether a dungeon boss reads as a boss, and whether boss1 is there without
+--               the encounter events
+-- The four events are in EVENTS too (fires, argument types, secretness; encounter IDs counted as arg1). Counts, words
+-- and game IDs only: never a name.
+---------------------------------------------------------------------------
+local BOSS_UNITS = { "target", "boss1" }
+local bosses                                   -- HardCountersDiagDB.probes.bosses
+
+--- "<classification>/<boss flag>" for a unit, or why not.
+local function bossKey(unit)
+  local okE, e = pcall(G("UnitExists") or function() return nil end, unit)
+  if not okE then return "error" end
+  if W.isSecret(e) then return "secret" end
+  if not e then return "none" end
+  local function word(name)
+    local fn = G(name)
+    if type(fn) ~= "function" then return "missing" end
+    local ok, v = pcall(fn, unit)
+    if not ok then return "error" end
+    if W.isSecret(v) then return "secret" end
+    return tostring(v)
+  end
+  return word("UnitClassification") .. "/" .. word("UnitIsBossMob")
+end
+
+local function sampleBossUnits(when)
+  local inst = W.instanceType()
+  for _, unit in ipairs(BOSS_UNITS) do bump(bosses, "units", inst, when, unit, bossKey(unit)) end
+end
+
+local function onBossEvent(event, ...)
+  if not bosses then return end
+  local inst = W.instanceType()
+  if event == "ENCOUNTER_START" then
+    bump(bosses, "encounters", inst, "start")
+    B.Wow.after(2, function() pcall(sampleBossUnits, "encounter") end)
+  elseif event == "ENCOUNTER_END" then
+    local success = select(5, ...)              -- encounterID, name, difficultyID, groupSize, success
+    local r
+    if W.isSecret(success) then r = "secret"
+    elseif success == 1 or success == true then r = "kill"
+    elseif success == 0 or success == false then r = "wipe"
+    else r = "?" end
+    bump(bosses, "encounters", inst, r)
+  elseif event == "PLAYER_REGEN_DISABLED" and inst ~= "none" then
+    B.Wow.after(2, function() pcall(sampleBossUnits, "fight") end)
+  end
+end
+
+ns.BossEvent = onBossEvent                     -- (tests)
+
+local function startBosses(p)
+  if type(p.bosses) ~= "table" then p.bosses = {} end
+  bosses = p.bosses                            -- (its tables appear with the first count: "never fired" till then)
+end
+
 function ns.StartProbes()
   local db = HardCountersDiagDB
   db.probes = type(db.probes) == "table" and db.probes or {}
@@ -1856,6 +1923,8 @@ function ns.StartProbes()
   if not okT then B.Log("warn", "Diag", "travel sampler failed to start: %s", tostring(errT)) end
   local okC, errC = pcall(startCs15, p)
   if not okC then B.Log("warn", "Diag", "CS-15 probes failed to start: %s", tostring(errC)) end
+  local okB, errB = pcall(startBosses, p)
+  if not okB then B.Log("warn", "Diag", "boss probes failed to start: %s", tostring(errB)) end
   local f = CreateFrame("Frame")
   for _, ev in ipairs(EVENTS) do
     local ok
@@ -1894,6 +1963,10 @@ function ns.StartProbes()
     if DEATH_WORDS[event] then pcall(t6DeathEvent, event) end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then pcall(t6ZoneEvent) end
     if event == "PLAYER_ENTERING_WORLD" then pcall(hookEditMode) end   -- the manager frame may load late
+    if event == "ENCOUNTER_START" or event == "ENCOUNTER_END" or event == "PLAYER_REGEN_DISABLED" then
+      local okBoss, errBoss = pcall(onBossEvent, event, ...)
+      if not okBoss then B.Log("warn", "Diag", "boss probe %s failed: %s", event, tostring(errBoss)) end
+    end
     -- CS-1: are stat values secret in combat? Run the probes once per login/reload a moment into the first fight.
     if event == "PLAYER_REGEN_DISABLED" and not combatRan then
       combatRan = true
@@ -1991,6 +2064,7 @@ local SAMPLERS = {
   { "Loading screens", "loading", "Core" },
   { "Item link fields", "links", "Core" },
   { "Edit Mode", "editMode", "HC-42" },
+  { "Boss fights", "bosses", "HC-101" },
 }
 local KEEP_ON_CLEAR = { v = true, reg = true, hook = true }
 

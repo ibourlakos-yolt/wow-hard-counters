@@ -416,6 +416,45 @@ describe("load smoke test", function()
     if not ok then error(err, 0) end
   end)
 
+  -- HC-101 (marks, 2026-12-13): a boss fight's edges by result, and how target and boss1 read inside an instance
+  it("counts boss encounters by result and how the target and boss1 read in fights inside an instance", function()
+    local names = { "UnitExists", "UnitClassification", "UnitIsBossMob", "IsInInstance" }
+    local saved = {}
+    for _, n in ipairs(names) do saved[n] = rawget(_G, n) end
+    local ok, err = pcall(UI.with, function(ctx)
+      local env, inside = ctx.env, false
+      rawset(_G, "IsInInstance", function() if inside then return true, "party" end return false, "none" end)
+      rawset(_G, "UnitExists", function(u) return u == "target" or u == "boss1" end)
+      rawset(_G, "UnitClassification", function(u) if u == "boss1" then return "worldboss" end return "elite" end)
+      rawset(_G, "UnitIsBossMob", function(u) return u == "boss1" end)
+      local p = _G.HardCountersDiagDB.probes
+      local b = p.bosses
+      env:fire("PLAYER_REGEN_DISABLED")                       -- outdoors: no look at the units
+      env:advance(3)
+      assert.is_nil(b.units)
+      local function status()
+        for _, r in ipairs(ctx.diag.ProbeList()) do if r.key == "sampler:bosses" then return r.status, r.feature end end
+      end
+      assert.are.same({ "never fired", "HC-101" }, { status() })
+      inside = true
+      env:fire("PLAYER_REGEN_DISABLED")
+      env:fire("ENCOUNTER_START", 1094, "a name", 1, 5)
+      env:advance(3)                                          -- both looks, 2 s in
+      env:fire("ENCOUNTER_END", 1094, "a name", 1, 5, 0)
+      env:fire("ENCOUNTER_START", 1094, "a name", 1, 5)
+      env:fire("ENCOUNTER_END", 1094, "a name", 1, 5, 1)
+      env:fire("ENCOUNTER_END", 1094, "a name", 1, 5, env:secretValue())
+      assert.are.same({ party = { start = 2, wipe = 1, kill = 1, secret = 1 } }, b.encounters)
+      local seen = { target = { ["elite/false"] = 1 }, boss1 = { ["worldboss/true"] = 1 } }
+      assert.are.same({ party = { fight = seen, encounter = seen } }, b.units)
+      assert.are.equal(2, p.events.ENCOUNTER_START.arg1[1094])  -- the encounter's ID, never its name
+      assert.are.equal("ok", (status()))
+      assert.truthy(ctx.diag.ReportSection().samplers.bosses)
+    end)
+    for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
+    if not ok then error(err, 0) end
+  end)
+
   -- CS-8 (b), CS-9, FM-16 (2026-11-19): ratings by index, a scan for skill functions, passing a secret straight
   -- through, the mail calls Farmer reads
   it("probes ratings, skill functions, pass-through of a secret and the mail API", function()
