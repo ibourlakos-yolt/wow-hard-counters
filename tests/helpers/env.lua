@@ -186,6 +186,11 @@ function E:wow(ns)
   W.mapName = function(id) return "Map " .. tostring(id) end
   W.instanceType = function() return "none" end
   W.inCombat = function() return false end
+  -- (HC-101, marks) a line's context and its group lines
+  W.level = function() return env.level or 10 end
+  W.money = function() return env.money or 0 end
+  W.groupSize = function() return env.group or 0 end
+  W.weeklyResetIn = function() return env.weeklyResetIn end
   W.modifierDown = function(key) return env.modifier == key end
   W.reload = function() env.reloads = (env.reloads or 0) + 1 end
   W.packAddons = function() return env.packAddons or {} end

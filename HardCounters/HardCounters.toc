@@ -32,6 +32,7 @@ Core\Time.lua
 Core\CounterTotals.lua
 Core\Phases.lua
 Core\Runs.lua
+Core\Marks.lua
 Core\Views.lua
 Core\Readings.lua
 Core\Rules.lua

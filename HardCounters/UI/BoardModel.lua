@@ -769,9 +769,11 @@ function M.ControlAll(board, action)
   if action == "reset" then
     local saved = M.SaveBoard(board, true, true)
     for _, w in ipairs(list) do w.prev = nil; Win.Restart(w) end
+    if ns.MarkBoard then ns.MarkBoard(board, action) end      -- (HC-101: a line on the timeline; guarded there)
     return saved
   end
   for _, w in ipairs(list) do M.Control(w, action) end
+  if ns.MarkBoard then ns.MarkBoard(board, action) end
   return nil
 end
 
