@@ -23,7 +23,12 @@ local function grey(s) return "|cff909090" .. s .. "|r" end
 local function head(s) return "\n" .. gold(s) end
 local function item(s) return "  - " .. s end
 local function term(name, text) return item(gold(name) .. ": " .. text) end
-local function join(t) return table.concat(t, "\n") end
+-- (a `false` entry is left out: a part of a page about a dormant feature, HC-103)
+local function join(t)
+  local out = {}
+  for i = 1, table.maxn(t) do if t[i] then out[#out + 1] = t[i] end end
+  return table.concat(out, "\n")
+end
 
 ---------------------------------------------------------------------------
 -- The pages. Each text() is called when the page is shown: lists (commands, packs) are live.
@@ -43,16 +48,18 @@ end
 local PACK_WORDS = {
   hc = "Gold in and out (by source, if you like), net gold, gold owned, XP gained, XP this level, rested XP, time to level, your level. Always on. The Pocket, Leveling and Farming boards.",
   hcfarm = "What you farm: the money Ledger by source, items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), In bags: an item, Standing progress: a faction, and what you fish (each catch, its share, the fish in your bags, your casts, the ones that got away, the catch rate and the wait for a bite). The Fishing basket board.",
-  hcstats = "Your character sheet as readings: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, durability, item level, and your armor, Defense and spell hit against your target. A board for each class and role.",
+  hcstats = "Your character sheet as readings: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, durability, item level. A board for each class and role.",
   hctravel = "How you travel: distance on foot, mounted, swimming, by flight and by boat, time moving, average and top speed, speed now, jumps, falls, corpse runs, flights. The Trip and Flight log boards.",
 }
 
 local function packLines()
   local out = {}
   for _, name in ipairs(ns.packOrder or {}) do
-    local pk = ns.packs[name]
-    local words = PACK_WORDS[pk.namespace or ""]
-    out[#out + 1] = term(tostring(pk.title or name), words and L[words] or L["a pack by another author"])
+    if not ns.IsDormant(name) then                                 -- (HC-103)
+      local pk = ns.packs[name]
+      local words = PACK_WORDS[pk.namespace or ""]
+      out[#out + 1] = term(tostring(pk.title or name), words and L[words] or L["a pack by another author"])
+    end
   end
   if #out == 0 then out[1] = item(grey(L["(no pack has registered yet)"])) end
   return out
@@ -298,6 +305,7 @@ local PAGES = {
 
   -- (0.5.0, with the feedback site; the user, 2026-11-28: "refresh the guide given our new feedback toolkit")
   { key = "feedback", title = L["Problems & Feedback"], text = function()
+    local quests = not ns.IsDormant("quests")                        -- (HC-103)
     return join({
       gold(L["Problems & Feedback: tell us how it went"]),
       L["Hard Counters is young, and it grows with what players tell us. A bug, a confusing button, a number that looks wrong, a reading you wish existed: it all helps. It all goes to one place, our feedback site:"],
@@ -314,15 +322,15 @@ local PAGES = {
       item(L["Played a few sessions? On the site, Tell us how it feels asks eight short questions: how you play, which tabs you open, whether the tours made sense, what confused you first, what you keep on screen, whether you'll keep it. No report needed. The honest version helps most."]),
       head(L["We asked you for a check?"]),
       item(L["Load Diagnostics, play the bit we asked about, copy the report as above, and use Send diagnostics on the site: say which check, paste, done."]),
-      head(L["Playtest quests"]),
-      item(L["The site's Quests page lists short things to play that we can't check by ourselves: a mount, a flight, a dungeon. Play one and send the report as above. Reports that teach us something earn points and a place in the Hall of supporters."]),
-      item(L["They are in the game too: the Quests button in the Problems & Feedback tab, or /hc quests. Accept a quest there, play it, and your report names the quest by itself."]),
+      quests and head(L["Playtest quests"]),
+      quests and item(L["The site's Quests page lists short things to play that we can't check by ourselves: a mount, a flight, a dungeon. Play one and send the report as above. Reports that teach us something earn points and a place in the Hall of supporters."]),
+      quests and item(L["They are in the game too: the Quests button in the Problems & Feedback tab, or /hc quests. Accept a quest there, play it, and your report names the quest by itself."]),
       head(L["No GitHub account?"]),
       item(L["The site's forms post on GitHub, which needs a free account. If you'd rather not, leave a comment on the Hard Counters page on CurseForge, or send the report to whoever asked you for it."]),
       head(L["What a report holds"]),
       item(L["Versions, error and warning counts, which packs are loaded, storage sizes and, with Diagnostics, its checks: counts and game IDs, never your gold, your loot, chat or other players."]),
       item(L["Your class and your addon list unless you untick them; your character's name and realm only if you tick that box. The tab lists what each report holds, and so does the site's checker."]),
-      item(L["The playtest quests you accepted, if any, and how often each tracker fired since: counts only."]),
+      quests and item(L["The playtest quests you accepted, if any, and how often each tracker fired since: counts only."]),
       item(L["Everything posted on GitHub is public. The site's Your data page says the rest."]),
     })
   end },

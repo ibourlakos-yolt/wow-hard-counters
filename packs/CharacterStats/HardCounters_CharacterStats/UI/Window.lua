@@ -13,18 +13,24 @@ local WINDOW = "hcstats:window"
 ns.WINDOW = WINDOW
 local HEAD_H, ROW_H, TOP, PAD = 22, 16, -8, 12
 local WIDTH = 300
+-- (Hard Counters HC-103) the sections this build shows: a dormant one (Against a target, for now) collects unseen
+local SECTIONS, DORMANT = {}, {}
+for _, t in ipairs(ns.TRACKERS) do
+  if HC.IsDormant and HC:IsDormant(t.id) then DORMANT[t.id] = true else SECTIONS[#SECTIONS + 1] = t end
+end
+ns.SECTIONS = SECTIONS
 -- room for every section open and every row used (no character uses them all); the window asks for the rows this
 -- character shows (minSize below), and the shared window scrolls a taller list
-local HEIGHT = -TOP + #ns.TRACKERS * HEAD_H + #ns.ROWS * ROW_H + 16
+local HEIGHT = -TOP + #SECTIONS * HEAD_H + #ns.ROWS * ROW_H + 16
 
 --- The height this character's list needs now: every section's header, the rows of the sections that are on and
 --- apply to this character.
 local function neededHeight()
   local rows = 0
   for _, row in ipairs(ns.ROWS) do
-    if HC:IsTrackerOn(row.tracker) and HC:ReadingApplies(row.id) then rows = rows + 1 end
+    if not DORMANT[row.tracker] and HC:IsTrackerOn(row.tracker) and HC:ReadingApplies(row.id) then rows = rows + 1 end
   end
-  return -TOP + #ns.TRACKERS * HEAD_H + rows * ROW_H + 16
+  return -TOP + #SECTIONS * HEAD_H + rows * ROW_H + 16
 end
 
 local win
@@ -90,7 +96,7 @@ end
 local function refresh()
   if not (win and win:IsShown()) then return 0 end
   local y, n = TOP, 0
-  for _, t in ipairs(ns.TRACKERS) do
+  for _, t in ipairs(SECTIONS) do
     local on = HC:IsTrackerOn(t.id)
     n = n + 1
     local h = line(n)
@@ -176,6 +182,12 @@ end
 -- luacheck: push no max line length
 
 -- This tab's help and tour (Hard Counters' Help and Tab tour buttons): change them with the tab.
+-- (a `false` step is one about a dormant section: left out)
+local function present(t)
+  local out = {}
+  for i = 1, table.maxn(t) do if t[i] then out[#out + 1] = t[i] end end
+  return out
+end
 if HC.RegisterWindowHelp then
   HC:RegisterWindowHelp(WINDOW, {
     what = "Character Stats is your character sheet as readings: attributes, melee, ranged, spell and healing, mana and health regeneration, defense and resistances, and what your armor, Defense and spell hit mean against your target, each one a number you can put on a board. Some readings are for boards only (a spell school of your choice, per-second regeneration, haste, the five-second rule): find them under + Tile.",
@@ -186,11 +198,11 @@ if HC.RegisterWindowHelp then
       "Right-click a stat: Add tile... puts it on a board; Its tracker shows its section in the Explorer.",
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those grey out here with \"in combat\" and come back after the fight; most single values keep updating on boards.",
-    tour = {
-      { title = "Sections", text = "The sheet is cut into sections: Attributes, Melee, Ranged, Spell, Defense, Resistances, Gear, Against a target. Each is a tracker; one that is off shows {Turn on} instead of numbers." },
-      { title = "Against a target", text = "Against a target shows each stat twice: against your target (with no enemy targeted, against one of your level, greyed \"no target\"; a healer's target's target counts) and against a boss. On a board, a tile can follow your target or keep one opponent: a level, a boss or a player." },
+    tour = present({
+      { title = "Sections", text = "The sheet is cut into sections: Attributes, Melee, Ranged, Spell, Defense, Resistances, Gear" .. (DORMANT["hcstats:target"] and "" or ", Against a target") .. ". Each is a tracker; one that is off shows {Turn on} instead of numbers." },
+      not DORMANT["hcstats:target"] and { title = "Against a target", text = "Against a target shows each stat twice: against your target (with no enemy targeted, against one of your level, greyed \"no target\"; a healer's target's target counts) and against a boss. On a board, a tile can follow your target or keep one opponent: a level, a boss or a player." },
       { title = "From the sheet to your screen", text = "Every row here is a reading. To keep one in sight while you play, go to Overview, {+ Tile} on a board, and pick it under its section; or make your class board with New board..." },
-    },
+    }),
   })
 end
 -- luacheck: pop

@@ -444,6 +444,8 @@ function Log.Current() return current end
 function Log.Select(id) if known(id) then show(id) end end
 function Log.Refresh() refresh() end
 
+-- (HC-103) while the quests are dormant there is no /hc quests: the command, and /hc help's line, are left out
+if not ns.IsDormant("quests") then
 ns.AddSlash("quests", function(rest)
   local cmd, arg = (rest or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = (cmd or ""):lower()
@@ -463,3 +465,4 @@ ns.AddSlash("quests", function(rest)
     ns.ShowQuests()
   end
 end, L["the playtest quests, in the Problems & Feedback tab (also: accept Q-12, abandon Q-12, sent Q-12)"])
+end

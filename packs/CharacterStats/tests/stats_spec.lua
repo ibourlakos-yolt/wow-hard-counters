@@ -92,8 +92,14 @@ describe("Character Stats, phase 1 (live readings)", function()
         assert.are.same({}, t.counters)
       end
     end
-    assert.are.equal(8, stats)                                -- (2026-11-24: Resistances and Gear; CS-15: Against a target)
-    assert.are.equal(#env.pack.STATS, #HC:Readings({ tracker = nil, scope = "now" }) - #HC:Readings({ scope = "now", tracker = "hc:xpph" })
+    -- (2026-11-24: Resistances and Gear; CS-15: Against a target, dormant since HC-103: in no list, its readings offered
+    -- nowhere, still read)
+    assert.are.equal(7, stats)
+    assert.is_true(HC:IsDormant("hcstats:target"))
+    local dormant = 0
+    for _, s in ipairs(env.pack.STATS) do if s[3] == "hcstats:target" then dormant = dormant + 1 end end
+    assert.is_true(dormant >= 5)
+    assert.are.equal(#env.pack.STATS - dormant, #HC:Readings({ tracker = nil, scope = "now" }) - #HC:Readings({ scope = "now", tracker = "hc:xpph" })
       - #HC:Readings({ scope = "now", tracker = "hc:goldph" }))
     HC:SetTrackerOn("hcstats:melee", false)
     local _, text = read(env, "ap")

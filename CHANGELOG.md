@@ -23,18 +23,6 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   run, an older Hard Counters stops adding to your history, and may not show it, until you update again. Nothing
   is lost.
 
-### Playtest quests
-- **A quest log, in Problems & Feedback.** The [playtest quests](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)
-  from the feedback site, inside the game: the tab has a **Quests** button now (or type `/hc quests`). Accept a
-  quest, play it, turn in your report; **Back to the report** returns to the report. While a quest is accepted the
-  tab wears a yellow "?". The log warns when a quest needs a pack that isn't loaded or a tracker that is switched
-  off.
-- **A report says which quests it is for.** Quests you accepted are named in the report, with how often each
-  tracker fired since you accepted (counts only, as always). Nothing to pick on the site's form, and no way to
-  pick the wrong quest. The Problems & Feedback tab lists it under "What is in it", and so does the site's checker.
-- **A turn-in keeps its evidence.** When a report is too long and has to be shortened, one that carries a quest
-  now keeps Diagnostics' travel and movement counts longest. Before, they were the first part to go.
-
 ### Boards
 - **A board can follow the run.** A board's menu, Scope, now has **run**: the open run, a dungeon's (which starts by
   itself at the door) or one you start with `/hc run start`. Its header names the run and shows the run's clock,
@@ -80,18 +68,9 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   some room in your saved file (fights are kept a day, the rest 10 to 30 days). `/hc report` says how it went.
 - **Update note:** this version adds a file too. Quit the game fully and start it again.
 
-### Character Stats
-- **Against a target.** A new section (a tracker, off until you turn it on) with what your stats
-  mean against an opponent's level: **Armor reduction**, **Enemy miss on you**, **Enemy crit on you**, **Crushing
-  blows on you**, **Defense to crit immunity**, and for casters **Spell miss** and **Spell hit to cap**. A tile
-  follows your **current target** (a healer's readings about attacks on you follow your target's target) or keeps
-  one opponent picked on the tile: 3 levels below to 2 above, a boss, or a player of your level. With no enemy
-  targeted it reads against one of your level, greyed "no target". Against a player, crushing blows, enemy crit and
-  crit immunity read n/a. The numbers are the game's own formulas (armor reduction is the game's figure; the rest
-  are the formulas Blizzard's character pane code uses), not measured in fights. In combat your own stats are the
-  last ones read before the fight; the target is live.
-
 ### For pack authors
+- HC-103: `HC:IsDormant(id)` says whether a pack, tracker or feature is in this build but switched off (it
+  collects, shows nowhere). A dormant tracker is left out of `HC:Trackers()`, its readings out of `HC:Readings()`.
 - CS-15: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member
   (`HC:Supports("computeInapplicable")`).
 - DESIGN §21 (docs/API.md §4, §5.1): the scope `timer` is a board's own window; `run` is the character's open run on

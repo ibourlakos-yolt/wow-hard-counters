@@ -50,7 +50,7 @@ function ns.ReportBody(opts)
   local GDB = ns.GDB
   local version, build, interface = W.build()
   -- (a fault in the quests must not stop the report that would tell us of it: logged, so it rides in the warnings)
-  local okQ, quests = pcall(function() return ns.Quests and ns.Quests.Stamp() or nil end)
+  local okQ, quests = pcall(function() return ns.Quests and not ns.IsDormant("quests") and ns.Quests.Stamp() or nil end)
   if not okQ then
     ns.Log("warn", "Quests", "the report's quests failed: %s", tostring(quests))
     quests = nil

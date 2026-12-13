@@ -53,6 +53,10 @@ local function boot(opts)
     for _, path in ipairs(files) do
       local chunk = assert(loadfile(path))
       chunk(a[2], a[3])
+      -- (HC-103) a spec that tests a dormant feature wakes it (Env.awake = { "quests" })
+      if path:match("Core/Registry%.lua$") and a[3].DORMANT then
+        for _, id in ipairs(opts.awake or Env.awake or {}) do a[3].DORMANT[id] = nil end
+      end
     end
   end
   -- (0.4.0) the Options tab draws AceConfig's panel into an AceGUI container: the fake client can't draw AceGUI's

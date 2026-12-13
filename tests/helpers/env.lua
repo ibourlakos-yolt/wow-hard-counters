@@ -226,6 +226,10 @@ function E:load()
     else
       chunk("HardCounters", ns)
       if path:match("Core/WoW%.lua$") then self:wow(ns) end
+      -- (HC-103) a spec that tests a dormant feature wakes it: Env.awake = { "quests" } (or env.awake)
+      if path:match("Core/Registry%.lua$") then
+        for _, id in ipairs(self.awake or E.awake or {}) do ns.DORMANT[id] = nil end
+      end
     end
   end
   ns.InitSettings = function()

@@ -158,6 +158,7 @@ HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" },
 | `HC:RegisterTracker(id, def)` | `title`, `counters`, `default` (`"on"`/`"off"`; packs: off), `needsHistory`, `icon`, `category`, `description`. `counters = {}` (check `HC:Supports("liveTrackers")`) is a tracker of live readings only: it switches its readings on and off, has no history and no history button (Character Stats' phase 1) |
 | `HC:Trackers()`, `HC:GetTracker(id)` | Copies: `{ id, title, counters, on, history, days, chosenHistory, lastHistory, needsHistory, pack, packTitle, new, ... }` (`lastHistory`: what the switch brings back, HC-48) |
 | `HC:IsTrackerOn(id)`, `HC:SetTrackerOn(id, on)` | Saved per AceDB profile; switching marks it seen |
+| `HC:IsDormant(id)` | (HC-103) Is this pack (its name), tracker or feature in the build but switched off? A dormant tracker counts as on (its counters write, its readings read) and shows nowhere: not in `HC:Trackers()`, its readings not in `HC:Readings()` or any catalog, a tile of one not drawn. A pack's own window leaves out a dormant section (Character Stats does) |
 | `HC:SetTrackerHistory(id, preset[, days])`, `HC:MarkTrackerSeen(id)` | The presets ("Advanced" in the Trackers window) |
 | `HC:SetTrackerKeepHistory(id, on)` | The "Keep history" switch (HC-48): on = the last preset chosen, else daily; off = the `off` preset (frozen, not deleted). A tracker with `needsHistory` keeps what it needs either way |
 | `HC:CounterState(id)` | `{ active, history, days, stored }` |

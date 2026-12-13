@@ -186,7 +186,14 @@ end
 
 --- (v8) Is this tile drawn on its board's HUD frame? A placement with `off` stays on its board in the Overview
 --- tab only ("Only here"), whether or not the board itself is on the HUD. Labels and splits rows are always drawn.
-function M.TileOnHud(t) return not (type(t) == "table" and rawget(t, "off")) end
+-- (HC-103) a tile of a dormant reading is kept in the saved boards but never drawn, listed or read out
+local function dormantTile(t)
+  return type(t) == "table" and t.kind == "reading" and ns.IsDormantReading(t.reading) or false
+end
+M.TileDormant = dormantTile
+--- Not on the HUD: the player kept it "Only here" (off), or its reading is dormant.
+local function offHud(t) return rawget(t, "off") or dormantTile(t) end
+function M.TileOnHud(t) return not (type(t) == "table" and offHud(t)) end
 
 --- Put a board's tile on its HUD frame or keep it off (it stays on the board, counting, in the Overview tab).
 function M.SetTileOnHud(t, on)
@@ -198,7 +205,7 @@ end
 --- What a board's HUD frame is laid out from: changes when a tile is added, removed or put on or off the HUD.
 function M.LayoutKey(board)
   local n = 0
-  for _, t in ipairs(board.tiles) do if rawget(t, "off") then n = n + 1 end end
+  for _, t in ipairs(board.tiles) do if offHud(t) then n = n + 1 end end
   return #board.tiles * 1000 + n
 end
 
@@ -1321,6 +1328,7 @@ function M.CollectionTiles()
     local t = B.tiles[id]
     if not t or seen[id] then return end
     seen[id] = true
+    if dormantTile(t) then return end                   -- (HC-103) in no list
     local pl = placed[id]
     out[#out + 1] = { id = id, tile = pl and pl.p or t, board = pl and pl.b or nil, raw = t }
   end
@@ -1884,13 +1892,13 @@ function M.Layout(board, opts)
   local i, t = 1, board.tiles
   -- (v8) a tile kept off the HUD ("Only here") takes no row; the next half tile on the HUD pairs up past it
   local function nextOn(j)
-    while t[j] and rawget(t[j], "off") do j = j + 1 end
+    while t[j] and offHud(t[j]) do j = j + 1 end
     return j
   end
   while i <= #t do
     local tile = t[i]
     local foot = tile.kind == "reading" and M.Footprint(tile)
-    if rawget(tile, "off") then
+    if offHud(tile) then
       i = i + 1
     elseif foot and M.HALF_FOOT[foot] then
       -- (0.5.0) a half-width tile pairs with the next one on the HUD when that one is half-width too, whatever their
@@ -1960,7 +1968,7 @@ end
 --- Does the board show a reading that ticks (HC-90: a countdown, whose value moves with the clock alone)?
 function M.BoardTicks(board)
   for _, t in ipairs(board and board.tiles or {}) do
-    local r = t.kind == "reading" and not rawget(t, "off") and ns.readings[t.reading]
+    local r = t.kind == "reading" and not offHud(t) and ns.readings[t.reading]
     if r and r.ticks then return true end
   end
   return false
@@ -2037,7 +2045,7 @@ end
 function M.HeroIndex(board)
   local first
   for i, t in ipairs(board.tiles) do
-    if t.kind == "reading" and not rawget(t, "off") then
+    if t.kind == "reading" and not offHud(t) then
       if t.size == "large" or t.size == "largeHalf" then return i end
       first = first or i
     end
