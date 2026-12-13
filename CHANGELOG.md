@@ -72,6 +72,14 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   its row.
 - **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
 
+### Behind the scenes
+- **A timeline of your play, not shown yet.** Hard Counters starts keeping lines on one timeline per character:
+  logins, a dungeon's door, a boss, the start and end of a fight, a group, a quest, a level, the day's end, an
+  update. Between two lines it keeps only what changed. Nothing reads it yet: it is checked against your runs, so
+  a later version can let you look at any stretch of play after the fact, without starting a run first. It takes
+  some room in your saved file (fights are kept a day, the rest 10 to 30 days). `/hc report` says how it went.
+- **Update note:** this version adds a file too. Quit the game fully and start it again.
+
 ### Character Stats
 - **Against a target.** A new section (a tracker, off until you turn it on) with what your stats
   mean against an opponent's level: **Armor reduction**, **Enemy miss on you**, **Enemy crit on you**, **Crushing

@@ -1,4 +1,4 @@
--- A stock's time of observation (HC-85, ontology D4, DESIGN §19.1): the stock's odometer keeps when it was last
+-- A stock's time of observation (HC-85, ontology D4, DESIGN §19.1): the stock's counter total keeps when it was last
 -- observed, overall and per member; a fact (a ready time, an expiry) keeps no storage history unless its pack asks.
 local Env = require("env")
 
@@ -62,7 +62,7 @@ describe("a stock's time of observation (HC-85)", function()
     assert.is_true(ns.counters["t:ready"].active)
     assert.is_nil(ns.counters["t:ready"].h)                           -- no history, whatever the tracker keeps
     assert.are.equal("needs history", select(4, HC:Reading("t:ready", "today")))
-    assert.are.equal(env.t + 3600, (HC:Reading("t:ready", "now")))     -- the odometer has it
+    assert.are.equal(env.t + 3600, (HC:Reading("t:ready", "now")))     -- the counter total has it
     assert.truthy(ns.counters["t:expiry"].h)                          -- its pack asked: days and lifetime
     assert.truthy(ns.counters["t:owned"].h)                           -- an ordinary stock keeps days as before
     assert.is_true(HC:GetCounter("t:ready").fact)

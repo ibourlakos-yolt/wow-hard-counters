@@ -1569,6 +1569,9 @@ local EVENTS = {
   "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS",
   -- HC-101 (marks, 2026-12-13): a boss fight's edges, whatever you target (the bosses sampler below)
   "ENCOUNTER_START", "ENCOUNTER_END", "INSTANCE_ENCOUNTER_ENGAGE_UNIT", "BOSS_KILL",
+  -- HC-101 (marks P0, 2026-12-13): group and quest lines. Does this client have them, and with which arguments?
+  -- (How often a roster update changes the group's size is counted by the engine's marks: marks.stats.)
+  "QUEST_ACCEPTED", "QUEST_REMOVED", "GROUP_JOINED", "GROUP_LEFT", "GROUP_ROSTER_UPDATE",
 }
 -- CS-1: unit stat events, for the player only (RegisterUnitEvent where the client has it; UNIT_AURA fires for every
 -- unit around you otherwise)

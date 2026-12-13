@@ -1,4 +1,4 @@
--- Runs: exact totals over the odometers, pause, splits, live tallies, /reload, logout, one per character, dungeons.
+-- Runs: exact totals over the counter totals, pause, splits, live tallies, /reload, logout, one per character, dungeons.
 local Env = require("env")
 
 local function setup(env)

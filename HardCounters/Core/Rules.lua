@@ -66,7 +66,7 @@ ns.RULES = {
     end },
   { id = "R5", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "member", state = "unknown",
     text = "sums only for one kind here", kind = "debt",
-    note = "Over our windows the odometer keeps a sum per member, no count, best or level (lifted when a tile asks).",
+    note = "Over our windows the counter total keeps a sum per member, no count, best or level (lifted when a tile asks).",
     check = function(q)
       if not (CLOCK[q.scope] and part(q)) then return true end
       local r = q.reading

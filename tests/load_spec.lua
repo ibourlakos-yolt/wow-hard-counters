@@ -450,6 +450,11 @@ describe("load smoke test", function()
       assert.are.equal(2, p.events.ENCOUNTER_START.arg1[1094])  -- the encounter's ID, never its name
       assert.are.equal("ok", (status()))
       assert.truthy(ctx.diag.ReportSection().samplers.bosses)
+      -- (marks P0) group and quest events are watched too, by instance type
+      env:fire("QUEST_ACCEPTED", 3, 783)
+      env:fire("GROUP_ROSTER_UPDATE")
+      assert.are.equal(1, p.events.QUEST_ACCEPTED.fires.party)
+      assert.are.equal(1, p.events.GROUP_ROSTER_UPDATE.fires.party)
     end)
     for _, n in ipairs(names) do rawset(_G, n, saved[n]) end
     if not ok then error(err, 0) end

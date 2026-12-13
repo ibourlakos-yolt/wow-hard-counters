@@ -345,5 +345,13 @@ ns.QuestData = {
         "Opens when the boss checks ship in Diagnostics.",
       },
     },
+    { id = "Q-36", category = "future", title = "Party lines", status = "soon", rev = 1,
+      proof = "report", needs = { "diagnostics" },
+      who = "Anyone who groups up or quests",
+      why = "So a stretch of play can start where a group formed or a quest was taken: whether the game tells an addon when you join or leave a group, and when you take, hand in or drop a quest.",
+      steps = {
+        "Opens when the group and quest checks ship in Diagnostics.",
+      },
+    },
   },
 }

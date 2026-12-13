@@ -65,6 +65,7 @@ function ns.ReportBody(opts)
     packs = ns.PackSummaries and ns.PackSummaries() or {},
     counters = ns.CounterCount and ns.CounterCount() or 0,
     runs = ns.RunSummary and ns.RunSummary() or nil,
+    marks = ns.Marks and ns.Marks.Summary() or nil,      -- (HC-101 P1: counts only)
     readOnly = ns.db and (ns.db:IsReadOnly()) or nil,
     note = ns.ReportNote(opts.note),
     quests = quests,

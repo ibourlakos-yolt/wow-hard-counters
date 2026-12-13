@@ -78,11 +78,11 @@ function HC:ZoneName(key)
 end
 
 --- (2026-11-25) The members of a counter's small dimension (cap up to 500) this character has counted, as a new list
---- (unsorted; "other" and "none" left out): kept in the saved odometer, so a /reload or a login keeps them, with or
+--- (unsorted; "other" and "none" left out): kept in the saved counter total, so a /reload or a login keeps them, with or
 --- without history. A big dimension gives only the members a tile watches. Farmer's "Fish in bags" sums them.
 function HC:CounterMembers(counterId, dim)
-  if type(counterId) ~= "string" or type(dim) ~= "string" or not ns.OdoMembers then return {} end
-  return ns.OdoMembers(counterId, dim, {})
+  if type(counterId) ~= "string" or type(dim) ~= "string" or not ns.TotalMembers then return {} end
+  return ns.TotalMembers(counterId, dim, {})
 end
 
 --- UTC epoch seconds (the timestamp format of everything Hard Counters stores).

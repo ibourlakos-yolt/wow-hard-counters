@@ -29,9 +29,10 @@ Core\API.lua
 Core\Registry.lua
 Core\Trackers.lua
 Core\Time.lua
-Core\Odometer.lua
+Core\CounterTotals.lua
 Core\Phases.lua
 Core\Runs.lua
+Core\Marks.lua
 Core\Views.lua
 Core\Readings.lua
 Core\Rules.lua

@@ -13,7 +13,7 @@
 -- A board has a scope (HC-55, its menu: Scope): the timer by default; on session or a calendar scope the header
 -- names the scope once and Pause, Reset and Save as run are hidden.
 -- Cost: one ticker per visible board (0.5 s while its clock runs, else 5 s); hidden boards cost nothing; ticks read
--- windows over the odometers and open buckets only.
+-- windows over the counter totals and open buckets only.
 local ADDON, ns = ...
 
 local HC, L, U, Wd, M = ns.HC, ns.L, ns.U, ns.Widgets, ns.BoardModel

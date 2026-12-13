@@ -268,13 +268,13 @@ local function readingNodes()
 end
 
 --- (HC-88) What the Explorer says of a reading's quality before it is added: the counter's accuracy, the share its
---- pack marked estimated so far (this character's odometer), and the counter's feasibility verdict when it isn't
+--- pack marked estimated so far (this character's counter total), and the counter's feasibility verdict when it isn't
 --- plain. The badge on its row: "~" for an estimate (or a pack that marked some of it), "(degraded)". "Unverified"
 --- only in the details: most counters still say it, so a badge would mark nearly every row.
 local function counterQuality(r)
   local c = r and r.counter and ns.counters[r.counter]
   if not c then return nil end
-  local o = ns.odo and ns.odo[c.id]
+  local o = ns.totals and ns.totals[c.id]
   local share = o and o.e and o.s and o.s > 0 and o.e / o.s or nil
   return c, share
 end

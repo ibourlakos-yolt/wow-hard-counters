@@ -1,5 +1,5 @@
 -- Readings with a parameter (HC-31, DESIGN §16.4): a reading declares `param`, a tile (or a caller) supplies the
--- member; values come from the odometer's per-member totals, the open run's tallies, or a filtered query.
+-- member; values come from the counter total's per-member totals, the open run's tallies, or a filtered query.
 local Env = require("env")
 
 local function setup(env, history)
@@ -89,12 +89,12 @@ describe("readings with a parameter", function()
     HC:Emit("t:rep", 7, 576, 1429)
     assert.are.equal(7, (HC:Reading("t:repwith", "run", 576)))
     assert.are.equal(37, (HC:Reading("t:repwith", "session", 576)))
-    -- a /reload carries the login on; a new login starts it over, the odometer does not
+    -- a /reload carries the login on; a new login starts it over, the counter total does not
     local r = again(env)
     assert.are.equal(37, (r.HC:Reading("t:repwith", "session", 576)))
     local l = again(r, { login = true })
     assert.are.equal(0, (l.HC:Reading("t:repwith", "session", 576)))
-    assert.are.equal(37, l.ns.odo["t:rep"].by.faction[576])
+    assert.are.equal(37, l.ns.totals["t:rep"].by.faction[576])
   end)
 
   it("title and label the member; the definition is public without its functions", function()
@@ -138,13 +138,13 @@ describe("readings with a parameter", function()
     local env = boot()
     local HC = env.HC
     HC:Emit("t:items", 4, 2589)                                      -- before anyone asked: not kept
-    assert.is_nil(env.ns.odo["t:items"].by)
+    assert.is_nil(env.ns.totals["t:items"].by)
     assert.are.equal(0, (HC:Reading("t:looted", "session", 2589)))
     HC:Emit("t:items", 2, 2589)
     HC:Emit("t:items", 9, 4306)                                      -- another item: still not kept
     assert.are.equal(2, (HC:Reading("t:looted", "session", 2589)))
-    assert.are.same({ [2589] = 2 }, env.ns.odo["t:items"].by.item)
-    assert.are.equal(15, env.ns.odo["t:items"].s)
+    assert.are.same({ [2589] = 2 }, env.ns.totals["t:items"].by.item)
+    assert.are.equal(15, env.ns.totals["t:items"].s)
     HC:StartRun()
     HC:Emit("t:items", 1, 2589)
     HC:Emit("t:items", 1, 7000)
@@ -156,7 +156,7 @@ describe("readings with a parameter", function()
     assert.are.equal("over the limit", text)                         -- never 0 for something that was counted
   end)
 
-  it("say 'over the limit' for a member past the odometer's cap", function()
+  it("say 'over the limit' for a member past the counter total's cap", function()
     local env = boot()
     local HC = env.HC
     for i = 1, env.ns.ODO_MEMBER_CAP do HC:Emit("t:noagg", 1, "m" .. i) end
@@ -358,8 +358,8 @@ describe("pickers", function()
     assert.are.equal(ns.RECENT_MEMBERS, #list)                       -- the oldest fall off
     assert.are.equal(9000 + ns.RECENT_MEMBERS, list[1])
     assert.are.equal(9001, list[#list])
-    assert.is_nil(ns.odo["t:items"].by)                              -- remembered, not counted per member
-    assert.is_nil(ns.odo["t:rep"] and ns.odo["t:rep"].rc)            -- small dimensions keep every member anyway
+    assert.is_nil(ns.totals["t:items"].by)                              -- remembered, not counted per member
+    assert.is_nil(ns.totals["t:rep"] and ns.totals["t:rep"].rc)            -- small dimensions keep every member anyway
     local l = again(env, { login = true })
     assert.are.equal(9000 + ns.RECENT_MEMBERS, l.ns.RecentMembers("t:items", "item")[1])
   end)

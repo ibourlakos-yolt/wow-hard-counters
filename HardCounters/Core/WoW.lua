@@ -123,6 +123,23 @@ end
 
 function W.inCombat() return InCombatLockdown() and true or false end
 
+-- (HC-101, marks) a line's context and its group lines: plain numbers or nil (secret, missing, an error)
+local function plainNumber(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local ok, v = pcall(fn, ...)
+  if not ok or W.isSecret(v) or type(v) ~= "number" then return nil end
+  return v
+end
+function W.level() return plainNumber(rawget(_G, "UnitLevel"), "player") end
+function W.money() return plainNumber(rawget(_G, "GetMoney")) end
+--- Players in your group, you included; 0 alone.
+function W.groupSize() return plainNumber(rawget(_G, "GetNumGroupMembers")) end
+--- Seconds until the weekly reset, or nil where the client doesn't say.
+function W.weeklyResetIn()
+  local D = rawget(_G, "C_DateAndTime")
+  return plainNumber(type(D) == "table" and D.GetSecondsUntilWeeklyReset or nil)
+end
+
 ---------------------------------------------------------------------------
 -- Pickers for readings with a parameter (DESIGN §16.4, HC-34). Probed on Forever 2026-11-18 (api-surface):
 -- GetCursorInfo() gives "item", id, link for a held item; C_Reputation lists factions by index.

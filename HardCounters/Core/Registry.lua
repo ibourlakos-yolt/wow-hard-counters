@@ -11,7 +11,7 @@ ns.counters, ns.counterOrder = {}, {}
 ns.sources, ns.sourceOrder = {}, {}
 ns.packs, ns.packOrder = {}, {}
 
---- Members an odometer keeps per dimension before the rest go to "other". A dimension whose cap is at most this
+--- Members a counter total keeps per dimension before the rest go to "other". A dimension whose cap is at most this
 --- is "small" (zones, sources, factions): every member is kept. Bigger ones (items): only watched members.
 ns.ODO_MEMBER_CAP = 500
 
@@ -106,7 +106,7 @@ local function buildCounter(def)
   for k, v in pairs(def) do if STORAGE_FIELDS[k] then sdef[k] = v end end
   sdef.grains = sdef.grains or DEFAULT_GRAINS
   -- (HC-49: `runTracked` is gone. It forced the lifetime grain because runs once subtracted lifetime totals; runs
-  -- read odometers since HC-29, and every history preset keeps lifetime when the counter declares it.)
+  -- read counter totals since HC-29, and every history preset keeps lifetime when the counter declares it.)
   local dims, dimIndex = {}, {}
   for i, d in ipairs(def.dimensions or {}) do dims[i] = d.name; dimIndex[d.name] = i end
   -- (HC-96) a stock keeps the first level of every period too: `change` over today is its last level less its first.
@@ -127,7 +127,7 @@ local function buildCounter(def)
     dims = dims, dimIndex = dimIndex, measures = measures,
     runBreakdowns = {}, runLive = nil,
     sdef = sdef, owner = def.owner,
-    -- (HC-85) a per-character fact (a ready time, an expiry): a stock whose odometer keeps it with the time it was
+    -- (HC-85) a per-character fact (a ready time, an expiry): a stock whose counter total keeps it with the time it was
     -- observed; storage keeps no history of it unless the pack names its own grains
     fact = def.fact and true or nil, ownGrains = def.grains ~= nil or nil,
   }
@@ -140,7 +140,7 @@ local function buildCounter(def)
     if not stored then misuse(4, "RegisterCounter('%s'): runBreakdowns '%s' needs the aggregation set { \"%s\" }", def.id, dim, dim) end
     c.runBreakdowns[#c.runBreakdowns + 1] = dim
   end
-  -- The odometer keeps a total per member (DESIGN §16.2, §16.4): of every small dimension (cap up to
+  -- The counter total keeps a total per member (DESIGN §16.2, §16.4): of every small dimension (cap up to
   -- ODO_MEMBER_CAP), every member; of a big one (items), only the members a tile watches (ns.WatchMember).
   local small, big = {}, {}
   c.dimCap = {}                                        -- declared caps: past one, storage counts in "other"
@@ -349,14 +349,14 @@ local function unknown(id)
 end
 
 local ODO_MEMBER_CAP = ns.ODO_MEMBER_CAP
---- How many of a big dimension's members the odometer remembers as "recent" (a picker's list).
+--- How many of a big dimension's members the counter total remembers as "recent" (a picker's list).
 ns.RECENT_MEMBERS = 20
 local RECENT_MEMBERS = ns.RECENT_MEMBERS
 
---- The odometer (Odometer.lua): this character's running total, and a total per member of the counter's
+--- The counter total (CounterTotals.lua): this character's running total, and a total per member of the counter's
 --- memberDims. Allocation only at a counter's or a member's first write ever.
 local function odoAdd(c, v, ...)
-  local odo = ns.odo
+  local odo = ns.totals
   local o = odo[c.id]
   if not o then o = { s = 0, n = 0 }; odo[c.id] = o end
   o.s = (o.s or 0) + v
@@ -420,7 +420,7 @@ end
 --- time it was observed (HC-85: o.lt, o.lbt; UTC epoch seconds): "as of" for a value from an earlier login.
 --- Allocation only at a stock's or a member's first observation.
 local function odoObserve(c, v, ...)
-  local odo = ns.odo
+  local odo = ns.totals
   local o = odo[c.id]
   if not o then o = {}; odo[c.id] = o end
   local now = W.now()
@@ -447,7 +447,7 @@ end
 --- (HC-85) When this character last observed a stock (or one member of it): UTC epoch seconds, or nil (never, or
 --- only before this was kept).
 function ns.ObservedAt(counterId, dim, key)
-  local o = ns.odo and ns.odo[counterId]
+  local o = ns.totals and ns.totals[counterId]
   if not o then return nil end
   if dim == nil then return o.lt end
   local m = o.lbt and o.lbt[dim]
@@ -473,7 +473,7 @@ local function liveOk(v)
 end
 
 -- Storage refused a valid value (LibGranaryDB read-only: 2026-11-21 its maintenance failed at load and switched
--- storage off for the session). The live numbers (odometers, windows, boards) keep counting; history isn't saved.
+-- storage off for the session). The live numbers (counter totals, windows, boards) keep counting; history isn't saved.
 -- Counted every time, said once per session.
 local refusedSaid = false
 local function storageRefused(c)
@@ -507,12 +507,12 @@ function HC:Emit(id, v, ...)
 end
 
 --- (HC-88) Add v to a flow counter and mark it estimated (Traveler's distance inside dungeons, from the game's
---- speed): counted as Emit counts it, and the odometer keeps the estimated part beside the sum (o.e), so a window
+--- speed): counted as Emit counts it, and the counter total keeps the estimated part beside the sum (o.e), so a window
 --- knows how much of its value was estimated. Storage periods carry only the counter's own `accuracy`.
 function HC:EmitEstimate(id, v, ...)
   local ok = HC.Emit(self, id, v, ...)
   if ok then
-    local o = ns.odo[id]
+    local o = ns.totals[id]
     if o then o.e = (o.e or 0) + v end
   end
   return ok
