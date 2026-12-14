@@ -233,6 +233,16 @@ describe("marks", function()
     env:fire("ENCOUNTER_START", 1094, "a name", 1, 5)
     env:fire("ENCOUNTER_END", 1094, "a name", 1, 5, 1)
     assert.are.same({ id = 1094, r = "kill" }, last(env).x)
+    -- Zul'Farrak's pyramid (play 2026-12-14): two encounters open at once and end apart; counted, not odd
+    env:fire("ENCOUNTER_START", 598, "one", 1, 5)
+    env:fire("ENCOUNTER_START", 599, "two", 1, 5)
+    env:fire("ENCOUNTER_END", 598, "one", 1, 5, 1)
+    env:fire("ENCOUNTER_END", 599, "two", 1, 5, 1)
+    assert.are.same({ id = 599, r = "kill" }, last(env).x)
+    assert.are.equal(1, S(env).stats.encounters.overlap)
+    for _, C in pairs(S(env).chars) do C.enc = 597 end              -- one saved the old way, before 2026-12-14
+    env:fire("ENCOUNTER_END", 597, "three", 1, 5, 1)
+    for k in pairs(S(env).odd) do assert.is_nil(k:find("encounter", 1, true)) end
     env:fire("ENCOUNTER_END", 1095, "a name", 1, 5, 0)              -- no start
     assert.are.equal(1, S(env).odd["an encounter end without a start"].n)
     env:fire("ENCOUNTER_END", 1095, "a name", 1, 5, env:secretValue())

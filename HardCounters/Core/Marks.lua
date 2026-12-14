@@ -640,19 +640,26 @@ listen("PLAYER_REGEN_ENABLED", function()
   C.fight = nil
   M.Mark("fightend")
 end)
+-- The encounters open now, by id (true: one whose id didn't read). Several can be open at once: Zul'Farrak's
+-- pyramid starts two 0.6 s apart and ends them apart (play 2026-12-14); that is counted, not an oddity.
+local function openEncounters(C)
+  if type(C.enc) ~= "table" then C.enc = C.enc and { [C.enc] = true } or {} end  -- (one number or true before)
+  return C.enc
+end
 listen("ENCOUNTER_START", function(_, id, _, difficulty, size)
-  local C = mine()
+  local open = openEncounters(mine())
   local eid = num(id, "ENCOUNTER_START")
-  if C.enc then odd("an encounter start inside an encounter", C.enc) end
-  C.enc = eid or true
+  if open[eid or true] then odd("an encounter start inside the same encounter", eid)
+  elseif next(open) ~= nil then stat({ "encounters", "overlap" }) end
+  open[eid or true] = true
   M.Mark("boss", { id = eid, d = num(difficulty, "ENCOUNTER_START difficulty"), s = num(size, "ENCOUNTER_START size") })
 end)
 listen("ENCOUNTER_END", function(_, id, _, _, _, success)
-  local C = mine()
+  local open = openEncounters(mine())
   local eid = num(id, "ENCOUNTER_END")
-  if not C.enc then odd("an encounter end without a start", eid)
-  elseif C.enc ~= true and eid ~= C.enc then odd("an encounter end for another encounter", eid) end
-  C.enc = nil
+  if eid ~= nil and open[eid] then open[eid] = nil
+  elseif open[true] then open[true] = nil                     -- started with an id that didn't read
+  else odd("an encounter end without a start", eid) end
   local r
   if W.isSecret(success) then odd("secret: ENCOUNTER_END success")
   elseif success == 1 or success == true then r = "kill"
