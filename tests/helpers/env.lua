@@ -71,7 +71,7 @@ function E.new(opts)
     timers = {}, seq = 0,
     secret = setmetatable({}, { __mode = "k" }),
     afk = false, zone = 1429, guid = opts.guid or "Player-1-00000001",
-    sv = opts.sv or {}, settings = opts.settings, noAbandon = opts.noAbandon,
+    sv = opts.sv or {}, settings = opts.settings, noAbandon = opts.noAbandon, questLogAbandon = opts.questLogAbandon,
     chars = opts.chars, global = opts.global, legacyBoards = opts.legacyBoards,
     errors = {},
   }, E)
@@ -103,12 +103,16 @@ function E:installGlobals()
   }
   _G.HardCountersDB = env.sv.HardCountersDB
   env.hooks = {}
-  _G.hooksecurefunc = function(name, fn)
+  _G.hooksecurefunc = function(a, b, c)
+    local name, fn = a, b
+    if type(a) == "table" then name, fn = (a == _G.C_QuestLog and "C_QuestLog." or "?.") .. b, c end
     env.hooks[name] = env.hooks[name] or {}
     table.insert(env.hooks[name], fn)
   end
-  -- the quest log's Abandon (marks hook it); env.noAbandon: a client without it
-  _G.AbandonQuest = (not env.noAbandon) and function() end or nil
+  -- the quest log's Abandon (marks hook it): the global AbandonQuest(); env.questLogAbandon: only
+  -- C_QuestLog.AbandonQuest(), as on the Forever client; env.noAbandon: a client with neither
+  _G.AbandonQuest = (not env.noAbandon and not env.questLogAbandon) and function() end or nil
+  _G.C_QuestLog = env.questLogAbandon and { AbandonQuest = function() end } or nil
 end
 
 --- Call a hooked global function: runs every post-hook registered with hooksecurefunc.
