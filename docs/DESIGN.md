@@ -2659,9 +2659,9 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
   written sit beside the base (`w.pend`) and come off at the close, so a line changes no other number.
 - **Kinds and tiers:** coarse (kept 10 days): `login`, `logout`, `enter`, `leave` (dungeon doors), `level`,
   `death`, `line`, `boss`, `bossend` (`ENCOUNTER_START`, `ENCOUNTER_END`: kill or wipe), `group` (the group's size
-  changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (the quest log's Abandon: `AbandonQuest` hooked, its
-  `QUEST_REMOVED` within 2 s; removed with neither a turn-in nor Abandon is an oddity, not a line; a client without
-  `AbandonQuest` falls back to "removed with no turn-in"), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
+  changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (the quest log's Abandon: `C_QuestLog.AbandonQuest` and the global `AbandonQuest` hooked where they
+  exist (the Forever client has only the first: play 2026-12-14), its `QUEST_REMOVED` within 2 s; removed with neither
+  a turn-in nor Abandon is an oddity, not a line; a client with neither falls back to "removed with no turn-in"), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
   stop, drop, for the check below). Fine (1 day; the latest fight always): `fight`, `fightend` (combat start and
   end, not each pull). Days (30 days): `day` (the day's end, only while logged in), `week` (the weekly reset).
   Notices (30 days): `build` (a version changed: Hard Counters, Diagnostics, a pack; flagged when a migration or
@@ -2709,7 +2709,8 @@ packs, no tiles visually". A dormant feature is in the build and runs; the playe
   (`sortOrder`: `ns.allReadingOrder`, `ns.readingOrder`, `HC:Readings()`), still readable by id; a tile of one stays
   in the saved boards but takes no row on the HUD, no LDB text and no place in the collection (`BoardModel`
   `offHud`, `CollectionTiles`); a dormant pack leaves the Guide's pack list. A pack's own window asks
-  `HC:IsDormant` (Character Stats leaves the section and its tour step out).
+  `HC:IsDormant` (Character Stats leaves the section and its tour step out). Marks draw no `tracker` notice for a
+  dormant tracker either way (play 2026-12-14: Against a target, off by choice, read on once dormant and left one).
 - **Dormant now:**
   - `quests`: the playtest quest log. No call or button on Problems & Feedback, no "?" on its tab, no `/hc quests`
     (nor its `/hc help` line), no Guide section, no tour step or help line, and the report names no quest even when

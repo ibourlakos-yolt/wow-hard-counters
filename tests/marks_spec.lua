@@ -12,9 +12,10 @@ local function setup(HC)
   HC:RegisterTracker("t:extra", { title = "Extra", counters = {}, default = "off" })
 end
 
-local function start(env, login)
+local function start(env, login, before)
   env:load()
   setup(env.HC)
+  if before then before(env) end
   env:fire("ADDON_LOADED", "HardCounters")
   env.sv.HardCountersDB = _G.HardCountersDB
   env:fire("PLAYER_ENTERING_WORLD", login, not login)
@@ -24,12 +25,12 @@ end
 local function boot(opts) return start(Env.new(opts), true) end
 
 --- Save, then load again on the same data: a /reload, or (login = true) a logout and a login.
-local function again(env, login, offline)
+local function again(env, login, offline, before)
   env:fire("PLAYER_LOGOUT")
   local sv = { HardCountersDB = Env.svCopy(env.sv.HardCountersDB) }
   local r = Env.new({ t = env.t + (offline or 0), guid = env.guid, sv = sv, settings = Env.svCopy(env.ns.settings) })
   r.zone, r.group, r.packAddons = env.zone, env.group, env.packAddons
-  return start(r, login)
+  return start(r, login, before)
 end
 
 local function S(env) return env.sv.HardCountersDB.marks end
@@ -211,6 +212,21 @@ describe("marks", function()
     noErrors(r2)
   end)
 
+  -- play 2026-12-14: Against a target, off by choice, went dormant (so reads on) and left a "tracker on" line
+  it("leave no tracker notice for a dormant tracker, whether the player had it off or on", function()
+    local sleep = function(e) e.ns.DORMANT["t:extra"] = true end
+    local env = boot()                                             -- t:extra off by default
+    local r = again(env, true, 0, sleep)
+    assert.is_true(r.HC:IsTrackerOn("t:extra"))                    -- dormant reads on
+    for _, m in ipairs(lines(r)) do assert.are_not.equal("tracker", m.k) end
+    local on = boot()
+    on.HC:SetTrackerOn("t:extra", true)                            -- the player had it on
+    local r2 = again(on, true, 0, sleep)
+    local ks = kinds(r2)
+    assert.are.same({ "tracker", "logout", "login" }, { ks[#ks - 2], ks[#ks - 1], ks[#ks] })  -- only the switch itself
+    noErrors(r2)
+  end)
+
   it("draw boss, group, quest and dungeon lines, and note what the plan doesn't know", function()
     local env = boot()
     local M = env.ns.Marks
@@ -332,5 +348,19 @@ describe("marks", function()
     old:advance(2)
     assert.are.equal("questdrop", last(old).k)
     noErrors(old)
+
+    -- play 2026-12-14: the Forever client has C_QuestLog.AbandonQuest and no global AbandonQuest
+    local fv = boot({ questLogAbandon = true })
+    assert.is_nil(S(fv).odd["no such function: AbandonQuest"])
+    fv:callHook("C_QuestLog.AbandonQuest")
+    fv:fire("QUEST_REMOVED", 80)
+    assert.are.equal("questdrop", last(fv).k)
+    assert.are.equal(80, last(fv).x)
+    fv:advance(5)
+    fv:fire("QUEST_REMOVED", 81)                                   -- no turn-in, no Abandon
+    fv:advance(2)
+    assert.are.equal(80, last(fv).x)
+    assert.are.equal(1, S(fv).odd["a quest removed with no turn-in or abandon"].n)
+    noErrors(fv)
   end)
 end)

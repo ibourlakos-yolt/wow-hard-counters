@@ -428,10 +428,16 @@ local function versionsNow()
   return v
 end
 
+-- (HC-103) a dormant tracker reads as on whatever the player chose: not a choice, so no notice either way
+local function dormantTracker(id)
+  local t = ns.trackers and ns.trackers[id]
+  return ns.IsDormant(id) or (type(t) == "table" and ns.IsDormant(t.pack))
+end
+
 local function trackersOn()
   local on = {}
   for _, id in ipairs(ns.trackerOrder or {}) do
-    if HC:IsTrackerOn(id) then on[id] = true end
+    if not dormantTracker(id) and HC:IsTrackerOn(id) then on[id] = true end
   end
   return on
 end
@@ -454,6 +460,7 @@ local function trackerNotices(C)
   local seen = tab(C, "seen")
   local now = trackersOn()
   if type(seen.tr) ~= "table" then seen.tr = now; return end
+  for id in pairs(seen.tr) do if dormantTracker(id) then seen.tr[id] = nil end end  -- seen before it went dormant
   local changes = {}
   for id in pairs(now) do if not seen.tr[id] then changes[#changes + 1] = { id = id, on = true } end end
   for id in pairs(seen.tr) do if not now[id] then changes[#changes + 1] = { id = id, on = false } end end
@@ -688,14 +695,22 @@ listen("QUEST_REMOVED", function(_, id)
   end))
 end)
 
--- The player abandons a quest through AbandonQuest() (the quest log's Abandon, or an addon calling it); its
--- QUEST_REMOVED follows. Hooked once at the first load.
+-- The player abandons a quest through the quest log's Abandon, or an addon calling it; its QUEST_REMOVED follows.
+-- Newer clients have C_QuestLog.AbandonQuest() (the Forever client has no global AbandonQuest: play 2026-12-14),
+-- older ones the global AbandonQuest(): hook whichever exist. Hooked once at the first load.
 local function hookAbandon()
   if state.hookTried then return end
   state.hookTried = true
-  if type(rawget(_G, "AbandonQuest")) ~= "function" then return odd("no such function: AbandonQuest") end
-  local ok, err = pcall(W.hook, "AbandonQuest", function() state.abandoned = W.now() end)
-  if ok then state.hooked = true else noteError("hook AbandonQuest", err) end
+  local mark = function() state.abandoned = W.now() end
+  local ql = rawget(_G, "C_QuestLog")
+  local targets = {}
+  if type(ql) == "table" and type(ql.AbandonQuest) == "function" then targets[#targets + 1] = { ql, "C_QuestLog.AbandonQuest" } end
+  if type(rawget(_G, "AbandonQuest")) == "function" then targets[#targets + 1] = { nil, "AbandonQuest" } end
+  if #targets == 0 then return odd("no such function: AbandonQuest") end
+  for _, tg in ipairs(targets) do
+    local ok, err = pcall(W.hook, tg[1] and "AbandonQuest" or tg[2], mark, tg[1])
+    if ok then state.hooked = true else noteError("hook " .. tg[2], err) end
+  end
 end
 
 callback("HC_ZONE_CHANGED", function(_, z) instanceCheck(z) end)

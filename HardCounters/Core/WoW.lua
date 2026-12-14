@@ -26,8 +26,10 @@ end
 
 function W.playerGUID() return UnitGUID("player") end
 
---- Post-hook a global function (secure hooks only: they never taint the original).
-function W.hook(name, fn) hooksecurefunc(name, fn) end
+--- Post-hook a global function, or a function in a table (secure hooks only: they never taint the original).
+function W.hook(name, fn, tbl)
+  if tbl then hooksecurefunc(tbl, name, fn) else hooksecurefunc(name, fn) end
+end
 
 function W.entityInfo()
   local _, class = UnitClass("player")
