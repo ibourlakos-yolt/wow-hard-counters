@@ -2658,7 +2658,8 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
   watched like a board's (bests, a stock's low and high). Drawing a line flushes nothing: active seconds not yet
   written sit beside the base (`w.pend`) and come off at the close, so a line changes no other number.
 - **Kinds and tiers:** coarse (kept 10 days): `login`, `logout`, `enter`, `leave` (dungeon doors), `level`,
-  `death`, `line`, `boss`, `bossend` (`ENCOUNTER_START`, `ENCOUNTER_END`: kill or wipe), `group` (the group's size
+  `death`, `line`, `boss`, `bossend` (`ENCOUNTER_START`, `ENCOUNTER_END`: kill or wipe; several can be open at once, as in Zul'Farrak's
+  pyramid, play 2026-12-14: `stats.encounters.overlap` counts them), `group` (the group's size
   changed: join, leave, someone came or went), `quest`, `questdone`, `questdrop` (the quest log's Abandon: `C_QuestLog.AbandonQuest` and the global `AbandonQuest` hooked where they
   exist (the Forever client has only the first: play 2026-12-14), its `QUEST_REMOVED` within 2 s; removed with neither
   a turn-in nor Abandon is an oddity, not a line; a client with neither falls back to "removed with no turn-in"), `board` (a board timer's pause, start, stop, reset), `run` (P1 only: a run's start, pause, resume,
