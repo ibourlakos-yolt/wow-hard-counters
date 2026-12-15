@@ -215,17 +215,17 @@ describe("timer and run (HC-91)", function()
     local HC, ns, M = env.HC, env.ns, env.M
     local r = ns.readings["t:sess"]
     assert.is_true(r.scopeSet.timer and r.scopeSet.run and r.scopeSet.session)
-    assert.same({ "run", "session" }, HC:GetReading("t:sess").scopes)   -- what HC:Reading reads: no timer
-    assert.same({ "run", "session" }, HC:GetReading("t:best").scopes)
+    assert.same({ "run", "session", "fight", "pull" }, HC:GetReading("t:sess").scopes)   -- what HC:Reading reads: no timer
+    assert.same({ "run", "session", "fight", "pull" }, HC:GetReading("t:best").scopes)
     assert.is_true((ns.Fits({ reading = r, scope = "run" }, "scope")))
     assert.is_false((ns.Fits({ reading = r, scope = "today" }, "scope")))
     -- recent over every clock kind; refused over a calendar day with the new words
-    for _, s in ipairs({ "timer", "run", "session" }) do
+    for _, s in ipairs({ "timer", "run", "session", "fight", "pull" }) do
       assert.is_true((ns.Fits({ reading = ns.readings["hc:gold"], calc = "recent", scope = s }, "calc")))
     end
     local ok, why, rule = ns.Fits({ reading = ns.readings["hc:gold"], calc = "recent", scope = "today" }, "calc")
     assert.is_false(ok)
-    assert.are.equal("needs the timer, the run or the session", ns.RuleText(rule, {}, why))
+    assert.are.equal("needs the timer, the run, the session or a fight", ns.RuleText(rule, {}, why))
     assert.has_error(function() HC:RegisterReading("t:x", { counter = "t:drop", best = true, scopes = { "run", "today" } }) end)
     -- a new tile on a board on its timer still starts there
     local b = M.Create(nil, { name = "B" })

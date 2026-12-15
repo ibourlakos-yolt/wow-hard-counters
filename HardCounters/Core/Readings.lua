@@ -58,14 +58,16 @@ ns.TREND_BAND = 10
 local RATE_CALC = { perHour = true, recent = true }
 ns.RATE_CALC = RATE_CALC
 --- Scopes that are windows with their own clock: `recent` is kept only there (HC-52; on a calendar period it would
---- equal the session's). HC-91: the board's timer, the open run, the session (HC-92 adds the fight).
-local CLOCK_SCOPES = { timer = true, run = true, session = true }
+--- equal the session's). HC-91: the board's timer, the open run, the session. (HC-101 P2, replacing HC-92's window)
+--- the fight (combat start to end, then the last fight) and the pull (combat start to the next one), read from the
+--- timeline (Marks.lua).
+local CLOCK_SCOPES = { timer = true, run = true, session = true, fight = true, pull = true }
 ns.CLOCK_SCOPES = CLOCK_SCOPES     -- (HC-95: Rules.lua's R2, R5 to R7)
 --- (HC-91) The clock kinds in order: a reading that lists one of them is read over all of them.
-local CLOCK_ORDER = { "timer", "run", "session" }
+local CLOCK_ORDER = { "timer", "run", "session", "fight", "pull" }
 ns.CLOCK_ORDER = CLOCK_ORDER
 
-ns.SCOPE_ORDER = { "timer", "run", "session", "today", "week", "month", "year", "lifetime", "now" }
+ns.SCOPE_ORDER = { "timer", "run", "session", "fight", "pull", "today", "week", "month", "year", "lifetime", "now" }
 local SCOPES = {}
 for i, s in ipairs(ns.SCOPE_ORDER) do SCOPES[s] = i end
 ns.SCOPES = SCOPES
@@ -631,14 +633,20 @@ local function winValue(w, c, counterId, measure)
       return L and L.max and L.max.v or nil
     end
     local m = w.max and w.max[counterId]
-    return type(m) == "table" and m.v or nil
+    local v = type(m) == "table" and m.v or nil
+    -- (HC-101 P2) the fight, the pull: their closed segments' best, and the open segment's
+    local o = ns.Win.OPEN[w]
+    local om = o and o.max and o.max[counterId]
+    if type(om) == "table" and type(om.v) == "number" and (v == nil or om.v > v) then v = om.v end
+    return v
   end
   return ns.Win.Total(w, counterId, measure)
 end
 
 --- (HC-91) The window behind a clock scope: the board's (w, handed over by ns.ReadingOver) for `timer`, the open run
---- for `run`, the session for `session`. nil and a state when there is none: "notimer" (the timer asked with no
---- board's window), "norun" (no run is open).
+--- for `run`, the session for `session`, (HC-101 P2) the fight or the pull from the timeline. nil and a state when
+--- there is none: "notimer" (the timer asked with no board's window), "norun" (no run is open), "nofight" (this
+--- character has had no fight since P2 came).
 local function clockWindow(scope, w)
   if scope == "timer" then
     if w then return w end
@@ -649,6 +657,10 @@ local function clockWindow(scope, w)
     return nil, "norun"
   elseif scope == "session" then
     return ns.Session()
+  elseif scope == "fight" or scope == "pull" then
+    local sw = ns.Marks and ns.Marks.SpanWindow(scope)
+    if sw then return sw end
+    return nil, "nofight"
   end
   return nil
 end
@@ -730,6 +742,8 @@ local function rawMember(counterId, measure, scope, w, dim, key)
       if v == nil and L and L.n >= rl.cap then return nil, "capped" end
       return v or 0
     end
+    -- (HC-101 M6b) the fight, the pull: the timeline keeps every member, a big dimension's too, from the line
+    if win.marks then return ns.Marks.MemberTotal(win, counterId, dim, key) end
     if c.bigDims then ns.WatchMember(counterId, dim, key) end   -- a big dimension counts from the first ask
     local v = ns.Win.MemberTotal(win, counterId, dim, key)
     if v == 0 and overCap(counterId, dim, key) then return nil, "capped" end
@@ -1051,7 +1065,7 @@ local function toTarget(r, c, scope, w, arg, calc, target)
 end
 
 --- value (nil when there's none), settled (false for a young rate), state (nil, or why there's no value:
---- "scope" = not offered, "norun", "notimer" (HC-91: the timer with no board's window),
+--- "scope" = not offered, "norun", "notimer" (HC-91: the timer with no board's window), "nofight" (HC-101: no fight yet),
 --- "needs history", "unknown", "error", "noarg" = a reading with a parameter asked
 --- without an argument, "capped" = the member is past a cap, "inapplicable" = the reading's `applies` says it
 --- isn't used by this character, "calc" = the calc isn't one the reading allows, "coarser" = history is on but the
@@ -1105,7 +1119,12 @@ function readInner(r, scope, w, arg, calc, target)
       return L and L.max and L.max.v or nil, true
     end
     local m = win.max and win.max[r.counter]
-    return type(m) == "table" and m.v or nil, true
+    local v = type(m) == "table" and m.v or nil
+    -- (HC-101 P2) the fight, the pull: the open segment's best too
+    local o = ns.Win.OPEN[win]
+    local om = o and o.max and o.max[r.counter]
+    if type(om) == "table" and type(om.v) == "number" and (v == nil or om.v > v) then v = om.v end
+    return v, true
   end
   local c = ns.counters[r.counter]
   if calc == "change" then

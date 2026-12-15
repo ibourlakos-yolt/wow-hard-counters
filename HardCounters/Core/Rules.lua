@@ -35,7 +35,8 @@ ns.RULES = {
   { id = "R0", binds = { "reading", "scope" }, need = { "reading", "scope" }, why = "scope", state = "scope",
     text = "not for this reading", kind = "real",
     note = "A reading lists the scopes it can be read over (a stock's now, a best's clock). The list names kinds "
-      .. "(HC-91): run or session admits every window with a clock, the board's timer, the run and the session.",
+      .. "(HC-91): run or session admits every window with a clock, the board's timer, the run, the session, the "
+      .. "fight and the pull (HC-101).",
     check = function(q) return q.reading.scopeSet[q.scope] == true end },
   { id = "R1", binds = { "reading", "calc" }, need = { "reading", "calc" }, why = "reading", state = "calc",
     text = "not for this reading", kind = "real",
@@ -43,10 +44,11 @@ ns.RULES = {
       .. "no rate of a level. Change is a level's: a flow's total is already what changed.",
     check = function(q) return ns.CalcAllowed(q.reading, q.calc) end },
   { id = "R2", binds = { "calc", "scope" }, need = { "calc", "scope" }, why = "scope", state = "calc",
-    text = function(_, why) return why == "period" and "needs a period" or "needs the timer, the run or the session" end,
+    text = function(_, why) return why == "period" and "needs a period" or "needs the timer, the run, the session or a fight" end,
     kind = "real",
     note = "Recent, trend and the time to a target at the recent pace decay on active seconds: only a window with "
-      .. "its own clock keeps them (HC-91: the board's timer, the open run, the session alike). A change and a "
+      .. "its own clock keeps them (HC-91: the board's timer, the open run, the session alike; HC-101: the fight and the "
+      .. "pull too). A change and a "
       .. "time to target (HC-96) need a period with a beginning: not now.",
     check = function(q)
       if q.calc == "change" or q.calc == "toTarget" then

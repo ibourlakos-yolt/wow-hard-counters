@@ -186,8 +186,19 @@ describe("marks", function()
     env:advance(40 * 86400)
     local C = env.sv.HardCountersDB.marks.chars[env.guid]
     env.ns.Marks.Prune(C, env.t)
-    for _, m in ipairs(lines(env)) do assert.is_true(env.t - m.t <= 31 * 86400) end
+    -- (P2) the session's login line is pinned while the session lasts; every other line is within its month
+    for _, m in ipairs(lines(env)) do
+      if m.k ~= "login" then assert.is_true(env.t - m.t <= 31 * 86400) end
+    end
     noErrors(env)
+    -- a month-old day line before any live span's first line goes with its segment
+    local old = boot({ t = 1794657600 })
+    old:advance(86400)
+    local OC = old.sv.HardCountersDB.marks.chars[old.guid]
+    table.insert(OC.list, 1, { i = 0, t = old.t - 60 * 86400, k = "day", d = { ["t:gold"] = { sum = 5 } } })
+    old.ns.Marks.Prune(OC, old.t)
+    assert.are_not.equal(0, (lines(old)[1].i))
+    assert.is_true(S(old).stats.dropped >= 1)
   end)
 
   it("note a new build, a pack that comes, and a tracker switched on", function()

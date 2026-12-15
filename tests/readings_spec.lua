@@ -168,7 +168,7 @@ describe("readings", function()
     assert.are.equal(5000, (HC:Reading("t:goldph", "run")))
     assert.are.equal(5000, (HC:RunReading("t:old")))
     assert.are.equal("50s 0c/h", select(2, HC:RunReading("t:old")))
-    assert.same({ "run", "session" }, HC:GetReading("t:old").scopes)   -- (HC-91) kinds
+    assert.same({ "run", "session", "fight", "pull" }, HC:GetReading("t:old").scopes)   -- (HC-91) kinds; (HC-101) the fight, the pull
     assert.are.equal("activeHour", HC:GetReading("t:old").per)
     -- the run list's readings: those with a clock scope (HC-91: kinds, so session-only ones too)
     local ids = {}

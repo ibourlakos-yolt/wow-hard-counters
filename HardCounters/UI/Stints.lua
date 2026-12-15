@@ -255,6 +255,7 @@ local function fromWord(rec)
   if rec.src == "board" then return rec.board or L["A board"] end
   if rec.src == "instance" then return L["Dungeon"] end
   if rec.src == "hand" then return L["By hand"] end
+  if rec.src == "span" then return L["Kept by an addon"] end   -- (HC-101 P2) HC:KeepSpan; its player word waits on M7
   return ""
 end
 

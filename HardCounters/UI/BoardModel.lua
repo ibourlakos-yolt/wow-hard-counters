@@ -491,8 +491,8 @@ function M.BoardOf(tile)
 end
 
 --- The scopes a board can have (HC-55): the tiles' own list, without `now` ("these scopes exist horizontally"). HC-91:
---- the board's timer, then the open run.
-M.BOARD_SCOPES = { "timer", "run", "session", "today", "week", "month", "year", "lifetime" }
+--- the board's timer, then the open run. (HC-101 P2) The fight and the pull after the session.
+M.BOARD_SCOPES = { "timer", "run", "session", "fight", "pull", "today", "week", "month", "year", "lifetime" }
 local BOARD_SCOPE_SET = {}
 for _, s in ipairs(M.BOARD_SCOPES) do BOARD_SCOPE_SET[s] = true end
 
@@ -697,7 +697,8 @@ end
 
 --- The clock a board shows (HC-55): "timer", state, active seconds on its own timer; "run", the open run's state and
 --- active seconds on the run (HC-91; nil while no run is open); "session", the session's state, its active seconds on
---- the session scope (time played since login); nil on a calendar scope (no clock).
+--- the session scope (time played since login); (HC-101 P2) "fight" or "pull", running while it goes on, "stopped"
+--- for the last one; nil on a calendar scope (no clock).
 function M.BoardClock(board)
   local bs = M.BoardScope(board)
   if bs == "timer" then
@@ -713,6 +714,11 @@ function M.BoardClock(board)
   if bs == "session" then
     local s = ns.Session and ns.Session()
     if s then return "session", s.state, Win.Active(s) end
+  end
+  if bs == "fight" or bs == "pull" then
+    -- (HC-101 P2) the fight going on ("running"), or the last one ("stopped"); nil before the first
+    local sw = ns.Marks and ns.Marks.SpanWindow(bs)
+    if sw then return bs, sw.state, Win.Active(sw) end
   end
   return nil
 end
@@ -773,14 +779,16 @@ function M.ControlAll(board, action)
   if not M.OnTimer(board) then return nil end
   local list = M.BoardWindows(board)
   if #list == 0 then return nil end
+  local own = list[1]                -- (HC-101 P2) the character's window: its line says its state and period
+  local was = own.state
   if action == "reset" then
     local saved = M.SaveBoard(board, true, true)
     for _, w in ipairs(list) do w.prev = nil; Win.Restart(w) end
-    if ns.MarkBoard then ns.MarkBoard(board, action) end      -- (HC-101: a line on the timeline; guarded there)
+    if ns.MarkBoard then ns.MarkBoard(board, action, own, was) end      -- (HC-101: a line on the timeline; guarded there)
     return saved
   end
   for _, w in ipairs(list) do M.Control(w, action) end
-  if ns.MarkBoard then ns.MarkBoard(board, action) end
+  if ns.MarkBoard then ns.MarkBoard(board, action, own, was) end
   return nil
 end
 
@@ -2118,8 +2126,8 @@ end
 --- A tile's label: its title, with the scope when it isn't the board's ("Gold/h · session" on a board on its timer;
 --- the board shows its clock or scope once, HC-41, HC-55), ", account" / "· account" for the whole account, and
 --- "(since 14:02)" when its member was counted only from then (M.LateSince).
-local SCOPE_WORD = { timer = "timer", run = "run", session = "session", today = "today", week = "week", month = "month",
-  year = "year", lifetime = "lifetime", now = "now" }
+local SCOPE_WORD = { timer = "timer", run = "run", session = "session", fight = "fight", pull = "pull", today = "today",
+  week = "week", month = "month", year = "year", lifetime = "lifetime", now = "now" }
 M.SCOPE_WORD = SCOPE_WORD
 function M.TileLabel(tile, board)
   if tile.kind ~= "reading" then return tile.text or "" end
@@ -2257,6 +2265,14 @@ function M.Explain(tile, board, out)
     local s = ns.Session and ns.Session()
     active = s and Win.Active(s) or nil
     add(L["Period"], s and format(L["this session: since %s, active %s"], clockAt(s.start), U.duration(active or 0)) or L["this session"])
+  elseif tile.scope == "fight" or tile.scope == "pull" then
+    -- (HC-101 P2) from the timeline: the fight going on or the last one; the pull, from a fight's start to the next
+    local sw = ns.Marks and ns.Marks.SpanWindow(tile.scope)
+    active = sw and Win.Active(sw) or nil
+    local what = tile.scope == "fight" and (sw and sw.state == "running" and L["this fight"] or L["the last fight"])
+      or (sw and sw.state == "running" and L["this pull"] or L["the last pull"])
+    add(L["Period"], sw and format(L["%s: since %s, active %s"], what, clockAt(sw.start), U.duration(active or 0))
+      or L["no fight yet"])
   elseif tile.scope == "now" then
     add(L["Period"], L["now: the latest value"])
   else

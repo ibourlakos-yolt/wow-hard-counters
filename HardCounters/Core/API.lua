@@ -28,6 +28,8 @@ local FEATURES = {
   paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
   toTarget = true,                -- (HC-96) the calcs "toTarget" and "toTargetRecent", a reading's "toward", ReadingOver's target
   scopeKinds = true,              -- (HC-91) the scope "timer"; "run" the open run on tiles too; scopes name kinds
+  marks = true,                   -- (HC-101 P2) HC:Marks, HC:Span, HC:KeepSpan, the callback HC_MARK
+  fightScope = true,              -- (HC-101 P2) the scopes "fight" and "pull", read from the timeline
   hist = false, autoRuns = false, journal = false,
 }
 

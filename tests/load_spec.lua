@@ -999,7 +999,7 @@ describe("load smoke test", function()
       B.BoardMenu(f, b)
       local items = B.ScopeItems(b)
       assert.are.equal(#M.BOARD_SCOPES, #items)
-      assert.is_true(items[4].disabled)                               -- today: no history yet
+      assert.is_true(items[6].disabled)                               -- today: no history yet (after the fight, the pull)
       items[3].func()                                                 -- session
       assert.are.equal("session", M.BoardScope(b))
       local head = f.rowFrames[1]
@@ -1015,7 +1015,16 @@ describe("load smoke test", function()
       b.mini = false
       HC:SetTrackerHistory("hc:xpph", "daily")
       HC:SetTrackerHistory("hc:goldph", "daily")
-      B.ScopeItems(b)[4].func()                                       -- today
+      B.ScopeItems(b)[4].func()                                       -- (HC-101 P2) the fight: none yet
+      assert.are.equal("Leveling \194\183 no fight yet", f.rowFrames[1].name:GetText())
+      ctx.env:fire("PLAYER_REGEN_DISABLED")
+      B.Refresh(b.id, true)
+      assert.are.equal("Leveling \194\183 fight", f.rowFrames[1].name:GetText())
+      ctx.env:fire("PLAYER_REGEN_ENABLED")
+      B.Refresh(b.id, true)
+      assert.are.equal("Leveling \194\183 last fight", f.rowFrames[1].name:GetText())
+      assert.is_false(f.rowFrames[1].pause:IsShown())
+      B.ScopeItems(b)[6].func()                                       -- today
       head = f.rowFrames[1]
       assert.are.equal("Leveling \194\183 today", head.name:GetText())
       assert.are.equal("", head.clock:GetText())

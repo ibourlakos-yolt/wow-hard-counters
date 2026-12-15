@@ -488,6 +488,8 @@ local function afterWrite(c, v, ctx, ...)
   odoAdd(c, v, ...)
   if c.rate then c.rate:Add(v) end
   if c.runLive and ns.runEmitHook then ns.runEmitHook(c, v, ctx, ...) end
+  -- (HC-101 M6b) the timeline's open segment keeps every member of a big dimension written in it (Marks.lua)
+  if c.bigDims and ns.marksItemHook then ns.marksItemHook(c, v, ...) end
 end
 
 local HUGE = math.huge

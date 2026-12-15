@@ -239,6 +239,43 @@ function ns.SaveWindowRecord(snap, label, from)
   return id
 end
 
+--- (HC-101 P2) Keep a span of the timeline (Marks.lua M.Span's table) as a record, beside the runs: its sum, its
+--- bests, and for a counter with run tallies (runLive.member: Farmer's items) its members as a run would list them
+--- (segments keep every member, M6b). rec.span names its two lines. Returns the record id.
+function ns.SaveSpanRecord(span, label)
+  if not (ns.ready and type(span) == "table") then return nil end
+  local R = store()
+  local id = R.nextId
+  R.nextId = id + 1
+  local info = W.entityInfo()
+  local totals = type(span.totals) == "table" and span.totals or {}
+  local stop = span.stop or W.now()
+  local rec = {
+    id = id, label = cleanLabel(label), char = ns.guid, charName = info.name, src = "span",
+    start = span.start or stop, stop = stop, pausedSeconds = span.paused or 0,
+    activeSeconds = span.activeSeconds or 0, deltas = trimmedDeltas(totals, TOP_KEEP), live = {},
+    span = { from = span.from, to = span.to },
+  }
+  rec.elapsed = math.max(0, rec.stop - rec.start - rec.pausedSeconds)
+  for cid, b in pairs(type(span.best) == "table" and span.best or {}) do rec.live[cid] = { max = U.copy(b) } end
+  for cid, x in pairs(totals) do
+    local c = ns.counters[cid]
+    local rl = c and c.runLive
+    local m = rl and rl.member and x.by and x.by[rl.member]
+    if m and next(m) ~= nil then
+      local L = rec.live[cid] or {}
+      L.m = trimTop(m, rl.cap or 500)
+      local n = 0
+      for _ in pairs(L.m) do n = n + 1 end
+      L.n = n
+      rec.live[cid] = L
+    end
+  end
+  rec.mainZone = mainZone(rec.deltas) or (type(ns.currentZone) == "number" and ns.currentZone or nil)
+  keep(R, rec)
+  return id
+end
+
 --- Start a run. Returns the run id, or nil and a reason (a run is already open; storage not ready; read-only).
 function HC:StartRun(label)
   if not ns.ready then return fail("storage not ready") end
