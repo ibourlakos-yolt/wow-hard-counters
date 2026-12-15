@@ -5,8 +5,9 @@
 # The token comes from $env:CF_API_TOKEN (a GitHub Actions secret the maintainer makes on CurseForge; never in a
 # file or a log). The project ID is "## X-Curse-Project-ID" and the game version comes from "## Interface" in
 # HardCounters.toc: 16001 -> "1.60.1", which must exist on CurseForge as a WoW Forever version, or nothing is sent.
-# The release type follows the version: -alphaN Alpha, -betaN and -rcN Beta, none Release. Alpha and beta builds say
-# "(experimental)" in the display name.
+# The release type follows the version: -alphaN Alpha, -betaN and -rcN Beta, none Release. The display name is
+# "Hard Counters <version>" on every channel (2026-12-15, the user: alphas carry the work in progress, betas are
+# release candidates; "(experimental)" is no longer added).
 # Calls as in the BigWigs packager: GET /api/game/wow/versions, POST /api/projects/<id>/upload-file (multipart:
 # "metadata" JSON and "file"), header x-api-token.
 param(
@@ -32,7 +33,6 @@ $gameVersion = '{0}.{1}.{2}' -f [math]::Floor($interface / 10000), [math]::Floor
 if (-not $Check -and $Version -notmatch '^\d+\.\d+\.\d+(-(alpha|beta|rc)\d+)?$') { throw "Not a releasable version: '$Version'" }
 $releaseType = switch -Regex ($Version) { '-alpha\d+$' { 'alpha' } '-(beta|rc)\d+$' { 'beta' } default { 'release' } }
 $displayName = "Hard Counters $Version"
-if ($Version -match '-(alpha|beta)\d+$') { $displayName += ' (experimental)' }
 
 if ($Check) { "Project $project, game version $gameVersion (Interface $interface)" }
 else { "Project $project, $releaseType, game version $gameVersion (Interface $interface), display name '$displayName'" }
