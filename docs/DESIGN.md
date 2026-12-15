@@ -2608,8 +2608,8 @@ scopes named windows where they meant kinds.
 ### 21.2 A reading's scopes are kinds (S2)
 
 - `run`, `session` or `timer` in a reading's `scopes` admits **every window of ours with a clock**: the board's timer,
-  the open run and the session (`ns.CLOCK_ORDER`; HC-92's fight joins them). The registered list is expanded, so the
-  tile menus, the rules and the Explorer's periods see all three. `HC:GetReading(id).scopes` lists what `HC:Reading`
+  the open run and the session (`ns.CLOCK_ORDER`), and since HC-101's P2 the fight and the pull (§22.2; they replaced
+  HC-92). The registered list is expanded, so the tile menus, the rules and the Explorer's periods see them all. `HC:GetReading(id).scopes` lists what `HC:Reading`
   reads (no `timer`); `HC:Reading(id)` with no scope reads the first of those (`r.readScope`: the run, as before).
 - **Every such window keeps the same things:** the base with small dimensions' members (all three did), the recent
   state (all three did), the **best single value per counter** (the session now too: `w.max`, kept by the emit path
@@ -2637,9 +2637,9 @@ scopes named windows where they meant kinds.
 - **Tests:** `tests/scopes_spec.lua` (the update from a v8 store, copies from an older store, pack presets, a board on
   the run, `HC:Reading`'s `run` and `timer`, kinds, the session's best and late mark); boards, calc, load, measures,
   params, readings, rules, trend and windows specs follow the new names.
-- **Not built:** the fight scope (HC-92, with Abilities); a pack preset naming the open run.
+- **Not built:** a pack preset naming the open run. (The fight scope, HC-92, came with HC-101's P2: §22.2.)
 
-## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow)
+## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow; P2 2026-12-15)
 
 The plan (in the notes: pre-plan of 2026-12-13, decisions M1 to M7) replaces runs and stints with a timeline per
 character. Lines are drawn on it for the player (login, a dungeon's door, a boss, a fight, a group, a quest, a level,
@@ -2692,8 +2692,62 @@ shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
 - **Tests:** `tests/marks_spec.lua` (lines and context, exact active seconds, `/reload` against logout and login,
   the check with pauses, a mismatch logged, retention, day lines, notices, boss, group, quest and dungeon lines,
   oddities, an error caught, an event the client lacks); `load_spec` (the new Diagnostics events).
-- **Not built:** reading spans (P2), the pickers and options (P3), the context snapshot's use, pinned board lines
-  (P2: boards don't count from lines yet), hand-drawn lines (`/hc line`, P3), item-complete segments (M6b open).
+- **Not built in P1:** reading spans, pinned lines, item-complete segments (all P2: §22.2); the pickers and options
+  (P3), the context snapshot's use, hand-drawn lines (`/hc line`, P3).
+
+### 22.2 As built (P2 "ask", 2026-12-15): spans can be asked for; fight and pull read them
+
+**Order:** the user moved P2 ahead of the ontology's steps 5 to 7 on 2026-12-15 (reversing "ontology first" of
+12-13). **What P2 is not:** live tiles on the timer, the run and the session keep their own windows over the counter
+totals (decided 2026-12-13: "segments only for the past"), so the pre-plan's "the old windows are dropped" does not
+happen; the windows are checked against their spans instead. Runs keep their own totals too: the run check has not
+run in play yet (P1 unproven), and P4 retires them only after it has.
+
+- **Line ids:** every line has `i` (per character, from `C.seq`, never reused); P1 lines are numbered once at the first
+  load (`marks.v = 2`). `HC_MARK` fires with the kind and the id.
+- **Item-complete segments (M6b):** a big dimension's members never sat in a window's base, so the open segment tallies
+  them as they are written (`ns.marksItemHook` from the registry's write path: `w.it`, `w.itn`). A segment keeps up to
+  `M.SEG_ITEMS` (200) members per dimension; past that the rest go to `"other"` and `odd["a segment past its item cap"]`.
+  Small dimensions came from the window already. So a span's totals hold every member it touched.
+- **Spans (`M.Span`, `HC:Span`):** between two line ids, from a line to now, or a scope: the session (from its login
+  line), the run (from its start line, its paused stretches left out: `stateFilter` walks its `run` lines), a board's
+  timer (from the `board` line that began its period, `x.r`, with its pauses left out), the fight, the pull. Another
+  character's: past spans only. A span reports the notices it crosses (`build`, `pack`, `tracker`, `counters`) and
+  the lines inside. It adds segments up: not for every frame (live tiles don't call it).
+- **The fight and the pull (HC-92 folded in):** a window in `C.sp` that starts at a `fight` line: the fight stops at
+  `fightend` and then reads the last fight; the pull runs to the next `fight` line, so the loot after combat is in it.
+  It holds the segments closed since its line (fed at each line) and carries on in the open segment through
+  `Win.OPEN` (a weak table, never saved, made again at each load): `Win.Total`, `Win.Deltas` and `Win.MemberTotal` add
+  the open window's numbers, `Readings` merges its best. A real login stops both at the last session's last line; a
+  `/reload` hands the logout line's segment back, as for the open segment. Scopes `fight` and `pull` in
+  `CLOCK_SCOPES`, `BOARD_SCOPES`, the tile and board menus (the only new UI); state `"nofight"` (the text "-"); the
+  board header says "fight", "last fight", "pull", "last pull" or "no fight yet", without a pause.
+- **Pins:** the lines a live span reads from are pinned (the session's login, the open dungeon's door, the open run's
+  lines, the fight's and pull's, a board period's lines on this character), and every segment after the earliest of
+  them is folded, never dropped, so a day line or notice older than 30 days inside a live span still sums. A kept
+  span's two lines (a run record's `rec.span`, a kept span's) are pinned while the record is kept.
+- **Records:** a run's record names its span, `rec.span = { from, to, paused }` (forward only: records saved before
+  this build have no lines). `HC:KeepSpan(from, to, label)` keeps a span as a record (`src = "span"`, deltas, bests in
+  `live`, the members of `runLive.member` counters), listed on the Runs tab like a board's saved run.
+- **Checks, beside the run check:** the session's window against its span at every logout (a `/reload`'s too):
+  `marks.checks.session`; a board timer's window against its period at each logout and at its pause or stop:
+  `marks.checks.board`. Each `{ ok, bad, skip = { [why] = n }, last, time = the largest gap in active seconds, ms =
+  the slowest check }`. Active seconds may differ by the login lines' own segments (HC-56: a window started at login
+  counts the end of the loading screen or not); that much passes and the gap is kept to learn from. A session not
+  started at its login line (more than 5 s apart) and a board period older than this build are skipped, by reason.
+- **Collisions with the ontology's steps 5 to 7, kept small:** HC-94's display contract: the fight's header words are
+  drawn in today's `UI/Boards.lua` path, no contract; HC-35's trackers on demand: nothing built (a tracker switched
+  by demand would draw `tracker` notices as now); HC-84's `who`: R6 already refuses clock scopes for a named
+  character, fight and pull included; `HC:Span`'s `character` reads another character's past spans only.
+- `HC:Supports("marks")`, `"fightScope"`. API: docs/API.md §5.2.
+- **Tests:** `tests/spans_spec.lua` (line ids; the fight and the pull read, live and after; a `/reload` in a fight and
+  a login stopping it; item-complete segments and the cap; `HC:Marks` and `HC:Span`, another character's; a run's
+  span, `rec.span` and its pins; `HC:KeepSpan`; the session check, a tampered segment caught; a board's check with its
+  pins; a board following the fight); `marks_spec` (old day lines folded inside a live span); boards, load,
+  readings, rules, scopes specs and Farmer's follow the new scopes.
+- **Not built:** the Runs tab's From/To, a kept span's player word (M7) and the options (P3); tiles reading spans for
+  the timer, the run and the session (not planned: decided 12-13); dropping runs' own totals (P4, after the run check
+  passes in play).
 
 ## 23. Dormant features (HC-103; built 2026-12-13 for the quest log and Against a target)
 

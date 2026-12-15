@@ -32,6 +32,9 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
   the timer is only called by its own name inside now, so "run" can mean the run.
 - **Best drop follows a board on the session.** Farmer's Best drop (and any best single value) now has the
   session and the run as well as the board's timer: a board on the session keeps it.
+- **A board or a tile can follow the fight.** Scope now has **fight**: the fight going on, and after it the last
+  fight ("Gold looted, this fight"; Best drop of the last fight). And **pull**: from a fight's start to the next
+  fight, so the loot you pick up after the fight is in it. Before your first fight it says "no fight yet".
 - **Updating:** a `/reload` is enough for this part. Your boards, tiles and your own presets are moved to the new
   name once, at the first use of each character.
 
@@ -50,8 +53,8 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 - **Recent and Trend for one zone and for a filter.** "Gold looted in Elwynn, recent" counts only your time in
   Elwynn; a set such as "On foot" adds up each kind's pace. Not yet for a set of zones.
 - **A bar can show Recent**, like the gauge.
-- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the timer, the run or
-  the session", "not for another character", "kept by week") instead of missing.
+- **A tile's menus say why.** A choice a tile can't take is greyed with the reason ("needs the timer, the run,
+  the session or a fight", "not for another character", "kept by week") instead of missing.
 - **"~" means estimated.** A number that is partly an estimate gets "~" before it, and Alt+click says how much.
   First case: Traveler's distance and time inside dungeons, where the game gives no position.
 - **"as of 2 h ago".** A level read at an earlier login, not yet seen in this one, says when it was read.
@@ -63,12 +66,18 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 ### Behind the scenes
 - **A timeline of your play, not shown yet.** Hard Counters starts keeping lines on one timeline per character:
   logins, a dungeon's door, a boss, the start and end of a fight, a group, a quest, a level, the day's end, an
-  update. Between two lines it keeps only what changed. Nothing reads it yet: it is checked against your runs, so
-  a later version can let you look at any stretch of play after the fact, without starting a run first. It takes
+  update. Between two lines it keeps only what changed, every item included. Fight and pull read it; everything
+  else still counts as before, and is checked against it (your runs, your session, your boards' timers), so a
+  later version can let you look at any stretch of play after the fact, without starting a run first. It takes
   some room in your saved file (fights are kept a day, the rest 10 to 30 days). `/hc report` says how it went.
 - **Update note:** this version adds a file too. Quit the game fully and start it again.
 
 ### For pack authors
+- HC-101 P2 (docs/API.md §5.2, DESIGN §22.2): `HC:Marks(opts)` lists a character's lines; `HC:Span(from, to, opts)`
+  sums any span between two lines, or a scope (`"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with a board);
+  `HC:KeepSpan(from, to, label)` keeps one as a record (`src = "span"`). Run records carry `span = { from, to }`. New
+  scopes `fight` and `pull` (a reading naming `run`, `session` or `timer` takes them), state `"nofight"`, callback
+  `HC_MARK`. `HC:Supports("marks")`, `"fightScope"`.
 - HC-103: `HC:IsDormant(id)` says whether a pack, tracker or feature is in this build but switched off (it
   collects, shows nowhere). A dormant tracker is left out of `HC:Trackers()`, its readings out of `HC:Readings()`.
 - CS-15: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member

@@ -98,7 +98,7 @@ local ARROW = { up = "Interface\\Buttons\\Arrow-Up-Up", down = "Interface\\Butto
 
 local function valueText(textValue, st)
   if st == "needs history" then return "needs history" end
-  if st == "norun" then return "-" end
+  if st == "norun" or st == "nofight" then return "-" end
   return textValue or "-"
 end
 
@@ -110,6 +110,9 @@ local SCOPE_MENU_TIP = {
   -- (HC-91) the character's open run
   run = "The open run: a dungeon's, which starts by itself, or one started with /hc run start. Each run as it goes.",
   session = "Since you logged in on this character.",
+  -- (HC-101 P2) from the timeline: nothing to start
+  fight = "The fight going on; after it, the last fight.",
+  pull = "From a fight's start to the next fight: the loot after it too.",
 }
 
 --- Is this board in edit mode? (Every board, or this one on its own.)
@@ -151,6 +154,14 @@ end
 -- (0.4.0) the same controls from the Hard Counters window: the Boards tab's panels and the Explorer
 Boards.Control, Boards.ToggleTimer, Boards.SaveBoard = controlAll, toggleAll, saveBoard
 
+--- (HC-101 P2) "fight" while one goes on, "last fight" after it; the same for the pull; "no fight yet" before the
+--- first.
+function Boards.FightWord(kind, st)
+  if not st then return L["no fight yet"] end
+  if kind == "pull" then return st == "running" and L["pull"] or L["last pull"] end
+  return st == "running" and L["fight"] or L["last fight"]
+end
+
 --- (HC-91) The open run's name for a board on the run: its label (a dungeon's own), else "run"; "no run open" when
 --- there is none.
 function Boards.RunWord()
@@ -170,8 +181,10 @@ function Boards.ClockText(board)
     if kind == "run" then word = Boards.RunWord() .. " " .. word end
     return word .. " " .. U.duration(active or 0), st
   end
+  if kind == "fight" or kind == "pull" then return Boards.FightWord(kind, st) .. " " .. U.duration(active or 0), st end
   local bs = M.BoardScope(board)
   if bs == "run" then return Boards.RunWord(), nil end
+  if bs == "fight" or bs == "pull" then return Boards.FightWord(bs, nil), nil end
   return bs and bs ~= "timer" and L[bs] or "", nil
 end
 
@@ -788,6 +801,10 @@ local function drawRow(w, board)
     elseif bs == "run" then
       w.name:SetText(board.name .. " \194\183 " .. Boards.RunWord())
       w.clock:SetText(kind and U.duration(active) or "")
+    elseif bs == "fight" or bs == "pull" then
+      -- (HC-101 P2) "Board · fight 0:32" while it goes on, "· last fight" after it
+      w.name:SetText(board.name .. " \194\183 " .. Boards.FightWord(bs, kind and st or nil))
+      w.clock:SetText(kind and U.duration(active) or "")
     elseif bs ~= "timer" then
       w.name:SetText(board.name .. " \194\183 " .. L[M.SCOPE_WORD[bs] or bs])
       w.clock:SetText(kind and U.duration(active) or "")
@@ -914,10 +931,12 @@ local function stripText(board)
   end
   if kind == "timer" then
     parts[#parts + 1] = st == "running" and U.duration(active) or L[st]
-  elseif kind == "session" or kind == "run" then
+  elseif kind == "session" or kind == "run" or kind == "fight" or kind == "pull" then
     parts[#parts + 1] = U.duration(active)
   elseif bs == "run" then
     parts[#parts + 1] = L["no run open"]
+  elseif bs == "fight" or bs == "pull" then
+    parts[#parts + 1] = L["no fight yet"]
   elseif bs ~= "timer" then
     parts[#parts + 1] = L[M.SCOPE_WORD[bs] or bs]
   end
@@ -2054,7 +2073,7 @@ function Boards.TileSettingsItems(tile, board, anchor)
       if c.board and c.scope ~= "timer" then word = word .. "  (" .. L["the board's"] .. ")" end
       local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
         func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok,
-        tip = c.scope == "run" and L[SCOPE_MENU_TIP.run] or nil }
+        tip = (c.scope == "run" or c.scope == "fight" or c.scope == "pull") and L[SCOPE_MENU_TIP[c.scope]] or nil }
       if c.kept then
         -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
         item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "

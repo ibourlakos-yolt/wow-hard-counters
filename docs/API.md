@@ -131,6 +131,32 @@ Between runs such a tile has no value, state `"norun"`. A board's own window is 
 timer", DESIGN §16.8; `run` until HC-91): only a tile reads it, through its board. `HC:Reading(id, "timer")` has no
 board's window, so it has no value, state `"notimer"`.
 
+## 5.2 Lines and spans (HC-101, DESIGN §22; `HC:Supports("marks")`, `"fightScope"`)
+
+Each character has one **timeline** of lines, drawn for the player: a login and logout, a dungeon's door, a boss,
+a fight's start and end, a group change, a quest, a level, a death, the day's end, a build or tracker change. Between
+two lines sits a segment: what the counter totals gained in it. A **span** is any stretch between two lines, or from
+a line to now; its totals are the sum of its segments. Lines are kept by kind (fights a day, most lines 10 days, the
+day lines and notices 30 days; P3 gives the options); a line a live or kept span starts or ends at is kept as long.
+
+| Call | Notes |
+|---|---|
+| `HC:Marks(opts)` → list | Newest first. `opts = { kind = "fight" \| { fight = true, ... }, since = epoch, character = "current" \| key, limit }`. Each `{ id, t, kind, active, zone, level, gold, group, info }`: `id` names the line for `HC:Span` (per character, never reused), `active` is the character's active seconds then, `info` what the kind says (a copy). |
+| `HC:Span(from[, to[, opts]])` → span \| nil, why | `from`: a line id, or a scope: `"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with `opts.board` (a board window's id). `to`: a line id, or nil / `"now"`. `opts.character`: another character's lines (between two of its lines, or from one to its last line; no scope). Returns `{ character, from, to, start, stop, activeSeconds, totals, best, notes, lines, paused }`: `totals` shaped like `HC:GetRun`'s (with every member of a big dimension, past 200 a segment in `"other"`), `best` the best single value per counter, `notes` the notices it crosses (`{ t, kind, info }`: "Farmer was off from 14:10"), `lines` how many it holds. A run's and a board timer's span leave out their paused stretches. Why: `"unknown line"`, `"ends before it starts"`, `"no run open"`, `"started before its lines"` (a run or board timer older than this build), `"no fight yet"`, `"no login line"`, `"not for another character"`, `"not ready"`. Not for every frame: it adds segments up. |
+| `HC:KeepSpan(from[, to[, label]])` → record id \| nil, why | Keeps a span as a record in `HC:Runs()` (`src = "span"`, `span = { from, to }`, with `deltas` and `live` like a board's saved run). `to` nil or `"now"` draws a line now to end it. |
+
+A run's record now names its span too: `rec.span = { from, to, paused }` (the line ids of its start and its stop;
+`paused` when it was paused in between). Records saved before this build have none, and their own totals stay what the
+Runs tab reads: the timeline is checked against them (`/hc report`'s marks checks) before anything reads it instead.
+
+**The fight and the pull** are scopes like the session (`HC:Reading(id, "fight")`, a tile's or a board's Scope): the
+**fight** runs from a combat start to its end and then reads the last fight; the **pull** runs from a combat start to
+the next one, so it holds the loot taken after the fight. Before the first fight of a session the state is
+`"nofight"`. A reading whose `scopes` names `run`, `session` or `timer` takes them too (DESIGN §21.2), and so does a
+`best` reading. They read the timeline (closed segments plus the open one), so they cost nothing between fights.
+
+The callback `HC_MARK` (kind, line id) fires for each line drawn.
+
 ## 4.1 Trackers and history (HC-19)
 
 A **tracker** is what the player switches on: a named feature that needs some counters. Nothing counts, listens or
@@ -312,6 +338,7 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 |---|---|---|
 | `run` | the open run: a window over the counter totals | no |
 | `session` | the session window over the counter totals: a `/reload` carries on, a new login starts over (`login` before HC-49) | no |
+| `fight`, `pull` | the timeline (§5.2): the fight from a combat start to its end, then the last fight; the pull from a combat start to the next one (HC-101) | no |
 | `today`, `week`, `month`, `year`, `lifetime` | the open bucket of that grain in storage | that grain |
 | `now` | a stock's last value, from its counter total: known from the first load after a login, before it is observed again | no |
 
@@ -320,7 +347,7 @@ table if you call it every frame); the form before HC-51, `HC:Reading(id, scope,
 never a table). `arg`: the member of a reading with `param`; `who = "account"`: every character of the account, for
 the storage periods and `now` (DESIGN §16.5); `calc`: `"total"`, `"change"`, `"perHour"`, `"recent"`, `"trend"`, `"toTarget"` or `"toTargetRecent"`, nil for the reading's default; `target` (HC-96): a number in the reading's units, the target `toTarget` counts down to
 (the text ends in "/h" for `perHour` and `recent`, except on a `compute` reading). `state` is nil, or why there's no value: `"scope"` (not offered), `"calc"` (a calc
-the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"` (no run open), `"notimer"` (HC-91: `timer` with no board's window), `"needs history"`
+the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"` (no run open), `"notimer"` (HC-91: `timer` with no board's window), `"nofight"` (HC-101: `fight` or `pull` before the first fight of the session), `"needs history"`
 (the counter keeps no such grain, or for a member: no aggregation set holds that dimension), `"unknown"`, `"error"`
 (a compute failed; counted as `readingErrors`), `"noarg"` (a reading with `param` asked without `arg`), `"capped"`
 (the member is past a cap and was counted under "other"; the text is "over the limit", never 0),
@@ -370,6 +397,7 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 | `HC_RUN_SPLIT` | runId, split number |
 | `HC_RUN_RECORD` | counterId, value (a new best for the open run) |
 | `HC_ZONE_CHANGED` | zone key |
+| `HC_MARK` | kind, line id (a line drawn on the timeline, §5.2) |
 | `HC_FEASIBILITY_CHANGED` | id, status, note |
 
 ## 7. Helpers

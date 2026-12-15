@@ -629,7 +629,8 @@ describe("the board's timer", function()
     assert.are.equal(700, (M.TileValue(b.tiles[1], b)))
     assert.are.equal("scope", select(4, HC:Reading("hc:gold", "login")))   -- the old word is gone
     assert.are.equal("session", M.DefaultScope(nil, "nope:missing"))
-    assert.are.same({ "run", "session", "today", "week", "month", "year", "lifetime" }, HC:GetReading("hc:gold").scopes)
+    assert.are.same({ "run", "session", "fight", "pull", "today", "week", "month", "year", "lifetime" },
+      HC:GetReading("hc:gold").scopes)
     assert.is_nil(HC:GetCounter("hc:money.in").runTracked)
   end)
 
@@ -737,7 +738,8 @@ describe("the board's timer", function()
     assert.is_nil(rested.follow)
     local choices = {}
     for _, c in ipairs(M.ScopeChoices(gold, b)) do choices[#choices + 1] = c.scope .. (c.board and "*" or "") end
-    assert.same({ "run", "session*", "today", "week", "month", "year", "lifetime" }, choices)   -- no timer off the timer; the open run (HC-91)
+    -- no timer off the timer; the open run (HC-91); the fight, the pull (HC-101)
+    assert.same({ "run", "session*", "fight", "pull", "today", "week", "month", "year", "lifetime" }, choices)
     assert.are.equal("timer", M.ScopeChoices(gold)[1].scope)                              -- (no board: as before)
     M.SetScope(gold, "week", b)
     assert.is_nil(gold.follow)

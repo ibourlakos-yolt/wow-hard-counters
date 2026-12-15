@@ -20,6 +20,11 @@
 --               keeps its best in its tallies, run.live, and every member of a tallied dimension from its start)
 --   w.watch     big-dimension members its tiles show, { [counterId] = { [dim] = { [member] = true } } }: kept on
 --               every character before the window takes a base there
+--   w.pend      (HC-101) active seconds not yet written when the base was taken: they come off the window's time (a
+--               line on the timeline takes a base without flushing, Marks.lua)
+-- (HC-101 P2) A span read from the timeline (the fight, the pull: Marks.lua) has no base: its acc holds the segments
+-- closed since its line, and Win.OPEN[w] (not saved) names the open segment it carries on in. Every number of such a
+-- window is its acc plus the open segment's.
 -- A value over a window is acc + (counter total now - base). Any number of windows can be open at once: the run, the
 -- login session ("session" scope) and, from HC-41, one per board (HC-30 had one per tile). Pausing banks the
 -- difference and drops the base; resuming takes a new one. Offline nothing changes, so a window left counting at
@@ -33,6 +38,10 @@ local pairs, ipairs, type = pairs, ipairs, type
 
 local Win = {}
 ns.Win = Win
+--- (HC-101 P2) window -> the open segment a span carries on in (Marks.lua). Weak and never saved: the link is made
+--- again at each load, so the saved file holds no second copy of the open segment.
+local OPEN = setmetatable({}, { __mode = "k" })
+Win.OPEN = OPEN
 
 local function TIME() return ns.TIME_ID end
 
@@ -376,7 +385,27 @@ end
 --- One number of a window, without allocating. measure: "sum" (default) or "count"; for stocks "start", "stop" or
 --- "last" (= stop); "est" (HC-88): how much of the sum was estimated. Flows are 0 when nothing was counted; a stock
 --- nobody has observed is nil.
+local total
 function Win.Total(w, id, measure)
+  local v = total(w, id, measure)
+  local o = OPEN[w]
+  if not o then return v end
+  -- a span from the timeline: its closed segments, then the open one
+  local x = total(o, id, measure)
+  if measure == nil or measure == "sum" or measure == "count" or measure == "est" then return v + x end
+  if measure == "start" then
+    if v ~= nil then return v end
+    return x
+  end
+  if measure == "stop" or measure == "last" then
+    if x ~= nil then return x end
+    return v
+  end
+  if measure == "min" or measure == "max" then return further(v, x, measure == "min") end
+  return v
+end
+
+function total(w, id, measure)
   local a = w.acc[id]
   local live = w.base ~= nil and w.baseChar == ns.guid
   if measure == "est" then
@@ -399,7 +428,7 @@ function Win.Total(w, id, measure)
         local b = w.base[id]
         if key == "sum" then v = v + o.s - (b and b.s or 0) else v = v + (o.n or 0) - (b and b.n or 0) end
       end
-      if key == "sum" and id == TIME() and ns.PendingActive then v = v + ns.PendingActive() end
+      if key == "sum" and id == TIME() and ns.PendingActive then v = v + ns.PendingActive() - (w.pend or 0) end
     end
     return v
   elseif measure == "start" then
@@ -443,6 +472,8 @@ function Win.MemberTotal(w, id, dim, member)
       v = v + om[member] - (bm and bm[member] or 0)
     end
   end
+  local o = OPEN[w]
+  if o then v = v + Win.MemberTotal(o, id, dim, member) end
   return v
 end
 
@@ -458,9 +489,11 @@ function Win.Deltas(w, withBy)
     if w.baseChar == ns.guid and ns.PendingActive and wanted(w, TIME()) then
       local y = d[TIME()]
       if not y then y = {}; d[TIME()] = y end
-      y.sum = (y.sum or 0) + ns.PendingActive()
+      y.sum = (y.sum or 0) + ns.PendingActive() - (w.pend or 0)
     end
   end
+  local o = OPEN[w]
+  if o then addInto(d, Win.Deltas(o, withBy)) end
   return d
 end
 

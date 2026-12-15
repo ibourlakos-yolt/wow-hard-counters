@@ -215,7 +215,8 @@ describe("Farmer on Hard Counters", function()
     assert.are.equal(25, (env.HC:Reading("hcfarm:repwith", "session", 576)))
     assert.are.equal(0, (env.HC:Reading("hcfarm:repwith", "session", 59)))
     assert.are.equal("Timbermaw Hold rep", env.ns.ReadingTitle(env.ns.readings["hcfarm:repwith"], 576))
-    assert.are.same({ "run", "session", "today", "week", "month", "year", "lifetime" }, env.HC:GetReading("hcfarm:repwith").scopes)
+    assert.are.same({ "run", "session", "fight", "pull", "today", "week", "month", "year", "lifetime" },
+      env.HC:GetReading("hcfarm:repwith").scopes)
     -- (2026-11-24) folded into Reputation gained: the faction is the tile's choice, none for every faction
     assert.are.equal(25, (env.HC:Reading("hcfarm:rep", "session")))
     assert.are.equal(25, (env.HC:Reading("hcfarm:rep", "session", 576)))
