@@ -1416,7 +1416,7 @@ function HC:Span(from, to, opts)
   return s, why
 end
 
---- Keep a span as a record (the Runs tab lists it; P3 gives it its player word, M7). from: a line id; to: a line id,
+--- Keep a span as a record (the Runs tab lists it; players call it a bookmark, M7). from: a line id; to: a line id,
 --- or nil / "now" (a line is drawn now to end it). Returns the record id, or nil and why. The two lines stay while
 --- the record is kept.
 function HC:KeepSpan(from, to, label)

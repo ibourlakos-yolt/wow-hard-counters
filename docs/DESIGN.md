@@ -2638,6 +2638,8 @@ scopes named windows where they meant kinds.
   the run, `HC:Reading`'s `run` and `timer`, kinds, the session's best and late mark); boards, calc, load, measures,
   params, readings, rules, trend and windows specs follow the new names.
 - **Not built:** a pack preset naming the open run. (The fight scope, HC-92, came with HC-101's P2: §22.2.)
+- **Confirmed (HC-99):** the choices made while building §18 to §21 without asking (listed in each step's HANDOFF
+  State entry) were accepted by the user as a batch on 2026-12-15, to be fine-tuned as play shows.
 
 ## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow; P2 2026-12-15)
 
@@ -2645,7 +2647,7 @@ The plan (in the notes: pre-plan of 2026-12-13, decisions M1 to M7) replaces run
 character. Lines are drawn on it for the player (login, a dungeon's door, a boss, a fight, a group, a quest, a level,
 a death, the day's end) and by the player (P3). Between two lines in a row sits a **segment**: what the counter
 totals (§16.2) gained in it. Any **span** between two lines is the sum of its segments, so a span can be looked at,
-compared and kept after the fact. Words for players (user, 2026-12-13): **span**; a kept span's name is open (M7).
+compared and kept after the fact. Words for players (user, 2026-12-13): **span**; a kept span is a **bookmark** (M7, 2026-12-15).
 Three layers: what is stored (this section, P1), what can be asked (P2: scopes and the API read spans), what is
 shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
 
@@ -2728,7 +2730,8 @@ run in play yet (P1 unproven), and P4 retires them only after it has.
   span's two lines (a run record's `rec.span`, a kept span's) are pinned while the record is kept.
 - **Records:** a run's record names its span, `rec.span = { from, to, paused }` (forward only: records saved before
   this build have no lines). `HC:KeepSpan(from, to, label)` keeps a span as a record (`src = "span"`, deltas, bests in
-  `live`, the members of `runLive.member` counters), listed on the Runs tab like a board's saved run.
+  `live`, the members of `runLive.member` counters), listed on the Runs tab like a board's saved run; its From
+  reads "Bookmark", the player word for a kept span (M7). P3 shows every kept record as a bookmark.
 - **Checks, beside the run check:** the session's window against its span at every logout (a `/reload`'s too):
   `marks.checks.session`; a board timer's window against its period at each logout and at its pause or stop:
   `marks.checks.board`. Each `{ ok, bad, skip = { [why] = n }, last, time = the largest gap in active seconds, ms =
@@ -2745,7 +2748,7 @@ run in play yet (P1 unproven), and P4 retires them only after it has.
   span, `rec.span` and its pins; `HC:KeepSpan`; the session check, a tampered segment caught; a board's check with its
   pins; a board following the fight); `marks_spec` (old day lines folded inside a live span); boards, load,
   readings, rules, scopes specs and Farmer's follow the new scopes.
-- **Not built:** the Runs tab's From/To, a kept span's player word (M7) and the options (P3); tiles reading spans for
+- **Not built:** the Runs tab's From/To, records shown as bookmarks and the options (P3); tiles reading spans for
   the timer, the run and the session (not planned: decided 12-13); dropping runs' own totals (P4, after the run check
   passes in play).
 

@@ -75,7 +75,7 @@ so at the top. Developer notes (pack API changes) are at the end of an entry.
 ### For pack authors
 - HC-101 P2 (docs/API.md §5.2, DESIGN §22.2): `HC:Marks(opts)` lists a character's lines; `HC:Span(from, to, opts)`
   sums any span between two lines, or a scope (`"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with a board);
-  `HC:KeepSpan(from, to, label)` keeps one as a record (`src = "span"`). Run records carry `span = { from, to }`. New
+  `HC:KeepSpan(from, to, label)` keeps one as a record (`src = "span"`; players call it a bookmark). Run records carry `span = { from, to }`. New
   scopes `fight` and `pull` (a reading naming `run`, `session` or `timer` takes them), state `"nofight"`, callback
   `HC_MARK`. `HC:Supports("marks")`, `"fightScope"`.
 - HC-103: `HC:IsDormant(id)` says whether a pack, tracker or feature is in this build but switched off (it
