@@ -6,8 +6,8 @@ are there when you want them and never in the way when you don't.
 
 For **World of Warcraft: Forever** (Interface 16001).
 
-> **Experimental (beta).** An early build for friends and curious players. Things will change, and a new beta may
-> reset saved data (its changelog says so when one does). Please report what breaks (see
+> **Experimental (beta).** An early build for friends and curious players. Things will change. A beta keeps your
+> saved data; an alpha may reset it (its changelog says so when one does). Please report what breaks (see
 > [Problems and feedback](#problems-and-feedback)).
 
 ## What you get

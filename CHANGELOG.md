@@ -1,7 +1,7 @@
 # Changelog
 
-What changed for players, newest first. Alpha and beta versions may reset saved data; when one does, its entry says
-so at the top. Developer notes (pack API changes) are at the end of an entry.
+What changed for players, newest first. A beta keeps your saved data; an alpha may reset it, and when one does, its
+entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
 ## Next
 
