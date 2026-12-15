@@ -149,21 +149,14 @@ local function buildCounter(def)
     icon = def.icon, capture = U.copy(def.capture), accuracy = def.accuracy or "exact",
     feasibility = U.copy(def.feasibility) or { status = "unverified" }, formatter = def.formatter,
     dims = dims, dimIndex = dimIndex, measures = measures,
-    runBreakdowns = {}, runLive = nil,
+    -- (HC-101 P4) windows keep its best single value; a pack still declaring runLive = { max = true } (before 0.6)
+    -- gets the same. runBreakdowns and runLive.member are ignored: bookmarks keep every breakdown, the timeline items
+    best = (def.best or (type(def.runLive) == "table" and def.runLive.max)) and true or nil,
     sdef = sdef, owner = def.owner,
     -- (HC-85) a per-character fact (a ready time, an expiry): a stock whose counter total keeps it with the time it was
     -- observed; storage keeps no history of it unless the pack names its own grains
     fact = def.fact and true or nil, ownGrains = def.grains ~= nil or nil,
   }
-  for _, dim in ipairs(def.runBreakdowns or {}) do
-    if not dimIndex[dim] then misuse(4, "RegisterCounter('%s'): runBreakdowns names unknown dimension '%s'", def.id, tostring(dim)) end
-    local stored = false
-    for _, set in ipairs(def.aggregations or {}) do
-      if #set == 1 and set[1] == dim then stored = true end
-    end
-    if not stored then misuse(4, "RegisterCounter('%s'): runBreakdowns '%s' needs the aggregation set { \"%s\" }", def.id, dim, dim) end
-    c.runBreakdowns[#c.runBreakdowns + 1] = dim
-  end
   -- The counter total keeps a total per member (DESIGN §16.2, §16.4): of every small dimension (cap up to
   -- ODO_MEMBER_CAP), every member; of a big one (items), only the members a tile watches (ns.WatchMember).
   local small, big = {}, {}
@@ -195,12 +188,6 @@ local function buildCounter(def)
   if not hasTotal then sets[#sets + 1] = { dims = {}, has = {}, implied = true } end
   c.sets = sets
   if def.aggregations then sdef.aggregations = plain end
-  if def.runLive then
-    local rl = def.runLive
-    local idx = rl.member and dimIndex[rl.member]
-    if rl.member and not idx then misuse(4, "RegisterCounter('%s'): runLive.member names unknown dimension '%s'", def.id, tostring(rl.member)) end
-    c.runLive = { member = rl.member, memberIdx = idx, cap = rl.cap or 500, max = rl.max and true or false }
-  end
   return c
 end
 
@@ -287,8 +274,8 @@ end
 --- retention, context, budget, onIncompatible) plus Hard Counters fields:
 ---   title, category, icon, formatter, capture = { mode = ... }, accuracy ("exact"|"estimate"|"baseline"),
 ---   feasibility = { status = "feasible"|"degraded"|"infeasible"|"unverified", note, ref },
----   runBreakdowns = { dim, ... } (snapshotted per run; keep them small),
----   runLive = { member = dim, cap = 500, max = true } (tallied live during a run; e.g. Farmer's items),
+---   best = true (HC-101 P4: every window with a clock and the timeline keep its best single value, for a `best` reading
+---     and a bookmark; runLive = { max = true } before, still read as this; runBreakdowns is ignored since 0.6),
 ---   liveRate (bool: keep a 10-minute in-memory rate window for HardCounters:Live).
 ---   fact (bool, stocks: a per-character fact such as a ready time or an expiry, HC-85: kept with the time it was
 ---     observed, HardCounters:ObservedAt; no storage history unless the def names its own grains).
@@ -487,7 +474,7 @@ local function afterWrite(c, v, ctx, ...)
   ns.dirty = true                -- displays redraw on the next frame (HC-33)
   odoAdd(c, v, ...)
   if c.rate then c.rate:Add(v) end
-  if c.runLive and ns.runEmitHook then ns.runEmitHook(c, v, ctx, ...) end
+  if c.best and ns.bestEmitHook then ns.bestEmitHook(c, v, ctx) end
   -- (HC-101 M6b) the timeline's open segment keeps every member of a big dimension written in it (Marks.lua)
   if c.bigDims and ns.marksItemHook then ns.marksItemHook(c, v, ...) end
 end

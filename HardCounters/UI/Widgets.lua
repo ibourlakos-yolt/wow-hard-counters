@@ -385,8 +385,8 @@ function W.VScroll(parent, onScroll)
   return s
 end
 
---- Value of a run reading for a saved run record (same rules as HardCounters:RunReading for the open run).
---- calc: nil for the reading's default (DESIGN §16.9).
+--- Value of a reading for a bookmark (Core/Bookmarks.lua; the Timeline tab's pick too): its deltas, active seconds and
+--- best single values. calc: nil for the reading's default (DESIGN §16.9).
 function W.RecordReading(r, rec, calc)
   local v
   calc = calc or ns.DefaultCalc(r)
@@ -423,7 +423,7 @@ function W.HeadlineId()
   return ns.readingOrder[1]
 end
 
---- r, g, b for a run reading's value: white, or grey while a rate hasn't settled (HC:RunReading's third value).
+--- r, g, b for a reading's value: white, or grey while a rate hasn't settled (HC:Reading's third value).
 function W.ReadingColor(settled)
   if settled == false then return 0.5, 0.5, 0.5 end
   return 1, 1, 1

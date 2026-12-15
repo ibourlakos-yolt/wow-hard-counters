@@ -1,4 +1,4 @@
--- HC-25: a zone key is a number from HC:ZoneKey() through storage, views, runs, records and context; text zone keys
+-- HC-25: a zone key is a number from HC:ZoneKey() through storage, views, bookmarks and context; text zone keys
 -- saved before HC-25 are purged once at load (counters dropped, run records rewritten).
 local Env = require("env")
 
@@ -10,7 +10,7 @@ local function setup(env, opts)
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count", "max" },
     dimensions = { { name = "source", cap = 8 }, { name = "zone", cap = 64 } },
     aggregations = { {}, { "source" }, { "zone" } }, context = { max = { "zone" } },
-    runTracked = true, runBreakdowns = { "source", "zone" } })
+    runTracked = true })
   HC:RegisterCounter({ id = "t:clean", version = 1, measures = { "sum" },
     dimensions = { { name = "zone", cap = 64 } }, aggregations = { {}, { "zone" } } })
   local ids = { TIME, "t:gold", "t:clean" }
@@ -46,24 +46,20 @@ local function lifetime(env, id, groupBy)
 end
 
 describe("zone keys are numbers end to end (HC-25)", function()
-  it("from HC:ZoneKey() through views, per active hour, runs, records and context", function()
+  it("from HC:ZoneKey() through views, per active hour, the dungeon run's bookmark and context", function()
     local env = boot(Env.new())
     local HC = env.HC
-    env.zone = 100036                               -- inside The Deadmines (100000 + instance ID 36)
-    env:fire("ZONE_CHANGED_NEW_AREA")
+    env:enterDungeon(100036)                        -- inside The Deadmines (100000 + instance ID 36)
     assert.are.equal(100036, HC:ZoneKey())
     local seen, owner = nil, {}
     HC.RegisterCallback(owner, "HC_NEW_RECORD", function(_, id, _, _, ctx) if id == "t:gold" then seen = ctx end end)
-    local runId = assert(HC:StartRun("DM"))
     HC:Emit("t:gold", 40, "loot", HC:ZoneKey())
     env:advance(1)
     HC:Emit("t:gold", 500, "loot", HC:ZoneKey())   -- a new record: HC_NEW_RECORD with the zone in its context
     env:advance(599)
-    env.zone = 1436
-    env:fire("ZONE_CHANGED_NEW_AREA")
+    env:leaveDungeon(1436)                          -- the leave line keeps the visit as a bookmark
     HC:Emit("t:gold", 100, "loot", HC:ZoneKey())
     env:advance(60)
-    HC:StopRun()
 
     local rows = assert(lifetime(env, "t:gold", "zone"))
     for _, r in ipairs(rows) do assert.are.equal("number", type(r.member), "view member " .. r.label) end
@@ -73,7 +69,8 @@ describe("zone keys are numbers end to end (HC-25)", function()
     assert.are.equal(3240, byZone[100036])          -- 540 in 10 minutes
     assert.are.equal(6000, byZone[1436])            -- 100 in 1 minute
 
-    local rec = HC:GetRunRecord(runId)
+    local rec = assert(HC:Bookmarks()[1])
+    assert.are.equal("instance", rec.src)
     assert.are.equal(100036, rec.mainZone)
     for k in pairs(rec.deltas[TIME].by.zone) do assert.are.equal("number", type(k)) end
     for k in pairs(rec.deltas["t:gold"].by.zone) do assert.are.equal("number", type(k)) end
@@ -90,7 +87,7 @@ describe("purging text zone keys saved before HC-25", function()
     local HC = env.HC
     env.zone = "The Deadmines"                      -- what W.zone() returned in instances before HC-13
     env:fire("ZONE_CHANGED_NEW_AREA")
-    local id = assert(HC:StartRun("old"))
+    local start = env.t
     HC:Emit("t:gold", 70, "loot", HC:ZoneKey())
     HC:Emit("t:old", 5, HC:ZoneKey())
     HC:Emit("t:clean", 9, 1429)                     -- only numbers: kept
@@ -98,20 +95,29 @@ describe("purging text zone keys saved before HC-25", function()
     env.zone = 1436
     env:fire("ZONE_CHANGED_NEW_AREA")
     env:advance(120)
-    HC:StopRun()
     env.zone = "Shadowfang Keep"
     env:fire("ZONE_CHANGED_NEW_AREA")
-    local open = assert(HC:StartRun("still open"))
     env:advance(60)
     env.zone = 1421
     env:fire("ZONE_CHANGED_NEW_AREA")
     env:advance(30)
-    return env, id, open
+    -- the runs such a build saved (runs are bookmarks since HC-101 P4): a record and a run still open, with text keys
+    env.sv.HardCountersDB.runs = { nextId = 3, list = { {
+      id = 1, label = "old", char = env.guid, src = "hand", start = start, stop = start + 420, elapsed = 420,
+      pausedSeconds = 0, activeSeconds = 420, mainZone = "The Deadmines", live = {},
+      deltas = {
+        [TIME] = { sum = 420, count = 2, by = { zone = { ["The Deadmines"] = 300, [1436] = 120 } } },
+        ["t:gold"] = { sum = 70, count = 1, by = { source = { loot = 70 }, zone = { ["The Deadmines"] = 70 } } } },
+    } }, open = {                                   -- (the single open run of builds before HC-30)
+      id = 2, label = "still open", char = env.guid, state = "running", start = start + 420, lastSeen = env.t,
+      pausedSeconds = 0, live = {},
+      acc = { [TIME] = { sum = 90, count = 2, by = { zone = { ["Shadowfang Keep"] = 60, [1421] = 30 } } } },
+    } }
+    return env
   end
 
-  it("drops counters with text zone members, keeps the rest, rewrites run records, once", function()
-    local env, id, open = oldData()
-    env.sv.HardCountersDB.runs.list[1].mainZone = "The Deadmines" -- what builds before HC-25 saved
+  it("drops counters with text zone members, keeps the rest, rewrites run records into bookmarks, once", function()
+    local env = oldData()
     local r = reload(env, { preHC25 = true })        -- the update: t:old is no longer registered
     local HC, db = r.HC, r.ns.db
 
@@ -122,25 +128,18 @@ describe("purging text zone keys saved before HC-25", function()
     end
     assert.are.equal(9, assert(lifetime(r, "t:clean")).total)
 
-    local rec = HC:GetRunRecord(id)
+    local rec = assert(HC:GetBookmark(1))
     assert.are.equal(1436, rec.mainZone)            -- recomputed from what is left
     assert.are.same({ [1436] = 120 }, rec.deltas[TIME].by.zone)
     assert.are.same({}, rec.deltas["t:gold"].by.zone)
     assert.are.equal(70, rec.deltas["t:gold"].sum)  -- totals are kept: only zone keys go
-    local run = assert(HC:GetRun({ breakdowns = true }))
-    assert.are.equal(open, run.id)
-    local zones = run.totals[TIME] and run.totals[TIME].by and run.totals[TIME].by.zone
-    assert.truthy(zones and zones[1421], "the open run still has its numeric zone")
-    for k in pairs(zones) do assert.are.equal("number", type(k)) end
-    -- the drop happened mid-run: the run keeps its 90 active seconds and counts on from there, never backwards
-    assert.are.equal(90, run.activeSeconds)
-    r:advance(60)
-    local after = assert(HC:GetRun({ breakdowns = true }))
-    assert.are.equal(150, after.activeSeconds)
-    for _, v in pairs(after.totals[TIME].by.zone) do assert.is_true(v > 0) end
-    local stopped = HC:GetRunRecord(HC:StopRun())    -- stop closes the segment against storage: exact, not negative
-    assert.are.equal(150, stopped.activeSeconds)
-    assert.are.same({ [1421] = 90 }, stopped.deltas[TIME].by.zone)  -- 30 + 60; the 60 in "Shadowfang Keep" lost its key
+    -- the run still open was closed into a bookmark with its numeric zone only, its active seconds kept
+    local open = assert(HC:GetBookmark(2))
+    assert.are.equal("still open", open.label)
+    assert.are.equal(90, open.activeSeconds)
+    assert.are.same({ [1421] = 30 }, open.deltas[TIME].by.zone)  -- the 60 in "Shadowfang Keep" lost its key
+    assert.are.equal(1421, open.mainZone)
+    assert.is_nil(r.sv.HardCountersDB.runs)
     assert.is_true(r.sv.HardCountersDB.migrations.hc25)
 
     -- numbers written after the purge survive later loads: it runs once

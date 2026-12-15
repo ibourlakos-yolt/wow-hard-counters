@@ -12,6 +12,19 @@ local function counting(extra)
   return def
 end
 
+--- (HC-101 P4) Walk into a dungeon under the fake client (it answers as The Deadmines), run fn, walk out: the dungeon
+--- run, what a run was. The client's answers are put back even when fn fails.
+local function inDungeon(ctx, fn)
+  local saved = { IsInInstance = rawget(_G, "IsInInstance"), GetInstanceInfo = rawget(_G, "GetInstanceInfo") }
+  rawset(_G, "IsInInstance", function() return true, "party" end)
+  rawset(_G, "GetInstanceInfo", function() return "Deadmines", "party", 1, "", 5, 0, false, 36 end)
+  ctx.env:fire("ZONE_CHANGED_NEW_AREA")
+  local ok, err = pcall(fn)
+  for k, v in pairs(saved) do rawset(_G, k, v) end
+  ctx.env:fire("ZONE_CHANGED_NEW_AREA")
+  if not ok then error(err, 0) end
+end
+
 local function inList(list, name)
   for _, v in ipairs(list) do if v == name then return true end end
   return false
@@ -81,7 +94,8 @@ describe("windows", function()
     UI.with(function(ctx)
       local HC, Win = ctx.HC, ctx.hc.Windows
       for id, c in pairs(ctx.hc.settings.windows) do assert.is_nil(c.docked, id) end   -- the old choice is dropped
-      for _, id in ipairs({ "explorer", "stints", "hcdiag:console" }) do        -- (0.4.0: trackers is in the Explorer)
+      assert.are.equal("timeline", ctx.hc.settings.windows._main.selected)   -- (HC-101 P4: the Runs tab's place)
+      for _, id in ipairs({ "explorer", "timeline", "hcdiag:console" }) do      -- (0.4.0: trackers is in the Explorer)
         assert.is_true(Win.IsDocked(id), id)
         HC:ShowWindow(id, true)
         assert.is_true(HC:IsWindowShown(id), id)
@@ -142,7 +156,7 @@ describe("windows", function()
       assert.is_false(inList(_G.UISpecialFrames, "HardCountersTestHud"))
       HC:ShowWindow("t:s", true)
       assert.is_false(inList(_G.UISpecialFrames, "HardCountersMain"))
-      HC:ToggleRunList()                                 -- another tab: Escape closes the frame again
+      HC:ToggleTimeline()                                -- another tab: Escape closes the frame again
       assert.is_true(inList(_G.UISpecialFrames, "HardCountersMain"))
     end)
   end)
@@ -295,7 +309,7 @@ describe("windows", function()
       local HC, Win = ctx.HC, ctx.hc.Windows
       assert.is_nil(ctx.hc.settings.windows._main.width)          -- a dragged size from before is dropped
       assert.is_nil(ctx.hc.settings.windows._main.height)
-      HC:ShowWindow("stints", true)
+      HC:ShowWindow("timeline", true)
       local main = Win.Host("_main")
       assert.is_nil(main.grip)
       assert.are.same({ 820, 660 }, { main:GetWidth(), main:GetHeight() })
@@ -304,7 +318,7 @@ describe("windows", function()
       if ctx.charstats then                                         -- the 640 was chosen so every stat row fits (660 since 0.5.0)
         HC:ShowWindow("hcstats:window", true)
         assert.is_false(main.scrollBar:IsShown(), "Character Stats fits without scrolling")
-        HC:ShowWindow("stints", true)
+        HC:ShowWindow("timeline", true)
       end
       HC:RegisterWindow("t:wide", counting({ width = 1000, height = 100, minWidth = 900, minHeight = 50 }))
       HC:RegisterWindow("t:tall", counting({ minWidth = 300, minHeight = 700 }))
@@ -313,7 +327,7 @@ describe("windows", function()
       assert.are.equal(900 + main.padW, w)                          -- the widest minimum: width never scrolls
       assert.are.equal(660, h)                                      -- the height stays the design height
       assert.are.same({ w, h, w, h }, main._bounds)                 -- min == max: the client can't size it either
-      for _, id in ipairs({ "t:tall", "trackers", "stints", "hcdiag:console", "t:wide" }) do
+      for _, id in ipairs({ "t:tall", "trackers", "timeline", "hcdiag:console", "t:wide" }) do
         HC:ShowWindow(id, true)
         assert.are.same({ w, h }, { main:GetWidth(), main:GetHeight() }, id)
       end
@@ -329,7 +343,7 @@ describe("windows", function()
       assert.are.equal(40, main.scroll._vscroll)
       main.scroll:GetScript("OnMouseWheel")(main.scroll, -100)
       assert.are.equal(700 - bodyH, main.scrollOff)                -- never past the end
-      HC:ShowWindow("stints", true)
+      HC:ShowWindow("timeline", true)
       assert.are.equal(0, main.scrollOff)
       assert.is_false(main.scrollBar:IsShown())
       assert.are.equal(bodyH, main.canvas:GetHeight())
@@ -363,7 +377,7 @@ describe("windows", function()
         for _, t in ipairs(main.sideTabs) do if t:IsShown() then out[#out + 1] = t.hcId end end
         return out
       end
-      assert.are.same({ "boards", "explorer", "packs", "stints", "guide" }, sideIds())   -- (0.4.0)
+      assert.are.same({ "boards", "explorer", "packs", "timeline", "guide" }, sideIds())   -- (0.4.0)
       local bottom = bottomTitles()
       assert.are.equal("Overview", bottom[1])                       -- (0.4.0) Hard Counters' summary first
       assert.are.equal("Options", bottom[#bottom - 2])              -- then Options,
@@ -375,7 +389,7 @@ describe("windows", function()
       -- a window of ours sorts by its tabOrder down the side; a pack's window joins the bottom row before Diagnostics
       Win.Register("t:ours", counting({ title = "Ours", tabOrder = 2.7, icon = "Interface\\Icons\\INV_Misc_Map_01" }))
       HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400 }))
-      assert.are.same({ "boards", "explorer", "t:ours", "packs", "stints", "guide" }, sideIds())
+      assert.are.same({ "boards", "explorer", "t:ours", "packs", "timeline", "guide" }, sideIds())
       bottom = bottomTitles()
       assert.are.equal("Diagnostics", bottom[#bottom])
       assert.are.equal("Options", bottom[#bottom - 2])
@@ -504,9 +518,10 @@ describe("boards on screen", function()
       pocket.strip:GetScript("OnEnter")(pocket.strip)  -- the mini board's flyout
       assert.are.equal("LOW", pocket.fly:GetFrameStrata())
       assert.is_true(pocket.fly:GetFrameLevel() > pocket:GetFrameLevel())
-      HC:StartRun("first")                             -- a run brings no board with it any more (HC-30)
-      assert.are.equal(1, #list)
-      HC:StopRun()
+      inDungeon(ctx, function()                        -- a run brings no board with it any more (HC-30)
+        assert.is_true(HC:IsInRun())
+        assert.are.equal(1, #list)
+      end)
       _G.SlashCmdList.HARDCOUNTERS("panel full")
       assert.are.equal(2, #list)
       local board = list[2]
@@ -1347,7 +1362,7 @@ describe("the Boards tab and the New board dialog", function()
       -- a rule names itself
       pocket.show.runOnly = true
       ns.RefreshExplorer()
-      assert.truthy(rowFor("^Pocket").cells[2]:GetText():find("only during runs", 1, true))
+      assert.truthy(rowFor("^Pocket").cells[2]:GetText():find("only during dungeon runs", 1, true))
       -- select it: + Tile, the clock, the On HUD switch, Edit on screen; the rest under More...
       row = rowFor("^Pocket")
       row:GetScript("OnClick")(row, "LeftButton")

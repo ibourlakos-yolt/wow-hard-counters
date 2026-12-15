@@ -66,7 +66,7 @@ describe("boards", function()
     assert.same({ "hc:gold@timer:perHour:number:large", "hc:xpgained@timer:perHour:number:half",
       "hc:net@timer:perHour:number:half" }, ids(list[1]))
     assert.is_true(M.UsesTimer(list[1]))
-    env.HC:StartRun("manual")                         -- a run no longer brings a board with it (HC-30)
+    env:enterDungeon()                                -- a run no longer brings a board with it (HC-30)
     assert.are.equal(1, #list)
     local run = M.Create("run")
     assert.are.equal("Farming", run.name)             -- (2026-11-25: it was "Run", the word for a saved stretch)
@@ -126,8 +126,8 @@ describe("boards", function()
     local rows, h = M.Layout(b)
     local kinds = {}
     for _, r in ipairs(rows) do kinds[#kinds + 1] = r.kind .. #r.tiles end
-    -- the control row first (no tile: drawn by itself), then XP/h+Net, Gold+time to level
-    assert.same({ "run0", "hero1", "grid2", "grid2", "splits1" }, kinds)
+    -- the control row first (no tile: drawn by itself), then XP/h+Net, Gold+time to level (HC-101 P4: no splits row)
+    assert.same({ "run0", "hero1", "grid2", "grid2" }, kinds)
     -- (0.5.0) a header row starts 2 under the top (6 before), and Big is as tall as what it draws
     local sum = M.PAD_HEAD + M.PAD
     for _, r in ipairs(rows) do sum = sum + r.h end
@@ -272,17 +272,18 @@ describe("boards", function()
   it("compare the hero with this zone's past runs, from three runs on", function()
     local env = boot()
     local M, HC = env.M, env.HC
-    for i = 1, 3 do
-      HC:StartRun("R" .. i)
-      HC:Emit("hc:money.in", i * 1000, "none", 1429)
+    for i = 1, 3 do                                   -- (HC-101 P4) three dungeon runs, each kept as a bookmark
+      env:enterDungeon(100036)
+      HC:Emit("hc:money.in", i * 1000, "none", 100036)
       env:advance(3600)
-      HC:StopRun()
-      if i == 2 then assert.is_nil(M.ZoneAverage("hc:goldph", 1429)) end
+      env:leaveDungeon()
+      if i == 2 then assert.is_nil(M.ZoneAverage("hc:goldph", 100036)) end
     end
-    local avg, n = M.ZoneAverage("hc:goldph", 1429)
+    assert.are.equal(3, #HC:Bookmarks({ src = "instance" }))
+    local avg, n = M.ZoneAverage("hc:goldph", 100036)
     assert.are.equal(3, n)
     assert.are.equal(2000, avg)
-    assert.is_nil(M.ZoneAverage("hc:goldph", 1411))
+    assert.is_nil(M.ZoneAverage("hc:goldph", 1429))
     local text, pct = M.CompareText(2360, avg)
     assert.are.equal(18, math.floor(pct + 0.5))
     assert.truthy(text:find("%+18%%"))
@@ -351,7 +352,8 @@ describe("the board's timer", function()
     local st, active = M.BoardState(b)
     assert.are.equal("running", st)
     assert.are.equal(180, active)
-    assert.is_nil(HC:GetRun())                        -- no run was ever started
+    assert.is_false(HC:IsInRun())                     -- no dungeon run, and nothing kept
+    assert.are.equal(0, #HC:Bookmarks())
     -- one window for the board, watching every counter with its members
     local w = M.TileWindow(gold, b)
     assert.are.equal(w, M.TileWindow(rate, b))
@@ -391,10 +393,10 @@ describe("the board's timer", function()
     assert.are.equal(0, (M.TileValue(a, b)))
     assert.are.equal("running", (M.BoardState(b)))
     assert.are.equal(118, (M.TileValue(other)))
-    assert.are.equal(0, #HC:Runs())
+    assert.are.equal(0, #HC:Bookmarks())
   end)
 
-  it("save as run: one record of every counter for the board, also for the period a stop ended; never by itself", function()
+  it("bookmark this: one record of every counter for the board, also for the period a stop ended; never by itself", function()
     local env = boot()
     local M, HC = env.M, env.HC
     local b = M.Create(nil, { name = "Farm" })
@@ -410,11 +412,12 @@ describe("the board's timer", function()
     assert.are.equal("now", M.BoardSavable(b))
     M.ControlAll(b, "stop")
     M.ControlAll(b, "start")                          -- a new period: the one that ended can still be saved
-    assert.are.equal(0, #HC:Runs())
+    assert.are.equal(0, #HC:Bookmarks())
     assert.are.equal("prev", M.BoardSavable(b))
     local id = M.SaveBoard(b)
-    local rec = HC:GetRunRecord(id)
+    local rec = HC:GetBookmark(id)
     assert.are.equal("Farm", rec.label)
+    assert.are.equal("board", rec.src)
     assert.is_nil(rec.partial)
     assert.are.equal(1000, rec.deltas["hc:money.in"].sum)
     assert.are.equal(70, rec.deltas["hc:xp"].sum)
@@ -428,9 +431,9 @@ describe("the board's timer", function()
     HC:Emit("hc:money.in", 300, "none", 1429)
     env:advance(400)
     local id2 = M.ControlAll(b, "reset")
-    assert.are.equal(2, #HC:Runs())
-    assert.are.equal(300, HC:GetRunRecord(id2).deltas["hc:money.in"].sum)
-    assert.are.equal(400, HC:GetRunRecord(id2).activeSeconds)
+    assert.are.equal(2, #HC:Bookmarks())
+    assert.are.equal(300, HC:GetBookmark(id2).deltas["hc:money.in"].sum)
+    assert.are.equal(400, HC:GetBookmark(id2).activeSeconds)
     assert.are.equal(0, env.ns.Win.Total(M.BoardWindow(b), "hc:money.in"))   -- from zero again
   end)
 
@@ -479,7 +482,7 @@ describe("the board's timer", function()
     local b = M.Store().list[1]
     assert.are.equal(1, #b.tiles)                      -- the control-row tile went, at the profile's first use
     assert.is_nil(b.tiles[1].wid)                      -- and the tile's own window
-    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
+    assert.are.equal(10, M.Store().v)                  -- (and on to v10, HC-67, HC-73, HC-91, HC-101 P4)
     local rows = M.Layout(b)
     assert.are.equal("run", rows[1].kind)
     assert.are.equal(0, #rows[1].tiles)
@@ -621,7 +624,7 @@ describe("the board's timer", function()
       nextId = 2, seeded = true, v = 3 } })
     local M, HC = env.M, env.HC
     local b = M.Store().list[1]
-    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
+    assert.are.equal(10, M.Store().v)                  -- (and on to v10, HC-67, HC-73, HC-91, HC-101 P4)
     assert.are.equal("session", b.tiles[1].scope)
     assert.are.equal("today", b.tiles[2].scope)
     assert.are.equal("Gold in \194\183 session", M.TileLabel(b.tiles[1], b))
@@ -643,7 +646,7 @@ describe("the board's timer", function()
       nextId = 2, seeded = true, v = 4 } })
     local M = env.M
     local b = M.Store().list[1]
-    assert.are.equal(9, M.Store().v)                   -- (and on to v9, HC-67, HC-73, HC-91)
+    assert.are.equal(10, M.Store().v)                  -- (and on to v10, HC-67, HC-73, HC-91, HC-101 P4)
     assert.are.equal("timer", M.BoardScope(b))
     assert.is_nil(b.scope)
     assert.is_true(b.tiles[1].follow)
@@ -811,14 +814,22 @@ describe("the tile collection", function()
     } } }
   end
 
+  --- beta1's boards as they should come out: (HC-101 P4, store v10) the splits row is dropped, splits went with runs.
+  local function withoutSplits(set)
+    for _, b in ipairs(set.boards.list) do
+      for j = #b.tiles, 1, -1 do if b.tiles[j].kind == "splits" then table.remove(b.tiles, j) end end
+    end
+    return set
+  end
+
   it("moves every tile of boards saved by 0.2.0-beta1 into the collection: they look and read the same", function()
     local env = boot(beta1())
     local M, U, HC = env.M, env.ns.U, env.HC
-    local before = beta1()
+    local before = withoutSplits(beta1())
     -- what each board looked like under 0.2.0-beta1: its layout and its tile labels, from the old tiles
     -- (HC-91) read with today's names: beta1's tile scope "run" was the board's timer
     local looks = {}
-    for i, b in ipairs(beta1().boards.list) do
+    for i, b in ipairs(withoutSplits(beta1()).boards.list) do
       for _, t in ipairs(b.tiles) do
         if t.scope == "run" then t.scope = "timer" end
       end
@@ -828,9 +839,9 @@ describe("the tile collection", function()
       looks[i] = { rows = rows, h = h, labels = labels }
     end
     local B = M.Store()
-    assert.are.equal(9, B.v)
+    assert.are.equal(10, B.v)
     assert.is_nil(B.sections)                                     -- (HC-73) no sections: the Overview groups by board
-    assert.are.equal(7, #M.CollectionTiles())                     -- the seven reading tiles; heading and splits stay
+    assert.are.equal(7, #M.CollectionTiles())                     -- the seven reading tiles; the heading stays
     for i, b in ipairs(B.list) do
       local old = before.boards.list[i]
       assert.are.equal(#old.tiles, #b.tiles)
@@ -850,7 +861,7 @@ describe("the tile collection", function()
           assert.is_nil(B.tiles[p.ref].size)
           assert.is_nil(B.tiles[p.ref].section)
         else
-          assert.are.same(o, p)                                   -- a heading or splits row, as it was
+          assert.are.same(o, p)                                   -- a heading, as it was
         end
       end
       local rows, h = M.Layout(b)
@@ -893,7 +904,7 @@ describe("the tile collection", function()
     local before = {}
     for _, e in ipairs(M.CollectionTiles()) do before[#before + 1] = { e.id, e.board and e.board.id } end
     M.Store()
-    assert.are.equal(9, B.v)
+    assert.are.equal(10, B.v)
     assert.is_nil(B.sections)
     local after = {}
     for _, e in ipairs(M.CollectionTiles()) do
@@ -948,7 +959,7 @@ describe("the tile collection", function()
     assert.are.equal(n, #M.CollectionTiles())
     assert.is_true(M.SetTileOnHud(p, true))
     assert.are.equal(key, M.LayoutKey(leveling))
-    assert.is_false(M.SetTileOnHud({ kind = "label" }, false))    -- headings and splits are layout: always drawn
+    assert.is_false(M.SetTileOnHud({ kind = "label" }, false))    -- headings are layout: always drawn
     -- moved: on one board exactly
     local gold = M.TileOf(p)
     M.Place(gold, pocket)
@@ -978,7 +989,7 @@ describe("the tile collection", function()
         tiles = { { ref = "t1", size = "large" } } } } } })
     local M = env.M
     local B = M.Store()
-    assert.are.equal(9, B.v)
+    assert.are.equal(10, B.v)
     assert.are.equal(2, #B.list)
     assert.are.equal("Farming", B.list[1].name)
     assert.is_true(B.list[1].shown)                    -- a board on the HUD stays there

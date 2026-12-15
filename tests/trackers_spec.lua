@@ -7,8 +7,7 @@ local function setup(HC, opts)
   opts = opts or {}
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } }, runTracked = true,
-    runBreakdowns = { "source" } })
+    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } }, runTracked = true })
   HC:RegisterCounter({ id = "t:spent", version = 1, measures = { "sum", "count" }, runTracked = true })
   HC:RegisterCounter({ id = "t:owned", version = 1, kind = "stock", measures = { "last", "min", "max" }, runTracked = true })
   HC:RegisterCounter({ id = "t:orphan", version = 1 })
@@ -76,43 +75,43 @@ describe("trackers", function()
     assert.has_error(function() HC:RegisterTracker("zz:x", { counters = { "t:gold" } }) end)
   end)
 
-  it("count Live only counters in memory: login and runs, across /reload, without storage", function()
+  it("count Live only counters in memory: login and the dungeon run, across /reload, without storage", function()
     local env = boot()
     local HC = env.HC
     assert.is_true(HC:Emit("t:gold", 3000, "loot"))
     assert.is_nil(lifetime(env, "t:gold"))            -- nothing on disk
     HC:Observe("t:owned", 4800)
-    local id = HC:StartRun("Live")
+    env:enterDungeon()
     HC:Emit("t:gold", 1000, "loot")
     HC:Emit("t:spent", 200)
     HC:Observe("t:owned", 5000)
     env:advance(1800)
-    HC:PauseRun()
-    HC:Emit("t:gold", 9999, "loot")                   -- paused: not in the run
-    HC:ResumeRun()
     HC:Emit("t:gold", 500, "vendor")
     HC:Observe("t:owned", 5500)
     env:advance(1800)
-    assert.are.equal(1500, HC:GetRunTotal("t:gold"))
+    assert.are.equal(1500, env.ns.Win.Total(env.ns.Marks.SpanWindow("run"), "t:gold"))
     local r = reload(env)
     r.HC:Emit("t:gold", 100, "loot")
-    assert.are.equal(1600, r.HC:GetRunTotal("t:gold"))
-    assert.are.equal(3000 + 1000 + 9999 + 500 + 100, (r.HC:Reading("t:goldph", "session") and r.ns.Win.Total(r.ns.Session(), "t:gold")))
+    assert.is_true(r.HC:IsInRun())                    -- a /reload in the dungeon goes on with its run
+    assert.are.equal(1600, r.ns.Win.Total(r.ns.Marks.SpanWindow("run"), "t:gold"))
+    assert.are.equal(3000 + 1000 + 500 + 100, (r.HC:Reading("t:goldph", "session") and r.ns.Win.Total(r.ns.Session(), "t:gold")))
     local _, _, _, state = r.HC:Reading("t:goldph", "today")
     assert.are.equal("needs history", state)
-    -- a logout pauses the run; the next login stops it: Live only totals come from the run's own sums
-    local l = reload(r, { login = true, offline = 600 })
-    l.HC:ResumeRun()
-    l.HC:Emit("t:gold", 50, "loot")
-    local rec = l.HC:GetRunRecord(l.HC:StopRun())
-    assert.are.equal(id, rec.id)
-    assert.are.equal(1650, rec.deltas["t:gold"].sum)
-    assert.are.same({ loot = 1150, vendor = 500 }, rec.deltas["t:gold"].by.source)
+    -- out of the door: the run is kept as a bookmark; Live only totals come from the run's own sums
+    r:leaveDungeon(1429)
+    local rec = r.HC:Bookmarks()[1]
+    assert.are.equal("instance", rec.src)
+    assert.are.equal(1600, rec.deltas["t:gold"].sum)
+    assert.are.same({ loot = 1100, vendor = 500 }, rec.deltas["t:gold"].by.source)
     assert.are.equal(200, rec.deltas["t:spent"].sum)
     assert.are.equal(4800, rec.deltas["t:owned"].start)
     assert.are.equal(5500, rec.deltas["t:owned"].stop)
     assert.is_true(rec.activeSeconds >= 3600)
-    assert.are.equal(50, l.ns.Win.Total(l.ns.Session(), "t:gold"))   -- the new login started over
+    -- the next login starts the session over; the bookmark stays
+    local l = reload(r, { login = true, offline = 600 })
+    l.HC:Emit("t:gold", 50, "loot")
+    assert.are.equal(50, l.ns.Win.Total(l.ns.Session(), "t:gold"))
+    assert.are.equal(1600, l.HC:GetBookmark(rec.id).deltas["t:gold"].sum)
   end)
 
   it("switching off stops counting at once, quietly, and readings say off", function()

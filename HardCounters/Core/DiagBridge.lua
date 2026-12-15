@@ -54,8 +54,14 @@ D.LiveRows = function()
   return out
 end
 
-D.Run = function() return ns.HC:GetRun() end
-D.RunSummary = function() return ns.RunSummary() end
+-- (HC-101 P4) the dungeon run (a span of the timeline) and the bookmarks kept
+D.Run = function()
+  local s = ns.Marks and ns.Marks.SpanWindow("run")
+  if not s then return nil end
+  return { label = s.z and ns.HC:ZoneName(s.z) or nil, state = s.state, activeSeconds = ns.Win.Active(s),
+    elapsed = ns.Win.Elapsed(s, ns.wow.now()) }
+end
+D.RunSummary = function() return ns.BookmarkSummary() end
 D.Sources = function() return ns.SourceStats and ns.SourceStats() or {} end
 
 -- (HC-70) the shared browser widget and a confirm popup, for the Diagnostics tab's probes browser (UI files load after

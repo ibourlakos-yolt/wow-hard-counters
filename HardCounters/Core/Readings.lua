@@ -10,12 +10,14 @@
 -- Scopes, and where their numbers come from (all hot data: no reading ever touches closed buckets):
 --   timer    a board's own window, "the board's timer" (HC-41; HC-91: "run" until then): only a tile reads it, through
 --            ns.ReadingOver, which hands the window over
---   run      the character's open run: a window over the counter totals (Runs.lua, CounterTotals.lua), a tile's too since HC-91
+--   run      (HC-101 P4) the dungeon run: a span of the timeline from an instance's door, then the last run (Marks.lua;
+--            the dungeon run, a span window from an instance's door, HC-101 P4)
 --   session  the session window over the counter totals (CounterTotals.lua): a /reload carries on, a login starts over
 --            ("login" until HC-49, 2026-11-19: the player sees "session", so the code says it too)
+--   fight, pull   (HC-101 P2) spans of the timeline from a combat start (Marks.lua)
 -- (HC-91, ontology S2) A reading's `scopes` name kinds, not windows: `run` or `session` (or `timer`) in its list admits
--- every window of ours with a clock (timer, run, session); each keeps the base with small dimensions' members, the
--- best single value per counter and the recent state, so a reading works over all of them alike.
+-- every window of ours with a clock (timer, run, session, fight, pull); each keeps the base with small dimensions'
+-- members, the best single value per counter and the recent state, so a reading works over all of them alike.
 --   today, week, month, year, lifetime   the open bucket of that grain in storage (needs history of that grain)
 --   now      a stock's last value, from its counter total (gold owned, a character stat): kept across logins
 -- A computed reading has `compute(get, scope)` instead of a counter: get(readingId[, scope]) returns another
@@ -58,7 +60,7 @@ ns.TREND_BAND = 10
 local RATE_CALC = { perHour = true, recent = true }
 ns.RATE_CALC = RATE_CALC
 --- Scopes that are windows with their own clock: `recent` is kept only there (HC-52; on a calendar period it would
---- equal the session's). HC-91: the board's timer, the open run, the session. (HC-101 P2, replacing HC-92's window)
+--- equal the session's). HC-91: the board's timer, the dungeon run, the session. (HC-101 P2, replacing HC-92's window)
 --- the fight (combat start to end, then the last fight) and the pull (combat start to the next one), read from the
 --- timeline (Marks.lua).
 local CLOCK_SCOPES = { timer = true, run = true, session = true, fight = true, pull = true }
@@ -295,8 +297,9 @@ local function makeAlias(id, def)
 end
 
 --- def = { title, counter | compute, tracker, measure ("sum"|"count"|"last"), minus (a second counter subtracted),
----   per = "activeHour", scopes = { ... } (HC-91: kinds; "run" or "session" admits the board's timer, the open run
----   and the session alike), best (the best single value over a window with a clock, from runLive.max: clock scopes only),
+---   per = "activeHour", scopes = { ... } (HC-91: kinds; "run" or "session" admits the board's timer, the dungeon run
+---   and the session alike), best (the best single value over a window with a clock, of a counter declaring `best`:
+---   clock scopes only),
 ---   formatter ("money"|"duration"|"number"|"percent"|"distance"|"speed"|"speedpct"), headline, order, description, inputs = { readingId, ... }
 ---   (what a computed reading reads, for the Trackers window), rateTitle (the per-hour title; default title .. "/h"),
 ---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
@@ -565,13 +568,6 @@ function HC:Readings(filter)
   return out
 end
 
---- The readings that have a run scope (copies, in order): what the run panel shows.
-function HC:RunReadings()
-  local out = {}
-  for _, id in ipairs(ns.readingOrder) do out[#out + 1] = publicCopy(ns.readings[id]) end
-  return out
-end
-
 ---------------------------------------------------------------------------
 -- Values
 ---------------------------------------------------------------------------
@@ -615,7 +611,7 @@ end
 
 --- One number of a counter over a window of ours (HC-27 adds min, max, avg). A stock's min and max are its lowest
 --- and highest level over the window (CounterTotals.lua keeps them as it is observed); a flow's max is its best single
---- value where a window keeps one (a board's w.max, the open run's runLive tallies). Over the account's windows a
+--- value where a window keeps one (w.max: counters declaring `best`). Over the account's windows a
 --- stock's level is whoever is playing, so min and max have no meaning there: nil.
 local function winValue(w, c, counterId, measure)
   if measure == "avg" then
@@ -628,10 +624,6 @@ local function winValue(w, c, counterId, measure)
       return ns.Win.Total(w, counterId, measure)
     end
     if measure == "min" then return nil end
-    if w.live then
-      local L = w.live[counterId]
-      return L and L.max and L.max.v or nil
-    end
     local m = w.max and w.max[counterId]
     local v = type(m) == "table" and m.v or nil
     -- (HC-101 P2) the fight, the pull: their closed segments' best, and the open segment's
@@ -643,17 +635,18 @@ local function winValue(w, c, counterId, measure)
   return ns.Win.Total(w, counterId, measure)
 end
 
---- (HC-91) The window behind a clock scope: the board's (w, handed over by ns.ReadingOver) for `timer`, the open run
---- for `run`, the session for `session`, (HC-101 P2) the fight or the pull from the timeline. nil and a state when
---- there is none: "notimer" (the timer asked with no board's window), "norun" (no run is open), "nofight" (this
---- character has had no fight since P2 came).
+--- (HC-91) The window behind a clock scope: the board's (w, handed over by ns.ReadingOver) for `timer`, the session
+--- for `session`, (HC-101) the fight, the pull or the dungeon run from the timeline. nil and a state when there is
+--- none: "notimer" (the timer asked with no board's window), "norun" (no dungeon run yet since P4 came), "nofight"
+--- (no fight yet since P2 came).
 local function clockWindow(scope, w)
   if scope == "timer" then
     if w then return w end
     return nil, "notimer"
   elseif scope == "run" then
-    local run = ns.OpenRun()
-    if run then return run end
+    -- (HC-101 P4) the dungeon run, from the timeline: the one going on, or the last one
+    local sw = ns.Marks and ns.Marks.SpanWindow("run")
+    if sw then return sw end
     return nil, "norun"
   elseif scope == "session" then
     return ns.Session()
@@ -734,15 +727,7 @@ local function rawMember(counterId, measure, scope, w, dim, key)
     local win, st = clockWindow(scope, w)
     if not win then return nil, st end
     if measure ~= "sum" then return nil, "unknown" end
-    local rl = c.runLive
-    if win.live and rl and rl.member == dim then
-      -- the open run tallies every member of this dimension itself (items), up to its own cap
-      local L = win.live[counterId]
-      local v = L and L.m[key]
-      if v == nil and L and L.n >= rl.cap then return nil, "capped" end
-      return v or 0
-    end
-    -- (HC-101 M6b) the fight, the pull: the timeline keeps every member, a big dimension's too, from the line
+    -- (HC-101 M6b) the fight, the pull, the run: the timeline keeps every member, a big dimension's too, from the line
     if win.marks then return ns.Marks.MemberTotal(win, counterId, dim, key) end
     if c.bigDims then ns.WatchMember(counterId, dim, key) end   -- a big dimension counts from the first ask
     local v = ns.Win.MemberTotal(win, counterId, dim, key)
@@ -1110,14 +1095,10 @@ function readInner(r, scope, w, arg, calc, target)
     return v, settled ~= false
   end
   if r.best then
-    -- the best single value: every window with a clock keeps one per counter (HC-91): a board's and the session's in
-    -- w.max (Runs.lua), the open run in its tallies
+    -- the best single value: every window with a clock keeps one per counter declaring `best` (HC-91; Bookmarks.lua),
+    -- in w.max
     local win, st = clockWindow(scope, w)
     if not win then return nil, true, st end
-    if win.live then
-      local L = win.live[r.counter]
-      return L and L.max and L.max.v or nil, true
-    end
     local m = win.max and win.max[r.counter]
     local v = type(m) == "table" and m.v or nil
     -- (HC-101 P2) the fight, the pull: the open segment's best too
@@ -1147,7 +1128,7 @@ function readInner(r, scope, w, arg, calc, target)
     return (rec / per - 1) * 100, true
   end
   if calc == "recent" then
-    -- (HC-52) the window with its own clock: the board's timer (w), the open run, the session
+    -- (HC-52) the window with its own clock: the board's timer (w), the dungeon run, the session
     local win, st = clockWindow(scope, w)
     if not win then return nil, true, st end
     local set = r.param and r.param.multi and ns.ReadingSet(r, arg)
@@ -1401,7 +1382,7 @@ end
 --- "calc". Reuse the options table if you call this every frame.
 --- (HC-88) `quality = true` (a new table) or a table of yours (cleared and filled: reuse one) adds the value's
 --- quality as a sixth return: see ns.Quality above for its fields.
---- "run" here is the character's open run (HC-91: a tile's too); "timer" is a board's own window, read by a tile
+--- "run" here is the dungeon run (HC-91: a tile's too); "timer" is a board's own window, read by a tile
 --- through ns.ReadingOver (asked here, with no window, it has no value: the state "notimer").
 --- (HC-96) `target` (a number in the reading's units, copper for money) is the tile's own target: calc "toTarget"
 --- counts down to it. Without one, toTarget uses the reading's natural target (`toward`, or its own).
@@ -1440,16 +1421,6 @@ function ns.ReadingCounters(id, set, depth)
     end
   end
   return set
-end
-
---- The pre-v2 call: the reading over the open run (nil when no run is open), text, settled.
-function HC:RunReading(id)
-  local r = ns.readings[id]
-  if not r then return nil end
-  local run = ns.OpenRun()
-  if not run then return nil end
-  local v, settled = readValue(r, "run")
-  return v, ns.FormatReading(r, v), settled
 end
 
 ---------------------------------------------------------------------------

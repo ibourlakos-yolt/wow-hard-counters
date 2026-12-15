@@ -1,17 +1,16 @@
 -- Marks P2, "ask" (HC-101, DESIGN §22.2): spans of the timeline. The fight and the pull are scopes read from it;
--- segments keep every member of a big dimension (M6b); HC:Marks, HC:Span and HC:KeepSpan; run records name their
+-- segments keep every member of a big dimension (M6b); HC:Marks, HC:Span and HC:KeepSpan; bookmarks name their
 -- lines; the lines a live span needs are pinned; the session and the boards' timers are checked against their spans.
 local Env = require("env")
 
 local function setup(HC)
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count", "max" },
-    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } }, runBreakdowns = { "source" },
-    runLive = { max = true } })
-  -- a big dimension (items), tallied in runs like Farmer's loot
+    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } },
+    best = true })
+  -- a big dimension (items), tallied like Farmer's loot
   HC:RegisterCounter({ id = "t:items", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "item", cap = 4096 } }, aggregations = { {}, { "item" } },
-    runLive = { member = "item", cap = 500 } })
+    dimensions = { { name = "item", cap = 4096 } }, aggregations = { {}, { "item" } } })
   HC:RegisterCounter({ id = "t:owned", version = 1, kind = "stock", measures = { "last" } })
   HC:RegisterTracker("t:on", { title = "On", counters = { "t:gold", "t:items", "t:owned", "hc:time.active" },
     default = "on" })
@@ -196,7 +195,7 @@ describe("spans", function()
     assert.are.equal(113, read(env, "t:goldr", "session"))
     assert.are.same({ nil, "unknown line" }, { HC:Span(999) })
     assert.are.same({ nil, "ends before it starts" }, { HC:Span(b.i, a.i) })
-    assert.are.same({ nil, "no run open" }, { HC:Span("run") })
+    assert.are.same({ nil, "no run yet" }, { HC:Span("run") })
     assert.has_error(function() HC:Span({}) end)
     local ls = HC:Marks({ kind = "line" })
     assert.are.same({ b.i, a.i }, { ls[1].id, ls[2].id })            -- newest first
@@ -211,23 +210,28 @@ describe("spans", function()
     noErrors(other)
   end)
 
-  it("read the open run as a span with its pauses left out, and have its record name its two lines", function()
+  it("read the dungeon run as a span, then the last run, and have its bookmark name its two lines", function()
     local env = boot()
     local HC, M = env.HC, env.ns.Marks
-    local id = HC:StartRun("test")
+    assert.are.equal("norun", select(4, HC:Reading("t:best", "run")))   -- before any dungeon
+    HC:Emit("t:gold", 50, "loot")                                  -- not the run's
+    env:enterDungeon()
+    assert.is_true(HC:IsInRun())
     HC:Emit("t:gold", 5, "loot")
-    HC:PauseRun()
-    HC:Emit("t:gold", 50, "loot")
-    HC:ResumeRun()
+    env:advance(300)
     HC:Emit("t:gold", 7, "loot")
     assert.are.equal(12, HC:Span("run").totals["t:gold"].sum)
-    assert.are.equal(12, HC:GetRunTotal("t:gold"))
-    HC:StopRun()
-    local rec = HC:GetRunRecord(id)
+    assert.are.equal(7, read(env, "t:best", "run"))
+    env:leaveDungeon()
+    assert.is_false(HC:IsInRun())
+    HC:Emit("t:gold", 40, "loot")                                  -- after it: the last run holds still
+    assert.are.equal(12, HC:Span("run").totals["t:gold"].sum)
+    local rec = HC:Bookmarks()[1]
     assert.are.same({}, S(env).errors.list or {})
+    assert.are.equal("instance", rec.src)
     assert.truthy(rec.span and rec.span.from and rec.span.to)
-    assert.is_true(rec.span.paused)
-    assert.are.equal(62, M.Span(rec.span.from, rec.span.to).totals["t:gold"].sum)   -- (pauses in: a plain span)
+    assert.are.equal(12, M.Span(rec.span.from, rec.span.to).totals["t:gold"].sum)
+    assert.are.equal(12, rec.deltas["t:gold"].sum)
     -- its two lines stay past their tier; the lines between fold
     env:advance(11 * 86400)
     M.Prune(C(env), env.t)
@@ -237,7 +241,7 @@ describe("spans", function()
     noErrors(env)
   end)
 
-  it("keep a span as a record, with its bests and its items, and skip it in the run check", function()
+  it("keep a span as a bookmark, with its bests and its items", function()
     local env = boot()
     local HC, M = env.HC, env.ns.Marks
     HC:Emit("t:gold", 1, "loot")
@@ -247,13 +251,13 @@ describe("spans", function()
     HC:Emit("t:items", 2, 7)
     HC:Emit("t:items", 3, 8)
     local id = HC:KeepSpan(from.i, "now", "Farm")
-    local rec = HC:GetRunRecord(id)
+    local rec = HC:GetBookmark(id)
     assert.are.same({ "span", "Farm", 6, 400 }, { rec.src, rec.label, rec.deltas["t:gold"].sum, rec.activeSeconds })
     assert.are.same({ [7] = 2, [8] = 3 }, rec.live["t:items"].m)
     assert.are.equal(6, rec.live["t:gold"].max.v)
     assert.are.equal(from.i, rec.span.from)
     assert.are.equal("line", last(env).k)                           -- "now" drew the line that ends it
-    assert.are.equal(1, S(env).checks.skip["a kept span"])
+    assert.are.equal(id, HC:Bookmarks()[1].id)
     assert.has_error(function() HC:KeepSpan("session") end)
     noErrors(env)
   end)
@@ -280,7 +284,6 @@ describe("spans", function()
     local K = S(l).checks.session
     assert.are.equal(1, K.bad)
     assert.are.same({ "t:gold", "sum" }, { K.last[1].id, K.last[1].what })
-    assert.is_nil(S(l).checks.bad)                                  -- the runs' count is apart
     noErrors(l)
   end)
 end)

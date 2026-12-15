@@ -39,30 +39,37 @@ describe("load smoke test", function()
         B.MemberMenu(pf, "hcfarm:inbags", function() end)
         nsHC.Menu.Hide()
       end
-      assert(HC:StartRun("smoke"))
+      local line = assert(HC:DrawLine("smoke"))
       B.RefreshAll()
-      HC:SplitRun()
-      HC:PauseRun()
+      -- a dungeon run (the fake client's instance answers: put back right after)
+      local inII, inGI = rawget(_G, "IsInInstance"), rawget(_G, "GetInstanceInfo")
+      rawset(_G, "IsInInstance", function() return true, "party" end)
+      rawset(_G, "GetInstanceInfo", function() return "Deadmines", "party", 1, "", 5, 0, false, 36 end)
+      env:fire("ZONE_CHANGED_NEW_AREA")
+      assert.is_true(HC:IsInRun())
       B.RefreshAll(true)
-      HC:ResumeRun()
       env:advance(5)
-      HC:StopRun()
+      rawset(_G, "IsInInstance", inII)
+      rawset(_G, "GetInstanceInfo", inGI)
+      env:fire("ZONE_CHANGED_NEW_AREA")
+      assert.is_false(HC:IsInRun())
+      assert(HC:KeepSpan(line, "now", "smoke"))
       for _, b in ipairs(M.Store().list) do b.mini = not b.mini end
       B.RefreshAll(true)
       for _, b in ipairs(M.Store().list) do b.mini = not b.mini end
       B.RefreshAll(true)
-      nsHC.ToggleRunList()
-      nsHC.RefreshRunList()
-      -- (0.4.0) the run card of 0.3 is the Stints tab's detail: ShowRunCard opens the tab with that stint selected
-      local rec = HC:Runs()[1]
-      nsHC.ShowRunCard(rec)
-      assert.is_true(nsHC.Windows.IsShown("stints"))
-      assert.are.equal(rec.id, nsHC.StintsBrowser.selected)
+      HC:ToggleTimeline()
+      nsHC.RefreshTimeline()
+      -- (0.4.0) the run card of 0.3 became the tab's detail: ShowBookmark opens the Timeline tab with it selected
+      local rec = HC:Bookmarks()[1]
+      nsHC.ShowBookmark(rec)
+      assert.is_true(nsHC.Windows.IsShown("timeline"))
+      assert.are.equal(rec.id, nsHC.TimelineBrowser.selected)
       nsHC.ShowCopyBox("t", nsHC.BuildReport({}))
       nsHC.UpdateBroker()
       nsHC.LauncherTooltip({ AddLine = function() end, AddDoubleLine = function() end })
-      for _, cmd in ipairs({ "", "help", "run", "run start x", "run split", "run pause", "run resume", "run stop", "runs",
-        "stint", "run start y", "run split", "run pause", "run resume", "run stop", "run stop", "stints",
+      for _, cmd in ipairs({ "", "help", "run", "run start x", "runs", "stint", "stints", "line", "line x", "bookmark",
+        "bookmark y", "timeline", "timeline",
         "panel compact", "panel full", "panel", "live", "board", "board new leveling", "board mini 1", "board 1", "edit",
         "edit", "track", "track 1 off", "track 1 on", "track 1 history daily 30", "track 1 history off", "windows", "diag",
         "diag mark", "diag probes", "diag snap", "diag", "ledger", "ledger", "nonsense" }) do

@@ -152,38 +152,29 @@ describe("chat lines", function()
     end, { settings = seen() })
   end)
 
-  it("says when a dungeon's run is kept, not a run stopped by hand", function()
-    UI.with(function(ctx)
-      local ns, HC = ctx.hc, ctx.HC
+  it("says when a dungeon's visit is kept as a bookmark, not a span kept by hand", function()
+    local saved = { IsInInstance = rawget(_G, "IsInInstance"), GetInstanceInfo = rawget(_G, "GetInstanceInfo") }
+    local ok, err = pcall(UI.with, function(ctx)
+      local HC = ctx.HC
       ctx.env:advance(3)
       local lines = capture()
-      HC:StartRun("Strat")
+      local line = HC:DrawLine("Strat")
       ctx.env:advance(400)
-      HC:StopRun()
-      assert.is_false(has(lines, "kept as run"))
-      HC:StartRun("Deadmines")
-      ns.OpenRun().auto = 100036
+      assert.truthy(HC:KeepSpan(line, "now", "Strat"))
+      assert.is_false(has(lines, "kept as bookmark"))
+      local inside = false
+      rawset(_G, "IsInInstance", function() if inside then return true, "party" end return false, "none" end)
+      rawset(_G, "GetInstanceInfo", function() return "Deadmines", "party", 1, "", 5, 0, false, inside and 36 or 0 end)
+      inside = true
+      ctx.env:fire("ZONE_CHANGED_NEW_AREA")
       ctx.env:advance(400)
-      HC:StopRun()
-      assert.truthy(has(lines, "Deadmines: kept as run #"))
+      inside = false
+      ctx.env:fire("ZONE_CHANGED_NEW_AREA")
+      assert.truthy(has(lines, "Deadmines: kept as bookmark #"))
       assert.are.same({}, ctx.env.errors)
     end, { settings = seen() })
-  end)
-
-  it("puts a run left open into the next login line", function()
-    local db
-    UI.with(function(ctx)
-      ctx.HC:StartRun("Strat")
-      ctx.env:fire("PLAYER_LOGOUT")
-      db = ctx.env.sv.HardCountersDB
-    end, { settings = seen() })
-    UI.with(function(ctx)
-      local lines = capture()
-      ctx.env:advance(3)
-      assert.are.equal(1, #lines)
-      assert.truthy(has(lines, "run \"Strat\" still open"))
-      assert.are.same({}, ctx.env.errors)
-    end, { settings = seen(), db = db })
+    for k, v in pairs(saved) do rawset(_G, k, v) end
+    if not ok then error(err, 0) end
   end)
 
   it("lists the chat windows without the combat log, and falls back to the first", function()

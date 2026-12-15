@@ -151,7 +151,7 @@ describe("readings", function()
     assert.are.equal(12345, (r.HC:Reading("t:owned", "now")))
   end)
 
-  it("serves the run scope and keeps RunReading working; RegisterRunReading is gone (HC-49)", function()
+  it("serves the run scope (the dungeon run); RegisterRunReading and RunReading are gone (HC-49, HC-101 P4)", function()
     local env = boot()
     local HC = env.HC
     readings(HC)
@@ -161,18 +161,19 @@ describe("readings", function()
     assert.has_error(function() HC:RegisterReading("t:login", { counter = "t:gold", scopes = { "login" } }) end)   -- no alias
     local _, _, _, state = HC:Reading("t:goldph", "run")
     assert.are.equal("norun", state)
-    assert.is_nil(HC:RunReading("t:goldph"))
-    HC:StartRun("R")
+    assert.is_nil(HC.RunReading)
+    assert.is_nil(HC.RunReadings)
+    env:enterDungeon()
     HC:Emit("t:gold", 5000, "loot")
     env:advance(3600)
     assert.are.equal(5000, (HC:Reading("t:goldph", "run")))
-    assert.are.equal(5000, (HC:RunReading("t:old")))
-    assert.are.equal("50s 0c/h", select(2, HC:RunReading("t:old")))
+    assert.are.equal(5000, (HC:Reading("t:old", "run")))
+    assert.are.equal("50s 0c/h", select(2, HC:Reading("t:old", "run")))
     assert.same({ "run", "session", "fight", "pull" }, HC:GetReading("t:old").scopes)   -- (HC-91) kinds; (HC-101) the fight, the pull
     assert.are.equal("activeHour", HC:GetReading("t:old").per)
-    -- the run list's readings: those with a clock scope (HC-91: kinds, so session-only ones too)
+    -- the readings the run serves: those with a clock scope (HC-91: kinds, so session-only ones too)
     local ids = {}
-    for _, r in ipairs(HC:RunReadings()) do ids[#ids + 1] = r.id end
+    for _, r in ipairs(HC:Readings({ scope = "run" })) do ids[#ids + 1] = r.id end
     assert.same({ "t:goldph", "t:net", "t:eta", "t:lean", "t:old" }, ids)
     assert.are.equal(5, #HC:Readings({ scope = "session" }))
   end)

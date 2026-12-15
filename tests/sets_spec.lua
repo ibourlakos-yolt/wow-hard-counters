@@ -109,8 +109,8 @@ describe("a tile's filter (sets of members)", function()
     assert.is_near(walk + run, some, 1e-9)
     assert.is_true(run > walk)
     assert.is_true((ns.CalcFits(ns.readings["t:travelled"], "trend", "session")))
-    -- the open run
-    HC:StartRun()
+    -- the dungeon run
+    env:enterDungeon()
     HC:Emit("t:dist", 50, "run")
     assert.are.equal(50, (HC:Reading("t:travelled", "run", { arg = { "run" } })))
   end)

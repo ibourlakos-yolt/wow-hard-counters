@@ -5,6 +5,28 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 
 ## Next
 
+### Timeline: any stretch of play, after the fact (runs are gone)
+- **The Runs tab is the Timeline tab.** Hard Counters draws a line at every login, a dungeon's doors, level ups,
+  deaths, bosses, groups and midnight, and counts everything between two lines. Pick **From** and **To** at the top
+  of the tab and that span's numbers show at once: active time, gold, XP, what dropped, the best drop. Nothing has
+  to be started first, and nothing can be left running by mistake.
+- **Bookmarks.** **Keep...** turns the span you picked into a bookmark, kept with its numbers for good (lines expire
+  after a while). A dungeon keeps its own as you leave it (5 active minutes or more), as dungeon runs did. A board's
+  menu has **Bookmark this** where it had Save as run; a board's Reset keeps one when there was real play.
+- **Your runs are bookmarks now**, with their names, numbers and splits. A run you had left open or paused is kept
+  as a bookmark with what it had counted up to when it last counted.
+- **Draw a line** marks now, to pick later: on the Timeline tab, a board's menu, the minimap button's right-click
+  menu, the Overview, or `/hc line [name]`. `/hc bookmark [name]` keeps from your last line to now. `/hc run` and
+  splits are gone; `/hc timeline` opens the tab (`/hc runs` still does).
+- **The run is the dungeon run.** A tile or board on the run counts from a dungeon's door, then shows the last run
+  until the next dungeon. "Only during a dungeon run" replaces "only while a run is open".
+- **Which lines From and To offer** (fights, quests and notes are off at first: there are many) is in their menus,
+  Lines shown, and in Options, History, Timeline, with **how long lines are kept** and how many bookmarks, each
+  with the room it takes.
+- **A board on its timer says since when** ("Farming  since 14:02").
+- **Update note:** this version renames and adds files. Quit the game fully and start it again; a `/reload` is not
+  enough.
+
 ### History
 - **History takes less room.** With Daily history, long lists are now kept by week, month, year and lifetime
   instead of day by day: every item you loot, every flight route, and breakdowns crossed with zones (a fish in
@@ -24,14 +46,13 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   is lost.
 
 ### Boards
-- **A board can follow the run.** A board's menu, Scope, now has **run**: the open run, a dungeon's (which starts by
-  itself at the door) or one you start with `/hc run start`. Its header names the run and shows the run's clock,
-  and its tiles show each run as it goes: a Dungeon board counts every dungeon from zero, by itself. Between runs it
-  says "no run open". One tile can take the run too, on any board (its menu, Scope).
+- **A board can follow the run.** A board's menu, Scope, now has **run**: the dungeon run, from a dungeon's door.
+  Its header names the dungeon and shows the run's clock, and its tiles show each dungeon as it goes, then the last
+  one. Before your first dungeon it says "no run yet". One tile can take the run too, on any board (its menu, Scope).
 - **The board's timer is still the board's timer.** Your boards and tiles count exactly what they counted before;
   the timer is only called by its own name inside now, so "run" can mean the run.
 - **Best drop follows a board on the session.** Farmer's Best drop (and any best single value) now has the
-  session and the run as well as the board's timer: a board on the session keeps it.
+  session, the fight and the dungeon run as well as the board's timer: a board on the session keeps it.
 - **A board or a tile can follow the fight.** Scope now has **fight**: the fight going on, and after it the last
   fight ("Gold looted, this fight"; Best drop of the last fight). And **pull**: from a fight's start to the next
   fight, so the loot you pick up after the fight is in it. Before your first fight it says "no fight yet".
@@ -64,20 +85,23 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - **Update note:** this version adds a file. Quit the game fully and start it again; a `/reload` is not enough.
 
 ### Behind the scenes
-- **A timeline of your play, not shown yet.** Hard Counters starts keeping lines on one timeline per character:
-  logins, a dungeon's door, a boss, the start and end of a fight, a group, a quest, a level, the day's end, an
-  update. Between two lines it keeps only what changed, every item included. Fight and pull read it; everything
-  else still counts as before, and is checked against it (your runs, your session, your boards' timers), so a
-  later version can let you look at any stretch of play after the fact, without starting a run first. It takes
-  some room in your saved file (fights are kept a day, the rest 10 to 30 days). `/hc report` says how it went.
+- **The timeline in your saved file.** Between two lines it keeps only what changed, every item included. It takes
+  some room (fights are kept a day, the rest 10 to 30 days by default: Options, History). Your session and boards'
+  timers are checked against it; `/hc report` says how it went.
 - **Update note:** this version adds a file too. Quit the game fully and start it again.
 
 ### For pack authors
 - HC-101 P2 (docs/API.md §5.2, DESIGN §22.2): `HC:Marks(opts)` lists a character's lines; `HC:Span(from, to, opts)`
   sums any span between two lines, or a scope (`"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with a board);
-  `HC:KeepSpan(from, to, label)` keeps one as a record (`src = "span"`; players call it a bookmark). Run records carry `span = { from, to }`. New
+  `HC:KeepSpan(from, to, label)` keeps one as a bookmark (`src = "span"`). New
   scopes `fight` and `pull` (a reading naming `run`, `session` or `timer` takes them), state `"nofight"`, callback
   `HC_MARK`. `HC:Supports("marks")`, `"fightScope"`.
+- HC-101 P4 (docs/API.md §5, DESIGN §22.3): **runs are gone.** The `*Run` and `*Stint` calls, `HC:RunReading(s)`
+  and the `HC_RUN_*` callbacks went (no known pack used them; this is the notice). `run` is the dungeon run.
+  Bookmarks: `HC:Bookmarks(filter)`, `HC:GetBookmark`, `HC:DeleteBookmark`, `HC:RenameBookmark`, callbacks
+  `HC_BOOKMARK_ADDED/CHANGED/DELETED`; `HC:KeepSpan` returns a bookmark id; `HC:DrawLine(label)`, `HC:IsInRun()`.
+  A counter's `best = true` replaces `runLive = { max = true }` (still read); `runLive.member` and `runBreakdowns`
+  are ignored. `HC:Supports("bookmarks")`; `"runs"`, `"splits"`, `"pause"`, `"records"`, `"stints"` answer false.
 - HC-103: `HC:IsDormant(id)` says whether a pack, tracker or feature is in this build but switched off (it
   collects, shows nowhere). A dormant tracker is left out of `HC:Trackers()`, its readings out of `HC:Readings()`.
 - CS-15: a reading's `compute` may return `nil, nil, "inapplicable"` to read "n/a" for one member

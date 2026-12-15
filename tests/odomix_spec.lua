@@ -192,7 +192,7 @@ describe("a list mix and the members counted (2026-11-25, Farmer's Fishing baske
       local M, B = ns.BoardModel, ns.Boards
       HC:RegisterPack("Test", { namespace = "t" })
       HC:RegisterCounter({ id = "t:catch", version = 1, measures = { "sum", "count" },
-        dimensions = { { name = "fish", cap = 200 } }, aggregations = { {}, { "fish" } }, runBreakdowns = { "fish" } })
+        dimensions = { { name = "fish", cap = 200 } }, aggregations = { {}, { "fish" } } })
       HC:RegisterTracker("t:fishing", { title = "Fishing", counters = { "t:catch" }, default = "off" })
       HC:SetTrackerOn("t:fishing", true)
       local names = { [1] = "Smallfish", [2] = "Mudsnapper", [3] = "Boot" }

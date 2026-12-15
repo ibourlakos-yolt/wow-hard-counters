@@ -64,7 +64,7 @@ function ns.ReportBody(opts)
     warn = {},
     packs = ns.PackSummaries and ns.PackSummaries() or {},
     counters = ns.CounterCount and ns.CounterCount() or 0,
-    runs = ns.RunSummary and ns.RunSummary() or nil,
+    bookmarks = ns.BookmarkSummary and ns.BookmarkSummary() or nil,
     marks = ns.Marks and ns.Marks.Summary() or nil,      -- (HC-101 P1: counts only)
     readOnly = ns.db and (ns.db:IsReadOnly()) or nil,
     note = ns.ReportNote(opts.note),
@@ -157,8 +157,8 @@ function ns.ReportSummary(body)
   out[#out + 1] = string.format(L["Versions: Hard Counters %s, game client %s (%s), %s"], tostring(body.hc),
     tostring(c.version), tostring(c.build), tostring(c.locale))
   out[#out + 1] = string.format(L["Error and warning counts, and the last %d warnings"], #(body.warn or {}))
-  out[#out + 1] = string.format(L["%d packs, %d counters, %d saved runs (no amounts)"], count(body.packs),
-    body.counters or 0, body.runs and body.runs.kept or 0)
+  out[#out + 1] = string.format(L["%d packs, %d counters, %d bookmarks (no amounts)"], count(body.packs),
+    body.counters or 0, body.bookmarks and body.bookmarks.kept or 0)
   if body.granary then out[#out + 1] = L["Storage health (sizes and counts, no values)"] end
   if type(body.field) == "table" and #body.field > 0 then
     out[#out + 1] = string.format(L["%d field notes: moments of play (login, instances, levels, errors) with counts, no values"], #body.field)

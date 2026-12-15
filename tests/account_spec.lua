@@ -18,7 +18,7 @@ local function setup(env, history)
   HC:RegisterReading("t:from", { title = "Gold from %s", tracker = "t:all", counter = "t:gold", param = { dim = "source" }, scopes = ALL })
   HC:RegisterReading("t:looted", { title = "%s looted", tracker = "t:all", counter = "t:items", param = { dim = "item", type = "item" }, scopes = ALL })
   HC:RegisterReading("t:owned", { title = "Owned", tracker = "t:all", counter = "t:owned", scopes = { "now" } })
-  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count", "max" }, runLive = { max = true } })
+  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count", "max" }, best = true })
   Env.trackAll(env, "t:drops", { "t:drop" }, history or "off")
   HC:RegisterReading("t:best", { title = "Best drop", tracker = "t:drops", counter = "t:drop", best = true, scopes = { "run" } })
 end

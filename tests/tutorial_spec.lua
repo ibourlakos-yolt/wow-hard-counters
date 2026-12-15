@@ -52,8 +52,8 @@ describe("the tutorial", function()
         assert.are.equal("New board...", f.act:GetText())
       end
       -- 4 to 9: the window, opened by the tour on each of Hard Counters' own tabs (0.4.0: Boards, Explorer, Packs,
-      -- Stints, then Overview and Options along the bottom)
-      for _, tab in ipairs({ "boards", "boards", "explorer", "packs", "stints", "overview" }) do
+      -- Timeline (Stints before 0.6), then Overview and Options along the bottom)
+      for _, tab in ipairs({ "boards", "boards", "explorer", "packs", "timeline", "overview" }) do
         click(f.next)
         assert.is_true(Win.IsShown(tab), tab)
         assert.is_false(f.act:IsShown())
@@ -212,7 +212,7 @@ describe("the Guide tab", function()
         local text = f.text:GetText()
         assert.is_true(type(text) == "string" and #text > 200, p.key)
       end
-      assert.are.same({ "start", "concepts", "boards", "tiles", "window", "history", "stints", "packs", "commands", "feedback", "authors" }, keys)
+      assert.are.same({ "start", "concepts", "boards", "tiles", "window", "history", "timeline", "packs", "commands", "feedback", "authors" }, keys)
       assert.are.same({}, ctx.env.errors)
     end, SEEN)
   end)
@@ -228,11 +228,13 @@ describe("the Guide tab", function()
       for _, c in ipairs(ns.SlashList()) do
         assert.truthy(text:find("/hc " .. c.name, 1, true), c.name)
       end
-      for _, s in ipairs({ "/hc tutorial", "/hc guide", "/hc board", "/hc run", "/hc track", "/hc report", "/hc fish", "My pack",
-        "/hc help", "/hardcounters" }) do
+      for _, s in ipairs({ "/hc tutorial", "/hc guide", "/hc board", "/hc line", "/hc bookmark", "/hc timeline", "/hc track",
+        "/hc report", "/hc fish", "My pack", "/hc help", "/hardcounters" }) do
         assert.truthy(text:find(s, 1, true), s)
       end
       assert.is_nil(text:find("/hc welcome", 1, true))         -- (the old name works, unlisted)
+      assert.is_nil(text:find("/hc run", 1, true))             -- (HC-101 P4: runs are gone; /hc run only says so)
+      assert.is_nil(text:find("/hc stint", 1, true))
       _G.SlashCmdList.HARDCOUNTERS("guide authors")
       text = ns.Guide.Content().text:GetText()
       assert.truthy(text:find("HardCounters:RegisterSlash(name, fn, help, owner)", 1, true))

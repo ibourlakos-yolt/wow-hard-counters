@@ -15,6 +15,61 @@ local function refresh()
   if ns.OnSettingsChanged then ns.OnSettingsChanged() end
 end
 
+-- (HC-101 P3) the timeline's choices (pre-plan section 3) and their sizes: estimates per character until measured,
+-- KB per bookmark and per day of each tier's lines (heavy play; a quiet day is far less)
+local DAY = 86400
+local BOOKMARK_CHOICES = { 25, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000 }
+local FINE_CHOICES = { 0, 3600, 3 * 3600, 6 * 3600, 12 * 3600, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY }
+local COARSE_CHOICES = { DAY, 2 * DAY, 3 * DAY, 5 * DAY, 7 * DAY, 10 * DAY, 14 * DAY, 21 * DAY, 30 * DAY, 60 * DAY, 90 * DAY }
+local DAY_CHOICES = { 7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY, 730 * DAY }
+local KB = { bookmark = 3.2, fineDay = 150, coarseDay = 80, dayDay = 3 }
+local WARN_KB = 5 * 1024
+
+local function sizeText(kb)
+  if kb >= 1024 then return format(L["%.1f MB"], kb / 1024) end
+  return format(L["%d KB"], math.floor(kb + 0.5))
+end
+
+local function sized(choices, textFn, kbFn)
+  local v = {}
+  for _, c in ipairs(choices) do v[c] = format("%s  (%s)", textFn(c), sizeText(kbFn(c))) end
+  return v
+end
+
+local function daysText(sec)
+  local d = math.floor(sec / DAY + 0.5)
+  return d == 1 and L["1 day"] or format(L["%d days"], d)
+end
+
+local function fineText(sec)
+  if sec == 0 then return L["the latest fight only"] end
+  if sec < DAY then return format(L["%d h"], math.floor(sec / 3600 + 0.5)) end
+  return daysText(sec)
+end
+
+--- Set one tier's age; the tiers nest (fine <= coarse <= days): one raised past the next raises that one to its
+--- nearest choice, one lowered under the one before lowers that one.
+local function setKeep(key, v)
+  local s = ns.settings
+  s[key] = v
+  local function atLeast(choices, x)
+    for _, c in ipairs(choices) do if c >= x then return c end end
+    return choices[#choices]
+  end
+  local function atMost(choices, x)
+    local best = choices[1]
+    for _, c in ipairs(choices) do if c <= x then best = c end end
+    return best
+  end
+  local f = s.keepFine or ns.Marks.KEEP.fine
+  local c = s.keepCoarse or ns.Marks.KEEP.coarse
+  local d = s.keepDays or ns.Marks.KEEP.days
+  if key == "keepFine" and f > c then c = atLeast(COARSE_CHOICES, f); s.keepCoarse = c end
+  if (key == "keepFine" or key == "keepCoarse") and c > d then s.keepDays = atLeast(DAY_CHOICES, c) end
+  if key == "keepDays" and d < c then c = atMost(COARSE_CHOICES, d); s.keepCoarse = c end
+  if (key == "keepDays" or key == "keepCoarse") and c < f then s.keepFine = atMost(FINE_CHOICES, c) end
+end
+
 local function options()
   local s = function() return ns.settings end
   local args = {
@@ -33,13 +88,12 @@ local function options()
           get = function() return s().ldb end,
           set = function(_, v) s().ldb = v; refresh() end,
         },
-        autoInstanceRuns = {
-          type = "toggle", order = 3, name = L["Record dungeons as runs by themselves"], width = "full",
-          desc = L["Entering an instance starts a run named after it; leaving saves it to the Runs tab "
-            .. "(5 active minutes or more). A run you started and left running carries on through it; "
-            .. "one you paused waits, and comes back paused when you leave."],
-          get = function() return s().autoInstanceRuns ~= false end,
-          set = function(_, v) s().autoInstanceRuns = v and true or false end,
+        autoBookmarks = {
+          type = "toggle", order = 3, name = L["Bookmark dungeons by themselves"], width = "full",
+          desc = L["Leaving a dungeon keeps the span between its doors as a bookmark, named after it, on the Timeline "
+            .. "tab (5 active minutes or more). Off: its lines are still there, to pick and Keep by hand."],
+          get = function() return s().autoBookmarks ~= false end,
+          set = function(_, v) s().autoBookmarks = v and true or false end,
         },
       },
     },
@@ -49,13 +103,61 @@ local function options()
     history = {
       type = "group", name = L["History"], order = 2, inline = true,
       args = {
-        maxRuns = {
-          type = "select", order = 1, name = L["Runs kept"],
-          desc = L["The newest runs kept in the Runs tab; older ones are dropped. About 2.6 KB each: 500 take about 1.3 MB. Lowering it drops the oldest when the next one is saved."],
-          values = { [100] = "100", [200] = "200", [500] = "500", [1000] = "1000", [2000] = "2000" },
-          sorting = { 100, 200, 500, 1000, 2000 },
-          get = function() return s().maxRuns or 500 end,
-          set = function(_, v) s().maxRuns = v end,
+        maxBookmarks = {
+          type = "select", order = 1, name = L["Bookmarks kept"],
+          desc = L["The newest bookmarks kept on the Timeline tab; older ones are dropped. About 3.2 KB each. Lowering it drops the oldest when the next one is kept."],
+          values = function() return sized(BOOKMARK_CHOICES, function(n) return tostring(n) end, function(n) return n * KB.bookmark end) end,
+          sorting = BOOKMARK_CHOICES,
+          get = function() return s().maxBookmarks or 500 end,
+          set = function(_, v) s().maxBookmarks = v end,
+        },
+        -- (HC-101 P3, pre-plan section 3) the timeline's tiers: how long its lines are kept. They nest: fine <= coarse <= days
+        keepFine = {
+          type = "select", order = 10, name = L["Combat lines kept"],
+          desc = L["Every fight's start and end. Older ones fold into the next line kept, so a bookmark or a span over them still sums the same; only picking them as From or To goes. The latest fight is always kept. Sizes are estimates for a day of heavy play."],
+          values = function() return sized(FINE_CHOICES, fineText, function(sec) return sec / 86400 * KB.fineDay end) end,
+          sorting = FINE_CHOICES,
+          get = function() return ns.Marks.Keep().fine end,
+          set = function(_, v) setKeep("keepFine", v) end,
+        },
+        keepCoarse = {
+          type = "select", order = 11, name = L["Other lines kept"],
+          desc = L["Logins, a dungeon's doors, level ups, bosses, groups, quests, boards' pauses and your own lines. Raising it past Day lines raises those too; a line a board or a bookmark needs is kept whatever this says."],
+          values = function() return sized(COARSE_CHOICES, daysText, function(sec) return sec / 86400 * KB.coarseDay end) end,
+          sorting = COARSE_CHOICES,
+          get = function() return ns.Marks.Keep().coarse end,
+          set = function(_, v) setKeep("keepCoarse", v) end,
+        },
+        keepDays = {
+          type = "select", order = 12, name = L["Day lines and notes kept"],
+          desc = L["Midnight, the weekly reset, and the notes (an update, a tracker turned on or off). After that, the months and years of your trackers' history answer."],
+          values = function() return sized(DAY_CHOICES, daysText, function(sec) return sec / 86400 * KB.dayDay end) end,
+          sorting = DAY_CHOICES,
+          get = function() return ns.Marks.Keep().days end,
+          set = function(_, v) setKeep("keepDays", v) end,
+        },
+        keepTotal = {
+          type = "description", order = 13, width = "full", fontSize = "small",
+          name = function()
+            local k, n = ns.Marks.Keep(), s().maxBookmarks or 500
+            local total = k.fine / 86400 * KB.fineDay + k.coarse / 86400 * KB.coarseDay + k.days / 86400 * KB.dayDay + n * KB.bookmark
+            local text = format(L["All of it: about %s per character you play (estimates)."], sizeText(total))
+            if total > WARN_KB then
+              text = text .. " |cffff6060" .. L["Over about 5 MB, logging in and /reload get slower: the game reads and writes the whole file."] .. "|r"
+            end
+            return text
+          end,
+        },
+        lineGroups = {
+          type = "multiselect", order = 14, name = L["Lines offered in From and To"], width = "full",
+          desc = L["Which kinds of lines the Timeline tab's From and To list. A hidden kind is still drawn and counted; only the pickers leave it out. Their menu's Lines shown changes the same setting."],
+          values = function()
+            local v = {}
+            for _, g in ipairs(ns.Marks.GROUPS) do v[g.key] = ns.TimelineGroupTitle and ns.TimelineGroupTitle(g.key) or g.key end
+            return v
+          end,
+          get = function(_, key) return ns.Marks.GroupOn(key) end,
+          set = function(_, key, v) ns.Marks.SetGroupOn(key, v) end,
         },
         historyDays = {
           type = "select", order = 2, name = L["Days kept, day by day"],
@@ -106,7 +208,7 @@ local function options()
       args = {
         loginLine = {
           type = "select", order = 1, name = L["Login line"],
-          desc = L["One line at login: the version, then any news (a pack loaded, new trackers, a run left open). \"Only news\" stays quiet when there is none. An update is always news."],
+          desc = L["One line at login: the version, then any news (a pack loaded, new trackers). \"Only news\" stays quiet when there is none. An update is always news."],
           values = { full = L["Version and news"], news = L["Only news"] },
           sorting = { "full", "news" },
           get = function() return s().loginLine == "news" and "news" or "full" end,
@@ -124,9 +226,9 @@ local function options()
           set = function(_, v) s().chatFrame = v end,
         },
         chatRuns = {
-          type = "toggle", order = 3, name = L["Say when a dungeon's run is kept"], width = "full",
-          desc = L["Leaving a dungeon keeps its run in the Runs tab; one line says so, with its active time."],
-          disabled = function() return s().autoInstanceRuns == false end,
+          type = "toggle", order = 3, name = L["Say when a dungeon is bookmarked"], width = "full",
+          desc = L["Leaving a dungeon keeps it as a bookmark on the Timeline tab; one line says so, with its active time."],
+          disabled = function() return s().autoBookmarks == false end,
           get = function() return s().chatRuns ~= false end,
           set = function(_, v) s().chatRuns = v and true or false end,
         },
@@ -175,9 +277,16 @@ local function options()
     general[key] = group
   end
   args.diagnostics.order = 90
+  -- (HC-101 P3) the timeline's own group under History: the bookmarks kept, how long its lines are kept, the lines
+  -- From and To offer
+  local timeline = { type = "group", name = L["Timeline"], order = 3, inline = true, args = {} }
+  for _, k in ipairs({ "maxBookmarks", "keepFine", "keepCoarse", "keepDays", "keepTotal", "lineGroups" }) do
+    timeline.args[k] = args.history.args[k]
+    args.history.args[k] = nil
+  end
   local tabs = {
     main = { type = "group", name = L["General"], order = 1, args = general },
-    history = { type = "group", name = L["History"], order = 2, args = { history = args.history } },
+    history = { type = "group", name = L["History"], order = 2, args = { history = args.history, timeline = timeline } },
   }
   local AceDBOptions = LibStub and LibStub("AceDBOptions-3.0", true)
   if AceDBOptions and ns.settingsDB then

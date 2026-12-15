@@ -34,7 +34,7 @@
 --   hover(row, on)  -> the pointer entered (on) or left a row (the Explorer shows that board, HC-68)
 --   rowMenu(row, anchor) -> right-click on a row; without it the row's actions as a menu
 --   splitKey   -> where the splitter's place is saved (settings.windows[splitKey].detailH); nil: not saved
---   noTree     -> true: no tree; the list takes the whole width (0.5.0: the Runs tab finds with filters instead)
+--   noTree     -> true: no tree; the list takes the whole width (0.5.0: the Timeline tab finds with filters instead)
 --   filterBar  -> { { key, label, width, choices = fn() -> Menu items, text = fn() -> the value shown,
 --                 active = fn() -> true when it filters } }: dropdowns in rows under the search (0.5.0, H2)
 --   filterClear -> fn(): the Clear button beside them (resets every field and the search)

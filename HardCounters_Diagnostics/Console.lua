@@ -16,13 +16,14 @@ local function liveText()
   local out = {}
   local run = B.Run()
   if run then
-    out[#out + 1] = format("RUN #%d %q %s, active %s, elapsed %s", run.id, run.label or "", run.state,
-      HardCounters:FormatDuration(run.activeSeconds), HardCounters:FormatDuration(run.elapsed))
+    -- (HC-101 P4) the dungeon run, from the timeline: the one going on ("running") or the last one ("stopped")
+    out[#out + 1] = format("RUN %q %s, active %s, elapsed %s", run.label or "", tostring(run.state),
+      HardCounters:FormatDuration(run.activeSeconds or 0), HardCounters:FormatDuration(run.elapsed or 0))
   else
-    out[#out + 1] = "no open run"
+    out[#out + 1] = "no dungeon run yet"
   end
   local rs = B.RunSummary()
-  if rs then out[#out + 1] = format("%d runs kept", rs.kept or 0) end
+  if rs then out[#out + 1] = format("%d bookmarks kept", rs.kept or 0) end
   local running, paused = B.SchedulerStats()
   out[#out + 1] = format("scheduler: %d jobs running, %d paused", running, paused)
   out[#out + 1] = ""

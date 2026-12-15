@@ -39,13 +39,12 @@ HC:RegisterCounter({ id = IN, version = 1, kind = "flow", unit = "copper", measu
   dimensions = { { name = "source", cap = 16 }, zone() }, aggregations = { {}, { "source" }, { "zone" } },
   context = { max = { "zone" } }, title = "Money in", category = "Economy", formatter = "money", accuracy = "exact",
   capture = { mode = "snapshot-diff", source = "PLAYER_MONEY + GetMoney()" }, feasibility = DIFF,
-  runBreakdowns = { "source" }, liveRate = true })
+  liveRate = true })
 
 HC:RegisterCounter({ id = OUT, version = 1, kind = "flow", unit = "copper", measures = { "sum", "count", "max" },
   dimensions = { { name = "sink", cap = 16 }, zone() }, aggregations = { {}, { "sink" }, { "zone" } },
   context = { max = { "zone" } }, title = "Money out", category = "Economy", formatter = "money", accuracy = "exact",
-  capture = { mode = "snapshot-diff", source = "PLAYER_MONEY + GetMoney()" }, feasibility = DIFF,
-  runBreakdowns = { "sink" } })
+  capture = { mode = "snapshot-diff", source = "PLAYER_MONEY + GetMoney()" }, feasibility = DIFF })
 
 HC:RegisterCounter({ id = OWNED, version = 1, kind = "stock", unit = "copper", measures = { "last", "min", "max", "twa" },
   title = "Gold owned", category = "Economy", formatter = "money", accuracy = "exact",
@@ -55,7 +54,7 @@ HC:RegisterCounter({ id = XP, version = 1, kind = "flow", unit = "xp", measures 
   dimensions = { { name = "source", cap = 8 }, zone() }, aggregations = { {}, { "source" }, { "zone" } },
   title = "Experience", category = "Progression", formatter = "number", accuracy = "exact",
   capture = { mode = "snapshot-diff", source = "PLAYER_XP_UPDATE + UnitXP()" }, feasibility = DIFF,
-  runBreakdowns = { "source" }, liveRate = true })
+  liveRate = true })
 
 ---------------------------------------------------------------------------
 -- Trackers: the two starters, on for a fresh install (TRACKERS_AND_BOARDS §0.3), history off

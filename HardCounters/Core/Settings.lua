@@ -5,7 +5,7 @@ local ADDON, ns = ...
 ns.SETTINGS_DEFAULTS = {
   profile = {
     weekGrain = "week",        -- "week" (ISO, Monday) or "resetweek"; the UI's default "this week" (decided 2026-11-14)
-    maxRuns = 500,             -- sessions (run records) kept; Options, History: 100 to 2000 (200 before 0.4.0; ~2.6 KB each)
+    maxBookmarks = 500,        -- bookmarks kept (HC-101 P4; maxRuns before); Options, History: 25 to 5000 (~3 KB each)
     -- (0.4.0, the user: "the aggregating policy of older counts: make it configurable") how long the fine grains are
     -- kept before only their roll-ups remain (months, years, lifetime are always kept); Options, History
     historyDays = 90,          -- days of daily totals for a tracker whose history goes on without a choice (14 before)
@@ -22,11 +22,15 @@ ns.SETTINGS_DEFAULTS = {
     -- LibDBIcon's: hide, minimapPos (UI/Minimap.lua). Its own default angle is 225 for every addon, so an undragged
     -- button there hides under another (BugSack's, 2026-11-15); start somewhere quieter.
     minimap = { hide = false, minimapPos = 290 },
-    autoInstanceRuns = true,   -- entering an instance starts a run, leaving saves it (HC-2a, DESIGN §16.3)
+    autoBookmarks = true,      -- (HC-101 P4) a dungeon visit is kept as a bookmark as you leave (autoInstanceRuns before)
+    -- (HC-101 P3) the timeline (Core/Marks.lua): keepFine, keepCoarse, keepDays (seconds the lines of each tier are
+    -- kept; Options, History) have no default here: nil is Marks.KEEP's. lineGroups: { [group] = bool }, the groups of
+    -- lines the Timeline tab's From and To offer (nil: Marks.GROUPS' own default)
+    lineGroups = nil,
     boardMoveKey = "CTRL",     -- held over a locked board on the HUD: drag it. "SHIFT", "CTRL", "ALT" or "NONE"
     tabLabels = "both",       -- the Hard Counters window's bottom tabs: "both" (icon and title), "title", "icon" (HC-69)
     -- (2026-12-04) chat lines, Options, Chat (UI/Slash.lua): the login line "full" (version and news) or "news" (only
-    -- when there is some); a dungeon's run kept; first-time hints; the chat window (1 = the first; 2, the combat log, never)
+    -- when there is some); a dungeon's bookmark kept; first-time hints; the chat window (1 = the first; 2, the combat log, never)
     loginLine = "full",
     chatRuns = true,
     chatHints = true,

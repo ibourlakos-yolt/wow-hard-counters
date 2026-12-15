@@ -59,7 +59,7 @@ describe("Basics", function()
       book(amount - 100, "loot")                      -- most of it now
       held = { book = book }                          -- 100 later
     end)
-    HC:StartRun("Attr")
+    local line = HC:DrawLine("Attr")
     money(env, 1000)
     local _, _, _, over = HC:_BasicsPending()
     assert.are.equal(0, over)
@@ -67,7 +67,7 @@ describe("Basics", function()
     held.book(999, "quest")                           -- more than it was given: only the 40 left count
     money(env, 300)                                   -- 300 more, never answered
     env:advance(6)
-    local by = HC:GetRun({ breakdowns = true }).totals["hc:money.in"].by.source
+    local by = HC:Span(line).totals["hc:money.in"].by.source
     assert.are.same({ loot = 900, quest = 100, none = 300 }, by)
     assert.are.equal(1300, login(env, "hc:money.in"))
     local _, _, _, over2 = HC:_BasicsPending()

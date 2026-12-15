@@ -17,7 +17,6 @@ HC:RegisterCounter({
   title = "Active time", category = "Time", formatter = "duration", accuracy = "exact",
   capture = { mode = "state-duration", source = "AFK flag, loading screens, zone changes" },
   feasibility = { status = "unverified", note = "UnitIsAFK may return a secret value; then the player counts as active" },
-  runBreakdowns = { "zone" },
 })
 
 local acc, accZone = 0, nil

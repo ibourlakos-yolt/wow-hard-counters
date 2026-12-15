@@ -83,31 +83,30 @@ local function zone() return { name = "zone", cap = 400 } end
 HC:RegisterCounter({ id = ID.dist, version = 1, kind = "flow", unit = "yards", measures = { "sum" },
   dimensions = { mode(), zone() }, aggregations = { {}, { "mode" }, { "zone" }, { "mode", "zone" } },
   title = "Distance travelled", category = "Travel", formatter = "distance", accuracy = "exact", capture = POLL,
-  feasibility = FEAS, runBreakdowns = { "mode" } })
+  feasibility = FEAS })
 HC:RegisterCounter({ id = ID.time, version = 1, kind = "flow", unit = "seconds", measures = { "sum" },
   dimensions = { mode(), zone() }, aggregations = { {}, { "mode" }, { "zone" }, { "mode", "zone" } },
   title = "Time moving", category = "Travel", formatter = "duration", accuracy = "exact", capture = POLL,
-  feasibility = FEAS, runBreakdowns = { "mode" } })
+  feasibility = FEAS })
 HC:RegisterCounter({ id = ID.jumps, version = 1, kind = "flow", unit = "jumps", measures = { "sum" },
   dimensions = { mode() }, aggregations = { {}, { "mode" } }, title = "Teleports and blinks", category = "Travel",
-  formatter = "number", accuracy = "exact", capture = POLL, feasibility = FEAS, runBreakdowns = { "mode" } })
+  formatter = "number", accuracy = "exact", capture = POLL, feasibility = FEAS })
 HC:RegisterCounter({ id = ID.leg, version = 1, kind = "flow", unit = "yards", measures = { "sum", "count", "max" },
   dimensions = { mode(16) }, aggregations = { {}, { "mode" } }, context = { max = { "zone", "mode", "sec" } },
   title = "Legs (without stopping)", category = "Travel", formatter = "distance", accuracy = "exact", capture = POLL,
-  feasibility = FEAS, runLive = { max = true } })
+  feasibility = FEAS, best = true })
 HC:RegisterCounter({ id = ID.speed, version = 1, kind = "flow", unit = "yd/s", measures = { "max" },
   dimensions = { mode(16) }, aggregations = { {}, { "mode" } }, context = { max = { "zone", "mode" } },
   title = "Top speed", category = "Travel", formatter = "speed", accuracy = "exact", capture = POLL,
-  feasibility = FEAS, runLive = { max = true } })
+  feasibility = FEAS, best = true })
 HC:RegisterCounter({ id = ID.hop, version = 1, kind = "flow", unit = "jumps", measures = { "sum" },
   dimensions = { { name = "kind", cap = 4 }, mode() }, aggregations = { {}, { "kind" }, { "kind", "mode" } },
   title = "Jumps and falls", category = "Travel", formatter = "number", accuracy = "exact",
-  capture = { mode = "hook", source = "JumpOrAscendStart (a secure post-hook) and IsFalling" }, feasibility = FEAS,
-  runBreakdowns = { "kind" } })
+  capture = { mode = "hook", source = "JumpOrAscendStart (a secure post-hook) and IsFalling" }, feasibility = FEAS })
 HC:RegisterCounter({ id = ID.airtime, version = 1, kind = "flow", unit = "seconds", measures = { "sum", "max" },
   dimensions = { { name = "kind", cap = 4 } }, aggregations = { {}, { "kind" } }, title = "Time in the air",
   category = "Travel", formatter = "duration", accuracy = "estimate", capture = POLL, feasibility = FEAS,
-  runBreakdowns = { "kind" }, runLive = { max = true } })
+  best = true })
 HC:RegisterCounter({ id = ID.corpse, version = 1, kind = "flow", unit = "runs", measures = { "sum" },
   title = "Corpse runs", category = "Travel", formatter = "number", accuracy = "exact", capture = POLL,
   feasibility = { status = "unverified", note = "deaths not yet seen in game (TR-6)" } })
@@ -118,7 +117,7 @@ HC:RegisterCounter({ id = ID.flight, version = 1, kind = "flow", unit = "yards",
   dimensions = { { name = "from", cap = 300 }, { name = "to", cap = 300 } },
   aggregations = { {}, { "from" }, { "to" }, { "from", "to" } }, context = { max = { "from", "to", "sec" } },
   title = "Flights", category = "Travel", formatter = "distance", accuracy = "exact", capture = POLL,
-  feasibility = FEAS, runLive = { max = true } })
+  feasibility = FEAS, best = true })
 
 local DIST_COUNTERS = { ID.dist, ID.time, ID.jumps, ID.leg, ID.speed, ID.hop, ID.airtime, ID.corpse, ID.healer }
 HC:RegisterTracker("hctravel:distance", { title = "Distance", category = "Travel", icon = 132307,

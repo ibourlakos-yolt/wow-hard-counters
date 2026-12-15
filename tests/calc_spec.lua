@@ -147,14 +147,14 @@ describe("the calc (HC-51)", function()
     assert.are.equal("perHour", seen)
   end)
 
-  it("reads a saved run with a calc, as the alias did", function()
+  it("reads a bookmark (a kept dungeon run) with a calc, as the alias did", function()
     local env = boot()
     local HC, Wd, ns = env.HC, env.ns.Widgets, env.ns
-    HC:StartRun("r")
+    env:enterDungeon()
     earn(env, 1000)
     env:advance(600)
-    local id = HC:StopRun()
-    local rec = HC:GetRunRecord(id)
+    env:leaveDungeon()
+    local rec = HC:Bookmarks()[1]
     assert.are.equal(6000, (Wd.RecordReading(ns.readings["hc:goldph"], rec)))
     assert.are.equal(6000, (Wd.RecordReading(ns.readings["hc:gold"], rec, "perHour")))
     assert.are.equal(1000, (Wd.RecordReading(ns.readings["hc:gold"], rec)))
@@ -179,7 +179,7 @@ describe("a tile's calc, display and size (HC-51)", function()
       tiles = tiles } }, nextId = 2, seeded = true, v = 2 } })
     local M = env.M
     local b = M.Store().list[1]
-    assert.are.equal(9, M.Store().v)                   -- (and on to v9)
+    assert.are.equal(10, M.Store().v)                  -- (and on to v10: the splits row goes, HC-101 P4)
     local t = b.tiles
     assert.are.same({ kind = "reading", reading = "hc:gold", scope = "session", calc = "perHour", display = "number",
       size = "large", extras = { sparkline = true, vsUsual = true } }, (function(x) return { kind = x.kind, reading = x.reading,
@@ -192,11 +192,11 @@ describe("a tile's calc, display and size (HC-51)", function()
     assert.are.same({ "gauge", "line" }, { t[6].display, t[6].size })
     assert.are.equal("total", t[7].calc)                  -- a calc of its own is kept
     for _, x in ipairs(t) do assert.is_nil(x.style) end
-    assert.are.equal("splits", t[8].kind)
-    -- footprints as before: hero, a grid pair, a row, a bar, a gauge, a row, splits
+    assert.are.equal(7, #t)
+    -- footprints as before: hero, a grid pair, a row, a bar, a gauge, a row
     local kinds = {}
     for _, r in ipairs(M.Layout(b)) do kinds[#kinds + 1] = r.kind .. #r.tiles end
-    assert.are.same({ "hero1", "grid2", "row1", "bar1", "gauge1", "row1", "splits1" }, kinds)
+    assert.are.same({ "hero1", "grid2", "row1", "bar1", "gauge1", "row1" }, kinds)
     assert.are.equal(1, M.HeroIndex(b))
     -- values and labels as the twins gave them
     earn(env, 3000, 40)
@@ -278,16 +278,6 @@ describe("a tile's calc, display and size (HC-51)", function()
     env:advance(3600)
     local _, ptext = M.Progress(gold, b)
     assert.are.equal("50s 0c/h / 1g 0s 0c/h", ptext)
-  end)
-
-  it("shows the splits in the hero's calc (the Run board's Gold/h stays per hour)", function()
-    local env = boot()
-    local HC, M = env.HC, env.M
-    HC:StartRun("r")
-    earn(env, 1000)
-    env:advance(600)
-    assert.are.equal("Split 1   60s 0c/h", M.SplitsText("hc:gold", "perHour"))
-    assert.are.equal("Split 1   10s 0c", M.SplitsText("hc:gold"))
   end)
 
   it("takes a reading's natural target only for the total", function()

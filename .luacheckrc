@@ -48,10 +48,10 @@ files["HardCounters/UI/Slash.lua"] = {
   globals = { "SLASH_HARDCOUNTERS1", "SLASH_HARDCOUNTERS2", "SlashCmdList" },
 }
 files["HardCounters/UI/Options.lua"] = { read_globals = AL }
-files["HardCounters/UI/RunCommands.lua"] = { read_globals = { "StaticPopup_Show" }, globals = { "StaticPopupDialogs" } }
+files["HardCounters/UI/Commands.lua"] = { read_globals = { "StaticPopup_Show" }, globals = { "StaticPopupDialogs" } }
 files["HardCounters/UI/Widgets.lua"] = { read_globals = { "CreateFrame", "UIParent", "GameTooltip" } }
 files["HardCounters/UI/Windows.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert", "GameTooltip", "C_Timer" } }
-files["HardCounters/UI/Stints.lua"] = { read_globals = { "C_Item", "GetItemInfo" } }
+files["HardCounters/UI/Timeline.lua"] = { read_globals = { "C_Item", "GetItemInfo", "C_QuestLog" } }
 files["HardCounters/UI/Broker.lua"] = {
   read_globals = { "LibStub", "IsShiftKeyDown", "IsControlKeyDown", "CreateFrame", "UIParent", "GetCursorPosition" },
 }

@@ -364,7 +364,7 @@ local function detail(row)
   if liveOnly(t) then
     state[#state + 1] = L["live numbers only: nothing kept on disk"]
   else
-    state[#state + 1] = format(L["history: %s"], t.history == "off" and L["off (this session and your runs)"] or presetText(t))
+    state[#state + 1] = format(L["history: %s"], t.history == "off" and L["off (this session and your bookmarks)"] or presetText(t))
     state[#state + 1] = format(L["%s on disk"], ns.TrackerSizeText(HC:TrackerSize(t.id, sizes)))
   end
   lines[#lines + 1] = table.concat(state, "  \194\183  ")

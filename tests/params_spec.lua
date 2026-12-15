@@ -1,5 +1,5 @@
 -- Readings with a parameter (HC-31, DESIGN §16.4): a reading declares `param`, a tile (or a caller) supplies the
--- member; values come from the counter total's per-member totals, the open run's tallies, or a filtered query.
+-- member; values come from the counter total's per-member totals, the dungeon run's window, or a filtered query.
 local Env = require("env")
 
 local function setup(env, history)
@@ -10,12 +10,12 @@ local function setup(env, history)
   HC:RegisterCounter({ id = "t:lost", version = 1, measures = { "sum", "count" },
     dimensions = { { name = "faction", cap = 64 } }, aggregations = { {}, { "faction" } } })
   HC:RegisterCounter({ id = "t:items", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "item", cap = 4096 } }, aggregations = { {}, { "item" } }, runLive = { member = "item", cap = 2 } })
+    dimensions = { { name = "item", cap = 4096 } }, aggregations = { {}, { "item" } } })
   HC:RegisterCounter({ id = "t:bag", version = 1, kind = "stock", measures = { "last" },
     dimensions = { { name = "kind", cap = 8 } }, aggregations = { {}, { "kind" } } })
   HC:RegisterCounter({ id = "t:noagg", version = 1, dimensions = { { name = "who", cap = 8 } } })
   HC:RegisterCounter({ id = "t:tiny", version = 1, dimensions = { { name = "k", cap = 2 } }, aggregations = { {}, { "k" } } })
-  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count" }, runTracked = true, runLive = { max = true } })
+  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count" }, runTracked = true, best = true })
   Env.trackAll(env, "t:all", { "t:rep", "t:lost", "t:items", "t:bag", "t:noagg", "t:tiny", "t:drop", "hc:time.active" }, history or "off")
   local ALL = { "run", "session", "today", "lifetime" }
   HC:RegisterReading("t:repwith", { title = "%s rep", tracker = "t:all", counter = "t:rep",
@@ -85,7 +85,7 @@ describe("readings with a parameter", function()
     assert.are.equal("noarg", state)
     assert.are.equal("needs history", select(4, HC:Reading("t:repwith", "today", 576)))
     assert.are.equal("norun", select(4, HC:Reading("t:repwith", "run", 576)))
-    HC:StartRun()
+    env:enterDungeon()
     HC:Emit("t:rep", 7, 576, 1429)
     assert.are.equal(7, (HC:Reading("t:repwith", "run", 576)))
     assert.are.equal(37, (HC:Reading("t:repwith", "session", 576)))
@@ -110,7 +110,7 @@ describe("readings with a parameter", function()
     assert.are.equal("enum", HC:GetReading("t:netrep").param.type)
     assert.has_error(function() HC:RegisterReading("t:bad", { counter = "t:rep", param = { type = "zone" } }) end)
     assert.has_error(function() HC:RegisterReading("t:bad", { counter = "t:rep", param = { dim = "zone", type = "nope" } }) end)
-    for _, rr in ipairs(HC:RunReadings()) do assert.is_nil(rr.param) end   -- not in the run lists
+    assert.is_nil(HC.RunReadings)                                    -- (HC-101 P4) the run lists went with runs
   end)
 
   it("ask storage for one member by filter when the counter keeps history", function()
@@ -134,7 +134,7 @@ describe("readings with a parameter", function()
     assert.are.equal(1, (HC:Reading("t:who", "session", "me")))        -- our windows don't need storage
   end)
 
-  it("count a member of a big dimension from the first time it is asked for; the open run knows every item", function()
+  it("count a member of a big dimension from the first time it is asked for; the dungeon run knows every item from its door", function()
     local env = boot()
     local HC = env.HC
     HC:Emit("t:items", 4, 2589)                                      -- before anyone asked: not kept
@@ -145,15 +145,13 @@ describe("readings with a parameter", function()
     assert.are.equal(2, (HC:Reading("t:looted", "session", 2589)))
     assert.are.same({ [2589] = 2 }, env.ns.totals["t:items"].by.item)
     assert.are.equal(15, env.ns.totals["t:items"].s)
-    HC:StartRun()
+    env:enterDungeon()
     HC:Emit("t:items", 1, 2589)
     HC:Emit("t:items", 1, 7000)
-    HC:Emit("t:items", 1, 8000)                                      -- the run's own cap (2) is reached
+    HC:Emit("t:items", 1, 8000)                                      -- never asked for, and no cap of the run's own (HC-101 P4)
     assert.are.equal(1, (HC:Reading("t:looted", "run", 2589)))
-    local v, text, _, state = HC:Reading("t:looted", "run", 8000)
-    assert.is_nil(v)
-    assert.are.equal("capped", state)
-    assert.are.equal("over the limit", text)                         -- never 0 for something that was counted
+    assert.are.equal(1, (HC:Reading("t:looted", "run", 8000)))
+    assert.are.equal(1, (HC:Reading("t:looted", "run", 7000)))
   end)
 
   it("say 'over the limit' for a member past the counter total's cap", function()
@@ -278,10 +276,10 @@ describe("tiles with an argument", function()
     assert.are.equal(30, (M.TileValue(best, b)))
     env:advance(400)
     M.ControlAll(b, "start")
-    -- B's record keeps its best
+    -- B's bookmark keeps its best
     env:advance(400)
     local id = M.SaveBoard(b)
-    local rec = HC:GetRunRecord(id)
+    local rec = HC:GetBookmark(id)
     assert.are.equal(30, (env.ns.Widgets.RecordReading(env.ns.readings["t:best"], rec)))
     M.ControlAll(b, "reset")
     assert.is_nil((M.TileValue(best, b)))

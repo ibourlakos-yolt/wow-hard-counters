@@ -8,7 +8,7 @@ local function start(env)
   local HC = env.HC
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "zone", cap = 64 } }, aggregations = { {}, { "zone" } }, runBreakdowns = { "zone" } })
+    dimensions = { { name = "zone", cap = 64 } }, aggregations = { {}, { "zone" } } })
   HC:RegisterCounter({ id = "t:bags", version = 1, kind = "stock", measures = { "last" },
     dimensions = { { name = "bag", cap = 8 } }, aggregations = { {}, { "bag" } } })
   HC:RegisterCounter({ id = "t:lvl", version = 1, kind = "stock", measures = { "last", "min", "max" } })

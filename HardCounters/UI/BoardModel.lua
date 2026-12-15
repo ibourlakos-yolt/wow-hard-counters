@@ -6,10 +6,10 @@
 -- Since v6 (HC-67, DESIGN §17.4) every reading tile lives in the collection (`tiles`) with an `id` (v7, HC-73: the
 -- Overview tab groups tiles by their board, so they carry no section any more); a board's `tiles` list holds
 -- placements, { ref = tileId, size = ... } (order and size
--- are the board's), plus its label and splits rows as before. At run time a placement reads and writes through to its
+-- are the board's), plus its label rows as before. At run time a placement reads and writes through to its
 -- tile (see "The tile collection" below), so everything here reads `tile.scope` as it always did.
 --   board = { id, name, preset, shown, mini, pos, scale, width, wid = n (its window, HC-41),
---             scope = nil (the board's timer, `timer`) | "run" (the open run, HC-91) | "session" | "today" | ...
+--             scope = nil (the board's timer, `timer`) | "run" (the dungeon run, HC-101 P4) | "session" | "today" | ...
 --             (HC-55), held = true (its timer paused because the board left it),
 --             show = { combat = "show"|"fade"|"hide", instance = "show"|"hide", runOnly = bool, mouseoverFade = bool },
 --             tiles = { { kind = "reading", reading = id, scope = "timer", follow = true, display = "number",
@@ -19,10 +19,11 @@
 -- without keeps its own. `tile.scope` is always the scope the tile reads (a following tile's is kept in step), so
 -- everything that reads a tile's scope reads it as before.
 --
--- (HC-91, v9) The board's own window is the scope `timer` ("run" until then); `run` is the character's open run, on
--- a tile and on a board alike: a board on the run shows each run as it goes (a dungeon's, by itself).
+-- (HC-91, v9) The board's own window is the scope `timer` ("run" until then); `run` is the dungeon run (HC-101 P4: a
+-- span of the timeline from an instance's door; the character's open run until then), on a tile and on a board
+-- alike: a board on the run shows each dungeon run as it goes, then the last one.
 --
--- Tile kinds: reading, splits (the last split against the one before), label. The control row (state, name, clock,
+-- Tile kinds: reading, label (v10, HC-101 P4: the splits row went with runs). The control row (state, name, clock,
 -- Pause, Reset) is no tile since HC-41: it is drawn by itself on a full board with a tile on the board's timer.
 -- A reading tile (DESIGN §16.9, HC-51) is reading × scope × who × calc × display × size, plus target, name, extras:
 --   calc     which number: "total", "perHour" (nil: the reading's default; Core/Readings.lua)
@@ -124,7 +125,7 @@ M.STYLE_MAP = {
   bar = { display = "bar", size = "line" },
   gauge = { display = "gauge", size = "line" },
 }
-M.KINDS = { reading = true, splits = true, label = true }
+M.KINDS = { reading = true, label = true }
 local optsBuf = {}          -- HC:Reading's options, reused (M.TileValue runs at every redraw)
 M.WIDTH = 260
 M.MIN_WIDTH, M.MAX_WIDTH = 160, 600
@@ -135,7 +136,7 @@ M.MIN_WIDTH, M.MAX_WIDTH = 160, 600
 -- there and some of them will also be in the HUD": a tile is shared, never copied (copies drift apart), so edited
 -- anywhere it shows the same on its board. A tile is on one board at most ("On HUD: <board>"); on none it is
 -- "Window only". A placement reads every field but `size` from its tile and writes them there (a metatable, attached
--- at load and never saved). Labels and splits rows are layout, not numbers: they stay on their board as before.
+-- at load and never saved). Labels are layout, not numbers: they stay on their board as before.
 ---------------------------------------------------------------------------
 
 local PLACEMENT = {}
@@ -160,7 +161,7 @@ end
 --- Is t a board's placement of a collection tile?
 function M.IsPlacement(t) return getmetatable(t) == PLACEMENT end
 
---- The collection tile behind a placement, or t itself (a collection tile, a label, a splits row).
+--- The collection tile behind a placement, or t itself (a collection tile, a label).
 function M.TileOf(t)
   if getmetatable(t) == PLACEMENT then return liveTile(t) end
   return t
@@ -185,7 +186,7 @@ local function adopt(B, raw)
 end
 
 --- (v8) Is this tile drawn on its board's HUD frame? A placement with `off` stays on its board in the Overview
---- tab only ("Only here"), whether or not the board itself is on the HUD. Labels and splits rows are always drawn.
+--- tab only ("Only here"), whether or not the board itself is on the HUD. Labels are always drawn.
 -- (HC-103) a tile of a dormant reading is kept in the saved boards but never drawn, listed or read out
 local function dormantTile(t)
   return type(t) == "table" and t.kind == "reading" and ns.IsDormantReading(t.reading) or false
@@ -384,7 +385,25 @@ function M.Store()
     M.TimerScopes(B)
     B.v = 9
   end
+  if B.v < 10 then
+    -- v10 (HC-101 P4): splits went with runs; a board's splits rows go
+    M.DropSplits(B.list)
+    B.v = 10
+  end
   return B
+end
+
+--- (HC-101 P4) Boards' or presets' splits rows go (runs, and their splits, went in 0.6).
+function M.DropSplits(list)
+  for _, b in ipairs(type(list) == "table" and list or {}) do
+    local tiles = type(b) == "table" and b.tiles
+    if type(tiles) == "table" then
+      for i = #tiles, 1, -1 do
+        local t = tiles[i]
+        if type(t) == "table" and rawget(t, "kind") == "splits" then table.remove(tiles, i) end
+      end
+    end
+  end
 end
 
 --- (HC-91) A store saved before v9: tiles on "run" (then the board's timer) read "timer", and a board's scope "run"
@@ -479,7 +498,7 @@ function M.UsesTimer(board)
 end
 
 --- The board a tile is on, and its index there (a scan: callers that know it pass it). tile: a placement, a label or
---- splits row, or a collection tile (then the board that places it, if any).
+--- or a collection tile (then the board that places it, if any).
 function M.BoardOf(tile)
   local id = type(tile) == "table" and getmetatable(tile) ~= PLACEMENT and tile.kind == "reading" and rawget(tile, "id")
   for _, b in ipairs(M.Store().list) do
@@ -491,7 +510,7 @@ function M.BoardOf(tile)
 end
 
 --- The scopes a board can have (HC-55): the tiles' own list, without `now` ("these scopes exist horizontally"). HC-91:
---- the board's timer, then the open run. (HC-101 P2) The fight and the pull after the session.
+--- the board's timer, then the dungeon run. (HC-101 P2) The fight and the pull after the session.
 M.BOARD_SCOPES = { "timer", "run", "session", "fight", "pull", "today", "week", "month", "year", "lifetime" }
 local BOARD_SCOPE_SET = {}
 for _, s in ipairs(M.BOARD_SCOPES) do BOARD_SCOPE_SET[s] = true end
@@ -651,7 +670,7 @@ local function worthARecord(w)
 end
 
 --- "start" | "pause" | "stop" | "reset" on one window. A reset or a new start after a stop keeps the period it
---- ends as w.prev when it had real play in it, so "Save as run" can still be chosen afterwards (never a prompt).
+--- ends as w.prev when it had real play in it, so "Bookmark this" can still be chosen afterwards (never a prompt).
 function M.Control(w, action)
   if not w then return false end
   if action == "pause" then return Win.Pause(w) end
@@ -671,7 +690,7 @@ function M.Control(w, action)
   return false
 end
 
---- What "Save as run" would save for a window: "now" (its current period has 5 active minutes), "prev" (the one a
+--- What "Bookmark this" would keep for a window: "now" (its current period has 5 active minutes), "prev" (the one a
 --- start after a stop ended), or nil.
 function M.Savable(w)
   if not w then return nil end
@@ -680,7 +699,7 @@ function M.Savable(w)
   return nil
 end
 
---- Is the board on its own timer with a tile reading it? Only then has it Pause, Reset and Save as run (HC-55: on
+--- Is the board on its own timer with a tile reading it? Only then has it Pause, Reset and Bookmark this (HC-55: on
 --- another scope they are hidden, not greyed).
 function M.OnTimer(board)
   return M.BoardScope(board) == "timer" and M.UsesTimer(board)
@@ -695,10 +714,10 @@ function M.BoardState(board)
   return w.state, Win.Active(w)
 end
 
---- The clock a board shows (HC-55): "timer", state, active seconds on its own timer; "run", the open run's state and
---- active seconds on the run (HC-91; nil while no run is open); "session", the session's state, its active seconds on
---- the session scope (time played since login); (HC-101 P2) "fight" or "pull", running while it goes on, "stopped"
---- for the last one; nil on a calendar scope (no clock).
+--- The clock a board shows (HC-55): "timer", state, active seconds on its own timer; "session", the session's state,
+--- its active seconds on the session scope (time played since login); (HC-101) "fight", "pull" or "run" (the dungeon
+--- run), from the timeline: running while it goes on, "stopped" for the last one, nil before the first; nil on a
+--- calendar scope (no clock).
 function M.BoardClock(board)
   local bs = M.BoardScope(board)
   if bs == "timer" then
@@ -706,17 +725,12 @@ function M.BoardClock(board)
     if st then return "timer", st, active end
     return nil
   end
-  if bs == "run" then
-    local run = ns.OpenRun and ns.OpenRun()
-    if run then return "run", run.state, Win.Active(run) end
-    return nil
-  end
   if bs == "session" then
     local s = ns.Session and ns.Session()
     if s then return "session", s.state, Win.Active(s) end
   end
-  if bs == "fight" or bs == "pull" then
-    -- (HC-101 P2) the fight going on ("running"), or the last one ("stopped"); nil before the first
+  if bs == "fight" or bs == "pull" or bs == "run" then
+    -- (HC-101) the fight (or the dungeon run) going on ("running"), or the last one ("stopped"); nil before the first
     local sw = ns.Marks and ns.Marks.SpanWindow(bs)
     if sw then return bs, sw.state, Win.Active(sw) end
   end
@@ -732,7 +746,7 @@ function M.HasHeader(board)
   return false
 end
 
---- Set the board's scope ("timer" is its timer, "run" the open run): every following tile moves with it. Leaving the
+--- Set the board's scope ("timer" is its timer, "run" the dungeon run): every following tile moves with it. Leaving the
 --- timer pauses it (it would count with nothing to show it); coming back resumes it if leaving paused it. Returns
 --- true when it changed.
 function M.SetBoardScope(board, scope)
@@ -753,28 +767,28 @@ function M.SetBoardScope(board, scope)
   return true
 end
 
---- What "Save as run" on the board would save ("now", "prev" or nil).
+--- What "Bookmark this" on the board would keep ("now", "prev" or nil).
 function M.BoardSavable(board)
   if not M.OnTimer(board) then return nil end
   return M.Savable(M.BoardWindow(board))
 end
 
---- One record for the board: its window's period (every counter: not partial), named after the board. nowOnly:
---- not the previous period. Returns the record id.
+--- A bookmark of the board's timer: its window's period (every counter: not partial), named after the board. nowOnly:
+--- not the previous period. Returns the bookmark id.
 function M.SaveBoard(board, nowOnly, atReset)
   if not M.OnTimer(board) then return nil end
   local w = M.BoardWindow(board)
   local which = M.Savable(w)
   if not which or (nowOnly and which ~= "now") then return nil end
   local snap = which == "now" and Win.Snapshot(w) or w.prev
-  local id = ns.SaveWindowRecord(snap, board.name, { src = "board", board = board.name, boardId = board.id, atReset = atReset })
+  local id = ns.BookmarkWindow(snap, board.name, { board = board.name, boardId = board.id, atReset = atReset })
   if id and which == "prev" then w.prev = nil end
   return id
 end
 
 --- "start" | "pause" | "stop" | "reset" on the board's timer (both windows when it has an account one). "reset"
---- saves one record first when there was real play, then starts from zero, running. Returns the record id, if one
---- was saved.
+--- keeps one bookmark first when there was real play, then starts from zero, running. Returns the bookmark id, if one
+--- was kept.
 function M.ControlAll(board, action)
   if not M.OnTimer(board) then return nil end
   local list = M.BoardWindows(board)
@@ -815,14 +829,13 @@ end
 
 local PH = "perHour"
 M.PRESETS = {
-  -- (2026-11-25) "Farming": it was called "Run", a word that already means a saved stretch of play (the Runs tab);
-  -- its key stays "run" (saved boards name it, /hc panel)
+  -- (2026-11-25) "Farming": it was called "Run", a word that meant a saved stretch of play (a dungeon run since
+  -- HC-101 P4); its key stays "run" (saved boards name it, /hc panel)
   run = { name = "Farming", mini = false, category = "activity", pack = "hc", tiles = {
     reading("hc:gold", "timer", "large", PH),
     reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
     reading("hc:gold", "timer", "half"), reading("hcfarm:items", "timer", "half"),
     reading("hcfarm:vendorph", "timer", "half"), reading("hc:ttl", "timer", "half"),
-    { kind = "splits" },
     reading("hcfarm:best", "timer", "line"),
   } },
   pocket = { name = "Pocket", mini = true, category = "activity", pack = "hc", tiles = {
@@ -989,7 +1002,7 @@ local function userPresets()
   if type(P.list) ~= "table" then P.list = {} end
   P.next = P.next or (#P.list + 1)
   if (P.v or 1) < 2 then
-    -- (HC-91) v2: the presets' tiles on the board's timer say "timer" ("run" now means the open run), as the boards' v9
+    -- (HC-91) v2: the presets' tiles on the board's timer say "timer" ("run" now means the dungeon run), as the boards' v9
     for _, p in ipairs(P.list) do
       if type(p) == "table" then
         if p.scope == "run" then p.scope = nil end
@@ -999,6 +1012,10 @@ local function userPresets()
       end
     end
     P.v = 2
+  end
+  if P.v < 3 then
+    M.DropSplits(P.list)          -- (HC-101 P4) splits went with runs
+    P.v = 3
   end
   return P
 end
@@ -1029,7 +1046,7 @@ local function tileSpecs(board, from)
   for _, t in ipairs(board.tiles) do
     local ref = type(t) == "table" and rawget(t, "ref") or nil
     local raw = ref and type(tiles) == "table" and tiles[ref] or (ref == nil and t) or nil
-    if type(raw) == "table" then
+    if type(raw) == "table" and raw.kind ~= "splits" then     -- (HC-101 P4: an older store's splits row stays behind)
       local c = U.deepcopy(raw)
       c.id, c.lastSize, c.section, c.wid = nil, nil, nil, nil
       if ref then c.size, c.off, c.color = rawget(t, "size"), rawget(t, "off"), rawget(t, "color") end
@@ -1587,7 +1604,7 @@ function M.CopyTargets(board)
   return out
 end
 
---- Change a tile's scope ("timer" is the board's timer, "run" the open run). The board's own scope makes the tile
+--- Change a tile's scope ("timer" is the board's timer, "run" the dungeon run). The board's own scope makes the tile
 --- follow the board
 --- (HC-55); any other is the tile's own.
 function M.SetScope(tile, scope, board)
@@ -1845,7 +1862,7 @@ end
 
 -- (0.5.0) the header row 20 (was 24); Big 46 plus its extras when drawn (it was 74 or 88 whatever it drew): the
 -- sparkline 15, the comparison line 14. Big, half width 46; Line, half width 18.
-M.HEIGHT = { run = 20, hero = 46, heroHalf = 46, grid = 34, row = 18, rowHalf = 18, bar = 26, gauge = 38, splits = 18,
+M.HEIGHT = { run = 20, hero = 46, heroHalf = 46, grid = 34, row = 18, rowHalf = 18, bar = 26, gauge = 38,
   label = 18, strip = 22, odometer = 44, mix = 40, spark = 15, compare = 14 }
 --- (2026-11-25, Farmer's Fishing basket) a mix whose reading sets `mixList`: the bar, then one line per part (name,
 --- amount, share) instead of the shares in one line. A fixed height (every part's line), so the board doesn't jump
@@ -2002,7 +2019,7 @@ M.COMPARE_MIN_RUNS = 3
 function M.ZoneAverage(readingId, zone, runs, calc)
   local r = ns.readings[readingId]
   if not (r and r.scopeSet.run and zone) then return nil end
-  runs = runs or HC:Runs({ character = "current", limit = 200 })
+  runs = runs or HC:Bookmarks({ character = "current", limit = 200 })
   local sum, n = 0, 0
   for _, rec in ipairs(runs) do
     if rec.mainZone == zone and (rec.activeSeconds or 0) >= ns.RATE_SETTLE then
@@ -2025,23 +2042,6 @@ function M.CompareText(v, avg)
   if type(v) ~= "number" or type(avg) ~= "number" or avg == 0 then return nil end
   local pct = (v - avg) / abs(avg) * 100
   return M.PctText(pct) .. " vs your average here", pct
-end
-
----------------------------------------------------------------------------
--- The splits tile: the last split's headline rate against the one before (live: the open run's segments)
----------------------------------------------------------------------------
-
---- text or nil, from the open run's split count and the readings of the closed splits (records keep them at stop;
---- while the run is open only the current split's live value is known, so it compares with the run so far).
-function M.SplitsText(readingId, calc)
-  local run = HC:GetRun()
-  local r = ns.readings[readingId]
-  if not (run and r) then return nil end
-  local o = optsBuf
-  o.arg, o.who, o.calc = nil, nil, calc
-  local v, text = HC:Reading(readingId, "run", o)
-  if run.splitCount <= 1 then return format("Split 1   %s", text) end
-  return format("Split %d   %s", run.splitCount, text), v
 end
 
 ---------------------------------------------------------------------------
@@ -2081,7 +2081,7 @@ function M.Sparkline(readingId, n, seconds, out)
 end
 
 --- The hero's sparkline from the recent rate (HC-52): the tile's counter's rate at each of the last active minutes,
---- over the tile's window (the board's timer, the session or the open run). Fills `out` (reused); nil when that
+--- over the tile's window (the board's timer, the session or the dungeon run). Fills `out` (reused); nil when that
 --- window has fewer than two samples yet (then the old per-minute gains, M.Sparkline). `n` values, oldest first;
 --- minutes not sampled yet are 0 on the left.
 local samplesBuf = {}
@@ -2089,7 +2089,7 @@ function M.RecentSparkline(tile, board, n, out)
   local r = ns.readings[tile.reading]
   if not (r and r.counter) then return nil end            -- (HC-86: an account tile's window keeps samples too)
   local w = M.TileWindow(tile, board)
-  if not w and tile.scope ~= "timer" then w = ns.ClockWindow(tile.scope) end   -- (HC-91) the open run, the session
+  if not w and tile.scope ~= "timer" then w = ns.ClockWindow(tile.scope) end   -- (HC-91) the dungeon run, the session
   if not w then return nil end
   local s = ns.Win.RecentSamples(w, r.counter, samplesBuf)
   if not s then return nil end
@@ -2256,11 +2256,12 @@ function M.Explain(tile, board, out)
     add(L["Period"], format(L["the board's timer: since %s, active %s, paused %s"], clockAt(w.start), U.duration(active),
       U.duration(w.pausedSeconds or 0)))
   elseif tile.scope == "run" then
-    -- (HC-91) the character's open run: a dungeon's by itself, or one started by hand
-    local run = ns.OpenRun and ns.OpenRun()
-    active = run and Win.Active(run) or nil
-    add(L["Period"], run and format(L["the open run (%s): since %s, active %s"], run.label or L["no name"], clockAt(run.start),
-      U.duration(active or 0)) or L["the open run: none is open"])
+    -- (HC-101 P4) the dungeon run, from the timeline: the one going on, or the last one
+    local sw = ns.Marks and ns.Marks.SpanWindow("run")
+    active = sw and Win.Active(sw) or nil
+    local name = ns.Marks and ns.Marks.RunName() or L["a dungeon"]
+    add(L["Period"], sw and format(sw.state == "running" and L["this run (%s): since %s, active %s"]
+      or L["the last run (%s): from %s, active %s"], name, clockAt(sw.start), U.duration(active or 0)) or L["no run yet"])
   elseif tile.scope == "session" then
     local s = ns.Session and ns.Session()
     active = s and Win.Active(s) or nil

@@ -6,7 +6,7 @@
 --                    source active   = some counter it feeds is active (RegisterSource's `feeds`)
 --
 -- History is off by default: an active counter without history is **Live only**: no LibGranaryDB registration at
--- all; its totals live in memory (the login state, the open run) and survive a /reload, not a logout. With history
+-- all; its totals live in memory (the login state, the dungeon run) and survive a /reload, not a logout. With history
 -- on, the counter is registered with the grains and retention of its preset and `removed = "keep"`, so lowering
 -- history or switching off only freezes data (LibGranaryDB r3); only Delete (DropCounter) removes it.
 -- Choices are saved per AceDB profile: settings.trackers[id] = { on, history, days, seen }.

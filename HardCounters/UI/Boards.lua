@@ -11,7 +11,7 @@
 -- board with a tile on the board's timer), the strip's dot and the board's menu start, pause, stop, reset and save
 -- it; tiles have no timer of their own. To pause one tile, move it to a board of its own (its menu: Move to).
 -- A board has a scope (HC-55, its menu: Scope): the timer by default; on session or a calendar scope the header
--- names the scope once and Pause, Reset and Save as run are hidden.
+-- names the scope once and Pause, Reset and Bookmark this are hidden.
 -- Cost: one ticker per visible board (0.5 s while its clock runs, else 5 s); hidden boards cost nothing; ticks read
 -- windows over the counter totals and open buckets only.
 local ADDON, ns = ...
@@ -106,9 +106,9 @@ local STATE_DOT = { running = DOT_RUN, paused = DOT_PAUSE, stopped = DOT_NONE }
 
 -- The scope menus' tips (the board's Scope; HC-91: the tile's Scope says what the run is too)
 local SCOPE_MENU_TIP = {
-  timer = "Its own clock, with Pause, Reset and Save as run.",
-  -- (HC-91) the character's open run
-  run = "The open run: a dungeon's, which starts by itself, or one started with /hc run start. Each run as it goes.",
+  timer = "Its own clock, with Pause, Reset and Bookmark this.",
+  -- (HC-101 P4) the dungeon run, from the timeline
+  run = "The dungeon run: from a dungeon's door to the way out, then the last run. Nothing to start.",
   session = "Since you logged in on this character.",
   -- (HC-101 P2) from the timeline: nothing to start
   fight = "The fight going on; after it, the last fight.",
@@ -128,10 +128,10 @@ local function setMouse(f)
   for _, w in ipairs(f.rowFrames or {}) do w:EnableMouse(clickable(f)) end
 end
 
---- Start, pause, stop or reset a board's timer; says so when a reset saved a record.
+--- Start, pause, stop or reset a board's timer; says so when a reset kept a bookmark.
 local function controlAll(board, action)
   local saved = M.ControlAll(board, action)
-  if saved and ns.Print then ns.Print(L["%s: saved as run #%d (the Runs tab)"], board.name, saved) end
+  if saved and ns.Print then ns.Print(L["%s: bookmark #%d kept (the Timeline tab)"], board.name, saved) end
   Boards.RefreshAll()
 end
 
@@ -145,8 +145,8 @@ end
 local function saveBoard(board)
   local id = M.SaveBoard(board)
   if ns.Print then
-    if id then ns.Print(L["%s: saved as run #%d (the Runs tab)"], board.name, id)
-    else ns.Print(L["Nothing to save yet: a run needs 5 active minutes."]) end
+    if id then ns.Print(L["%s: bookmark #%d kept (the Timeline tab)"], board.name, id)
+    else ns.Print(L["Nothing to keep yet: a bookmark needs 5 active minutes."]) end
   end
   Boards.RefreshAll()
 end
@@ -162,12 +162,14 @@ function Boards.FightWord(kind, st)
   return st == "running" and L["fight"] or L["last fight"]
 end
 
---- (HC-91) The open run's name for a board on the run: its label (a dungeon's own), else "run"; "no run open" when
---- there is none.
+--- (HC-101 P4) The dungeon run's name for a board on the run: its dungeon's while it goes on ("The Deadmines"),
+--- "last run: The Deadmines" after it, "no run yet" before the first.
 function Boards.RunWord()
-  local run = ns.OpenRun and ns.OpenRun()
-  if not run then return L["no run open"] end
-  return run.label or L["run"]
+  local sw = ns.Marks and ns.Marks.SpanWindow("run")
+  if not sw then return L["no run yet"] end
+  local name = ns.Marks.RunName() or L["run"]
+  if sw.state == "running" then return name end
+  return format(L["last run: %s"], name)
 end
 
 --- A board's clock in words for the window: "running 12:34", "paused 12:34", "stopped", the session's, the open
@@ -297,7 +299,7 @@ local function runControls(w, board)
   end)
   Wd.RichTip(w.reset, function()
     return { title = L["Reset"],
-      text = L["Start this board's timer again from zero. With 5 active minutes or more the period that ends is saved as a run."] }
+      text = L["Start this board's timer again from zero. With 5 active minutes or more the period that ends is kept as a bookmark."] }
   end)
 end
 
@@ -780,7 +782,7 @@ local function drawRow(w, board)
   if row.kind == "run" then
     -- the board's timer: state, clock, Pause, Reset. Off the timer (HC-55): the board's scope once ("Leveling ·
     -- session"), the session's clock on session, no clock on a calendar scope, no Pause or Reset (hidden, not greyed).
-    -- (HC-91) On the open run: the run's name and clock ("Dungeon · Deadmines  12:34"), "no run open" between runs.
+    -- (HC-101 P4) On the run: the dungeon's name and clock ("Dungeon · The Deadmines  12:34"), then the last run's.
     local kind, st, active = M.BoardClock(board)
     local timer = kind == "timer"
     w.pause:SetShown(timer)
@@ -792,7 +794,12 @@ local function drawRow(w, board)
     w.dot:SetShown(kind ~= nil)
     local bs = M.BoardScope(board)
     if timer then
-      w.name:SetText(st == "running" and board.name or (board.name .. "  (" .. L[st] .. ")"))
+      -- (HC-101 P3) what the board counts from: "Farming  since 14:02" (its period's start; not once stopped)
+      local bw = st ~= "stopped" and M.BoardWindow(board)
+      local since = bw and bw.start
+      local sinceText = since and ("  |cff808080" .. format(L["since %s"], ns.LineWhen and ns.LineWhen(since)
+        or ns.wow.date("%H:%M", since)) .. "|r") or ""
+      w.name:SetText((st == "running" and board.name or (board.name .. "  (" .. L[st] .. ")")) .. sinceText)
       w.clock:SetText(U.duration(active))
       w.pause:SetText(st == "running" and L["Pause"] or (st == "paused" and L["Resume"] or L["Start"]))
       if w.pause.isIcon then
@@ -898,12 +905,6 @@ local function drawRow(w, board)
   elseif row.kind == "row" then
     drawReading(board, i, w.label, w.value)
     if w.arrow then drawArrow(w.arrow, tile, board) end
-  elseif row.kind == "splits" then
-    local hero = M.HeroIndex(board)
-    local ht = hero and board.tiles[hero]
-    local s = M.SplitsText(ht and ht.reading or "hc:goldph", ht and ht.calc)
-    w.label:SetText(s or L["Splits: start a run"])
-    w.value:SetText("")
   elseif row.kind == "label" then
     w.label:SetText(tile.text or L["Heading"])
     w.value:SetText("")
@@ -934,7 +935,7 @@ local function stripText(board)
   elseif kind == "session" or kind == "run" or kind == "fight" or kind == "pull" then
     parts[#parts + 1] = U.duration(active)
   elseif bs == "run" then
-    parts[#parts + 1] = L["no run open"]
+    parts[#parts + 1] = L["no run yet"]
   elseif bs == "fight" or bs == "pull" then
     parts[#parts + 1] = L["no fight yet"]
   elseif bs ~= "timer" then
@@ -1073,7 +1074,7 @@ local function buildEditChrome(f)
   local add = Wd.Button(f, "+", 40, function(self) Boards.AddMenu(self, f.board) end)
   add:SetHeight(ADD_H)
   add:SetPoint("TOP", f, "BOTTOM", 0, -2)
-  Wd.Tip(add, function() return L["Add a reading, splits or a heading"] end)
+  Wd.Tip(add, function() return L["Add a reading or a heading"] end)
   f.addBtn = add
   -- the grip changes the width only: the height always follows the tiles (§6.1)
   Wd.Grip(f, function() return isEditing(f.board) end, function(self)
@@ -1443,7 +1444,7 @@ function Boards.ResetPosition(board)
 end
 
 -- (2026-11-25, the user) "On HUD" / "Only here" say where a board is; "Shown" / "Off" said neither
-local REASON = { off = "Only here", runOnly = "On HUD, hidden: only during runs", instance = "On HUD, hidden: in instances",
+local REASON = { off = "Only here", runOnly = "On HUD, hidden: only during dungeon runs", instance = "On HUD, hidden: in instances",
   combat = "On HUD, hidden: in combat" }
 
 --- The board's status in words for the Boards, Explorer and Overview tabs: "On HUD"; "Only here" (in the Hard Counters window,
@@ -1451,7 +1452,7 @@ local REASON = { off = "Only here", runOnly = "On HUD, hidden: only during runs"
 --- "On HUD (faded)" (mouse-over fade); "Tiny?" (a scale under 0.5).
 function Boards.Status(board)
   local f = frames[board.id]
-  local st = { combat = state.combat, instance = state.instance, runOpen = HC:GetRun() ~= nil, mouseOver = true,
+  local st = { combat = state.combat, instance = state.instance, runOpen = HC:IsInRun(), mouseOver = true,
     editing = isEditing(board), editOwn = editIds[board.id] == true }
   local shown, _, why = M.Visibility(board, st)
   if not shown then return L[REASON[why] or "Hidden"], why end
@@ -1485,7 +1486,7 @@ function Boards.Refresh(id, rebuild)
   state.editing = editingThis
   state.editOwn = editIds[id] == true           -- (v8) a board edited on its own shows meanwhile, "Only here" or not
   state.peek = peeking(id)                      -- (HC-68) Show now, or its row hovered in the Boards tab
-  state.runOpen = HC:GetRun() ~= nil            -- "only while a run is open": a dungeon run, or /hc run start
+  state.runOpen = HC:IsInRun()                  -- "only during a dungeon run" (HC-101 P4: from the timeline)
   state.mouseOver = f:IsShown() and f.IsMouseOver and f:IsMouseOver() or false
   local shown, alpha = M.Visibility(board, state)
   -- (0.4.0) hovered in the window while not on the HUD: only a faint outline of where it would be
@@ -1926,7 +1927,6 @@ end
 
 function Boards.AddMenu(anchor, board)
   local items = readingItems(board, nil, anchor)
-  items[#items + 1] = { text = L["Splits"], func = function() M.AddTile(board, "splits"); Boards.Refresh(board.id, true) end }
   items[#items + 1] = { text = L["Heading"], func = function()
     askText(L["Heading text"], "", function(s)
       M.AddTile(board, "label", { text = s ~= "" and s:sub(1, 40) or L["Heading"] })
@@ -2238,12 +2238,12 @@ local function showItems(board)
       { text = L["show"], checked = s.instance ~= "hide", func = set("instance", "show") },
       { text = L["hide"], checked = s.instance == "hide", func = set("instance", "hide") },
     } },
-    { text = L["Only while a run is open"], checked = s.runOnly, func = set("runOnly", not s.runOnly) },
+    { text = L["Only during a dungeon run"], checked = s.runOnly, func = set("runOnly", not s.runOnly) },
     { text = L["Faded until the mouse is over it"], checked = s.mouseoverFade, func = set("mouseoverFade", not s.mouseoverFade) },
   }
 end
 
---- The board's timer: Pause / Resume / Start again, Stop, Reset, Save as run (empty when no tile is on it).
+--- The board's timer: Pause / Resume / Start again, Stop, Reset, Bookmark this (empty when no tile is on it).
 function Boards.AllItems(board)
   local items = {}
   local st = M.BoardState(board)
@@ -2258,8 +2258,8 @@ function Boards.AllItems(board)
     func = function() controlAll(board, "stop") end }
   items[#items + 1] = { text = L["Reset (from zero)"], func = function() controlAll(board, "reset") end }
   local which = M.BoardSavable(board)
-  items[#items + 1] = { text = which == "prev" and L["Save the last period as a run"] or L["Save as run"],
-    disabled = not which, tip = L["One record in the Runs tab for this board: every counter. Needs 5 active minutes."],
+  items[#items + 1] = { text = which == "prev" and L["Bookmark the last period"] or L["Bookmark this"],
+    disabled = not which, tip = L["Keeps what this board's clock counted as a bookmark on the Timeline tab: every counter. Needs 5 active minutes."],
     func = function() saveBoard(board) end }
   return items
 end
@@ -2373,6 +2373,10 @@ end
 function Boards.BoardMenuItems(board)
   local items = { { text = board.name, title = true } }
   for _, item in ipairs(Boards.AllItems(board)) do items[#items + 1] = item end
+  -- (HC-101 P3) a line on the timeline, now: to pick as From or To later (the board's clock doesn't change)
+  items[#items + 1] = { text = L["Draw a line"],
+    tip = L["A line of yours on the timeline, now: pick it later on the Timeline tab. The board's clock doesn't change."],
+    func = function() if ns.DrawLine then ns.DrawLine() end end }
   items[#items + 1] = { text = L["Scope"], sub = Boards.ScopeItems(board) }
   for _, item in ipairs({
     { text = L["Mini mode (one line)"], checked = board.mini, func = function()
@@ -2472,6 +2476,10 @@ function Boards.LauncherItems()
   else
     items[#items + 1] = { text = L["Edit every board"], func = function() Boards.SetEditing(true) end }
   end
+  -- (HC-101 P3) the timeline from the bar feed and the minimap button
+  items[#items + 1] = { text = L["Draw a line"], tip = L["A line of yours on the timeline, now: pick it later on the Timeline tab."],
+    func = function() if ns.DrawLine then ns.DrawLine() end end }
+  items[#items + 1] = { text = L["Timeline tab"], func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end }
   items[#items + 1] = { text = L["Options"], func = function() if ns.OpenOptions then ns.OpenOptions() end end }
   return items
 end
@@ -2600,13 +2608,12 @@ ns.On("PLAYER_REGEN_ENABLED", function()
 end, "Boards")
 
 local owner = {}
-local function onRun(event)
-  if event == "HC_RUN_STOPPED" then compareCache = {} end
-  Boards.RefreshAll()
-end
-for _, ev in ipairs({ "HC_RUN_STARTED", "HC_RUN_STOPPED", "HC_RUN_PAUSED", "HC_RUN_RESUMED", "HC_RUN_SPLIT" }) do
-  HC.RegisterCallback(owner, ev, onRun)
-end
+-- (HC-101 P4) a new bookmark may move "vs your average here"; a door line starts or ends the dungeon run
+HC.RegisterCallback(owner, "HC_BOOKMARK_ADDED", function() compareCache = {}; Boards.RefreshAll() end)
+HC.RegisterCallback(owner, "HC_BOOKMARK_DELETED", function() compareCache = {}; Boards.RefreshAll() end)
+HC.RegisterCallback(owner, "HC_MARK", function(_, kind)
+  if kind == "enter" or kind == "leave" then Boards.RefreshAll() end
+end)
 HC.RegisterCallback(owner, "HC_ZONE_CHANGED", function() compareCache = {}; updateState(); Boards.RefreshAll() end)
 HC.RegisterCallback(owner, "HC_TRACKERS_CHANGED", function() Boards.RefreshAll() end)
 

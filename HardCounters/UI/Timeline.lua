@@ -1,0 +1,1026 @@
+-- The Timeline tab (HC-101 P3/P4, 2026-12-16; the Runs tab before, the Stints tab in 0.4): your lines and the
+-- bookmarks you kept, on the shared browser (UI/Browser.lua). The engine is Core/Marks.lua (lines, spans) and
+-- Core/Bookmarks.lua (bookmarks).
+--   - At the top: From and To, two pickers over the lines still kept (newest first, then by day). The groups they
+--     offer are the setting lineGroups (Options, History, and the pickers' own Lines shown menu: decision M4 C), with
+--     "Every line, this pick only" for a one-off look. Picking From shows the span (to To, or to now) as the list's
+--     first row, with its numbers and the notes it crosses; Keep... makes it a bookmark. Draw a line puts a line of
+--     yours at now (also /hc line [name]; /hc bookmark keeps from your last one to now).
+--   - The list: every bookmark, newest first, with the fields of 0.5 over it (Who, Where, When, Length, From,
+--     Counted). Detail at the bottom: its numbers, counts and their top breakdowns, what dropped, the best single
+--     values, the notes it crossed (a build changed, trackers turned off), and the splits of a run kept before 0.6.
+-- /hc timeline opens it (/hc runs and /hc stints still do, unlisted).
+local ADDON, ns = ...
+
+local HC, L, U, Wd, Win = ns.HC, ns.L, ns.U, ns.Widgets, ns.Windows
+local format, date = string.format, ns.wow.date
+local ID = "timeline"
+local DOT = " \194\183 "                    -- a middle dot (Latin-1: the game's default fonts have it)
+local GREY = "|cff808080"
+local PICK = "|cff66ccff"                    -- the picked span's row
+local TOP_LOOT = 15                          -- members of a live tally in the detail (the copied text has them all)
+local TOP_BY = 3                             -- members of a breakdown in the detail
+local RECENT = 15                            -- lines a picker lists by themselves; older ones go under their day
+local DAY_MAX = 40                           -- lines one day's submenu lists
+
+local content, browser
+-- names looked up once: a refresh names every row's place. Zones are forgotten at each refresh (an instance's name
+-- is learned when you first enter it); an item is kept once the client knows it.
+local zoneNames, itemNames = {}, {}
+
+---------------------------------------------------------------------------
+-- Names and numbers
+---------------------------------------------------------------------------
+
+local function itemName(id)
+  if type(id) ~= "number" then return tostring(id) end
+  if itemNames[id] then return itemNames[id] end
+  local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  local name = getInfo and getInfo(id)
+  if not name then
+    -- not cached by the client yet: asked for, and named on a later look (never kept as "item 1234")
+    if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    return "item " .. id
+  end
+  itemNames[id] = name
+  return name
+end
+
+local function zoneName(key)
+  if key == nil then return "" end
+  local n = zoneNames[key]
+  if not n then n = HC:ZoneName(key) or tostring(key); zoneNames[key] = n end
+  return n
+end
+
+--- A member of a counter's dimension in words: items and zones by name, the overflow buckets in brackets.
+local function memberName(dim, key)
+  if key == "other" then return L["(other)"] end
+  if key == "none" then return L["(none)"] end
+  if dim == "item" then return itemName(key) end
+  if dim == "zone" and type(key) == "number" then return zoneName(key) end
+  return tostring(key)
+end
+
+local function fmtValue(counterId, v)
+  local c = ns.counters[counterId]
+  return ns.FormatValue(c and c.formatter, v)
+end
+
+local function counterTitle(cid)
+  local c = ns.counters[cid]
+  return c and c.title or tostring(cid)
+end
+
+--- A map's keys sorted by value, biggest first (ties by key, so the order never jumps between refreshes).
+local function topKeys(m)
+  local keys = {}
+  for k in pairs(m) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b)
+    if m[a] ~= m[b] then return m[a] > m[b] end
+    return tostring(a) < tostring(b)
+  end)
+  return keys
+end
+
+--- The live tallies' counters in the registry's order (pairs() would shuffle them between refreshes), then those of
+--- packs not loaded now, by id.
+local function liveIds(rec)
+  local out, seen, rest = {}, {}, {}
+  if type(rec.live) ~= "table" then return out end
+  for _, cid in ipairs(ns.counterOrder) do
+    if rec.live[cid] then out[#out + 1] = cid; seen[cid] = true end
+  end
+  for cid in pairs(rec.live) do if not seen[cid] then rest[#rest + 1] = tostring(cid) end end
+  table.sort(rest)
+  for _, cid in ipairs(rest) do out[#out + 1] = cid end
+  return out
+end
+
+local function recName(rec)
+  if rec.pick then return L["Your pick (not kept yet)"] end
+  return rec.label or format(L["Bookmark #%d"], rec.id or 0)
+end
+
+local function whenText(rec) return date("%Y-%m-%d %H:%M", rec.start or 0) end
+
+--- "2026-11-26 14:02 - 15:20" (the end's date only when it is another day).
+local function rangeText(rec)
+  local stop = rec.stop or rec.start or 0
+  local sameDay = date("%Y-%m-%d", rec.start or 0) == date("%Y-%m-%d", stop)
+  return whenText(rec) .. " - " .. date(sameDay and "%H:%M" or "%Y-%m-%d %H:%M", stop)
+end
+
+local function headline()
+  local hid = Wd.HeadlineId()
+  return hid and ns.readings[hid]
+end
+
+--- The member dimension a bookmark's item list is of (saved with it since 0.6; a run's before: the counter's).
+local function liveMember(cid, Lv)
+  if Lv and Lv.dim then return Lv.dim end
+  local c = ns.counters[cid]
+  return ns.BookmarkItemDim and ns.BookmarkItemDim(c) or nil
+end
+
+--- A best single value's thing in words ("Linen Cloth"), or nil: its item, else its member when that is an item.
+local function bestWhat(cid, best, Lv)
+  local what = best.item or (liveMember(cid, Lv) == "item" and type(best.member) == "number" and best.member) or nil
+  return what and itemName(what) or nil
+end
+
+---------------------------------------------------------------------------
+-- Lines in words
+---------------------------------------------------------------------------
+
+local function questName(id)
+  if type(id) ~= "number" then return nil end
+  local Q = C_QuestLog
+  local ok, name = pcall(function()
+    if Q and Q.GetTitleForQuestID then return Q.GetTitleForQuestID(id) end
+    if Q and Q.GetQuestInfo then return Q.GetQuestInfo(id) end
+  end)
+  return ok and type(name) == "string" and name ~= "" and name or nil
+end
+
+local function trackerTitle(id)
+  local tr = id and HC:GetTracker(id)
+  return tr and tr.title or tostring(id)
+end
+
+local function boardName(id)
+  local BM = ns.BoardModel
+  local b = BM and BM.Get and BM.Get(id)
+  return b and b.name or L["a board"]
+end
+
+local BOARD_ACTION = { start = "started", pause = "paused", stop = "stopped", reset = "reset", resume = "resumed" }
+
+--- What a line says, in words ("Entered The Deadmines", "Level 34", "Your line: pull 3"). m: a saved line
+--- ({ i, t, k, x, c }) or an HC:Marks entry ({ id, t, kind, info, zone }).
+local function lineWords(m)
+  local k = m.k or m.kind
+  local x = m.x
+  if x == nil then x = m.info end
+  local tx = type(x) == "table" and x or {}
+  if k == "login" then return L["Logged in"] end
+  if k == "logout" then return L["Logged out"] end
+  if k == "enter" then return format(L["Entered %s"], zoneName(tx.z)) end
+  if k == "leave" then return format(L["Left %s"], zoneName(tx.z)) end
+  if k == "level" then return type(x) == "number" and format(L["Level %d"], x) or L["Level up"] end
+  if k == "death" then return L["Died"] end
+  if k == "line" then
+    if tx.keep then return L["End of a bookmark"] end
+    return tx.n and format(L["Your line: %s"], tx.n) or L["Your line"]
+  end
+  if k == "boss" then return L["Boss fight"] end
+  if k == "bossend" then
+    return tx.r == "kill" and L["Boss killed"] or (tx.r == "wipe" and L["Boss fight lost"] or L["Boss fight over"])
+  end
+  if k == "fight" then return L["Fight"] end
+  if k == "fightend" then return L["Fight over"] end
+  if k == "group" then
+    if (tx.s or 1) <= 1 then return L["Left the group"] end
+    return format(L["Group of %d"], tx.s or 0)
+  end
+  if k == "quest" or k == "questdone" or k == "questdrop" then
+    local name = questName(x) or (type(x) == "number" and ("#" .. x)) or ""
+    local word = k == "quest" and L["Quest taken: %s"] or (k == "questdone" and L["Quest done: %s"] or L["Quest dropped: %s"])
+    return format(word, name)
+  end
+  if k == "board" then
+    return format(L["%s %s"], boardName(tx.b), L[BOARD_ACTION[tx.a] or tostring(tx.a)])
+  end
+  if k == "day" then return L["A new day"] end
+  if k == "week" then return L["The weekly reset"] end
+  if k == "build" then return format(L["%s updated: %s to %s"], tostring(tx.a), tostring(tx.f or "?"), tostring(tx.v or "?")) end
+  if k == "pack" then return format(tx.on and L["%s turned on"] or L["%s turned off"], tostring(tx.a)) end
+  if k == "tracker" then
+    if tx.n then return format(L["%d trackers turned on or off"], tx.n) end
+    return format(tx.on and L["Tracker on: %s"] or L["Tracker off: %s"], trackerTitle(tx.id))
+  end
+  if k == "counters" then return L["Counting changed (counters added or removed)"] end
+  return tostring(k)
+end
+ns.LineWords = lineWords
+
+--- "14:02" today, "Mon 14:02" this week, "12-03 14:02" before.
+local function lineWhen(t)
+  local now = ns.wow.now()
+  if date("%Y-%m-%d", t) == date("%Y-%m-%d", now) then return date("%H:%M", t) end
+  if now - t < 6 * 86400 then return date("%a %H:%M", t) end
+  return date("%m-%d %H:%M", t)
+end
+ns.LineWhen = lineWhen
+
+local function lineText(m) return lineWhen(m.t or 0) .. "  " .. lineWords(m) end
+
+---------------------------------------------------------------------------
+-- The pick: From and To over the lines still kept
+---------------------------------------------------------------------------
+
+local P = { from = nil, to = nil, all = false }    -- line ids (to nil: now); all: every group, for this pick only
+ns.TimelinePick = P                                 -- (tests)
+local refresh
+
+local function Mk() return ns.Marks end
+
+local function offered(kind)
+  if P.all then return true end
+  local M = Mk()
+  return M.GroupOn(M.GROUP_OF[kind] or "places")
+end
+
+local function lineById(id)
+  if not id then return nil end
+  local list = Mk().List()
+  for k = #list, 1, -1 do
+    local m = list[k]
+    if m.i == id then return m end
+    if m.i < id then return nil end
+  end
+  return nil
+end
+
+local function dayWord(t)
+  local now = ns.wow.now()
+  local d = date("%Y-%m-%d", t)
+  if d == date("%Y-%m-%d", now) then return L["Today"] end
+  if d == date("%Y-%m-%d", now - 86400) then return L["Yesterday"] end
+  return date("%a %Y-%m-%d", t)
+end
+
+--- The lines a picker offers, as menu items: the newest RECENT by themselves, the rest under their day. after: only
+--- lines after this id (To). Returns the items and how many lines were offered.
+local function lineItems(pickFn, checkedId, after)
+  local list = Mk().List()
+  local items, days, order, n = {}, {}, {}, 0
+  for k = #list, 1, -1 do
+    local m = list[k]
+    if after and m.i <= after then break end
+    if offered(m.k) then
+      n = n + 1
+      local id = m.i
+      local it = { text = lineText(m), checked = id == checkedId, func = function() pickFn(id) end }
+      if n <= RECENT then items[#items + 1] = it else
+        local d = date("%Y-%m-%d", m.t or 0)
+        local day = days[d]
+        if not day then day = { n = 0, t = m.t or 0, sub = {} }; days[d] = day; order[#order + 1] = d end
+        day.n = day.n + 1
+        if #day.sub < DAY_MAX then day.sub[#day.sub + 1] = it end
+      end
+    end
+  end
+  for _, d in ipairs(order) do
+    local day = days[d]
+    if day.n > #day.sub then
+      day.sub[#day.sub + 1] = { text = format(L["and %d earlier that day (Lines shown: fewer groups)"], day.n - #day.sub),
+        disabled = true }
+    end
+    items[#items + 1] = { text = format("%s  (%d)", dayWord(day.t), day.n), sub = day.sub }
+  end
+  return items, n
+end
+
+local GROUP_TITLE = { places = "Sessions and places", bosses = "Bosses", groups = "Groups", days = "Days",
+  pauses = "Boards' pauses", combat = "Combat", quests = "Quests", notices = "Notes (builds, trackers)" }
+local GROUP_TIP = {
+  places = "Logins, logouts, a dungeon's doors, level ups, deaths and the lines you draw.",
+  bosses = "A boss fight's start and its end (killed or lost).",
+  groups = "Joining or leaving a group, and its size changing.",
+  days = "Midnight and the weekly reset (only while you play).",
+  pauses = "A board's timer started, paused, stopped or reset.",
+  combat = "Every fight's start and end: many lines (they are kept a day by default).",
+  quests = "Quests taken, done and dropped: a questing hour buries the other lines.",
+  notices = "Hard Counters or a pack updated, a tracker turned on or off: they show as notes on a span anyway.",
+}
+ns.TimelineGroupTitle = function(key) return L[GROUP_TITLE[key] or key] end
+ns.TimelineGroupTip = function(key) return L[GROUP_TIP[key] or ""] end
+
+--- The Lines shown submenu: the setting itself (decision M4 C: Options, History has the same boxes).
+local function groupItems()
+  local M = Mk()
+  local items = {}
+  for _, g in ipairs(M.GROUPS) do
+    local key = g.key
+    items[#items + 1] = { text = L[GROUP_TITLE[key]], checked = M.GroupOn(key), tip = L[GROUP_TIP[key]],
+      func = function() M.SetGroupOn(key, not M.GroupOn(key)); refresh() end }
+  end
+  return items
+end
+
+local function tail(items, n)
+  if n == 0 then items[#items + 1] = { text = L["No line of the groups shown: Lines shown has more"], disabled = true } end
+  items[#items + 1] = { text = L["Lines shown"], sub = groupItems() }
+  items[#items + 1] = { text = L["Every line, this pick only"], checked = P.all, keepOpen = true,
+    tip = L["Offers the lines of every group until the pick is cleared; the setting doesn't change."],
+    func = function() P.all = not P.all end }
+  return items
+end
+
+local function setFrom(id)
+  P.from = id
+  if P.to and P.to <= id then P.to = nil end
+  refresh()
+  if browser then browser:Select("pick", "all") end
+end
+
+local function setTo(id)
+  P.to = id
+  refresh()
+  if browser then browser:Select("pick", "all") end
+end
+
+local function clearPick()
+  P.from, P.to, P.all = nil, nil, false
+  refresh()
+end
+ns.TimelineClearPick = clearPick
+
+local function fromMenu()
+  local items = { { text = L["From: the line the span starts at"], title = true } }
+  local lines, n = lineItems(setFrom, P.from, nil)
+  for _, it in ipairs(lines) do items[#items + 1] = it end
+  tail(items, n)
+  if P.from then items[#items + 1] = { text = L["Clear the pick"], func = clearPick } end
+  return items
+end
+
+local function toMenu()
+  if not P.from then return { { text = L["Pick From first: the span starts there"], disabled = true } } end
+  local items = { { text = L["To: where the span ends"], title = true },
+    { text = L["Now"], checked = P.to == nil, func = function() setTo(nil) end } }
+  local lines, n = lineItems(setTo, P.to, P.from)
+  for _, it in ipairs(lines) do items[#items + 1] = it end
+  return tail(items, n)
+end
+
+local function fromText()
+  local m = lineById(P.from)
+  if not m then return L["From: pick a line"] end
+  return format(L["From %s"], lineWhen(m.t or 0))
+end
+
+local function toText()
+  if not P.from then return L["To"] end
+  local m = lineById(P.to)
+  if not m then return L["To now"] end
+  return format(L["To %s"], lineWhen(m.t or 0))
+end
+
+--- The picked span as a record (not kept), or nil. A From line that expired since clears the pick.
+local function pickRecord()
+  if not P.from then return nil end
+  local s = HC:Span(P.from, P.to)
+  if not s then P.from, P.to = nil, nil; return nil end
+  local rec = ns.SpanRecord(s, nil, "span")
+  if not rec then return nil end
+  rec.id, rec.pick, rec.lines = "pick", true, s.lines
+  return rec
+end
+
+--- A bookmark's suggested name: the lines' own ("pull 3"), else the place ("The Deadmines"), else none.
+local function suggestName()
+  local a, b = lineById(P.from), lineById(P.to)
+  local ax, bx = a and type(a.x) == "table" and a.x or {}, b and type(b.x) == "table" and b.x or {}
+  if a and a.k == "line" and ax.n then return ax.n end
+  if a and a.k == "enter" then return zoneName(ax.z) end
+  if b and b.k == "leave" then return zoneName(bx.z) end
+  return ""
+end
+
+local function askText(prompt, current, fn)
+  if ns.Boards and ns.Boards.AskText then ns.Boards.AskText(prompt, current, fn) else fn(current or "") end
+end
+
+--- Keep the pick as a bookmark (asks its name first). The list selects it.
+local function keepPick()
+  if not P.from then
+    ns.Print(L["Pick From first (and To, or it ends now); then Keep."])
+    return
+  end
+  askText(L["Bookmark name (empty: none)"], suggestName(), function(s)
+    local id, why = HC:KeepSpan(P.from, P.to or "now", s)
+    if not id then ns.Print("|cffff6060%s|r", tostring(why)); return end
+    P.from, P.to, P.all = nil, nil, false
+    refresh()
+    if browser then browser:Select(id, "all") end
+  end)
+end
+ns.TimelineKeep = keepPick
+
+---------------------------------------------------------------------------
+-- The summary as text (Copy as text)
+---------------------------------------------------------------------------
+
+--- A counter's breakdowns (rec.deltas[cid].by) by dimension name (pairs() would shuffle them).
+local function dimsOf(d)
+  local dims = {}
+  for dim in pairs(d.by or {}) do dims[#dims + 1] = dim end
+  table.sort(dims)
+  return dims
+end
+
+local function noteText(n) return lineWhen(n.t or 0) .. "  " .. lineWords({ k = n.kind, x = n.info }) end
+
+--- Every number of a bookmark (or the pick) as plain text.
+function ns.BookmarkText(rec)
+  local out = {}
+  out[#out + 1] = format(L["Bookmark: %s"], recName(rec)) .. (rec.charName and ("  (" .. rec.charName .. ")") or "")
+  out[#out + 1] = format(L["%s   active %s, elapsed %s%s"], rangeText(rec), U.duration(rec.activeSeconds),
+    U.duration(rec.elapsed), rec.mainZone and ("   " .. format(L["in %s"], zoneName(rec.mainZone))) or "")
+  out[#out + 1] = ""
+  for _, id in ipairs(ns.readingOrder) do
+    local v, text = Wd.RecordReading(ns.readings[id], rec)
+    if type(v) == "number" and v ~= 0 then out[#out + 1] = format("  %-24s %s", ns.readings[id].title, text) end
+  end
+  out[#out + 1] = ""
+  for _, cid in ipairs(ns.counterOrder) do
+    local d = rec.deltas and rec.deltas[cid]
+    local c = ns.counters[cid]
+    if d and c and cid ~= ns.TIME_ID and ((d.sum and d.sum ~= 0) or d.stop ~= nil) then
+      if c.kind == "stock" then
+        out[#out + 1] = format("%s: %s -> %s", c.title, fmtValue(cid, d.start or 0), fmtValue(cid, d.stop or 0))
+      else
+        out[#out + 1] = format("%s: %s", c.title, fmtValue(cid, d.sum or 0))
+        for _, dim in ipairs(dimsOf(d)) do
+          local m = d.by[dim]
+          local keys = topKeys(m)
+          local parts = {}
+          for i = 1, math.min(#keys, 6) do
+            parts[#parts + 1] = format("%s %s", memberName(dim, keys[i]), fmtValue(cid, m[keys[i]]))
+          end
+          if #parts > 0 then out[#out + 1] = "    " .. format(L["by %s: %s"], dim, table.concat(parts, ", ")) end
+        end
+      end
+    end
+  end
+  for _, cid in ipairs(liveIds(rec)) do
+    local Lv = rec.live[cid]
+    local member = liveMember(cid, Lv)
+    if Lv.m then
+      local keys = topKeys(Lv.m)
+      out[#out + 1] = ""
+      out[#out + 1] = format(L["%s (%d kinds):"], counterTitle(cid), #keys)
+      for i = 1, #keys do
+        out[#out + 1] = format("    %s x%s", memberName(member, keys[i]), U.number(Lv.m[keys[i]]))
+      end
+    end
+    if Lv.max then
+      local what = bestWhat(cid, Lv.max, Lv)
+      out[#out + 1] = format(L["Best %s: %s%s"], counterTitle(cid), fmtValue(cid, Lv.max.v), what and (" (" .. what .. ")") or "")
+    end
+  end
+  if rec.notes then
+    out[#out + 1] = ""
+    out[#out + 1] = L["Notes"] .. ":"
+    for _, n in ipairs(rec.notes) do out[#out + 1] = "  " .. noteText(n) end
+  end
+  if rec.splits then
+    out[#out + 1] = ""
+    out[#out + 1] = L["Splits"] .. ":"
+    local r = headline()
+    for i, sp in ipairs(rec.splits) do
+      local text = r and select(2, Wd.RecordReading(r, sp)) or "-"
+      out[#out + 1] = format("  %d. %-16s %s  %s", i, sp.label or "", format(L["active %s"], U.duration(sp.activeSeconds)),
+        text)
+    end
+  end
+  return table.concat(out, "\n")
+end
+
+---------------------------------------------------------------------------
+-- The provider (UI/Browser.lua's spec)
+---------------------------------------------------------------------------
+
+--- The bookmarks, read in place (Core/Bookmarks.lua: no copies; never written here).
+local function records() return ns.BookmarkRows and ns.BookmarkRows() or {} end
+
+local function nodes() return { { key = "all", text = L["Bookmarks"], count = #records() } } end
+
+local function matches(search, ...)
+  if search == "" then return true end
+  for i = 1, select("#", ...) do
+    local s = select(i, ...)
+    if type(s) == "string" and s:lower():find(search, 1, true) then return true end
+  end
+  return false
+end
+
+---------------------------------------------------------------------------
+-- (0.5.0, H2) six fields over the list, kept for the session: Who, Where, When, Length, From, Counted.
+---------------------------------------------------------------------------
+
+local F = { who = "all", where = nil, when = "any", len = "any", from = "any", counted = nil }
+local countedCache = setmetatable({}, { __mode = "k" })   -- rec -> { [readingId] = true | false }
+local DAY = 86400
+
+local function fromWord(rec)
+  if rec.pick then return L["Your pick"] end
+  if rec.src == "board" then return rec.board or L["A board"] end
+  if rec.src == "instance" then return L["Dungeon"] end
+  if rec.src == "span" then return L["Your span"] end
+  if rec.src == "hand" then return L["A run (0.5)"] end
+  return ""
+end
+
+local function readingCounted(rec, rid)
+  local c = countedCache[rec]
+  if not c then c = {}; countedCache[rec] = c end
+  if c[rid] == nil then
+    local r = ns.readings[rid]
+    local v = r and Wd.RecordReading(r, rec)
+    c[rid] = type(v) == "number" and v ~= 0
+  end
+  return c[rid]
+end
+
+local function passes(rec)
+  if F.who == "char" and rec.char ~= ns.guid then return false end
+  if F.who ~= "all" and F.who ~= "char" and rec.charName ~= F.who then return false end
+  if F.where ~= nil and rec.mainZone ~= F.where then return false end
+  local age = ns.wow.now() - (rec.start or 0)
+  if F.when == "today" and age > DAY then return false end
+  if F.when == "week" and age > 7 * DAY then return false end
+  if F.when == "month" and age > 30 * DAY then return false end
+  if F.when == "older" and age <= 30 * DAY then return false end
+  local a = rec.activeSeconds or 0
+  if F.len == "short" and a >= 900 then return false end
+  if F.len == "mid" and (a < 900 or a > 3600) then return false end
+  if F.len == "long" and a <= 3600 then return false end
+  if F.from == "boards" and rec.src ~= "board" then return false end
+  if F.from == "reset" and not (rec.src == "board" and rec.atReset) then return false end
+  if F.from == "instance" and rec.src ~= "instance" then return false end
+  if F.from == "span" and rec.src ~= "span" then return false end
+  if F.from == "hand" and rec.src ~= "hand" then return false end
+  if F.from == "unknown" and rec.src ~= nil then return false end
+  if type(F.from) == "table" and rec.board ~= F.from.board then return false end
+  local c = F.counted
+  if c == "items" then
+    local any = false
+    for _, Lv in pairs(rec.live or {}) do if type(Lv) == "table" and Lv.m and next(Lv.m) then any = true end end
+    if not any then return false end
+  end
+  if type(c) == "table" then
+    local ok = false
+    for _, rid in ipairs(c.readings) do if readingCounted(rec, rid) then ok = true; break end end
+    if not ok then return false end
+  end
+  return true
+end
+
+local function makeRow(rec, r)
+  local v, text
+  if r then v, text = Wd.RecordReading(r, rec) end
+  local name = recName(rec)
+  return { key = rec.id, rec = rec, headV = type(v) == "number" and v or nil, cells = {
+    when = whenText(rec), name = rec.pick and (PICK .. name .. "|r") or name, where = zoneName(rec.mainZone),
+    from = fromWord(rec), active = U.duration(rec.activeSeconds), head = text or "" } }
+end
+
+local function rows(_, search)
+  local out, r = {}, headline()
+  local pick = pickRecord()
+  if pick then out[1] = makeRow(pick, r) end                -- the pick first, whatever the fields say
+  for _, rec in ipairs(records()) do
+    if passes(rec) then
+      local name, where, when = recName(rec), zoneName(rec.mainZone), whenText(rec)
+      if matches(search, name, where, when, rec.charName, rec.board) then out[#out + 1] = makeRow(rec, r) end
+    end
+  end
+  return out
+end
+
+local function set(k, v) return function() F[k] = v; if refresh then refresh() end end end
+
+local WHO_TEXT = { all = "All characters", char = "This character" }
+local WHEN = { { "any", "Any time" }, { "today", "Today" }, { "week", "Last 7 days" }, { "month", "Last 30 days" }, { "older", "Older" } }
+local LEN = { { "any", "Any length" }, { "short", "Under 15 minutes" }, { "mid", "15 to 60 minutes" }, { "long", "Over an hour" } }
+local FROM_TEXT = { any = "Anywhere", boards = "A board", reset = "A board, at its Reset", instance = "Dungeons",
+  span = "Your spans", hand = "Runs (0.5)", unknown = "Unknown (before 0.5)" }
+
+local function pick(list, k) for _, e in ipairs(list) do if e[1] == k then return L[e[2]] end end return "" end
+
+local filterBar = {
+  { key = "who", label = L["Who"], width = 130,
+    text = function() return WHO_TEXT[F.who] and L[WHO_TEXT[F.who]] or F.who end,
+    active = function() return F.who ~= "all" end,
+    choices = function()
+      local items = { { text = L["All characters"], checked = F.who == "all", func = set("who", "all") },
+        { text = L["This character"], checked = F.who == "char", func = set("who", "char") } }
+      local seen = {}
+      for _, rec in ipairs(records()) do
+        if rec.charName and not seen[rec.charName] then
+          seen[rec.charName] = true
+          items[#items + 1] = { text = rec.charName, checked = F.who == rec.charName, func = set("who", rec.charName) }
+        end
+      end
+      return items
+    end },
+  { key = "where", label = L["Where"], width = 150,
+    text = function() return F.where and zoneName(F.where) or L["Anywhere"] end,
+    active = function() return F.where ~= nil end,
+    choices = function()
+      local by, zones = {}, {}
+      for _, rec in ipairs(records()) do
+        local z = rec.mainZone
+        if z ~= nil then if not by[z] then by[z] = 0; zones[#zones + 1] = z end; by[z] = by[z] + 1 end
+      end
+      table.sort(zones, function(a, b) if by[a] ~= by[b] then return by[a] > by[b] end return zoneName(a) < zoneName(b) end)
+      local items = { { text = L["Anywhere"], checked = F.where == nil, func = set("where", nil) } }
+      for _, z in ipairs(zones) do
+        items[#items + 1] = { text = format("%s  (%d)", zoneName(z), by[z]), checked = F.where == z,
+          func = function() F.where = z; refresh() end }
+      end
+      return items
+    end },
+  { key = "when", label = L["When"], width = 120, text = function() return pick(WHEN, F.when) end,
+    active = function() return F.when ~= "any" end,
+    choices = function()
+      local items = {}
+      for _, e in ipairs(WHEN) do items[#items + 1] = { text = L[e[2]], checked = F.when == e[1], func = set("when", e[1]) } end
+      return items
+    end },
+  { key = "len", label = L["Length"], width = 130, text = function() return pick(LEN, F.len) end,
+    active = function() return F.len ~= "any" end,
+    choices = function()
+      local items = {}
+      for _, e in ipairs(LEN) do items[#items + 1] = { text = L[e[2]], checked = F.len == e[1], func = set("len", e[1]) } end
+      return items
+    end },
+  { key = "from", label = L["From"], width = 150,
+    text = function() return type(F.from) == "table" and F.from.board or L[FROM_TEXT[F.from] or ""] end,
+    active = function() return F.from ~= "any" end,
+    choices = function()
+      local boards, seen = {}, {}
+      for _, rec in ipairs(records()) do
+        if rec.src == "board" and rec.board and not seen[rec.board] then
+          seen[rec.board] = true
+          boards[#boards + 1] = { text = rec.board, checked = type(F.from) == "table" and F.from.board == rec.board,
+            func = function() F.from = { board = rec.board }; refresh() end }
+        end
+      end
+      local items = { { text = L["Anywhere"], checked = F.from == "any", func = set("from", "any") },
+        { text = L["A board (any)"], checked = F.from == "boards", func = set("from", "boards") } }
+      if #boards > 0 then items[#items + 1] = { text = L["One board"], sub = boards } end
+      items[#items + 1] = { text = L["A board, at its Reset"], checked = F.from == "reset", func = set("from", "reset") }
+      items[#items + 1] = { text = L["Dungeons"], checked = F.from == "instance", func = set("from", "instance") }
+      items[#items + 1] = { text = L["Your spans"], checked = F.from == "span", func = set("from", "span") }
+      items[#items + 1] = { text = L["Runs (0.5)"], checked = F.from == "hand", func = set("from", "hand") }
+      items[#items + 1] = { text = L["Unknown (before 0.5)"], checked = F.from == "unknown", func = set("from", "unknown") }
+      return items
+    end },
+  { key = "counted", label = L["Counted"], width = 150,
+    text = function()
+      local c = F.counted
+      if c == nil then return L["Anything"] elseif c == "items" then return L["Has an item list"] end
+      return c.title
+    end,
+    active = function() return F.counted ~= nil end,
+    choices = function()
+      local items = { { text = L["Anything"], checked = F.counted == nil, func = set("counted", nil) } }
+      local byTracker, order = {}, {}
+      for _, rid in ipairs(ns.readingOrder or {}) do
+        local r = ns.readings[rid]
+        if r and r.scopeSet and r.scopeSet.run and r.tracker then
+          if not byTracker[r.tracker] then byTracker[r.tracker] = {}; order[#order + 1] = r.tracker end
+          table.insert(byTracker[r.tracker], rid)
+        end
+      end
+      for _, tid in ipairs(order) do
+        local t = HC:GetTracker(tid)
+        local list = byTracker[tid]
+        local sub = { { text = L["Any of it"], func = function() F.counted = { title = t and t.title or tid, readings = list }; refresh() end } }
+        for _, rid in ipairs(list) do
+          local r = ns.readings[rid]
+          sub[#sub + 1] = { text = r.title, func = function() F.counted = { title = r.title, readings = { rid } }; refresh() end }
+        end
+        items[#items + 1] = { text = t and t.title or tid, sub = sub }
+      end
+      items[#items + 1] = { text = L["Has an item list"], checked = F.counted == "items", func = set("counted", "items") }
+      return items
+    end },
+}
+
+local function clearFilters() F.who, F.where, F.when, F.len, F.from, F.counted = "all", nil, "any", "any", "any", nil end
+ns.TimelineFilters = F                -- (tests)
+
+--- One item of the detail: a label and its value (the browser draws the value right-aligned; `text` alone still
+--- reads as the label).
+local function item(text, value, grey) return { text = text, value = value, grey = grey } end
+
+local function numberItems(rec, items)
+  local n = #items
+  items[#items + 1] = { text = L["Numbers"], head = true }
+  for _, id in ipairs(ns.readingOrder) do
+    local r = ns.readings[id]
+    local v, text = Wd.RecordReading(r, rec)
+    -- (every run reading of every tracker is in the order: only the ones this bookmark gave a number say anything)
+    if type(v) == "number" and v ~= 0 then
+      -- (0.5.0, G1) the total and, for a flow, its per hour beside it
+      local ph
+      if r.per == nil and ns.CalcAllowed and ns.CalcAllowed(r, "perHour") and (rec.activeSeconds or 0) >= 60 then
+        local pv, pt = Wd.RecordReading(r, rec, "perHour")
+        if type(pv) == "number" and pt then ph = pt end
+      end
+      items[#items + 1] = item("  " .. r.title, ph and (text .. DOT .. ph) or text)
+    end
+  end
+  if #items == n + 1 then items[#items] = nil end
+end
+
+local function countItems(rec, items)
+  local n = #items
+  items[#items + 1] = { text = L["Counts"], head = true }
+  for _, cid in ipairs(ns.counterOrder) do
+    local d = rec.deltas and rec.deltas[cid]
+    local c = ns.counters[cid]
+    if d and c and cid ~= ns.TIME_ID and ((d.sum and d.sum ~= 0) or d.stop ~= nil) then
+      if c.kind == "stock" then
+        local span = format("%s -> %s", fmtValue(cid, d.start or 0), fmtValue(cid, d.stop or 0))
+        items[#items + 1] = item("  " .. c.title, span)
+      else
+        items[#items + 1] = item("  " .. c.title, fmtValue(cid, d.sum or 0))
+        -- its top breakdowns under it, grey: where the total came from
+        for _, dim in ipairs(dimsOf(d)) do
+          local m = d.by[dim]
+          local keys = topKeys(m)
+          for i = 1, math.min(#keys, TOP_BY) do
+            local label = "      " .. format(L["by %s: %s"], dim, memberName(dim, keys[i]))
+            items[#items + 1] = item(label, fmtValue(cid, m[keys[i]]), true)
+          end
+        end
+      end
+    end
+  end
+  if #items == n + 1 then items[#items] = nil end
+end
+
+local function liveItems(rec, items)
+  local best = {}
+  for _, cid in ipairs(liveIds(rec)) do
+    local Lv = rec.live[cid]
+    local member = liveMember(cid, Lv)
+    if Lv.m then
+      local keys = topKeys(Lv.m)
+      items[#items + 1] = { text = format(L["%s (%d kinds)"], counterTitle(cid), #keys), head = true }
+      for i = 1, math.min(#keys, TOP_LOOT) do
+        items[#items + 1] = item("  " .. memberName(member, keys[i]), "x" .. U.number(Lv.m[keys[i]]))
+      end
+      if #keys > TOP_LOOT then
+        items[#items + 1] = item("  " .. format(L["and %d more (Copy as text has them all)"], #keys - TOP_LOOT), nil, true)
+      end
+    end
+    if Lv.max then
+      local what = bestWhat(cid, Lv.max, Lv)
+      best[#best + 1] = item("  " .. counterTitle(cid), fmtValue(cid, Lv.max.v) .. (what and ("  (" .. what .. ")") or ""))
+    end
+  end
+  if #best > 0 then
+    items[#items + 1] = { text = L["Best"], head = true }
+    for _, b in ipairs(best) do items[#items + 1] = b end
+  end
+end
+
+--- (P3) The notices a span crossed: "14:10 Tracker off: Fishing", "Hard Counters updated: 0.5.0 to 0.6.0".
+local function noteItems(rec, items)
+  if not rec.notes then return end
+  items[#items + 1] = { text = L["Notes"], head = true }
+  for _, n in ipairs(rec.notes) do
+    items[#items + 1] = item("  " .. lineWords({ k = n.kind, x = n.info }), lineWhen(n.t or 0))
+  end
+  if rec.notesMore then items[#items + 1] = item("  " .. format(L["and %d more"], rec.notesMore), nil, true) end
+end
+
+local function splitItems(rec, items)
+  if not rec.splits then return end
+  items[#items + 1] = { text = L["Splits (a run's, kept before 0.6)"], head = true }
+  local r = headline()
+  for i, sp in ipairs(rec.splits) do
+    local text = r and select(2, Wd.RecordReading(r, sp)) or ""
+    local value = format("%s  %s", format(L["active %s"], U.duration(sp.activeSeconds)), text)
+    items[#items + 1] = item(format("  %d. %s", i, sp.label or ""), value)
+  end
+end
+
+local function detail(row)
+  local rec = row.rec
+  local parts = { format(L["Active %s"], U.duration(rec.activeSeconds)), format(L["elapsed %s"], U.duration(rec.elapsed)) }
+  if (rec.pausedSeconds or 0) >= 60 then parts[#parts + 1] = format(L["paused %s"], U.duration(rec.pausedSeconds)) end
+  if rec.mainZone ~= nil then parts[#parts + 1] = format(L["in %s"], zoneName(rec.mainZone)) end
+  if rec.charName then parts[#parts + 1] = rec.charName end
+  local lines = { table.concat(parts, DOT) }
+  if rec.partial then
+    lines[#lines + 1] = GREY .. L["Kept from tiles that watched some counters only: the others have no number here."]
+      .. "|r"
+  end
+  if rec.pick then
+    lines[#lines + 1] = GREY .. L["Not kept yet: Keep... makes it a bookmark. Lines expire; a bookmark doesn't."] .. "|r"
+  end
+  local items = { { text = L["When"], value = rangeText(rec) } }
+  if rec.pick then
+    local a, b = lineById(P.from), lineById(P.to)
+    items[#items + 1] = { text = L["From"], value = a and lineWords(a) or "" }
+    items[#items + 1] = { text = L["To"], value = b and lineWords(b) or L["now"] }
+    items[#items + 1] = { text = L["Lines inside"], value = tostring(math.max(0, (rec.lines or 1) - 1)) }
+  else
+    items[#items + 1] = { text = L["From"], value = fromWord(rec) ~= "" and (fromWord(rec) .. (rec.atReset and ("  " .. L["(at its Reset)"]) or ""))
+      or L["Unknown (before 0.5)"], grey = rec.src == nil }
+  end
+  local r = headline()
+  local BM = ns.BoardModel
+  if r and rec.mainZone ~= nil and BM and BM.ZoneAverage then
+    local avg, cnt = BM.ZoneAverage(r.id, rec.mainZone, nil, nil)
+    local v = Wd.RecordReading(r, rec)
+    local cmp = avg and BM.CompareText(v, avg)
+    if cmp then
+      items[#items + 1] = { text = format(L["%s against your average there"], r.title),
+        value = cmp:gsub(" vs your average here", "") .. "  " .. GREY .. format(L["(%d bookmarks)"], cnt) .. "|r" }
+    end
+  end
+  numberItems(rec, items)
+  countItems(rec, items)
+  liveItems(rec, items)
+  noteItems(rec, items)
+  splitItems(rec, items)
+  return { title = recName(rec) .. "   " .. GREY .. rangeText(rec) .. "|r", lines = lines, items = items }
+end
+
+local function confirm(text, fn)
+  if ns.Boards and ns.Boards.Confirm then ns.Boards.Confirm(text, fn) else fn() end
+end
+
+local function actions(row)
+  if not row then return {} end
+  local rec = row.rec
+  if rec.pick then
+    return {
+      { text = L["Keep..."], tip = L["Keep this span as a bookmark: its numbers are copied out and never expire."], func = keepPick },
+      { text = L["Copy as text"], tip = L["Every number of this span as plain text, to paste anywhere."],
+        func = function() browser:ShowText(L["Your pick"], ns.BookmarkText(rec)) end },
+      { text = L["Clear the pick"], func = clearPick },
+    }
+  end
+  return {
+    { text = L["Rename..."], tip = L["Give this bookmark a name of your own (a dungeon names its own after itself)."],
+      func = function()
+        askText(L["Bookmark name"], rec.label or "", function(s) HC:RenameBookmark(rec.id, s); refresh() end)
+      end },
+    { text = L["Copy as text"], tip = L["Every number of this bookmark as plain text, to paste anywhere."],
+      func = function() browser:ShowText(format(L["Bookmark: %s"], recName(rec)), ns.BookmarkText(rec)) end },
+    { text = L["Delete"], tip = L["Removes this bookmark only: your counters, history and boards don't change."],
+      func = function()
+        confirm(format(L["Delete the bookmark %s? Your counts don't change."], recName(rec)), function()
+          HC:DeleteBookmark(rec.id)                   -- HC_BOOKMARK_DELETED refreshes the tab
+        end)
+      end },
+  }
+end
+
+local function footer()
+  local maxKept = (ns.settings and ns.settings.maxBookmarks) or 500
+  local shown = browser and browser.rowsData or {}
+  local active, n = 0, 0
+  for _, r in ipairs(shown) do
+    if not r.rec.pick then active = active + (r.rec.activeSeconds or 0); n = n + 1 end
+  end
+  if n < #records() then
+    return format(L["%d of %d bookmarks \194\183 active %s in all (Options: up to %d kept)"], n, #records(), U.duration(active), maxKept)
+  end
+  return format(L["%d bookmarks kept \194\183 active %s in all (Options: up to %d)"], #records(), U.duration(active), maxKept)
+end
+
+-- the header buttons, right to left (Browser: the first is at the top right)
+local BTN_TO, BTN_FROM = 3, 4                 -- (1: Draw a line, 2: Keep...)
+
+function refresh()
+  if not (content and content:IsShown() and browser) then return end
+  for k in pairs(zoneNames) do zoneNames[k] = nil end
+  local r = headline()
+  browser.spec.columns[6].title = r and r.title or ""       -- the headline may have changed (Options)
+  local hb = browser.headerBtns
+  if hb[BTN_FROM] then hb[BTN_FROM]:SetText(fromText()) end
+  if hb[BTN_TO] then hb[BTN_TO]:SetText(toText()) end
+  browser:Refresh()
+end
+ns.RefreshTimeline = refresh
+
+local function build(f)
+  content = f
+  browser = ns.Browser.New(f, {
+    columns = {
+      { key = "when", title = L["When"], width = 100, sort = function(row) return row.rec.start or 0 end },
+      { key = "name", title = L["Name"] },
+      { key = "where", title = L["Where"], width = 120 },
+      { key = "from", title = L["From"], width = 90 },
+      { key = "active", title = L["Active"], width = 56, align = "RIGHT",
+        sort = function(row) return row.rec.activeSeconds or 0 end },
+      -- the headline reading (Wd.HeadlineId: the player's choice); its title is set at each refresh
+      { key = "head", title = "", width = 84, align = "RIGHT", sort = function(row) return row.headV or -math.huge end },
+    },
+    nodes = nodes, rows = rows, detail = detail, actions = actions, footer = footer,
+    noTree = true, filterBar = filterBar, filterClear = clearFilters,
+    header = {
+      { text = L["Draw a line"], width = 90, func = function() if ns.DrawLine then ns.DrawLine() end end,
+        tip = { title = L["Draw a line"], text = L["A line of yours on the timeline, now. Later, pick it as From (or To) and Keep the span. "
+          .. "/hc line [name] does it from the chat line; /hc bookmark keeps from your last line to now."] } },
+      { text = L["Keep..."], width = 70, func = function() keepPick() end,
+        tip = { title = L["Keep"], text = L["Keeps the span you picked (From, To) as a bookmark: its numbers never expire."] } },
+      { text = L["To"], width = 120, func = function(self) ns.Menu.Show(self, toMenu) end,
+        tip = { title = L["To"], text = L["Where the span ends: a line after From, or now."] } },
+      { text = L["From: pick a line"], width = 150, func = function(self) ns.Menu.Show(self, fromMenu) end,
+        tip = { title = L["From"], text = L["Where the span starts: any line still kept. Its numbers show as the list's first row. "
+          .. "The menu's Lines shown picks which kinds of lines it offers."] } },
+    },
+    empty = function(_, search)
+      if search ~= "" then return L["Nothing matches the search."] end
+      return L["No bookmarks yet: leave a dungeon after 5 active minutes, use a board's Bookmark this, or pick From above and Keep."]
+    end,
+    noSelection = L["Click a bookmark for its numbers. Pick From (and To) above to see any span of your timeline, then Keep it."],
+  })
+  ns.TimelineBrowser = browser
+end
+
+Win.Register(ID, {
+  title = L["Timeline"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", tabOrder = 4,
+  about = L["Your lines in time and the spans you kept between them as bookmarks: dungeons, board timers, your own."],
+  width = 760, height = 440, minWidth = 680, minHeight = 360,
+  build = build, onShow = function() refresh() end,
+  onHide = function() if ns.Menu then ns.Menu.Hide() end end,
+})
+
+function ns.ShowTimeline(show) Win.Show(ID, show) end
+function HC:ToggleTimeline() Win.Show(ID, nil) end
+
+--- The Timeline tab with that bookmark selected.
+function ns.ShowBookmark(rec)
+  if type(rec) ~= "table" or rec.id == nil then return end
+  Win.Show(ID, true)
+  if not browser then return end
+  browser:Select(rec.id, "all")
+  if browser.selected ~= rec.id and browser.search ~= "" then  -- hidden by the search: clear it, select again
+    browser:SetSearch("")
+    browser:Select(rec.id, "all")
+  end
+  for i, r in ipairs(browser.rowsData) do
+    if r.key == rec.id then
+      local n = browser:VisibleRows()
+      if i <= browser.listOff or i > browser.listOff + n then browser:ScrollList(i - 1, true) end
+      break
+    end
+  end
+end
+
+-- The tab was "runs" before 0.4.0 and "stints" until 0.6: a window last left on it opens on it again.
+ns.OnReady(function()
+  local w = ns.settings and ns.settings.windows
+  if type(w) ~= "table" then return end
+  local m = w._main
+  if type(m) == "table" and (m.selected == "runs" or m.selected == "stints") then m.selected = ID end
+  w.runs, w.stints = nil, nil
+end)
+
+local owner = {}
+-- (2026-12-04) a dungeon's bookmark, kept by itself as the player left: one line (Options, Chat). A board's gets
+-- its own reply; a visit too short to keep is dropped quietly.
+HC.RegisterCallback(owner, "HC_BOOKMARK_ADDED", function(_, id)
+  refresh()
+  if not ns.Notify then return end
+  for _, rec in ipairs(records()) do
+    if rec.id == id then
+      if rec.src == "instance" then
+        ns.Notify("run", L["%s: kept as bookmark #%d (%s active). /hc timeline"], rec.label or L["Dungeon"], rec.id,
+          U.duration(rec.activeSeconds or 0))
+      end
+      return
+    end
+  end
+end)
+HC.RegisterCallback(owner, "HC_BOOKMARK_CHANGED", function() refresh() end)
+HC.RegisterCallback(owner, "HC_BOOKMARK_DELETED", function() refresh() end)
+-- a line drawn while the tab is open: the pickers and a pick to now move with it
+HC.RegisterCallback(owner, "HC_MARK", function() refresh() end)
+
+ns.AddSlash("timeline", function() Win.Show(ID, nil) end, L["the Timeline tab: your lines and the bookmarks you kept"])
+-- (the tab's names before 0.6; not listed)
+ns.AddSlash("runs", function() Win.Show(ID, nil) end)
+ns.AddSlash("stints", function() Win.Show(ID, nil) end)
+-- luacheck: push no max line length
+
+-- This tab's help and tour (UI/Help.lua): change them with the tab.
+local _ = ns.Help and ns.Help.Register(ID, {
+  what = "Your timeline: Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. A bookmark is a span between two lines you kept, with its numbers: how long you were active, the gold, the XP, what dropped. This tab lists the bookmarks on this account, newest first.",
+  can = {
+    "{From} and {To} at the top pick any span of your timeline: its numbers show as the list's first row. {Keep...} makes it a bookmark.",
+    "{Draw a line} marks now, to pick later. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
+    "Click a bookmark: its {Numbers}, {Counts}, what dropped, its {Best} single values and its {Notes} fill the bottom of the tab. {Rename...} it, {Copy as text} to paste it anywhere, or {Delete} it.",
+    "The fields over the list narrow it: {Who}, {Where}, {When}, {Length}, {From} (a board, a dungeon, your spans) and {Counted} (a tracker or one of its numbers); {Clear} puts them back.",
+  },
+  effect = "Bookmarks are your yardstick: a big per-hour tile on a board compares what you do now with your bookmarks in the same place. Lines expire after a while (Options, History); a bookmark never does. Deleting one only removes that bookmark; your counters and history are untouched.",
+  tour = {
+    { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {From} and {To} list them; {Lines shown} in their menus picks which kinds. {Draw a line} adds one of yours." },
+    { title = "Any span, after the fact", text = "Pick {From} (and {To}, or it ends now): the span's numbers show as the first row, without starting anything first. {Keep...} turns it into a bookmark." },
+    { title = "Bookmarks", text = "A dungeon keeps its own bookmark as you leave it (5 active minutes or more), and a board's menu keeps what its clock counted. Click one and its numbers fill the bottom of the tab; {Copy as text} shows all of it there to paste anywhere." },
+  },
+})
+-- luacheck: pop

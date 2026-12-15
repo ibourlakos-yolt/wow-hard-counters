@@ -191,12 +191,14 @@ end)
 describe("trend against past runs", function()
   -- secs: each run's length (an hour unless given). A run counts toward the average from ns.RATE_SETTLE (300 s);
   -- with the UI loaded, a board's 0.5 s ticker fires through every simulated second, so the UI test keeps it short.
+  -- (HC-101 P4) Each run is a dungeon visit (zone 100033), kept as a bookmark when it leaves.
+  local DUNGEON = 100033
   local function pastRuns(env, HC, secs)
     for i = 1, 3 do
-      HC:StartRun("R" .. i)
-      HC:Emit("hc:money.in", i * 1000, "none", 1429)
+      env:enterDungeon(DUNGEON)
+      HC:Emit("hc:money.in", i * 1000, "none", DUNGEON)
       env:advance(secs or 3600)
-      HC:StopRun()
+      env:leaveDungeon()
     end
   end
 
@@ -204,10 +206,10 @@ describe("trend against past runs", function()
     local env = boot()
     local M, ns = env.M, env.ns
     pastRuns(env, env.HC)
-    local rec = env.HC:Runs({ character = "current", limit = 1 })[1]
+    local rec = env.HC:Bookmarks({ character = "current", limit = 1 })[1]
     assert.is_nil((ns.Widgets.RecordReading(ns.readings["hc:gold"], rec, "trend")))
-    assert.are.equal(2000, (M.ZoneAverage("hc:gold", 1429, nil, "perHour")))
-    assert.is_nil(M.ZoneAverage("hc:gold", 1429, nil, "trend"))
+    assert.are.equal(2000, (M.ZoneAverage("hc:gold", DUNGEON, nil, "perHour")))
+    assert.is_nil(M.ZoneAverage("hc:gold", DUNGEON, nil, "trend"))
   end)
 
   it("shows no \"vs your average here\" on a big trend tile", function()
@@ -215,14 +217,15 @@ describe("trend against past runs", function()
     UI.with(function(ctx)
       local HC, ns, env = ctx.HC, ctx.hc, ctx.env
       local M, B = ns.BoardModel, ns.Boards
+      ns.wow.zone = function() return env.zone end            -- (the fake client has no instances: the zone is env's)
       pastRuns(env, HC, 600)
-      ns.currentZone = 1429
+      ns.currentZone = DUNGEON
       local b = M.Create(nil, { name = "Pocket", shown = true })
       local t = M.AddReading(b, "hc:gold", { calc = "perHour", size = "large" })
       t.scope = "timer"
       t.extras = { sparkline = true, vsUsual = true }          -- as the user's Pocket board had them
       B.Refresh(b.id, true)
-      for _ = 1, 20 do env:advance(60); HC:Emit("hc:money.in", 100, "none", 1429) end
+      for _ = 1, 20 do env:advance(60); HC:Emit("hc:money.in", 100, "none", DUNGEON) end
       local f = B.Frame(b.id)
       local function compare()
         B.Refresh(b.id, true)

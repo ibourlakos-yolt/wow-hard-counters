@@ -5,7 +5,7 @@ local Env = require("env")
 local function setup(HC)
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } }, runBreakdowns = { "source" } })
+    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } } })
   HC:RegisterCounter({ id = "t:plain", version = 1, measures = { "sum", "count" } })
   HC:RegisterCounter({ id = "t:owned", version = 1, kind = "stock", measures = { "last" } })
   HC:RegisterCounter({ id = "t:offc", version = 1 })
@@ -18,8 +18,6 @@ end
 local function start(env, login)
   env:load()
   setup(env.HC)
-  env.asked = {}
-  env.ns.AskAboutRun = function(id) env.asked[#env.asked + 1] = id end
   env:fire("ADDON_LOADED", "HardCounters")
   env.sv.HardCountersDB = _G.HardCountersDB
   env:fire("PLAYER_ENTERING_WORLD", login, not login)
@@ -221,56 +219,45 @@ describe("windows", function()
   end)
 end)
 
-describe("runs and the login scope on counter totals", function()
-  it("a run is exact across a logout with history off", function()
-    local env = boot({ settings = { runAtLogin = "resume" } })
-    local id = env.HC:StartRun("Live only")
+describe("the dungeon run and the login scope on counter totals", function()
+  it("a dungeon run is exact across a logout with history off", function()
+    local env = boot()
+    env:enterDungeon()
     env.HC:Emit("t:gold", 40, "loot")
     env.HC:Emit("t:plain", 3)
-    env:advance(90)
-    local l = again(env, { login = true, offline = 7200 })
-    assert.are.equal("running", l.HC:GetRun().state)
+    env:advance(200)
+    local l = again(env, { login = true, offline = 7200 })     -- logged out inside, logged in inside: it carries on
+    assert.is_true(l.HC:IsInRun())
+    assert.are.equal(40, (l.HC:Reading("t:gold", "run")))
     l.HC:Emit("t:gold", 10, "vendor")
-    l:advance(30)
-    local rec = l.HC:GetRunRecord(l.HC:StopRun())
-    assert.are.equal(id, rec.id)
+    l:advance(100)
+    assert.are.equal(50, (l.HC:Reading("t:gold", "run")))
+    l:leaveDungeon()
+    local rec = assert(l.HC:Bookmarks()[1])
+    assert.are.equal("instance", rec.src)
     assert.are.equal(50, rec.deltas["t:gold"].sum)
     assert.are.same({ loot = 40, vendor = 10 }, rec.deltas["t:gold"].by.source)
     assert.are.equal(3, rec.deltas["t:plain"].sum)              -- no runTracked flag needed any more
-    assert.are.equal(120, rec.activeSeconds)
-    assert.are.equal(120, rec.elapsed)
+    assert.are.equal(300, rec.activeSeconds)                    -- the time offline is not active
+    assert.are.same({}, l.errors)
   end)
 
-  it("adopts the login totals and the open run of a build before HC-29", function()
+  it("adopts the login totals of a build before HC-29", function()
     local env = boot()
     env.HC:Emit("t:gold", 5, "loot")
     env:fire("PLAYER_LOGOUT")
     local db = Env.svCopy(env.sv.HardCountersDB)
-    -- what the old build had saved: no counter totals or windows, login totals in login.mem, the run's open segment
+    -- what the old build had saved: no counter totals or windows, login totals in login.mem
     db.counterTotals, db.windows = nil, nil
     db.login.mem = { ["t:gold"] = { s = 300, n = 4 }, ["t:owned"] = { s = 0, n = 0, l = 9000 } }
-    db.runs = { nextId = 8, list = {}, open = { id = 7, char = env.guid, charName = "Tester", start = env.t - 600,
-      state = "running", pausedSeconds = 0, lastSeen = env.t, live = {},
-      acc = { ["t:gold"] = { sum = 100, count = 1, by = { source = { loot = 100 } } } },
-      seg = { ["t:gold"] = { sum = 20, count = 2, by = { source = { vendor = 20 } } }, ["t:owned"] = { last = 9000 } },
-      segStart = { ["t:gold"] = { sum = 1, count = 1 }, ["t:owned"] = { last = 8800 } },
-      splits = { { start = env.t - 600, acc = { ["t:gold"] = { sum = 100, count = 1 } } } } } }
     local r = Env.new({ t = env.t, guid = env.guid, sv = { HardCountersDB = db }, settings = env.ns.settings })
     start(r, false)                                             -- the /reload that brings in the new code
     local HC = r.HC
     assert.are.equal(300, (HC:Reading("t:gold", "session")))
     assert.are.equal(9000, (HC:Reading("t:owned", "now")))
     assert.is_nil(r.sv.HardCountersDB.login.mem)
-    assert.are.equal(120, HC:GetRunTotal("t:gold"))
     HC:Emit("t:gold", 7, "loot")
     assert.are.equal(307, (HC:Reading("t:gold", "session")))
-    local rec = HC:GetRunRecord(HC:StopRun())
-    assert.are.equal(7, rec.id)
-    assert.are.equal(127, rec.deltas["t:gold"].sum)
-    assert.are.equal(4, rec.deltas["t:gold"].count)
-    assert.are.same({ loot = 107, vendor = 20 }, rec.deltas["t:gold"].by.source)
-    assert.are.equal(8800, rec.deltas["t:owned"].start)
-    assert.are.equal(9000, rec.deltas["t:owned"].stop)
     assert.are.same({}, r.errors)
   end)
 end)

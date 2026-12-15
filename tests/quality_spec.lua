@@ -9,7 +9,7 @@ local function setup(env)
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:dist", version = 1, measures = { "sum", "count" }, accuracy = "exact",
     feasibility = { status = "feasible", note = "estimated inside dungeons" },
-    dimensions = { { name = "mode", cap = 16 } }, aggregations = { {}, { "mode" } }, runBreakdowns = { "mode" } })
+    dimensions = { { name = "mode", cap = 16 } }, aggregations = { {}, { "mode" } } })
   HC:RegisterCounter({ id = "t:air", version = 1, measures = { "sum", "count" }, accuracy = "estimate",
     feasibility = { status = "degraded", note = "from the fall's length" } })
   HC:RegisterCounter({ id = "t:items", version = 1, measures = { "sum", "count" },
@@ -109,10 +109,10 @@ describe("a value's quality (HC-88)", function()
     assert.are.equal(0.5, qb.estimateShare)
     assert.are.same({ "~", "" }, { M.QualityMarks(qb) })
     assert.truthy(lines(M, t, b):find("About 50% of it is estimated: estimated inside dungeons.", 1, true))
-    -- the run's records keep the estimated part with the rest
-    HC:StartRun("r")
+    -- the dungeon run keeps the estimated part with the rest
+    env:enterDungeon()
     HC:EmitEstimate("t:dist", 20, "walk")
-    assert.are.equal(20, env.ns.Win.Deltas(env.ns.OpenRun())["t:dist"].est)
+    assert.are.equal(20, HC:Span("run").totals["t:dist"].est)
   end)
 
   it("marks settling, stale (with its word), late, partial and asOf", function()

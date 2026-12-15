@@ -16,7 +16,7 @@
 --   w.ids       optional set of counter ids; nil = every counter
 --   w.board     a board's window (HC-41): it keeps the best single value per counter (w.max[counterId]) and notes
 --               members of big dimensions that started being kept after its period began (w.late[counterId][member]).
---               (HC-91) The session keeps both too: every window with a clock keeps the same things (the open run
+--               (HC-91) The session keeps both too: every window with a clock keeps the same things (the dungeon run
 --               keeps its best in its tallies, run.live, and every member of a tallied dimension from its start)
 --   w.watch     big-dimension members its tiles show, { [counterId] = { [dim] = { [member] = true } } }: kept on
 --               every character before the window takes a base there
@@ -30,7 +30,7 @@
 -- difference and drops the base; resuming takes a new one. Offline nothing changes, so a window left counting at
 -- logout is banked at the next login from the saved counter totals of the character it was counting.
 --
--- Plain data only: windows are saved (the open run in HardCountersDB.runs.open, the rest in HardCountersDB.windows).
+-- Plain data only: windows are saved (HardCountersDB.windows; the timeline's open segment and spans in its marks).
 local ADDON, ns = ...
 
 local U, W = ns.U, ns.wow
@@ -350,7 +350,7 @@ function Win.Elapsed(w, now)
 end
 
 --- A stock was observed at level v: every window counting on this character widens its lowest and highest level
---- (acc[id].lo, acc[id].hi; HC-27). The session, the open run and the board windows in use. Allocation only at a
+--- (acc[id].lo, acc[id].hi; HC-27). The session, the dungeon run and the board windows in use. Allocation only at a
 --- window's first observation of a counter.
 local function extend(w, id, v)
   if not (w.base ~= nil and w.baseChar == ns.guid and wanted(w, id)) then return end
@@ -369,8 +369,6 @@ function ns.ObserveWindows(id, v)
   local all = ns.SV and ns.SV.windows
   local s = all and all.session
   if type(s) == "table" then extend(s, id, v) end
-  local run = ns.OpenRun and ns.OpenRun()
-  if run then extend(run, id, v) end
   local list = ns.maxWatch
   for i = 1, #list do extend(list[i], id, v) end
 end
@@ -510,7 +508,7 @@ end
 
 ---------------------------------------------------------------------------
 -- The recent rate (DESIGN §16.9, HC-52): an exponentially weighted rate over a window with its own clock (a board's,
--- the open run, the session). Over the window's active seconds A, every gain is weighted exp(-(A - A_gain) / tau)
+-- the dungeon run, the session). Over the window's active seconds A, every gain is weighted exp(-(A - A_gain) / tau)
 -- and so is every active second: S = the weighted gains, T = tau * (1 - exp(-A / tau)), rate = S / T. A big gain
 -- fades instead of dropping off a cliff; early on T is small, so it is the plain average (no warm-up rule); AFK and
 -- pauses freeze it (only active time decays it). Half-life 5 minutes, fixed (user, 2026-11-19).
@@ -652,8 +650,6 @@ function ns.FoldRecent()
   if all then
     for _, w in pairs(all) do if type(w) == "table" then foldWindow(w) end end
   end
-  local run = ns.OpenRun and ns.OpenRun()
-  if run then foldWindow(run) end
 end
 ns.AddFlusher(ns.FoldRecent)     -- (a pause, a logout: what was gained is dated before the window stops)
 ns.OnReady(function() ns.Every(15, ns.FoldRecent) end)

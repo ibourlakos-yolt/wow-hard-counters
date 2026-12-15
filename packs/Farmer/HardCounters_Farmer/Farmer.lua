@@ -37,14 +37,13 @@ HC:RegisterCounter({ id = ID.items, version = 1, kind = "flow", unit = "items", 
   dimensions = { { name = "item", cap = 4096 }, { name = "quality", cap = 8 }, { name = "category", cap = 32 }, zone() },
   aggregations = { {}, { "item" }, { "quality" }, { "category" }, { "zone" }, { "category", "zone" } },
   title = "Looted items", category = "Loot", formatter = "number", accuracy = "exact",
-  capture = { mode = "push-delta", source = "CHAT_MSG_LOOT (own loot)" }, feasibility = CHAT,
-  runBreakdowns = { "quality", "category" }, runLive = { member = "item", cap = 500 } })
+  capture = { mode = "push-delta", source = "CHAT_MSG_LOOT (own loot)" }, feasibility = CHAT })
 
 HC:RegisterCounter({ id = ID.vendor, version = 1, kind = "flow", unit = "copper", measures = { "sum", "max" },
   dimensions = { { name = "category", cap = 32 }, zone() }, aggregations = { {}, { "category" }, { "zone" } },
   context = { max = { "zone", "item", "qty" } }, title = "Looted items, vendor value", category = "Loot",
   formatter = "money", accuracy = "exact", capture = { mode = "push-delta", source = "quantity x vendor price at loot time" },
-  feasibility = CHAT, runBreakdowns = { "category" }, runLive = { max = true } })
+  feasibility = CHAT, best = true })
 
 -- (2026-11-25) The Fishing basket: what you fished up, by item. `fish` is a small dimension (cap 200, every member
 -- kept per character), so a board's timer can split it per catch (the mix) and "Fish in bags" knows every catch.
@@ -52,11 +51,10 @@ HC:RegisterCounter({ id = ID.fish, version = 1, kind = "flow", unit = "items", m
   dimensions = { { name = "fish", cap = 200 }, zone() },
   aggregations = { {}, { "fish" }, { "zone" }, { "fish", "zone" } },
   title = "Fished items", category = "Loot", formatter = "number", accuracy = "exact",
-  capture = { mode = "push-delta", source = "CHAT_MSG_LOOT while a fishing bobber's loot is open" }, feasibility = CHAT,
-  runBreakdowns = { "fish" } })
+  capture = { mode = "push-delta", source = "CHAT_MSG_LOOT while a fishing bobber's loot is open" }, feasibility = CHAT })
 -- (2026-11-25, 0.3.0-beta3) Every Fishing cast, the ones that got away (no bobber loot after the channel), and the
 -- seconds each catch took from the cast to the click: a separate counter for the misses, so the catch rate is two
--- plain totals; the wait keeps its best (runLive max) for "Longest wait" on a board's timer.
+-- plain totals; the wait keeps its best (best = true) for "Longest wait" on a board's timer.
 local FISHING_CAPTURE = { mode = "push-delta", source = "your Fishing channel (UNIT_SPELLCAST_CHANNEL_START/STOP) and the bobber's loot" }
 HC:RegisterCounter({ id = ID.casts, version = 1, kind = "flow", unit = "casts", measures = { "sum", "count" },
   dimensions = { zone() }, aggregations = { {}, { "zone" } }, title = "Fishing casts", category = "Loot",
@@ -66,13 +64,12 @@ HC:RegisterCounter({ id = ID.missed, version = 1, kind = "flow", unit = "casts",
   formatter = "number", accuracy = "exact", capture = FISHING_CAPTURE, feasibility = CHAT })
 HC:RegisterCounter({ id = ID.wait, version = 1, kind = "flow", unit = "seconds", measures = { "sum", "count", "max" },
   dimensions = { zone() }, aggregations = { {}, { "zone" } }, title = "Wait for a bite", category = "Loot",
-  formatter = "seconds", accuracy = "exact", capture = FISHING_CAPTURE, feasibility = CHAT, runLive = { max = true } })
+  formatter = "seconds", accuracy = "exact", capture = FISHING_CAPTURE, feasibility = CHAT, best = true })
 
 HC:RegisterCounter({ id = ID.rep, version = 1, kind = "flow", unit = "reputation", measures = { "sum", "count" },
   dimensions = { { name = "faction", cap = 64 }, zone() }, aggregations = { {}, { "faction" } },
   title = "Reputation gained", category = "Progression", formatter = "number", accuracy = "exact",
-  capture = { mode = "push-delta", source = "CHAT_MSG_COMBAT_FACTION_CHANGE (increases)" }, feasibility = CHAT,
-  runBreakdowns = { "faction" } })
+  capture = { mode = "push-delta", source = "CHAT_MSG_COMBAT_FACTION_CHANGE (increases)" }, feasibility = CHAT })
 
 ---------------------------------------------------------------------------
 -- Trackers (Hard Counters HC-19): what the player switches on. A pack's trackers start off (the user's decision,

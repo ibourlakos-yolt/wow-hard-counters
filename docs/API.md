@@ -18,7 +18,6 @@ HC:RegisterCounter({
   dimensions = { { name = "zone", cap = 64 } }, aggregations = { {}, { "zone" } },
   title = "Fish caught", category = "Fun", accuracy = "exact",
   capture = { mode = "push-delta" }, feasibility = { status = "unverified", ref = "api-surface.md#economy" },
-  runBreakdowns = { "zone" },
 })
 
 local LOOT = HC:ChatPattern(LOOT_ITEM_SELF)          -- built from the client's own string, never English
@@ -48,10 +47,10 @@ local today = HC:Query({ counter = "mypack:fish", grain = "day" }).total
 `"distance"`, `"speed"`, `"speedpct"`, `"seconds"`, `"decimal"`: as for readings, below),
 `capture = { mode, source }`, `accuracy` (`"exact"|"estimate"|"baseline"`),
 `feasibility = { status = "feasible"|"degraded"|"infeasible"|"unverified", note, ref }`,
-`runBreakdowns = { dim, ... }` (the counter's counter total keeps a total per member of these dimensions, so runs and
-windows can break it down; each needs the aggregation set `{ dim }`; keep them small: 500 members, then "other"),
-(`runTracked` was deleted by HC-49, 2026-11-19: every active counter is in every run; a pack still passing it is ignored), `runLive = { member = dim, cap = 500, max = true }` (per-member tallies and the best
-single value with context, kept live during a run: use it for big dimensions such as items instead of a breakdown),
+`best = true` (0.6: keep the best single write with its context per window with a clock, for `best` readings; it was
+`runLive = { max = true }`, still read the same; `runLive.member` and `runBreakdowns` are accepted and ignored: every
+small dimension is kept per member anyway, and a bookmark lists every member of the first big one, such as items;
+`runTracked` was deleted by HC-49),
 `liveRate` (bool: a 10-minute in-memory rate window for `HC:Live`),
 `fact` (`true`, stocks only, HC-85, `HC:Supports("facts")`, DESIGN §19.1: a per-character fact such as a ready time
 or an expiry; its counter total keeps it with the time it was observed, `HC:ObservedAt`, and storage keeps no history
@@ -87,49 +86,42 @@ never persist creature GUIDs; counts, never chat content.
 | `HC:ObservedAt(counterId[, dim, member])` → t | (HC-85, `HC:Supports("facts")`) When this character last observed a stock, or one member of it: UTC epoch seconds, nil if never (or only before 2026-12-11). With `fact = true`, the fact's own time. |
 | `HC:StorageStats()` | A copy of LibGranaryDB's `db:Stats()`. |
 
-## 5. Runs (stints) (DESIGN §5.1, §16.3)
+## 5. The dungeon run and bookmarks (DESIGN §22.3; HC-101 P4, 0.6)
 
-Every call is about the **logged-in character's** run: one open run per character (HC-30). Since 0.4.0 players call a
-run a **stint** (the Stints tab, `/hc stint`): every `*Run` call has a `*Stint` alias (`StartStint`, `PauseStint`,
-`ResumeStint`, `SplitStint`, `StopStint`, `DiscardStint`, `GetStint`, `Stints`, `GetStintRecord`, `DeleteStint`,
-`RenameStint`; check `HC:Supports("stints")`). The `*Run` names, the `"run"` scope, the `HC_RUN_*` callbacks and the
-saved data keep their names.
+**Runs went in 0.6** (`HC:Supports("runs")`, `"splits"`, `"pause"`, `"records"`, `"stints"` answer false;
+`HC:Supports("bookmarks")` true). There is nothing to start, pause or stop: the timeline (§5.2) draws lines and any span
+between two of them has its totals after the fact. The `*Run` and `*Stint` calls, `HC:RunReading`, `HC:RunReadings`
+and the `HC_RUN_*` callbacks are gone. A counter's `runLive = { max = true }` is read as `best = true` (below);
+`runLive.member` and `runBreakdowns` are accepted and ignored (a bookmark lists every member of a counter's first big
+dimension, and keeps the top 25 members of every breakdown).
+
+**The `run` scope is the dungeon run:** from an instance's door line (`enter`) to its way out (`leave`), then the last
+run, held still, until the next dungeon. `HC:Reading(id, "run")`, a tile or a board on `run`, and `HC:Span("run")`
+read it; before the character's first dungeon it has no value (state `"norun"`, why `"no run yet"`). It survives a
+`/reload` and a logout inside the same instance (time offline is not on its clock). `HC:IsInRun()` → true inside.
+
+**Bookmarks** are spans kept with their numbers copied out, so they never expire (lines do). They come from a dungeon
+(each visit with 5 active minutes or more, kept at its leave line, `src = "instance"`, named after the instance; the
+player's Options ▸ General switches it off), a board's timer ("Bookmark this", and a Reset with real play: `src =
+"board"`), and spans kept by the player (the Timeline tab, `/hc bookmark`) or an addon (`HC:KeepSpan`): `src = "span"`.
+Runs saved before 0.6, and runs still open or parked, became bookmarks at the migration (`src = "hand"` or
+`"instance"`, their ids kept).
 
 | Call | Notes |
 |---|---|
-| `HC:StartRun(label)` → id \| nil, err | One open run per character. Inside an instance it ends the automatic run first. |
-| `HC:PauseRun()`, `HC:ResumeRun()` → true \| nil, err | Nothing counts while paused. |
-| `HC:SplitRun(label)` → split number | A named sub-range (spot change, instance reset). |
-| `HC:StopRun()` → id | Saves the record (newest first; 500 kept by default, the player's Options ▸ History: 100 to 2000). |
-| `HC:DiscardRun()` → id | Closes the open run without a record. |
-| `HC:GetRun(opts)` → live copy \| nil | `{ id, label, state, elapsed, activeSeconds, totals = { [counterId] = { sum, count, by?, start?, stop? } }, best, splitCount, auto }` (`auto`: started by entering an instance). `opts.breakdowns`, `opts.live` (full tallies; not every frame). No storage queries. |
-| `HC:GetRunTotal(id, measure)` → number | Allocation-free, for displays. |
-| `HC:GetRunClock()` → activeSeconds, elapsed, state | For stopwatch displays. |
-| `HC:Runs({ character = "current"|key, since, limit })` | Records (copies): `{ id, label, char, charName, start, stop, elapsed, pausedSeconds, activeSeconds, mainZone, deltas, live, splits? }`. |
-| `HC:GetRunRecord(id)`, `HC:DeleteRun(id)`, `HC:RenameRun(id, label)` | |
+| `HC:Bookmarks(filter)` → list | Newest first (copies). `filter = { character = "current" \| key, since = epoch, src = "instance" \| "board" \| "span" \| "hand", limit }`. Each `{ id, label, char, charName, src, start, stop, elapsed, pausedSeconds, activeSeconds, mainZone, deltas, live, span?, notes?, board?, boardId?, atReset?, splits?, partial? }`: `deltas[counter] = { sum, count, start, stop, lo, hi, by }`, `live[counter] = { max = best single value with its context, m = { [member] = n }, n, dim }`, `span = { from, to, paused }` (its two lines, pinned while kept), `notes` the notices it crossed (`{ t, kind, info }`), `splits` (a run's, kept before 0.6). 500 kept by default (the player's Options ▸ History: 25 to 5000). |
+| `HC:GetBookmark(id)`, `HC:DeleteBookmark(id)`, `HC:RenameBookmark(id, label)` | A copy; true or false. |
+| `HC:DrawLine([label])` → line id | A line of the player's own (kind `line`, `info = { n = label }`), to pick later. |
+| `HC:IsInRun()` → boolean | In a dungeon, its run going on. |
 
-**Run readings:** see §5.1 (`HC:RegisterRunReading` was deleted by HC-49: `HC:RegisterReading` with
-`scopes = { "run" }`). `HC:RunReadings()` lists the readings that have a run
-scope (not hidden ones; a reading with a `param` only when its choice defaults to the whole total: `optional`, or a
-set with no `default`), `HC:RunReading(id)` → value, text, settled is `HC:Reading(id, "run")` (nil when no run is open).
+**Best single values:** a counter with `best = true` keeps its best single write, with the write's context, per window
+that has a clock (a board's timer, the session, the timeline's segments: so fights, pulls, the dungeon run and every
+bookmark have one). A record saved from a board's window has every counter and `live[counter].max`, but no item lists.
+A record with `partial = true` was saved by a build between HC-30 and HC-41 (from tile windows): its `deltas` hold
+only the counters those tiles watched.
 
-Totals are exact, with or without history: each active counter has a counter total (a running total per character,
-saved, kept across `/reload` and logout) and a run is a window over the counter totals: what it banked at earlier
-pauses and splits plus the counter total now minus its baseline (HC-29, DESIGN §16.2). Nothing is read from storage.
-`GetRunTotal` for a stock nobody has observed is nil, not 0. Records with context (best drop) and big
-per-member lists come from `runLive`. A run carries on across `/reload` and logout: it is banked at the next login
-and resumes when its own character logs in; time offline and other characters' sessions are not on its clock, and
-nobody is asked anything (HC-30). **Dungeon runs start and save by themselves** (entering and leaving an instance;
-under 5 active minutes nothing is saved; the player's option switches it off). A record saved from a board's
-window ("Save as run", HC-41) has every counter and the best single values in `live` (`live[counter].max`), but no
-item lists. A record with `partial = true` was saved by a build between HC-30 and HC-41 (from tile windows): its
-`deltas` hold only the counters those tiles watched and `live` is empty.
-
-`run` is this run everywhere (HC-91, DESIGN §21, `HC:Supports("scopeKinds")`): `HC:Reading(id, "run")`, and on boards a
-reading tile or a whole board with the `run` scope, which shows each run as it goes (an automatic dungeon run too).
-Between runs such a tile has no value, state `"norun"`. A board's own window is the scope **`timer`** ("the board's
-timer", DESIGN §16.8; `run` until HC-91): only a tile reads it, through its board. `HC:Reading(id, "timer")` has no
-board's window, so it has no value, state `"notimer"`.
+A board's own window is the scope **`timer`** ("the board's timer", DESIGN §16.8): only a tile reads it, through its
+board. `HC:Reading(id, "timer")` has no board's window, so it has no value, state `"notimer"`.
 
 ## 5.2 Lines and spans (HC-101, DESIGN §22; `HC:Supports("marks")`, `"fightScope"`)
 
@@ -137,17 +129,17 @@ Each character has one **timeline** of lines, drawn for the player: a login and 
 a fight's start and end, a group change, a quest, a level, a death, the day's end, a build or tracker change. Between
 two lines sits a segment: what the counter totals gained in it. A **span** is any stretch between two lines, or from
 a line to now; its totals are the sum of its segments. Lines are kept by kind (fights a day, most lines 10 days, the
-day lines and notices 30 days; P3 gives the options); a line a live or kept span starts or ends at is kept as long.
+day lines and notices 30 days by default; Options ▸ History); a line a live span or a bookmark starts or ends at is kept as long.
 
 | Call | Notes |
 |---|---|
 | `HC:Marks(opts)` → list | Newest first. `opts = { kind = "fight" \| { fight = true, ... }, since = epoch, character = "current" \| key, limit }`. Each `{ id, t, kind, active, zone, level, gold, group, info }`: `id` names the line for `HC:Span` (per character, never reused), `active` is the character's active seconds then, `info` what the kind says (a copy). |
-| `HC:Span(from[, to[, opts]])` → span \| nil, why | `from`: a line id, or a scope: `"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with `opts.board` (a board window's id). `to`: a line id, or nil / `"now"`. `opts.character`: another character's lines (between two of its lines, or from one to its last line; no scope). Returns `{ character, from, to, start, stop, activeSeconds, totals, best, notes, lines, paused }`: `totals` shaped like `HC:GetRun`'s (with every member of a big dimension, past 200 a segment in `"other"`), `best` the best single value per counter, `notes` the notices it crosses (`{ t, kind, info }`: "Farmer was off from 14:10"), `lines` how many it holds. A run's and a board timer's span leave out their paused stretches. Why: `"unknown line"`, `"ends before it starts"`, `"no run open"`, `"started before its lines"` (a run or board timer older than this build), `"no fight yet"`, `"no login line"`, `"not for another character"`, `"not ready"`. Not for every frame: it adds segments up. |
-| `HC:KeepSpan(from[, to[, label]])` → record id \| nil, why | Keeps a span as a record (players: a **bookmark**) in `HC:Runs()` (`src = "span"`, `span = { from, to }`, with `deltas` and `live` like a board's saved run). `to` nil or `"now"` draws a line now to end it. |
+| `HC:Span(from[, to[, opts]])` → span \| nil, why | `from`: a line id, or a scope: `"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with `opts.board` (a board window's id). `to`: a line id, or nil / `"now"`. `opts.character`: another character's lines (between two of its lines, or from one to its last line; no scope). Returns `{ character, from, to, start, stop, activeSeconds, totals, best, notes, lines, paused }`: `totals` per counter `{ sum, count, by?, start?, stop? }` (with every member of a big dimension, past 200 a segment in `"other"`), `best` the best single value per counter, `notes` the notices it crosses (`{ t, kind, info }`: "Farmer was off from 14:10"), `lines` how many it holds. A board timer's span leaves out its paused stretches. Why: `"unknown line"`, `"ends before it starts"`, `"no run yet"`, `"started before its lines"` (a board timer older than its lines), `"no fight yet"`, `"no login line"`, `"not for another character"`, `"not ready"`. Not for every frame: it adds segments up. |
+| `HC:KeepSpan(from[, to[, label]])` → bookmark id \| nil, why | Keeps a span as a bookmark (§5; `src = "span"`, `span = { from, to }`, with `deltas`, `live` and `notes`). `to` nil or `"now"` draws a line now to end it (`info = { keep = true }`). |
 
-A run's record now names its span too: `rec.span = { from, to, paused }` (the line ids of its start and its stop;
-`paused` when it was paused in between). Records saved before this build have none, and their own totals stay what the
-Runs tab reads: the timeline is checked against them (`/hc report`'s marks checks) before anything reads it instead.
+Lines are kept by tier, as the player's Options ▸ History says (0.6): fights a day, most lines 10 days, day lines and
+notices 30 days by default; the tiers nest (fights ≤ the others ≤ day lines). An expired line folds its segment into
+the next line kept, so every span still kept sums the same.
 
 **The fight and the pull** are scopes like the session (`HC:Reading(id, "fight")`, a tile's or a board's Scope): the
 **fight** runs from a combat start to its end and then reads the last fight; the **pull** runs from a combat start to
@@ -175,7 +167,7 @@ HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" },
 | Active source | Some counter in its `feeds` is active (no `feeds`: always). Inactive: events unregistered, poll paused, hook calls ignored |
 | History | Per tracker: `off` (default: **Live only**), `lifetime`, `daily` (day retention 14, 30, 90 or 365 days), `detailed` (hours 48 h, days 90 d, weeks 2 y). A counter keeps the most any active tracker asks for; `needsHistory` raises a tracker's own |
 | History by shape | (HC-87, DESIGN §18; `HC:Supports("setGrains")`) At `daily`, a flow's aggregation set with a dimension whose `cap` is above 500, or with more than one dimension, keeps week, month, year and lifetime and **no days**; the grand total, sets of one small dimension and every set of a stock keep days. `lifetime` and `detailed` derive nothing. To decide for a set yourself, give it `grains`: they hold at every preset, limited to what the preset keeps, and `"week"` means the player's week. A reading of one member over a set that isn't kept as fine as the scope has no value and the state `"coarser"` (§5.1) |
-| Live only | No storage at all: its counter total still counts (saved, survives `/reload` and logout), so the session scope and runs are exact; storage scopes read "needs history" |
+| Live only | No storage at all: its counter total still counts (saved, survives `/reload` and logout), so the session scope, the timeline and bookmarks are exact; storage scopes read "needs history" |
 | Freeze, never lose | History lowered or a tracker off: data is frozen (LibGranaryDB r3 `removed = "keep"`, or simply not registered), resumes with a gap. Storage registration can't be undone within a session: switching off stops writes at once and takes full effect at the next `/reload` |
 | Delete | The only removal: `HC:DeleteTrackerHistory(id[, "hourly"|"daily"])`, `HC:DeleteCounterData(counterId)` (LibGranaryDB `DropCounter`); both return the estimated bytes freed |
 
@@ -276,8 +268,7 @@ began ("Gold owned: +12g this session"), signed in its text ("+12g 0s 0c", "-3s 
 `session`) from the window's start level; over a calendar period from storage's `first` measure,
 which every stock now keeps (its change counts from the first write after this version). Not over `now`, not for
 one member of a stock, and not for the whole account (whose level would it be?): the state is `"calc"`, or no
-value for the account. A whole stock is out of the run list (`HC:RunReadings()`): its total over a window is its
-level, not a run's number. Title: `changeTitle`, else the title and " change".
+value for the account. A whole stock's total over a window is its level, not a gain, so it has none. Title: `changeTitle`, else the title and " change".
 
 **`toTarget`, `toTargetRecent` (HC-96, `HC:Supports("toTarget")`, DESIGN §20):** how long until the value reaches
 a target, in seconds (a duration in its text): what is left ÷ the rate. `toTarget` uses the scope's average pace
@@ -321,8 +312,8 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 | `unitOf`, `unitLabel` | `unitOf = "<reading id>"`: a unit twin, the same value in other units (Traveler's speeds in yd/s and % of run speed). It is hidden; a tile on either has **Units** in its menu, listing the main reading and its twins by `unitLabel` (default their titles), and switching keeps everything else about the tile. Give the main reading a `unitLabel` too ("yd/s") |
 | `mixList` | `true` (2026-11-25, `HC:Supports("mixList")`): a **mix** tile of this reading lists its parts one per line, each with its amount (in the reading's formatter) and share, under the bar, instead of the shares on one line. The row has a fixed height (six lines), so the board doesn't jump as members appear. Farmer's Fishing basket |
 | `pickTitle` | The list name of a reading that needs a member picked, shown until one is ("In bags: pick an item"; default the title with "..." for `%s`) |
-| `scopes` | Any of `run`, `session`, `today`, `week` (the player's week choice), `month`, `year`, `lifetime`, `now` (and `timer`). Default `{ "run", "session" }`. **Kinds, not windows** (HC-91, DESIGN §21): `run` or `session` (or `timer`) admits every window of ours with a clock, the board's timer, the open run and the session, so a reading that lists one is read over all three; `HC:GetReading(id).scopes` lists what `HC:Reading` reads (no `timer`), and `HC:Reading(id)` with no scope reads the first of those (the run, as before). `login` was renamed `session` by HC-49 (2026-11-19), with no alias: a pack listing `login` gets an error |
-| `best` | The best single value (from the counter's `runLive.max`) over a window with a clock: the board's timer, the open run and, since HC-91, the session (every such window keeps one per counter). Clock scopes only |
+| `scopes` | Any of `run`, `session`, `today`, `week` (the player's week choice), `month`, `year`, `lifetime`, `now` (and `timer`). Default `{ "run", "session" }`. **Kinds, not windows** (HC-91, DESIGN §21): `run` or `session` (or `timer`) admits every window of ours with a clock, the board's timer, the dungeon run, the session, the fight and the pull, so a reading that lists one is read over all of them; `HC:GetReading(id).scopes` lists what `HC:Reading` reads (no `timer`), and `HC:Reading(id)` with no scope reads the first of those (the dungeon run). `login` was renamed `session` by HC-49 (2026-11-19), with no alias: a pack listing `login` gets an error |
+| `best` | The best single value (from a counter with `best = true`) over a window with a clock: the board's timer, the session, the fight, the pull and the dungeon run (every such window keeps one per counter). Clock scopes only |
 | `target` | A natural target for the value: a number, or `function(arg) return n end` (XP to level, the next standing). `HC:ReadingTarget(id[, arg])` reads it. The `bar` and `gauge` displays draw the value toward it, for the `total` calc only (XP to level is no per-hour goal); a tile may set its own, for any calc (DESIGN §16.6). `toTarget` counts down to it (HC-96) |
 | `refresh` | `{ "EVENT", ... }` for a `compute` reading whose value changes without a counter write: the engine listens only while the reading is on a shown board, and redraws |
 | `applies` | `function() return bool end` (HC-28): is the reading used by this character (class, talents, level)? Asked at every read. When false the reading has no value (state `"inapplicable"`, text "n/a"), and the + menu and the Trackers window list it last, under "Not used by this character". A rule that errors counts as `readingErrors` and leaves the reading listed. `HC:ReadingApplies(id)`; copies carry `applies` (evaluated now) |
@@ -336,7 +327,7 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 
 | Scope | Where the number comes from | Needs history |
 |---|---|---|
-| `run` | the open run: a window over the counter totals | no |
+| `run` | the dungeon run (§5): the timeline from an instance's door to its way out, then the last run | no |
 | `session` | the session window over the counter totals: a `/reload` carries on, a new login starts over (`login` before HC-49) | no |
 | `fight`, `pull` | the timeline (§5.2): the fight from a combat start to its end, then the last fight; the pull from a combat start to the next one (HC-101) | no |
 | `today`, `week`, `month`, `year`, `lifetime` | the open bucket of that grain in storage | that grain |
@@ -347,7 +338,7 @@ table if you call it every frame); the form before HC-51, `HC:Reading(id, scope,
 never a table). `arg`: the member of a reading with `param`; `who = "account"`: every character of the account, for
 the storage periods and `now` (DESIGN §16.5); `calc`: `"total"`, `"change"`, `"perHour"`, `"recent"`, `"trend"`, `"toTarget"` or `"toTargetRecent"`, nil for the reading's default; `target` (HC-96): a number in the reading's units, the target `toTarget` counts down to
 (the text ends in "/h" for `perHour` and `recent`, except on a `compute` reading). `state` is nil, or why there's no value: `"scope"` (not offered), `"calc"` (a calc
-the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"` (no run open), `"notimer"` (HC-91: `timer` with no board's window), `"nofight"` (HC-101: `fight` or `pull` before the first fight of the session), `"needs history"`
+the reading doesn't allow), `"off"` (its tracker is off or nothing keeps its counter running; the text is "off"), `"norun"` (no dungeon run yet), `"notimer"` (HC-91: `timer` with no board's window), `"nofight"` (HC-101: `fight` or `pull` before the first fight of the session), `"needs history"`
 (the counter keeps no such grain, or for a member: no aggregation set holds that dimension), `"unknown"`, `"error"`
 (a compute failed; counted as `readingErrors`), `"noarg"` (a reading with `param` asked without `arg`), `"capped"`
 (the member is past a cap and was counted under "other"; the text is "over the limit", never 0),
@@ -367,7 +358,7 @@ an earlier login: when). Without the option the sixth return is nil and nothing 
 
 **One member:** small dimensions (declared `cap` up to 500) are kept per member for every active counter, with or
 without history. A big dimension (items) is kept only for members somebody asked for, from the first ask on; the
-open run knows every member of its `runLive` dimension. Storage scopes ask by `filter` and keep the answer 10 s.
+timeline's segments (and so every span and bookmark) know every member. Storage scopes ask by `filter` and keep the answer 10 s.
 
 **Pickers (HC-34):** `param.type` chooses how the player picks the member, with no code from the pack. `"item"`:
 an item dragged from the bags onto a board (the member is its numeric item id), or one of the last 20 members
@@ -392,12 +383,9 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 | `HC_COUNTER_REGISTERED` | id |
 | `HC_NEW_RECORD` | id, measure, value, ctx (copy), previous (lifetime records, throttled by LibGranaryDB) |
 | `HC_PERIOD_CLOSED` | id, grain, key |
-| `HC_RUN_STARTED`, `HC_RUN_STOPPED`, `HC_RUN_RESUMED`, `HC_RUN_DELETED` | runId |
-| `HC_RUN_PAUSED` | runId, reason (`"manual"` or `"logout"`) |
-| `HC_RUN_SPLIT` | runId, split number |
-| `HC_RUN_RECORD` | counterId, value (a new best for the open run) |
+| `HC_BOOKMARK_ADDED`, `HC_BOOKMARK_CHANGED`, `HC_BOOKMARK_DELETED` | bookmark id (0.6: the `HC_RUN_*` callbacks went with runs) |
 | `HC_ZONE_CHANGED` | zone key |
-| `HC_MARK` | kind, line id (a line drawn on the timeline, §5.2) |
+| `HC_MARK` | kind, line id (a line drawn on the timeline, §5.2; `enter` and `leave` start and end the dungeon run) |
 | `HC_FEASIBILITY_CHANGED` | id, status, note |
 
 ## 7. Helpers
@@ -410,7 +398,7 @@ survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c)`, `HC:FormatDuration(s)
 
 **Board presets (packs, 2026-11-19).** `HC:RegisterBoardPreset(key, def)` (check `HC:Supports("boardPresets")`): `key`
 namespaced (`"hcstats:mage.caster"`), `def = { name, mini, category, class, role, tip, tiles = { { reading, scope, calc, display,
-size, extras, arg }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to the board's timer, `"timer"`; a preset's `"run"` is read as `"timer"` too, as before HC-91 (so a preset can't name the open run; a board made from it can follow the run through its menu's Scope); `calc` to the reading's default;
+size, extras, arg }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to the board's timer, `"timer"`; a preset's `"run"` is read as `"timer"` too, as before HC-91 (so a preset can't name the dungeon run; a board made from it can follow the run through its menu's Scope); `calc` to the reading's default;
 `display` (`"number"`, `"bar"`, `"gauge"`, `"odometer"` for a count or distance total, `"mix"` for a reading with a small `enum` parameter: HC-63) to `"number"`; `size` (`"large"`, `"half"`, `"line"`) to `"line"`; a large
 number gets `extras = { sparkline = true, vsUsual = true }` unless the tile lists its own (`{ "sparkline" }`). Bars and
 gauges are drawn as lines whatever the size; a gauge with `calc = "trend"` is a pace dial and needs no target (HC-96,
@@ -446,12 +434,12 @@ over the account. Farmer uses it for money between your own characters (`alts`):
 One root, `/hc` (also `/hardcounters`). `/hc` alone opens the Hard Counters window (or lists the commands when it has
 no tabs); `/hc help` lists them, with the pack each one comes from.
 
-`/hc run start [label] | stop | pause | resume | split [label] | status`, `/hc runs`, `/hc board [n | new <preset> | mini <n> | reset]`,
+`/hc timeline` (the Timeline tab), `/hc line [name]` (draw a line now), `/hc bookmark [name]` (keep from your last line to now), `/hc board [n | new <preset> | mini <n> | reset]`,
 `/hc edit` (edit boards), `/hc panel [compact|full]` (the Farming board), `/hc live` (the Pocket board), `/hc trackers`
 (the Trackers window), `/hc track` (the same from the chat line),
 `/hc boards`, `/hc overview`, `/hc windows`, `/hc options`, `/hc minimap`, `/hc tutorial` (the tour a first login
 gets; `/hc welcome` is its old name), `/hc guide [page]` (the Guide tab, the manual in the game; pages `start`,
-`concepts`, `boards`, `tiles`, `window`, `history`, `runs`, `packs`, `commands`, `authors`), `/hc report [addons]`;
+`concepts`, `boards`, `tiles`, `window`, `history`, `timeline`, `packs`, `commands`, `authors`), `/hc report [addons]`;
 `/hc diag [mark|snap|probes]` (Diagnostics);
 `/hc ledger` (Farmer), `/hc stats` (Character Stats). The older `/hcdiag` still works as an alias (`/hcf` and
 `/farmer` were deleted by HC-49).
@@ -466,7 +454,7 @@ close, inset; `ButtonFrameTemplate`, with a plain fallback), drag, raise on clic
 (Ctrl+mouse wheel scales it when BlizzMove is installed), and its position and scale saved per profile. Every
 window is a **tab of the shared Hard Counters window**; there is no pop-out (removed 2026-11-15, DESIGN §7.1). A
 pack's window is a **tab along the bottom** of the window, with Diagnostics last (since 2026-11-24; in 0.2.1 and
-0.2.2 it was an icon tab down the right edge, where Hard Counters' own Boards, Explorer, Packs, Stints and Guide are
+0.2.2 it was an icon tab down the right edge, where Hard Counters' own Boards, Explorer, Packs, Timeline and Guide are
 now; since 0.4.0 Hard Counters' Overview tab comes first along the bottom and its Options tab before Diagnostics). The
 tutorial names the packs' tabs by their `title`. Give it an `about` too (0.4.0): one line, 100 characters at most, on
 what happens in your tab; the header shows it under the title, left of the "<title> help" and "<title> tour" buttons.

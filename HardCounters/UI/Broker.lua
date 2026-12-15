@@ -29,8 +29,9 @@ ns.FormatViewValue = formatValue
 
 local function mainText()
   local hid = Wd.HeadlineId()
-  if HC:GetRun() and hid then
-    local _, text, settled = HC:RunReading(hid)
+  if HC:IsInRun() and hid then
+    -- (HC-101 P4) inside a dungeon: the headline over its run
+    local _, text, settled = HC:Reading(hid, "run")
     if text and settled == false then return "|cff808080" .. text .. "|r" end
     return text or "-"
   end
@@ -103,19 +104,21 @@ local function tooltip(tt, onMinimap)
   local s = ns.Session and ns.Session()
   local active = s and ns.Win and ns.Win.Active and ns.Win.Active(s)
   if active then tt:AddDoubleLine(L["This session"], format(L["%s active"], U.duration(active)), DIM[1], DIM[2], DIM[3], 1, 1, 1) end
-  local run = HC:GetRun()
-  if run then
-    local ra, _, state = HC:GetRunClock()
-    tt:AddDoubleLine(format(L["Run: %s"], run.label or ("#" .. run.id)), (state == "running" and L["running"] or L["paused"]) .. " " .. U.duration(ra),
-      1, 1, 1, state == "running" and 0.4 or 1, state == "running" and 1 or 0.82, state == "running" and 0.4 or 0)
+  -- (HC-101 P4) the dungeon run, from the timeline: the one going on, or the last one
+  local sw = ns.Marks and ns.Marks.SpanWindow("run")
+  if sw then
+    local on = sw.state == "running"
+    local name = ns.Marks.RunName() or L["run"]
+    tt:AddDoubleLine(format(on and L["Run: %s"] or L["Last run: %s"], name), U.duration(ns.Win.Active(sw)),
+      1, 1, 1, on and 0.4 or 1, on and 1 or 1, on and 0.4 or 1)
     local hid = Wd.HeadlineId()
     if hid then
-      local _, text, settled = HC:RunReading(hid)
+      local _, text, settled = HC:Reading(hid, "run")
       local r, g, b = Wd.ReadingColor(settled)
       tt:AddDoubleLine("   " .. ns.readings[hid].title, text or "-", DIM[1], DIM[2], DIM[3], r, g, b)
     end
   else
-    tt:AddLine(L["No run open"], GREY[1], GREY[2], GREY[3])
+    tt:AddLine(L["No dungeon run yet"], GREY[1], GREY[2], GREY[3])
   end
   tt:AddLine(" ")
   boardLines(tt, long)
@@ -246,6 +249,5 @@ ns.On("PLAYER_ENTERING_WORLD", function()
 end)
 
 local owner = {}
-for _, ev in ipairs({ "HC_RUN_STARTED", "HC_RUN_STOPPED", "HC_RUN_PAUSED", "HC_RUN_RESUMED" }) do
-  HC.RegisterCallback(owner, ev, function() update() end)
-end
+-- (HC-101 P4) a dungeon's door lines start and end its run
+HC.RegisterCallback(owner, "HC_MARK", function(_, kind) if kind == "enter" or kind == "leave" then update() end end)

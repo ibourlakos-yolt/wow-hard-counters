@@ -106,7 +106,7 @@ describe("tier-1 diagnostics", function()
         for k, x in pairs(v) do scan(k); scan(x) end
       end
     end
-    scan({ body.hc, body.client, body.health, body.warn, body.packs, body.runs })
+    scan({ body.hc, body.client, body.health, body.warn, body.packs, body.bookmarks })
     env.ns.BuildReport({ addons = true })
     assert.are.same({ "HardCounters", "Other" }, env.lastReportBody.addons)
   end)

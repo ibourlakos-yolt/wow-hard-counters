@@ -1,5 +1,5 @@
 -- The Guide tab (the user, 2026-11-24): the last of Hard Counters' own tabs, the manual inside the game. Pages down
--- the left (Start here, Concepts, Boards, Tiles, The window, Trackers and history, Stints, Packs, Commands, Problems
+-- the left (Start here, Concepts, Boards, Tiles, The window, Trackers and history, Timeline, Packs, Commands, Problems
 -- & Feedback, For addon authors), the chosen page's text on the right in a scroll frame of its own. (0.4.0: its Run the tutorial
 -- button went; the window's Help button, its Full tutorial, is on every tab.) The Commands page is built from the live /hc
 -- registry (ns.SlashList), so a pack's commands are listed with the pack's name; the Packs page names the packs loaded now. /hc guide [page] opens it.
@@ -97,11 +97,13 @@ local PAGES = {
       term(L["Board"], L["a panel of tiles on your screen (a HUD). You can have as many as you like; each character has its own."]),
       term(L["Tracker"], L["a group of readings that is counted together and can be switched off together: Gold, Experience, Loot, Reputation..."]),
       term(L["History"], L["what a tracker keeps between sessions, when you turn it on: totals by day, week, month and for ever."]),
-      term(L["Run"], L["a stretch of play saved with its numbers: a dungeon, a farming hour."]),
+      term(L["Line"], L["a moment on your timeline: Hard Counters draws one at every login, dungeon door, level up, boss and more; you can draw your own."]),
+      term(L["Span"], L["the time between two lines. Everything counted in it adds up, after the fact: nothing to start first."]),
+      term(L["Bookmark"], L["a span you kept, with its numbers: a dungeon visit, a board's timer, a span you picked. Lines expire; bookmarks don't."]),
       term(L["Pack"], L["an addon that gives Hard Counters more readings: Farmer, Character Stats, Traveler, or someone else's."]),
       head(L["A tile's period (Scope)"]),
       term(L["The board's timer"], L["since the board's clock was started or reset. The default: pause it for a break, reset it for a new start."]),
-      term(L["The run"], L["the open one: a dungeon's, which starts by itself at the door, or one you start with /hc run start. It shows each run as it goes, and a dash between runs."]),
+      term(L["The run"], L["the dungeon run: from a dungeon's door to the way out, then the last run until the next one. Nothing to start."]),
       term(L["Session"], L["since you logged in."]),
       term(L["Fight, pull"], L["the fight going on, then the last fight; the pull runs from a fight's start to the next one, so the loot after it counts too. Nothing to start: Hard Counters marks every fight."]),
       term(L["Today, this week, this month, this year, lifetime"], L["calendar periods. They need the tracker's history on. One item, one route or one kind in one zone is kept by week, not by day: its tile says so for today."]),
@@ -137,13 +139,13 @@ local PAGES = {
       item(L["While editing: drag the name bar to move it, drag its side grip for the width, [+] to add a tile, right-click a tile to change it."]),
       item(L["Right-click the name bar for the board's menu: Scope, Mini mode, Visibility, Rename, Take off the HUD, Delete."]),
       head(L["The board is the clock"]),
-      item(L["Every board has one timer, and its tiles count over it. Its buttons start and pause it; the board's menu also has Stop, Reset and Save as run. The Boards tab has Pause and Reset too."]),
-      item(L["Reset starts from zero. If there was real play since the last start, it is saved as a run first."]),
+      item(L["Every board has one timer, and its tiles count over it. Its buttons start and pause it; the board's menu also has Stop, Reset and Bookmark this. The Boards tab has Pause and Reset too."]),
+      item(L["Reset starts from zero. If there was real play since the last start, it is kept as a bookmark first."]),
       item(L["The timer survives a logout: a board carries on where it stopped."]),
       item(L["Want one tile on a clock of its own? Its menu, Move..., Move to, New board. Copy to board puts a copy (same settings) on another board, or a new one, and leaves the original where it is."]),
-      item(L["A board can count another period instead (its menu, Scope): the run, this session, the fight, today, this week... The header then says which, and the clock's buttons go. On the run it names the run (a dungeon's own name) and shows the run's clock: a Dungeon board shows each dungeon as you go."]),
+      item(L["A board can count another period instead (its menu, Scope): the run, this session, the fight, today, this week... The header then says which, and the clock's buttons go. On the run it names the dungeon and shows the run's clock: a Dungeon board shows each dungeon as you go, then the last one."]),
       head(L["When a board shows"]),
-      item(L["Its menu, Visibility: show, fade or hide in combat; show or hide in instances; only while a run is open; faded until the mouse is over it."]),
+      item(L["Its menu, Visibility: show, fade or hide in combat; show or hide in instances; only during a dungeon run; faded until the mouse is over it."]),
       item(L["Mini mode folds a board into one line. Hover it to see the whole board; click it to pause or start its clock; right-click it for its menu."]),
       item(format(L["%s puts one on your HUD or takes it off, from the chat line."], gold("/hc board <name>"))),
       head(L["More boards"]),
@@ -179,7 +181,7 @@ local PAGES = {
       item(L["~ before a number means part of it is estimated (Traveler's distance inside a dungeon, where the game gives no position). Alt+click says how much."]),
       item(L["\"as of 2 h ago\" after a tile's name means a level read at an earlier login and not seen since."]),
       head(L["Other things a board can hold"]),
-      item(L["Heading: a line of text to group tiles. Splits: the laps of the open run."]),
+      item(L["Heading: a line of text to group tiles."]),
       head(L["Off the screen"]),
       item(L["Every tile is on a board, but not every tile has to be on your screen. In the Boards tab, a tile's menu has On HUD: off, it stays on its board in the window, still counting. A whole board can be Only here the same way. On a board on your HUD, a tile's menu has Hide from HUD."]),
     })
@@ -196,7 +198,7 @@ local PAGES = {
       term(L["Boards"], L["your boards as panels, their tiles as cards with their numbers now. Make boards and tiles here; put them on or off your HUD; pause or reset their clocks."]),
       term(L["Explorer"], L["everything in one place: boards, tiles, ready-made boards, readings, displays, trackers and their history, other characters' boards."]),
       term(L["Packs"], L["choose the packs you want."]),
-      term(L["Runs"], L["your saved stretches of play and dungeons, newest first. Click one for its details."]),
+      term(L["Timeline"], L["your lines, any span between two of them, and the bookmarks you kept, newest first. Click one for its details."]),
       term(L["Guide"], L["this."]),
       head(L["Along the bottom"]),
       term(L["Overview"], L["where everything stands for this character, and what needs a look."]),
@@ -212,7 +214,7 @@ local PAGES = {
       head(L["Buttons and switches"]),
       item(L["A red-and-gold button does something (New board..., Reset, Delete). A dark pill with a lamp is a switch that shows a state: green on, grey off, amber needs a look; click it to change it (On HUD / Only here, Counting / Not counting)."]),
       head(L["The minimap button"]),
-      item(L["Click: this window. Shift-click: all your boards on or off the HUD. Ctrl-click: edit every board. Right-click: New board..., the Boards, Explorer and Overview tabs, Options. Its tooltip is live: your session, the open run, your boards' numbers; hold Shift for all of them."]),
+      item(L["Click: this window. Shift-click: all your boards on or off the HUD. Ctrl-click: edit every board. Right-click: New board..., the Boards, Explorer and Overview tabs, Draw a line, the Timeline tab, Options. Its tooltip is live: your session, the dungeon run, your boards' numbers; hold Shift for all of them."]),
       item(format(L["%s shows or hides the button. The AddOns menu entry is always there."], gold("/hc minimap"))),
       item(L["Titan Panel, ElvUI and other data broker bars get a Hard Counters feed with the same clicks."]),
       head(L["Options"]),
@@ -226,10 +228,10 @@ local PAGES = {
       gold(L["Trackers: what is counted"]),
       L["Every reading belongs to a tracker. The Explorer tab lists them under Trackers, by category, with a switch for each."],
       item(L["Off: nothing in it is counted, and it costs nothing. Switch off what you don't care about."]),
-      item(L["On: its readings count for your boards, for this session and for runs."]),
+      item(L["On: its readings count for your boards, for this session and on your timeline."]),
       item(L["Click a tracker for its readings, each with the periods it can show and Add tile."]),
       head(L["History: on with your tiles"]),
-      L["When you place a tile, its tracker goes on with daily history (unless you chose otherwise). Without history Hard Counters keeps nothing beyond what your boards show and the runs you saved. With it, a tracker's totals are kept between sessions, and its tiles can count today, this week, this month, this year and lifetime, for this character or the whole account."],
+      L["When you place a tile, its tracker goes on with daily history (unless you chose otherwise). Without history Hard Counters keeps nothing beyond what your boards show, your timeline's recent lines and the bookmarks you kept. With it, a tracker's totals are kept between sessions, and its tiles can count today, this week, this month, this year and lifetime, for this character or the whole account."],
       item(L["Explorer tab, Trackers, select one, History...: Keep history is the one switch."]),
       item(L["Advanced chooses how much: Lifetime (one running total), Daily (day by day, for 14 to 365 days) or Detailed (hours too)."]),
       item(L["Daily keeps totals and short breakdowns (by source, by zone, by kind) day by day. Long lists (every item, every route, a breakdown crossed with zones) are kept by week, month, year and lifetime: a tile for one item reads \"kept by week\" on today and counts on this week. Detailed keeps those by day too, and takes more room."]),
@@ -244,20 +246,24 @@ local PAGES = {
     })
   end },
 
-  { key = "stints", title = L["Runs"], text = function()
+  { key = "timeline", title = L["Timeline"], text = function()
     return join({
-      gold(L["Runs: stretches of play you kept"]),
-      L["A run is a record: when, how long (active time, without the breaks), and what every counter gained in it."],
-      head(L["Three ways to get one"]),
-      item(L["Dungeons record themselves: entering an instance starts a run named after it, leaving saves it when it had five active minutes or more. Options turns this off."]),
-      item(L["A board: its menu, Save as run, saves the stretch its clock has counted. Resetting a board saves one too when there was real play."]),
-      item(format(L["The chat line: %s, then %s. In between, %s, %s and %s (a lap)."], gold("/hc run start [label]"), gold("/hc run stop"),
-        gold("pause"), gold("resume"), gold("split [label]"))),
+      gold(L["Timeline: lines, spans and bookmarks"]),
+      L["Hard Counters draws a line at every login and logout, a dungeon's doors, level ups, deaths, bosses, groups, quests, fights and midnight, and counts everything between two lines. So any span of your play has its numbers, after the fact: nothing has to be started first, and nothing can be left running by mistake."],
+      head(L["Spans"]),
+      item(L["The Timeline tab: From and To at the top pick two lines (To can be now). The span's numbers show as the list's first row: active time, gold, XP, what dropped, its best single values."]),
+      item(L["Their menus list the newest lines first, older ones by day. Lines shown picks which kinds they offer (Options, History has the same boxes); fights, quests and notes are off at first, as there are many."]),
+      item(format(L["Draw a line, at the top, or %s, marks now: pick it later."], gold("/hc line [name]"))),
+      head(L["Bookmarks: spans you kept"]),
+      item(L["Keep... makes the span you picked a bookmark. Its numbers are copied out, so it never expires, while lines do (Options, History: how long)."]),
+      item(L["Dungeons keep their own: leaving one keeps the span between its doors, named after it, when it had five active minutes or more. Options turns this off."]),
+      item(L["A board: its menu, Bookmark this, keeps the stretch its clock counted. Resetting a board keeps one too when there was real play."]),
+      item(format(L["%s keeps from your last line to now."], gold("/hc bookmark [name]"))),
       head(L["Looking at them"]),
-      item(L["The Runs tab lists them newest first: when, name, where, active time and a headline number."]),
-      item(L["Click a run: below the list, its numbers, counts, top tallies such as items looted, its best and its splits. Rename, Copy as text or Delete it there."]),
-      item(L["A Big number tile can say how you are doing against your average in the same zone, from your past runs there."]),
-      item(L["A board can show only while a run is open (its menu, Visibility). Options, History: how many runs are kept."]),
+      item(L["The tab lists bookmarks newest first: when, name, where, where it came from, active time and a headline number. The fields over the list narrow it."]),
+      item(L["Click one: below the list, its numbers, counts, top tallies such as items looted, its best and its notes (an update or a tracker turned off during it). Rename, Copy as text or Delete it there."]),
+      item(L["A Big number tile can say how you are doing against your average in the same zone, from your bookmarks there."]),
+      item(L["A tile or a board on the run counts the dungeon run: from the door to now, then the last run. A board can show only during a dungeon run (its menu, Visibility)."]),
     })
   end },
 
@@ -294,8 +300,8 @@ local PAGES = {
       item(gold("/hc board new Herbs") .. " - " .. L["an empty board called Herbs, open for editing"]),
       item(gold("/hc board mini 2") .. " - " .. L["board 2 in or out of mini mode"]),
       item(gold("/hc board reset") .. " - " .. L["delete every board of this character and start again (it asks first)"]),
-      item(gold("/hc run start Strat") .. " - " .. L["start a run with a label; /hc run stop saves it"]),
-      item(gold("/hc run") .. " - " .. L["the open run's status"]),
+      item(gold("/hc line pull 3") .. " - " .. L["draw a line called pull 3 on your timeline, now"]),
+      item(gold("/hc bookmark") .. " - " .. L["keep from your last line to now as a bookmark"]),
       item(gold("/hc track") .. " - " .. L["list the trackers with their numbers"]),
       item(gold("/hc track 2 off") .. " - " .. L["switch tracker 2 off"]),
       item(gold("/hc track 2 history daily 30") .. " - " .. L["keep 30 days of daily history for tracker 2"]),
@@ -351,7 +357,8 @@ local PAGES = {
       term("RegisterBoardPreset", L["a ready-made board of your readings, under Activity or Classes."]),
       term("RegisterWindow", L["a tab along the bottom of this window; Hard Counters gives it the frame, Escape, the saved place."]),
       term("Query, Reading", L["read totals back: by period, by member, for a character or the account."]),
-      term("StartRun, StopRun, callbacks", L["runs, and events such as HC_RUN_STOPPED or HC_TRACKERS_CHANGED."]),
+      term("Marks, Span, KeepSpan, Bookmarks", L["your timeline: its lines, the numbers of any span, bookmarks kept."]),
+      term(L["Callbacks"], L["events such as HC_MARK, HC_BOOKMARK_ADDED or HC_TRACKERS_CHANGED."]),
       head(L["The slash command API"]),
       L["A pack never registers a slash command of its own for its Hard Counters features. It adds a subcommand under /hc:"],
       "",
@@ -484,7 +491,7 @@ end, L["the Guide tab: concepts, how-tos, every command (add a page: /hc guide c
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "The Guide is the manual: the words Hard Counters uses, boards and tiles in depth, trackers and history, runs, the packs, every /hc command, how to report a problem or tell us how it plays, and where addon authors start.",
+  what = "The Guide is the manual: the words Hard Counters uses, boards and tiles in depth, trackers and history, the timeline, the packs, every /hc command, how to report a problem or tell us how it plays, and where addon authors start.",
   can = {
     "Pick a page on the left; scroll the text with the mouse wheel.",
     "{Help} (top right of the window, on every tab) has the {Full tutorial}, from its first step, and each tab's own.",

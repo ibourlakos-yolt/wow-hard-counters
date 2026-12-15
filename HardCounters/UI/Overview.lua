@@ -6,7 +6,7 @@
 --   Needs a look    only what is true now, each with the one click that fixes it: no pack chosen, a pack waiting for a
 --                   reload, tiles whose tracker is off, a board on the HUD but off screen or tiny, storage read-only,
 --                   a pre-release build without Diagnostics
---   Packs, Trackers, Boards, Stint, This session, History and storage, Diagnostics: a line each (a board each), its
+--   Packs, Trackers, Boards, Timeline, This session, History and storage, Diagnostics: a line each (a board each), its
 --                   state as a lamp (green: on, grey: off, amber: needs a look), and one action that goes there
 -- Read-only lamps are W.Status pills that don't click; the switches that do (a board's On HUD) are the same pills as
 -- in the Boards tab. Everything here is also somewhere else: this page only gathers it.
@@ -170,23 +170,26 @@ local function entries()
         click = b.shown and L["Click: keep it only here."] or L["Click: put it on your HUD."] } })
   end
 
-  -- the stint (a run: HC:GetRun)
-  head(L["Run"])
-  local run = HC:GetRun()
-  local sum = ns.RunSummary and ns.RunSummary() or {}
-  local limit = (ns.settings and ns.settings.maxRuns) or 500
-  if run then
-    local active, _, state = HC:GetRunClock()
-    row({ label = run.label or ("#" .. tostring(run.id)), state = state == "running" and L["running"] or L["paused"], on = state == "running",
-      value = ns.U.duration(active or 0),
-      action = { text = L["Stop and keep"], func = function() HC:StopRun() end, tip = L["End the run and keep it in the Runs tab."] } })
+  -- (HC-101 P4) the timeline: the dungeon run, the last line you drew, the bookmarks kept
+  head(L["Timeline"])
+  local sw = ns.Marks and ns.Marks.SpanWindow("run")
+  local sum = ns.BookmarkSummary and ns.BookmarkSummary() or {}
+  local limit = (ns.settings and ns.settings.maxBookmarks) or 500
+  if sw then
+    local going = sw.state == "running"
+    row({ label = format(going and L["Run: %s"] or L["Last run: %s"], ns.Marks.RunName() or L["run"]),
+      state = going and L["running"] or L["over"], on = going, value = ns.U.duration(ns.Win.Active(sw)) })
   else
-    row({ label = L["No run open"], state = L["none"], on = false, value = L["dungeons start one by themselves"],
-      action = { text = L["Start run"], func = function() HC:StartRun() end, tip = L["Start a run now: everything counted until you stop it is kept with it."] } })
+    row({ label = L["No dungeon run yet"], state = L["none"], on = false, value = L["a dungeon's door starts one"] })
   end
-  row({ label = L["Runs kept"], value = format(L["%d (the newest %d are kept: Options, History)"], sum.kept or 0, limit),
-    action = { text = L["Runs"], func = function() if ns.ShowStints then ns.ShowStints(true) elseif ns.ToggleRunList then ns.ToggleRunList() end end,
-      tip = L["The Runs tab: every run kept, with its numbers."] } })
+  local drawn = ns.Marks and ns.Marks.LastDrawn()
+  row({ label = L["Your last line"], value = drawn and ((drawn.name and (drawn.name .. "  ") or "") .. ns.wow.date("%Y-%m-%d %H:%M", drawn.t))
+      or L["none yet"],
+    action = { text = L["Draw a line"], func = function() if ns.DrawLine then ns.DrawLine() end end,
+      tip = L["Draw a line on your timeline now: later, Keep from it to any other line as a bookmark."] } })
+  row({ label = L["Bookmarks kept"], value = format(L["%d (the newest %d are kept: Options, History)"], sum.kept or 0, limit),
+    action = { text = L["Timeline"], func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end,
+      tip = L["The Timeline tab: your lines and every bookmark, with its numbers."] } })
 
   -- this session
   head(L["This session"])
@@ -322,15 +325,15 @@ ns.AddSlash("overview", function() ns.ShowOverview() end, L["the Overview tab: w
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "The Overview is one page on where everything stands for this character: your packs, the trackers counting, your boards and whether they are on your HUD, the open run, this session, how much history is kept, and Diagnostics.",
+  what = "The Overview is one page on where everything stands for this character: your packs, the trackers counting, your boards and whether they are on your HUD, the timeline (the dungeon run, your last line, your bookmarks), this session, how much history is kept, and Diagnostics.",
   can = {
     "Read {Needs a look} first: it appears only when something is off, each line with the button that fixes it.",
     "A lamp tells each state: green on, grey off, amber needs a look. A board's lamp is also its switch: click it to put that board on your HUD or take it off.",
-    "Each line has a button to the tab where you change it: {Packs}, {Explorer}, {Boards}, {Runs}, {Options}.",
+    "Each line has a button to the tab where you change it: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}.",
   },
   effect = "Nothing here works differently from the other tabs: this page only gathers what they say, so a quick look tells you whether Hard Counters is counting what you expect.",
   tour = {
     { title = "Needs a look", text = "When something is off (no packs chosen, a board lost off screen, tiles whose tracker is off) it is listed at the top, amber, with the one click that fixes it." },
-    { title = "Everything else, one line each", text = "Packs, trackers, boards, the run, this session, history and Diagnostics. The button at the end of a line opens the tab where it is changed." },
+    { title = "Everything else, one line each", text = "Packs, trackers, boards, the timeline, this session, history and Diagnostics. The button at the end of a line opens the tab where it is changed." },
   },
 })

@@ -112,7 +112,6 @@ local function rawLabel(t, store)
   local raw = ref and type(store.tiles) == "table" and store.tiles[ref] or t
   if type(raw) ~= "table" then return "?" end
   if raw.kind == "label" then return "[" .. (raw.text or "") .. "]" end
-  if raw.kind == "splits" then return L["Splits"] end
   if type(raw.name) == "string" and raw.name ~= "" then return raw.name end
   local r = ns.readings[raw.reading]
   return r and ns.ReadingTitle(r, raw.arg, raw.calc) or tostring(raw.reading)
@@ -216,9 +215,9 @@ function C.Detail(row)
       { text = L["In instances"], status = { text = L[RULE_WORD[show.instance == "hide" and "hide" or "show"]],
         on = show.instance ~= "hide", func = function() setShow("instance", show.instance == "hide" and "show" or "hide") end,
         tip = { title = L["In instances"], text = L["Shows or hides in dungeons and raids."], click = L["Click: switch."] } } },
-      { text = L["Only during a run"], status = { text = show.runOnly and L["Yes"] or L["No"], on = show.runOnly and "warn" or false,
+      { text = L["Only during a dungeon run"], status = { text = show.runOnly and L["Yes"] or L["No"], on = show.runOnly and "warn" or false,
         func = function() setShow("runOnly", not show.runOnly) end,
-        tip = { title = L["Only during a run"], text = L["Yes: on your HUD only while a run is open (a dungeon, or one you started)."],
+        tip = { title = L["Only during a dungeon run"], text = L["Yes: on your HUD only inside a dungeon, from its door to the way out."],
           click = L["Click: switch."] } } },
       { text = L["Faded until hovered"], status = { text = show.mouseoverFade and L["Yes"] or L["No"], on = show.mouseoverFade and "warn" or false,
         func = function() setShow("mouseoverFade", not show.mouseoverFade) end,
@@ -237,7 +236,7 @@ function C.Detail(row)
     items[#items + 1] = { text = format(L["Its tiles (%d)"], #b.tiles), head = true }
     local SW = Bo().SIZE_NAME or {}
     for _, t in ipairs(b.tiles) do
-      local label = t.kind == "reading" and M.TileLabel(t, b) or (t.kind == "label" and ("[" .. (t.text or "") .. "]") or L["Splits"])
+      local label = t.kind == "reading" and M.TileLabel(t, b) or ("[" .. (t.text or "") .. "]")
       if t.kind == "reading" then label = label .. "  |cff808080" .. L[SW[M.TileSize(t)] or ""] .. "|r" end
       local value = ""
       if t.kind == "reading" then
@@ -266,7 +265,7 @@ function C.Detail(row)
   for _, t in ipairs(p.tiles) do
     local r = t.kind == "reading" and ns.readings[t.reading]
     local label = r and ns.ReadingTitle(r, t.arg, t.calc) or (t.kind == "label" and ("[" .. (t.text or "") .. "]"))
-      or (t.kind == "splits" and L["Splits"]) or tostring(t.reading)
+      or tostring(t.reading)
     local value
     if r then
       local ok, _, text = pcall(HC.Reading, HC, t.reading, "session", { arg = t.arg, calc = t.calc })
@@ -302,7 +301,7 @@ local function boardActions(b)
       tip = { title = L["The board's clock"], state = st == "running" and L["Now: running"] or L["Now: paused"], on = st == "running",
         text = L["Its tiles count over this clock: pause it for a break."], click = st == "running" and L["Click: pause."] or L["Click: start."] } }
     acts[#acts + 1] = { text = L["Reset"], func = function() Bo().Control(b, "reset"); refreshAll() end,
-      tip = { title = L["Reset"], text = L["The clock and its tiles start from zero. Real play since the last start is saved as a run first."] } }
+      tip = { title = L["Reset"], text = L["The clock and its tiles start from zero. Real play since the last start is kept as a bookmark first."] } }
   end
   local hud = hudSwitch(b)
   acts[#acts + 1] = { text = hud.text, status = true, on = hud.on, func = hud.func, tip = hud.tip }
@@ -316,7 +315,7 @@ local function boardActions(b)
       func = function() Bo().ShowNow(b.id); refresh() end },
     { text = L["Reset position"], tip = L["Back to the centre of the screen at its normal size."],
       func = function() Bo().ResetPosition(b); refresh() end },
-    { text = L["Save as run"], tip = L["Keep what its clock counted so far as a run (the Runs tab)."],
+    { text = L["Bookmark this"], tip = L["Keep what its clock counted so far as a bookmark (the Timeline tab)."],
       func = function() Bo().SaveBoard(b); refresh() end, disabled = not st },
     { text = L["Look"], sub = Bo().LookItems(b), func = function() end,
       tip = L["Opacity, background, the numbers' colour and scale on your HUD."] },

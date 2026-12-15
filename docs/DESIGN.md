@@ -2641,7 +2641,7 @@ scopes named windows where they meant kinds.
 - **Confirmed (HC-99):** the choices made while building §18 to §21 without asking (listed in each step's HANDOFF
   State entry) were accepted by the user as a batch on 2026-12-15, to be fine-tuned as play shows.
 
-## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow; P2 2026-12-15)
+## 22. Marks: one timeline of lines in place of runs (HC-101; P1 built 2026-12-13, in shadow; P2 2026-12-15; P3 and P4 2026-12-16)
 
 The plan (in the notes: pre-plan of 2026-12-13, decisions M1 to M7) replaces runs and stints with a timeline per
 character. Lines are drawn on it for the player (login, a dungeon's door, a boss, a fight, a group, a quest, a level,
@@ -2649,7 +2649,7 @@ a death, the day's end) and by the player (P3). Between two lines in a row sits 
 totals (§16.2) gained in it. Any **span** between two lines is the sum of its segments, so a span can be looked at,
 compared and kept after the fact. Words for players (user, 2026-12-13): **span**; a kept span is a **bookmark** (M7, 2026-12-15).
 Three layers: what is stored (this section, P1), what can be asked (P2: scopes and the API read spans), what is
-shown (P3: From/To on the Runs tab, the options). P4 retires the run calls.
+shown (P3: From/To on the Timeline tab, the options). P4 retires the run calls (§22.3).
 
 ### 22.1 As built (P1, 2026-12-13): stored beside runs, read by nothing
 
@@ -2751,6 +2751,68 @@ run in play yet (P1 unproven), and P4 retires them only after it has.
 - **Not built:** the Runs tab's From/To, records shown as bookmarks and the options (P3); tiles reading spans for
   the timer, the run and the session (not planned: decided 12-13); dropping runs' own totals (P4, after the run check
   passes in play).
+
+### 22.3 As built (P4 "retire" and P3 "show", 2026-12-16): runs went; the Timeline tab
+
+**Why now, and in one go:** the run check never got data in play (a hand run, #65, stayed open from 12-10 and kept
+every automatic dungeon run out). The user, 2026-12-16: "it's a re-implementation. just go with it. try your best to
+implement the timeline marks and maybe we will have to ditch and re-invent the runs/stints". So P4 does not wait for
+the check (its gates were dropped 12-15), and P3 and P4 were built together, the engine first.
+
+- **Runs are gone.** No hand runs, no parked runs, no splits, no pause of a run: nothing is open, so nothing can be
+  left open (the class of the parked-run bug of 12-05 and of run #65). Removed: the `*Run`/`*Stint` calls,
+  `HC:RunReading(s)`, `HC_RUN_*`, `ns.OpenRun`, `Marks.CheckRun` and `checks.run`, the `run` line kind and its pins,
+  the splits tile, `/hc run` and `/hc stint` (they print where to go now). `HC:Supports` answers false for `runs`,
+  `splits`, `pause`, `records`, `stints`; true for `bookmarks`.
+- **The `run` scope is the dungeon run:** a span window `C.sp.run`, opened at an instance's `enter` line, stopped at
+  its `leave` line, then held still as "last run" (no pause). A real login inside the same instance keeps it running
+  (`C.inst` set); after a load without one, it is rebuilt from the latest `enter` line. `HC:IsInRun()`,
+  `Marks.RunName()`. Boards, the bar feed and the Overview read it; "Only during a dungeon run" (`show.runOnly`).
+- **Bookmarks (`Core/Bookmarks.lua`, `HardCountersDB.bookmarks`):** a record never expires. From a dungeon visit with
+  `RECORD_MIN_ACTIVE` (300 s) at its leave line (`src = "instance"`, Options `autoBookmarks`), a board ("Bookmark
+  this", `ns.BookmarkWindow`, `src = "board"`; a Reset with real play keeps one), a span the player keeps (the
+  Timeline tab's Keep..., `/hc bookmark`) or an addon keeps (`HC:KeepSpan`): `src = "span"` (`ns.SpanRecord` builds
+  the record, `ns.BookmarkSpan` keeps it; the tab's pick uses the first without keeping). A span's record carries the
+  notices it crossed (`rec.notes`, up to 20). Callbacks `HC_BOOKMARK_ADDED/CHANGED/DELETED`.
+- **Best values:** the counter field `best = true` replaces `runLive.max` (still read the same); `runLive.member` and
+  `runBreakdowns` are accepted and ignored. `ns.bestEmitHook` feeds every window with a clock (`ns.maxWatch`, the
+  session, the timeline's open segment).
+- **Migration `hc101p4`** (betas keep saved data, RELEASE_PLAN §1, 2026-12-15): `SV.runs.list` moves to
+  `SV.bookmarks` with ids and `nextId` kept; every open, parked and legacy open run, on any character, is closed into
+  a bookmark (banked from its counter totals as a login did, `stop = lastSeen`, its splits kept), newest first by
+  start; `SV.runs` goes. Settings `maxRuns` -> `maxBookmarks`, `autoInstanceRuns` -> `autoBookmarks` (`rawget`, once
+  per profile). Window `stints`/`runs` -> `timeline`. Board stores v10 and presets v3 drop splits rows.
+- **The Timeline tab (`UI/Timeline.lua`, window `timeline`, tab 4):** the shared browser with no tree. Header, right
+  to left: Draw a line, Keep..., To, From. From and To are menus over the lines still kept (the newest 15, then a
+  submenu per day of up to 40), filtered by the groups in `settings.lineGroups` (`Marks.GROUPS`: places, bosses,
+  groups, days, pauses on; combat, quests, notices off), with "Lines shown" (the same setting, decision M4 C) and
+  "Every line, this pick only" (M4 D, as the pre-plan's fallback). A picked span is the list's first row (`key =
+  "pick"`), selected, with its numbers, its From and To in words, the lines inside and its notes; Keep... asks a name
+  (suggested from the lines: a line's own name, the dungeon's) and keeps it. The list: every bookmark with the fields
+  of 0.5 (From: a board, Dungeons, Your spans, Runs (0.5), Unknown). Detail: numbers, counts, items, bests, Notes, and
+  a 0.5 run's splits. `/hc timeline` (`/hc runs`, `/hc stints` unlisted). `ns.LineWords`, `ns.LineWhen` say a line
+  in words.
+- **Draw a line:** the tab, a board's menu, the launcher's right-click menu (bar feed, minimap), the Overview, `/hc line
+  [name]`. `/hc bookmark [name]` keeps from the last line drawn by hand (`Marks.LastDrawn`, never a Keep's own end line).
+- **Retention options (Options, History, Timeline):** `keepFine` (latest fight only, 1 h to 14 days), `keepCoarse` (1
+  to 90 days), `keepDays` (7 to 730 days; notices with them), `maxBookmarks` (25 to 5000), each choice with its size
+  estimate (3.2 KB a bookmark; 150, 80 and 3 KB a day of fine, coarse and day lines, heavy play), the total, and a
+  warning past 5 MB. They nest (`Marks.Keep()` at read time; the dropdowns move the next tier to its nearest choice).
+  No defaults in the settings: nil reads `Marks.KEEP`.
+- **Board header:** a board on its timer says what it counts from ("Farming  since 14:02"); on the run it names the
+  dungeon ("last run: X" after it).
+- **Choices made while building, not asked:** the tab is "Timeline"; the engine went first; `run` holds the last run
+  rather than going blank; dungeon bookmarks at 5 active minutes, as dungeon runs were; splits retired, not rebuilt
+  on lines; `/hc bookmark` keeps from the last hand-drawn line; the storage key `chatRuns` kept; the group lists and
+  their defaults above; Lines shown inside the pickers' menus rather than a separate button (room in the header); the
+  board header's "since"; the From word "Your span"; size estimates until measured.
+- **Not built:** note markers on board tiles (notes show on the Timeline tab only); a graphical timeline (not in the
+  first cut, pre-plan §5); measured sizes per character (estimates).
+- **Tests:** `tests/bookmarks_spec.lua` (the dungeon run live, held and kept; short visits and the option; a /reload
+  and a logout inside; dungeon into dungeon; KeepSpan with items, bests, notes and pins; cap, filters, rename, delete,
+  copies, callbacks; the migration from beta6-shaped data and the settings), `tests/timeline_spec.lua` (the tab: From,
+  To, Lines shown, Every line, the pick row, Keep..., a dungeon's bookmark, fields, actions, the commands; the options
+  and their nesting). `runs_spec` and `stints_spec` went.
 
 ## 23. Dormant features (HC-103; built 2026-12-13 for the quest log and Against a target)
 

@@ -31,7 +31,7 @@ Core\Trackers.lua
 Core\Time.lua
 Core\CounterTotals.lua
 Core\Phases.lua
-Core\Runs.lua
+Core\Bookmarks.lua
 Core\Marks.lua
 Core\Views.lua
 Core\Readings.lua
@@ -48,7 +48,7 @@ Basics\Basics.lua
 UI\CopyBox.lua
 UI\Slash.lua
 UI\Options.lua
-UI\RunCommands.lua
+UI\Commands.lua
 UI\Widgets.lua
 UI\Windows.lua
 UI\Help.lua
@@ -69,6 +69,6 @@ UI\Packs.lua
 UI\Guide.lua
 UI\Quests.lua
 UI\Welcome.lua
-UI\Stints.lua
+UI\Timeline.lua
 UI\Broker.lua
 UI\Minimap.lua

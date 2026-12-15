@@ -1,11 +1,11 @@
 -- `timer` and `run`, and scopes by kind (HC-91, ontology S1 and S2; DESIGN §21). The board's own window is the scope
--- `timer`; `run` is the character's open run everywhere, so a board or tile can follow it; a reading's `scopes` name
+-- `timer`; `run` is the dungeon run (HC-101 P4) everywhere, so a board or tile can follow it; a reading's `scopes` name
 -- kinds, and every window with a clock keeps the same things (members, the best, the recent rate).
 local Env = require("env")
 
 local function setup(HC)
   HC:RegisterPack("Test", { namespace = "t" })
-  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count" }, runLive = { max = true } })
+  HC:RegisterCounter({ id = "t:drop", version = 1, measures = { "sum", "count" }, best = true })
   HC:RegisterCounter({ id = "t:items", version = 1, measures = { "sum", "count" },
     dimensions = { { name = "item", cap = 4096 } }, aggregations = { {}, { "item" } } })
 end
@@ -76,13 +76,14 @@ describe("timer and run (HC-91)", function()
     local env = boot({ boards = v8Store(), boardPresets = presets })
     local M, ns = env.M, env.ns
     local B = M.Store()
-    assert.are.equal(9, B.v)
+    assert.are.equal(10, B.v)                                       -- (v10, HC-101 P4: the splits row goes)
     assert.are.equal("timer", B.tiles.t1.scope)
     assert.is_true(B.tiles.t1.follow)
     assert.are.equal("now", B.tiles.t2.scope)
     assert.are.equal("session", B.tiles.t3.scope)
     assert.are.equal("session", B.tiles.t4.scope)
     local farm, day = B.list[1], B.list[2]
+    assert.are.equal(3, #farm.tiles)
     assert.are.equal("timer", M.BoardScope(farm))
     assert.is_nil(farm.scope)
     assert.are.equal("session", M.BoardScope(day))
@@ -95,15 +96,15 @@ describe("timer and run (HC-91)", function()
     env:advance(3600)
     assert.are.equal(700, (M.TileValue(farm.tiles[1], farm)))
     assert.are.equal("Gold/h", M.TileLabel(farm.tiles[1], farm))
-    assert.are.equal("Net gold \194\183 session", M.TileLabel(farm.tiles[4], farm))
+    assert.are.equal("Net gold \194\183 session", M.TileLabel(farm.tiles[3], farm))
     -- once: a tile set to the open run afterwards keeps it
-    M.SetScope(farm.tiles[4], "run", farm)
+    M.SetScope(farm.tiles[3], "run", farm)
     M.Store()
     assert.are.equal("run", B.tiles.t3.scope)
-    assert.is_nil(M.TileWindow(farm.tiles[4], farm))
-    -- the player's own presets: their timer tiles too, once (settings.boardPresets.v = 2)
+    assert.is_nil(M.TileWindow(farm.tiles[3], farm))
+    -- the player's own presets: their timer tiles too, once (settings.boardPresets.v = 2; v3 drops splits rows)
     local p = M.UserPresets()[1]
-    assert.are.equal(2, env.ns.settings.boardPresets.v)
+    assert.are.equal(3, env.ns.settings.boardPresets.v)
     assert.are.equal("timer", p.tiles[1].scope)
     assert.are.equal("now", p.tiles[2].scope)
     local made = M.Create("user:1")
@@ -121,7 +122,7 @@ describe("timer and run (HC-91)", function()
     local copy = M.Duplicate(from.boards[1], nil, from.store)
     assert.are.equal("timer", copy.tiles[1].scope)
     assert.is_true(M.UsesTimer(copy))
-    assert.are.equal("session", copy.tiles[4].scope)
+    assert.are.equal("session", copy.tiles[3].scope)
     assert.are.equal(8, from.store.v)                             -- the alt migrates its own at its next login
     assert.are.equal("run", from.store.tiles.t1.scope)
   end)
@@ -142,7 +143,7 @@ describe("timer and run (HC-91)", function()
     end
   end)
 
-  it("lets a board follow the open run: each run as it goes, no Pause or Reset, nothing between runs", function()
+  it("lets a board follow the dungeon run: each run as it goes, no Pause or Reset, the last one held after it", function()
     local env = boot()
     local M, HC, ns = env.M, env.HC, env.ns
     local b = M.Create(nil, { name = "Dungeon" })
@@ -153,14 +154,14 @@ describe("timer and run (HC-91)", function()
     assert.is_true(gold.follow)
     local items = M.AddReading(b, "t:looted", nil, nil, 7)
     assert.are.equal("run", items.scope)
-    -- between runs: no value, no clock, no window of the board's own
+    -- before any dungeon: no value, no clock, no window of the board's own
     assert.are.equal("norun", select(4, M.TileValue(gold, b)))
     assert.is_nil((M.BoardClock(b)))
     assert.is_false(M.OnTimer(b))
-    assert.is_true(M.HasHeader(b))                                  -- "Dungeon · no run open"
+    assert.is_true(M.HasHeader(b))                                  -- "Dungeon · no run yet"
     assert.is_nil(b.wid)
-    -- a run starts (a dungeon's by itself, or by hand): the board shows it
-    HC:StartRun("Deadmines")
+    -- a dungeon's door starts the run: the board shows it
+    env:enterDungeon()
     assert.are.equal(0, (M.TileValue(items, b)))                   -- (an item is kept from the tile's first read)
     HC:Emit("hc:money.in", 400, "none", 1429)
     HC:Emit("t:items", 3, 7)
@@ -170,12 +171,17 @@ describe("timer and run (HC-91)", function()
     local kind, st, active = M.BoardClock(b)
     assert.are.same({ "run", "running", 120 }, { kind, st, active })
     assert.are.equal(0.5, M.TickRate(b, true))
-    assert.is_nil(M.ControlAll(b, "reset"))                          -- the run is the run's: no Pause or Reset here
+    assert.is_nil(M.ControlAll(b, "reset"))                          -- the run is the timeline's: no Pause or Reset here
     assert.is_nil(M.BoardSavable(b))
-    HC:StopRun()
-    assert.are.equal("norun", select(4, M.TileValue(gold, b)))
+    -- out of the door: the last run holds still
+    env:leaveDungeon()
+    HC:Emit("hc:money.in", 5, "none", 1429)
+    env:advance(60)
+    assert.are.equal(400, (M.TileValue(gold, b)))
+    kind, st, active = M.BoardClock(b)
+    assert.are.same({ "run", "stopped", 120 }, { kind, st, active })
     -- the next run starts from nothing
-    HC:StartRun("Wailing Caverns")
+    env:enterDungeon(100034)
     HC:Emit("hc:money.in", 50, "none", 1429)
     assert.are.equal(50, (M.TileValue(gold, b)))
     assert.is_nil(b.wid)
@@ -195,13 +201,13 @@ describe("timer and run (HC-91)", function()
     assert.is_truthy(ns.CLOCK_SCOPES.run and ns.CLOCK_SCOPES.timer and ns.CLOCK_SCOPES.session)
   end)
 
-  it("keeps HC:Reading's run the open run; the timer is a tile's, with no value without a board's window", function()
+  it("keeps HC:Reading's run the dungeon run; the timer is a tile's, with no value without a board's window", function()
     local env = boot()
     local HC, ns = env.HC, env.ns
     assert.is_true(HC:Supports("scopeKinds"))
     assert.are.equal("norun", select(4, HC:Reading("hc:gold", "run")))
     assert.are.equal("notimer", select(4, HC:Reading("hc:gold", "timer")))
-    HC:StartRun("R")
+    env:enterDungeon()
     HC:Emit("hc:money.in", 900, "none", 1429)
     assert.are.equal(900, (HC:Reading("hc:gold", "run")))
     assert.are.equal(900, (HC:Reading("hc:gold")))                  -- a reading's default scope: the run, as before
@@ -243,11 +249,11 @@ describe("timer and run (HC-91)", function()
     for _, v in ipairs({ 50, 200, 80 }) do HC:Emit("t:drop", v) end
     assert.are.equal(200, (M.TileValue(best, b)))
     assert.are.equal(200, (HC:Reading("t:best", "session")))
-    -- the run keeps its own (its tallies), the board's timer its own (its window)
+    -- the dungeon run keeps its own, the board's timer its own (its window)
     local timer = M.Create(nil, { name = "Timer" })
     local tb = M.AddReading(timer, "t:best")
     assert.are.equal("timer", tb.scope)
-    HC:StartRun("R")
+    env:enterDungeon()
     HC:Emit("t:drop", 120)
     assert.are.equal(120, (HC:Reading("t:best", "run")))
     assert.are.equal(120, (M.TileValue(tb, timer)))

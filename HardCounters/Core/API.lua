@@ -1,12 +1,12 @@
--- API: small public helpers. The rest of the public API lives with its module (Registry, Runs, Views, ...).
+-- API: small public helpers. The rest of the public API lives with its module (Registry, Marks, Bookmarks, Views, ...).
 -- Everything on `HardCounters` without a leading underscore is public and documented in docs/API.md.
 local ADDON, ns = ...
 
 local HC, U, W = ns.HC, ns.U, ns.wow
 
 local FEATURES = {
-  counters = true, sources = true, emit = true, views = true, runs = true, splits = true, pause = true,
-  records = true, live = true, phases = true, displays = true, report = true,
+  counters = true, sources = true, emit = true, views = true,
+  live = true, phases = true, displays = true, report = true,
   windows = true, slash = true,   -- HC:RegisterWindow, HC:RegisterSlash (UI/Windows.lua, UI/Slash.lua)
   liveTrackers = true,            -- RegisterTracker with counters = {} (readings only)
   boardPresets = true,            -- HC:RegisterBoardPreset (UI/BoardModel.lua)
@@ -15,7 +15,6 @@ local FEATURES = {
   readingsChanged = true,         -- HC:ReadingsChanged (a live reading that moves by itself: a timer's progress)
   counterMembers = true,          -- HC:CounterMembers (2026-11-25: the members a small dimension has counted)
   mixList = true,                 -- reading `mixList` (2026-11-25: a mix tile lists its parts with amounts)
-  stints = true,                  -- 0.4.0: HC:StartStint, HC:Stints, ... (the run API in the player's word; Core/Runs.lua)
   tileSizes5 = true,              -- 0.5.0: tile sizes largeHalf and lineHalf (RegisterBoardPreset)
   boardLook = true,               -- 0.5.0: a preset's valueColor, alpha, bg, bgAlpha; a tile's color
   packMenus = true,               -- 0.5.0: HC:ShowMenu, HC:AddTile, HC:ShowTracker (a pack window's right-click menu)
@@ -27,13 +26,17 @@ local FEATURES = {
   change = true,                  -- (HC-96) the calc "change": a stock's level now less when the scope began
   paceDial = true,                -- (HC-96) a gauge takes trend, with no target: a dial centred on "on pace"
   toTarget = true,                -- (HC-96) the calcs "toTarget" and "toTargetRecent", a reading's "toward", ReadingOver's target
-  scopeKinds = true,              -- (HC-91) the scope "timer"; "run" the open run on tiles too; scopes name kinds
+  scopeKinds = true,              -- (HC-91) the scope "timer"; scopes name kinds
   marks = true,                   -- (HC-101 P2) HC:Marks, HC:Span, HC:KeepSpan, the callback HC_MARK
   fightScope = true,              -- (HC-101 P2) the scopes "fight" and "pull", read from the timeline
+  bookmarks = true,               -- (HC-101 P4) HC:Bookmarks, GetBookmark, RenameBookmark, DeleteBookmark, DrawLine;
+                                  -- HC_BOOKMARK_ADDED, _CHANGED, _DELETED; "run" is the dungeon run, from the timeline
+  -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
+  runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,
 }
 
---- Capability probe: HardCounters:Supports("runs"), Supports("stints").
+--- Capability probe: HardCounters:Supports("bookmarks"), Supports("marks").
 function HC:Supports(feature)
   -- dimensions with caps up to 4096 (LibGranaryDB API_VERSION 2; only the newest embedded copy runs)
   if feature == "bigDimensions" then return (ns.GDB and ns.GDB.API_VERSION or 0) >= 2 end

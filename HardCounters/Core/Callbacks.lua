@@ -1,6 +1,6 @@
 -- Callbacks: the public HC_* events through CallbackHandler-1.0 (DESIGN §10).
---   HardCounters.RegisterCallback(owner, "HC_RUN_STOPPED", function(event, runId) ... end)
---   HardCounters.UnregisterCallback(owner, "HC_RUN_STOPPED")
+--   HardCounters.RegisterCallback(owner, "HC_BOOKMARK_ADDED", function(event, bookmarkId) ... end)
+--   HardCounters.UnregisterCallback(owner, "HC_BOOKMARK_ADDED")
 -- Payloads are plain values or copies; never saved tables.
 local ADDON, ns = ...
 

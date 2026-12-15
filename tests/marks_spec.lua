@@ -1,12 +1,12 @@
 -- Marks (HC-101, P1 "store in shadow"): lines on one timeline per character, segments between them that hold only
--- what changed, the shadow check against runs, retention, notices, and errors and oddities logged in the saved data.
+-- what changed, a dungeon run summing to its bookmark, retention, notices, and errors and oddities logged in the saved data.
 local Env = require("env")
 
 local function setup(HC)
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:gold", version = 1, measures = { "sum", "count", "max" },
-    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } }, runBreakdowns = { "source" },
-    runLive = { max = true } })
+    dimensions = { { name = "source", cap = 8 } }, aggregations = { {}, { "source" } },
+    best = true })
   HC:RegisterCounter({ id = "t:owned", version = 1, kind = "stock", measures = { "last" } })
   HC:RegisterTracker("t:on", { title = "On", counters = { "t:gold", "t:owned", "hc:time.active" }, default = "on" })
   HC:RegisterTracker("t:extra", { title = "Extra", counters = {}, default = "off" })
@@ -96,56 +96,41 @@ describe("marks", function()
     noErrors(l2)
   end)
 
-  it("sum to a run's totals with its pauses left out (the shadow check)", function()
+  it("sum a dungeon run's bookmark to the segments between its enter and leave lines", function()
     local env = boot()
     local HC = env.HC
-    env.HC:Emit("t:gold", 100, "loot")                             -- before the run
-    local id = HC:StartRun("test")
+    HC:Emit("t:gold", 100, "loot")                                 -- before the run
+    env:enterDungeon()
     env:advance(20)
     HC:Emit("t:gold", 5, "loot")
     env:fire("PLAYER_REGEN_DISABLED")
     HC:Emit("t:gold", 6, "vendor")
-    env:advance(15)
+    env:advance(300)
     env:fire("PLAYER_REGEN_ENABLED")
-    HC:PauseRun()
-    HC:Emit("t:gold", 50, "loot")                                  -- paused: not the run's
-    env:advance(30)
-    HC:ResumeRun()
     HC:Emit("t:gold", 7, "loot")
     env:advance(10)
     HC:Observe("t:owned", 900)
-    HC:StopRun()
-    local K = S(env).checks
-    assert.are.equal(1, K.ok)
-    assert.is_nil(K.bad)
-    local rec = HC:GetRunRecord(id)
-    assert.are.equal(18, rec.deltas["t:gold"].sum)
+    env:leaveDungeon()
+    HC:Emit("t:gold", 50, "loot")                                  -- after the run
+    local rec = HC:Bookmarks()[1]
+    assert.is_table(rec)
+    assert.are.equal("instance", rec.src)
+    local l = lines(env)
+    local from, to
+    for k, m in ipairs(l) do
+      if m.k == "enter" then from = k elseif m.k == "leave" then to = k end
+    end
+    assert.is_number(from)
+    assert.is_number(to)
+    local sum = env.ns.Marks.Sum(l, from, to)
+    assert.are.equal(18, sum["t:gold"].sum)
+    assert.are.equal(sum["t:gold"].sum, rec.deltas["t:gold"].sum)
+    assert.are.equal(sum["t:gold"].count, rec.deltas["t:gold"].count)
+    assert.are.same(sum["t:gold"].by, rec.deltas["t:gold"].by)
+    assert.are.equal(330, rec.activeSeconds)
+    assert.are.equal(sum["hc:time.active"].sum, rec.activeSeconds)
+    assert.are.equal(7, rec.live["t:gold"].max.v)                  -- the run's best single value
     noErrors(env)
-  end)
-
-  it("log a run whose totals and segments disagree, and skip a board's saved run", function()
-    local env = boot()
-    local HC = env.HC
-    local id = HC:StartRun()
-    HC:Emit("t:gold", 5, "loot")
-    HC:StopRun()
-    local rec = env.sv.HardCountersDB.runs.list[1]
-    rec.deltas["t:gold"].sum = 999
-    env.ns.Marks.CheckRun(id)
-    local K = S(env).checks
-    assert.are.equal(1, K.ok)
-    assert.are.equal(1, K.bad)
-    assert.are.same({ "t:gold", 999, 5, "sum" }, { K.last[1].id, K.last[1].run_v, K.last[1].marks_v, K.last[1].what })
-    local warned = false
-    for _, w in ipairs(env.ns.RecentWarnings()) do if w.origin == "Marks" then warned = true end end
-    assert.is_true(warned)
-    env.ns.SaveWindowRecord({ start = env.t - 60, stop = env.t, elapsed = 60, active = 60, deltas = {} }, "Board",
-      { src = "board", board = "Board", boardId = 1 })
-    assert.are.equal(1, K.skip["a board's saved run"])
-    HC:StartRun()
-    env.sv.HardCountersDB.marks.chars[env.guid].run = nil          -- as if it was open before this build came
-    HC:StopRun()
-    assert.are.equal(1, K.skip["started before its lines"])
   end)
 
   it("fold expired fight lines into the next line kept, keeping every sum and the latest fight", function()

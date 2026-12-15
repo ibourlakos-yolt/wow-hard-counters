@@ -74,7 +74,7 @@ local function snapshot(moment, extra)
     t = W.now(), m = moment, v = HC.VERSION,
     z = okZ and zone or nil, i = okI and inst or nil, c = okC and combat or nil,
     e = s.errors or 0, w = s.warnings or 0, trk = trk, hist = hist, b = boards, bs = shown,
-    run = HC:GetRun() ~= nil or nil, x = extra,
+    run = HC:IsInRun() or nil, x = extra,
   }
 end
 

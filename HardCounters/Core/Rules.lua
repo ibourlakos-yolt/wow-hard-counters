@@ -8,7 +8,7 @@
 -- declaration, read from ns.displaySpecs (the board model hands its DISPLAYS over until HC-94 makes them registered
 -- displays). The ids follow the review's list (ontology §10.1); R3 was lifted by HC-86. HC-96 (DESIGN §20) added
 -- `change` (R1, R2, R7), the pace dial (R9, R10) and `toTarget` (R16). HC-91 (DESIGN §21) made the clock a kind: the
--- board's timer, the open run and the session alike (R2, R5 to R7), and a reading's scopes kinds (R0).
+-- board's timer, the dungeon run and the session alike (R2, R5 to R7), and a reading's scopes kinds (R0).
 --
 -- Asked by HC:Reading (Readings.lua readInner), the tile menu (greyed, with the words) and the displays alike:
 --   local ok, why, rule = ns.Fits({ reading = r, calc = "recent", scope = "today" }, "calc")
@@ -16,7 +16,7 @@ local ADDON, ns = ...
 
 local ipairs = ipairs
 
-local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock (HC-91): the board's timer, the open run, the session
+local CLOCK = ns.CLOCK_SCOPES          -- windows with their own clock (HC-91): the board's timer, the dungeon run, the session
 
 -- (HC-96) the time to a target at the recent pace is a recent rate too
 local function rate(q) return q.calc == "recent" or q.calc == "trend" or q.calc == "toTargetRecent" end
@@ -47,7 +47,7 @@ ns.RULES = {
     text = function(_, why) return why == "period" and "needs a period" or "needs the timer, the run, the session or a fight" end,
     kind = "real",
     note = "Recent, trend and the time to a target at the recent pace decay on active seconds: only a window with "
-      .. "its own clock keeps them (HC-91: the board's timer, the open run, the session alike; HC-101: the fight and the "
+      .. "its own clock keeps them (HC-91: the board's timer, the dungeon run, the session alike; HC-101: the fight and the "
       .. "pull too). A change and a "
       .. "time to target (HC-96) need a period with a beginning: not now.",
     check = function(q)

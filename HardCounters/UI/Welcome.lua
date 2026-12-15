@@ -1,7 +1,7 @@
 -- The tutorial (the user, 2026-11-24; it replaces HC-74's one-page welcome window). A small window of steps, Back
 -- and Next, that walks through Hard Counters where it is: the boards on screen (the first one flashes), a first
 -- board for the character's class (one click makes it, from Character Stats' class presets: a menu of roles when the class has several), then the Hard Counters
--- window, opened by the tour on each of its tabs in turn (0.4.0: Boards, Explorer, Packs, Stints, Overview and Options,
+-- window, opened by the tour on each of its tabs in turn (0.4.0: Boards, Explorer, Packs, Timeline (Stints then), Overview and Options,
 -- the packs' tabs, Guide). Since 2026-11-25 nothing is on the HUD at a first setup: the boards step says so, the class-board step
 -- puts that one board on screen (the player's click), and the Packs step is where a new player chooses packs.
 -- It shows by itself once per account, at the first login that hasn't run it (`ns.globalSettings.tutorialSeen`,
@@ -165,7 +165,7 @@ STEPS = {
         bullet(format(L["%s, above its right corner, opens it for changes; Done or Escape ends it. %s, beside it, takes the board off your HUD."], gold(L["Edit"]), gold(L["Hide"]))),
         bullet(format(L["%s on a number: how it is made. The same works on the cards of the Boards tab."], gold(((ns.Boards and ns.Boards.InfoKeyWord()) or "Alt") .. "+click"))),
         bullet(format(L["While editing, %s adds a tile, and a right-click on a tile changes it: total or per hour, number, bar or gauge, its size, this character or the whole account."], gold("[+]"))),
-        bullet(L["The buttons on a board are its clock. Its tiles count since the clock started: pause it, reset it, or save the stretch as a run."]),
+        bullet(L["The buttons on a board are its clock. Its tiles count since the clock started: pause it, reset it, or keep the stretch as a bookmark."]),
         bullet(L["A right-click on the name bar opens the board's menu: mini mode (one line), when it shows (combat, instances), what period it counts."]))
     end },
 
@@ -231,7 +231,7 @@ STEPS = {
       return lines(
         format(L["This is the Hard Counters window. %s opens it; so do the minimap button and the game's AddOns menu."], gold("/hc")),
         "",
-        bullet(L["The icon tabs down its right edge are Hard Counters' own: Boards, Explorer, Packs, Runs and Guide. Hover one for its name."]),
+        bullet(L["The icon tabs down its right edge are Hard Counters' own: Boards, Explorer, Packs, Timeline and Guide. Hover one for its name."]),
         bullet(L["The tabs along the bottom: Overview (where everything stands), the packs' own tabs, Options, Problems & Feedback, and Diagnostics when it is on."]),
         bullet(L["Under the title, one line says what the open tab is for."]),
         bullet(format(L["At the top right, on every tab: %s. It has a page and a short tutorial for the open tab, this tutorial again, and the Guide."],
@@ -278,24 +278,24 @@ STEPS = {
           or L["Do it now if you like: this window stays open, and the tutorial waits."])
     end },
 
-  { title = L["Runs: stretches you kept"], tab = "stints",
+  { title = L["Timeline: any span, after the fact"], tab = "timeline",
     text = function()
       return lines(
-        L["A run is a stretch of play saved with its numbers: how long, how much gold and XP, what dropped."],
+        L["Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. Nothing to start, nothing to forget running."],
         "",
-        bullet(L["Dungeons record themselves: walk in, and when you leave the run is here."]),
-        bullet(L["Any board can save its clock's stretch as a run (its menu: Save as run)."]),
-        bullet(format(L["%s and %s do it from the chat line."], gold("/hc run start"), gold("/hc run stop"))),
-        bullet(L["Click a run for its details below the list. A big number on a board compares itself with your past runs in the same zone."]))
+        bullet(format(L["%s and %s at the top pick any span: its numbers show at once. %s keeps it as a bookmark."], gold(L["From"]), gold(L["To"]), gold(L["Keep..."]))),
+        bullet(L["Dungeons bookmark themselves as you leave; a board's menu keeps its clock's stretch (Bookmark this)."]),
+        bullet(format(L["%s marks now, to pick later; %s keeps from your last line to now."], gold("/hc line"), gold("/hc bookmark"))),
+        bullet(L["Click a bookmark for its details below the list. A big number on a board compares itself with your bookmarks in the same zone."]))
     end },
 
   { title = L["Overview and Options, along the bottom"], tab = "overview",
     text = function()
       return lines(
-        L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the open run, how much history is kept. Anything that needs a look is listed first, amber, with the click that fixes it."],
+        L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the dungeon run and your bookmarks, how much history is kept. Anything that needs a look is listed first, amber, with the click that fixes it."],
         "",
         bullet(L["Options (along the bottom too) holds every setting: the window, boards, chat lines, history and storage, profiles. /hc options opens it."]),
-        bullet(L["Options, History: how many runs are kept, how many days, hours and weeks of history, and when your day ends (midnight by default)."]))
+        bullet(L["Options, History: how many bookmarks are kept, how long your lines are, how many days, hours and weeks of history, and when your day ends (midnight by default)."]))
     end },
 
   { title = L["The packs' tabs"],
@@ -314,7 +314,7 @@ STEPS = {
   { title = L["Guide: all of this, any time"], tab = "guide",
     text = function()
       return lines(
-        L["That's the tutorial. The Guide tab has what it said and more: the concepts, boards and tiles in depth, history, runs, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
+        L["That's the tutorial. The Guide tab has what it said and more: the concepts, boards and tiles in depth, history, the timeline, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
         "",
         bullet(format(L["%s, at the top of this window on every tab: %s starts this tutorial again (so does %s); the two above it are about the open tab only, its help page and its own short tutorial."], gold(L["Help"]), gold(L["Full tutorial"]), gold("/hc tutorial"))),
         bullet(format(L["%s lists every command. When something breaks, or you have something to tell us, the %s tab along the bottom (or %s) has a report to paste and the address of our feedback site."], gold("/hc help"), gold(L["Problems & Feedback"]), gold("/hc report"))),

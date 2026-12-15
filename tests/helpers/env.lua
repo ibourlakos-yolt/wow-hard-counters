@@ -284,6 +284,22 @@ function E:boot(opts)
   return self
 end
 
+--- (HC-101 P4) Walk into a dungeon: the zone becomes an instance's key (100033 unless given) and the zone change
+--- fires. Its door line starts the dungeon run (the "run" scope); the run is what runs were before.
+function E:enterDungeon(z)
+  self.outside = self.outside or self.zone
+  self.zone = z or 100033
+  self:fire("ZONE_CHANGED_NEW_AREA")
+end
+
+--- Walk out of the dungeon (back to the zone before it, or `z`): the leave line ends the run, and a visit with 5
+--- active minutes is kept as a bookmark.
+function E:leaveDungeon(z)
+  self.zone = z or self.outside or 1429
+  self.outside = nil
+  self:fire("ZONE_CHANGED_NEW_AREA")
+end
+
 --- Simulate /reload (or a logout + login with opts.login): save, then boot a fresh engine on the same data.
 function E:reload(opts)
   opts = opts or {}

@@ -1,5 +1,5 @@
 -- Min, max and avg as reading measures (HC-27): a stock's lowest and highest level over our windows (session, the
--- open run, a board's timer) and over storage periods; a flow's average write.
+-- dungeon run, a board's timer) and over storage periods; a flow's average write.
 local Env = require("env")
 
 local function setup(env)
@@ -65,21 +65,22 @@ describe("min, max and avg (HC-27)", function()
     assert.are.equal(900, val(r.HC, "t:high", "lifetime"))
   end)
 
-  it("a window that starts counts the level it starts at; pauses keep what was seen", function()
+  it("a window that starts counts the level it starts at; the last run keeps what was seen in it", function()
     local env = boot()
     local HC = env.HC
     HC:Observe("t:owned", 700)
-    HC:StartRun("Farm")
+    env:enterDungeon()
     assert.are.equal(700, val(HC, "t:low", "run"))        -- the level when the run began held during it
     HC:Observe("t:owned", 750)
     assert.are.equal(750, val(HC, "t:high", "run"))
-    HC:PauseRun()
-    HC:Observe("t:owned", 10)                             -- while paused: not the run's
-    assert.are.equal(700, val(HC, "t:low", "run"))
-    HC:ResumeRun()                                        -- it resumes at 10: that level is in the run now
+    HC:Observe("t:owned", 10)
     assert.are.equal(10, val(HC, "t:low", "run"))
-    local id = HC:StopRun()
-    local rec = HC:GetRunRecord(id)
+    env:advance(300)
+    env:leaveDungeon()                                    -- 5 active minutes: kept as a bookmark
+    HC:Observe("t:owned", 5)                              -- after the run: not the last run's
+    assert.are.equal(10, val(HC, "t:low", "run"))
+    local rec = HC:Bookmarks()[1]
+    assert.are.equal("instance", rec.src)
     assert.are.equal(10, rec.deltas["t:owned"].lo)
     assert.are.equal(750, rec.deltas["t:owned"].hi)
   end)

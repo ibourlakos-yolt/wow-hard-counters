@@ -12,9 +12,12 @@
 -- P2 "ask" (2026-12-15, DESIGN §22.2): spans can be asked for (HC:Marks, HC:Span, HC:KeepSpan); the scopes `fight`
 -- and `pull` read the timeline (a window of closed segments carrying on in the open one, Win.OPEN); segments are
 -- item-complete (every member of a big dimension written in them, M6b); the lines a live span needs are pinned. Live
--- tiles on the timer, the run and the session still read their own windows (decided 2026-12-13): the session and the
--- boards' timers are checked against their spans at each logout (marks.checks.session, .board), as runs are at
--- their end (marks.checks.ok, .bad).
+-- tiles on the timer and the session still read their own windows (decided 2026-12-13): the session and the boards'
+-- timers are checked against their spans at each logout (marks.checks.session, .board).
+--
+-- P4 (2026-12-16, DESIGN §22.3): runs are gone. The `run` scope is the dungeon run, a span of the timeline like the
+-- fight: from an instance's `enter` line to its `leave` line, then the last run, holding still. Each visit worth a
+-- record is kept as a bookmark as you leave (Bookmarks.lua). A line can be drawn by hand (HC:DrawLine, /hc line).
 --
 -- Saved, per character (HardCountersDB.marks.chars[characterKey]):
 --   list   the lines, oldest first: { i = id (per character, never reused), t = time, k = kind, a = active seconds
@@ -25,8 +28,10 @@
 --   seq    the last line id given
 --   w      the open segment: a window over the counter totals (Core/CounterTotals.lua) that no tile reads; w.it holds
 --          every member of a big dimension written since the last line (w.itn: how many per dimension)
---   sp     the fight and the pull: { fight = window, pull = window }, each { k, start, stop, state, acc, max, line =
---          the id of the line it starts at, to = the id it stopped at }
+--   sp     the fight, the pull and the dungeon run: { fight = window, pull = window, run = window }, each { k, start,
+--          stop, state, acc, max, line = the id of the line it starts at, to = the id it stopped at; the run's z =
+--          its instance's zone key }
+--   inst   the instance the character is in (its zone key), nil outdoors
 --   seen   what the last load saw (versions, trackers on, counters), for the notices
 local ADDON, ns = ...
 
@@ -36,7 +41,7 @@ local pairs, ipairs, type, pcall, tostring, next = pairs, ipairs, type, pcall, t
 local M = {}
 ns.Marks = M
 
--- Each kind's tier (pre-plan §3). P4 drops the run kind (it exists for the shadow check only).
+-- Each kind's tier (pre-plan §3). (P4 dropped `run`: lines of it saved before fold away with their tier.)
 M.KINDS = {
   login = "coarse", logout = "coarse", enter = "coarse", leave = "coarse", level = "coarse", death = "coarse",
   line = "coarse",
@@ -45,12 +50,52 @@ M.KINDS = {
   group = "coarse",
   quest = "coarse", questdone = "coarse", questdrop = "coarse",
   board = "coarse",
-  run = "coarse",
   day = "days", week = "days",
   build = "notice", pack = "notice", tracker = "notice", counters = "notice",
 }
--- How long each tier is kept (P1: the pre-plan's defaults; the options come with P3)
+-- How long each tier is kept: the pre-plan's defaults; (P3) Options, History sets them (keepFine, keepCoarse,
+-- keepDays; notices go with the day lines). M.Keep() reads them; M.KEEP is the fallback.
 M.KEEP = { fine = 86400, coarse = 10 * 86400, days = 30 * 86400, notice = 30 * 86400 }
+
+--- (P3) The tiers' ages now: the options, nested (fine <= coarse <= days, whatever was saved).
+function M.Keep()
+  local s = ns.settings or {}
+  local f = type(s.keepFine) == "number" and s.keepFine or M.KEEP.fine
+  local c = type(s.keepCoarse) == "number" and s.keepCoarse or M.KEEP.coarse
+  local d = type(s.keepDays) == "number" and s.keepDays or M.KEEP.days
+  if c < f then c = f end
+  if d < c then d = c end
+  return { fine = f, coarse = c, days = d, notice = d }
+end
+
+-- (P3) The groups of lines the Timeline tab's From and To offer (Options, History, and the pickers' Lines menu:
+-- decision M4 C). on: offered by default (the user, 2026-12-13: combat and notices off; quests off, proposed).
+M.GROUPS = {
+  { key = "places", on = true, kinds = { "login", "logout", "enter", "leave", "level", "death", "line" } },
+  { key = "bosses", on = true, kinds = { "boss", "bossend" } },
+  { key = "groups", on = true, kinds = { "group" } },
+  { key = "days", on = true, kinds = { "day", "week" } },
+  { key = "pauses", on = true, kinds = { "board" } },
+  { key = "combat", on = false, kinds = { "fight", "fightend" } },
+  { key = "quests", on = false, kinds = { "quest", "questdone", "questdrop" } },
+  { key = "notices", on = false, kinds = { "build", "pack", "tracker", "counters" } },
+}
+M.GROUP_OF = {}
+for _, g in ipairs(M.GROUPS) do for _, k in ipairs(g.kinds) do M.GROUP_OF[k] = g.key end end
+
+--- (P3) Is a group of lines offered in From and To? (settings.lineGroups, else its default.)
+function M.GroupOn(key)
+  local s = ns.settings and ns.settings.lineGroups
+  if type(s) == "table" and s[key] ~= nil then return s[key] and true or false end
+  for _, g in ipairs(M.GROUPS) do if g.key == key then return g.on end end
+  return false
+end
+
+function M.SetGroupOn(key, on)
+  if not ns.settings then return end
+  if type(ns.settings.lineGroups) ~= "table" then ns.settings.lineGroups = {} end
+  ns.settings.lineGroups[key] = on and true or false
+end
 M.CAP = 50000            -- lines per character, whatever the tiers say (a safety: past it the oldest go)
 M.SLOW_MS = 20           -- a line taking longer than this is an oddity worth seeing
 local ERRORS_KEPT, ODD_KEYS, CHECKS_KEPT = 30, 100, 20
@@ -310,10 +355,11 @@ local function closeSegment(C)
 end
 
 ---------------------------------------------------------------------------
--- The fight and the pull (P2, pre-plan §4; HC-92's window folds in): a window of the segments closed since its line,
--- carrying on in the open segment while it runs (Win.OPEN). The fight runs from a combat start to its end, then is
--- the last fight; the pull from a combat start to the next one (loot lands after combat ends). A real login stops
--- both where the last session ended.
+-- The fight, the pull (P2, pre-plan §4; HC-92's window folds in) and the dungeon run (P4): a window of the segments
+-- closed since its line, carrying on in the open segment while it runs (Win.OPEN). The fight runs from a combat start
+-- to its end, then is the last fight; the pull from a combat start to the next one (loot lands after combat ends);
+-- the run from an instance's door to its way out, then is the last run. A real login stops the fight and the pull
+-- where the last session ended; the run carries on when you log in where you logged out, inside.
 ---------------------------------------------------------------------------
 
 local function spans(C)
@@ -498,16 +544,6 @@ local function stateFilter(list, i, step)
   return function(k) return on[k] == true end
 end
 
-local function runStep(id)
-  return function(m)
-    if m.k ~= "run" or type(m.x) ~= "table" or m.x.id ~= id then return nil end
-    local e = m.x.e
-    if e == "pause" or e == "stop" or e == "drop" then return false end
-    if e == "resume" or e == "start" then return true end
-    return nil
-  end
-end
-
 local function boardStep(wid)
   return function(m)
     if m.k ~= "board" or type(m.x) ~= "table" or m.x.w ~= wid then return nil end
@@ -611,7 +647,8 @@ local function notesOf(list, i, j)
   return notes, n
 end
 
---- Resolve a span: from = a line id, or a scope ("session", "run", "fight", "pull", "timer" with opts.board); to = a
+--- Resolve a span: from = a line id, or a scope ("session", "run" (the dungeon run), "fight", "pull", "timer" with
+--- opts.board); to = a
 --- line id, or nil / "now". opts.character: another character's lines (past spans only). Returns { character, from,
 --- to, start, stop, activeSeconds, totals, best, notes, lines, paused } (copies), or nil and why.
 function M.Span(from, to, opts)
@@ -644,14 +681,6 @@ function M.Span(from, to, opts)
   elseif from == "session" then
     i = latest(list, "login")
     if not i then return nil, "no login line" end
-  elseif from == "run" then
-    local run = ns.OpenRun and ns.OpenRun()
-    if not run then return nil, "no run open" end
-    if C.run ~= run.id then return nil, "started before its lines" end
-    i = latest(list, "run", function(m) return type(m.x) == "table" and m.x.id == run.id and m.x.e == "start" end)
-    if not i then return nil, "started before its lines" end
-    counted = stateFilter(list, i, runStep(run.id))
-    paused = run.pausedSeconds
   elseif from == "timer" then
     local wid = opts.board
     local w = wid and boardWindows()[wid]
@@ -660,9 +689,9 @@ function M.Span(from, to, opts)
     if not i then return nil, "started before its lines" end
     counted = stateFilter(list, i, boardStep(wid))
     paused = w.pausedSeconds
-  elseif from == "fight" or from == "pull" then
+  elseif from == "fight" or from == "pull" or from == "run" then
     local sw = M.SpanWindow(from)
-    if not sw then return nil, "no fight yet" end
+    if not sw then return nil, from == "run" and "no run yet" or "no fight yet" end
     totals = spanWinDeltas(C, sw)
     best = sw.max
     if sw.state == "running" and C.w.max then best = mergeBest(mergeBest(nil, best), C.w.max) end
@@ -691,9 +720,9 @@ end
 ---------------------------------------------------------------------------
 
 --- (P2) The lines spans still need, by index: pinned whatever their tier. live: a span that reads to now (the
---- session's login line, the open dungeon's door, the open run's lines, the fight's and the pull's, a board period's
---- lines on this character): segments after the earliest of them are never dropped, only folded. kept: a kept span's
---- two lines (its sum is copied out, so only the lines stay). Returns pin (index -> true) and that earliest index.
+--- session's login line, the open dungeon's door, the fight's, the pull's and the run's, a board period's lines on this
+--- character): segments after the earliest of them are never dropped, only folded. kept: a bookmark's two lines (its
+--- sum is copied out, so only the lines stay). Returns pin (index -> true) and that earliest index.
 function M.Pins(C)
   local list = C.list
   local pin, floor = {}, nil
@@ -704,15 +733,6 @@ function M.Pins(C)
   end
   live(latest(list, "login"))
   if C.inst then live(latest(list, "enter")) end
-  if C.run then
-    for k = #list, 1, -1 do
-      local m = list[k]
-      if m.k == "run" and type(m.x) == "table" and m.x.id == C.run then
-        live(k)
-        if m.x.e == "start" then break end
-      end
-    end
-  end
   for _, sw in pairs(type(C.sp) == "table" and C.sp or {}) do
     if type(sw) == "table" then
       if sw.state == "running" then live(indexOf(list, sw.line)) else
@@ -734,7 +754,7 @@ function M.Pins(C)
       end
     end
   end
-  local R = ns.SV and ns.SV.runs
+  local R = ns.SV and ns.SV.bookmarks
   for _, rec in ipairs(type(R) == "table" and type(R.list) == "table" and R.list or {}) do
     local sp = type(rec) == "table" and rec.span
     if type(sp) == "table" and rec.char == ns.guid then
@@ -748,7 +768,7 @@ end
 
 function M.Prune(C, now)
   local list = C.list
-  local keep = M.KEEP
+  local keep = M.Keep()
   local lastFight, lastEnd
   for i = #list, 1, -1 do
     local k = list[i].k
@@ -789,11 +809,6 @@ function M.Prune(C, now)
   return folded, dropped
 end
 
----------------------------------------------------------------------------
--- The shadow check: at a run's end, its totals against the sum of its segments (pauses left out). A mismatch is a
--- warning and an entry in marks.checks.last; nothing else changes.
----------------------------------------------------------------------------
-
 local function close(a, b, id, extra)
   a, b = a or 0, b or 0
   local tol = 1e-6 * math.max(1, math.abs(a), math.abs(b))
@@ -801,77 +816,10 @@ local function close(a, b, id, extra)
   return math.abs(a - b) <= tol
 end
 
-local function findRecord(id)
-  local R = ns.SV and ns.SV.runs
-  for _, rec in ipairs(type(R) == "table" and type(R.list) == "table" and R.list or {}) do
-    if rec.id == id then return rec end
-  end
-  return nil
-end
-
-local function checkResult(kind, detail)
-  local K = store().checks
-  if kind == "ok" then K.ok = (K.ok or 0) + 1; return end
-  if kind == "skip" then
-    local s = tab(K, "skip")
-    s[detail] = (s[detail] or 0) + 1
-    return
-  end
-  K.bad = (K.bad or 0) + 1
-  local last = tab(K, "last")
-  last[#last + 1] = detail
-  while #last > CHECKS_KEPT do table.remove(last, 1) end
-  ns.Log("warn", "Marks", "run %s: %s is %s in the run, %s in its segments", tostring(detail.run),
-    tostring(detail.id), tostring(detail.run_v), tostring(detail.marks_v))
-end
-
-function M.CheckRun(id)
-  local rec = findRecord(id)
-  if not rec then return checkResult("skip", "no record") end
-  if rec.char ~= ns.guid then return checkResult("skip", "another character") end
-  local list = mine().list
-  local s, e
-  for i = #list, 1, -1 do
-    local m = list[i]
-    if m.k == "run" and type(m.x) == "table" and m.x.id == id then
-      if m.x.e == "stop" and not e then e = i end
-      if m.x.e == "start" then s = i; break end
-    end
-  end
-  if not (s and e) then return checkResult("skip", s and "no stop line" or "no start line") end
-  local sum = {}
-  local running = true
-  for k = s + 1, e do
-    local m = list[k]
-    if running and m.d then Win.AddInto(sum, m.d) end
-    if m.k == "run" and type(m.x) == "table" and m.x.id == id then
-      if m.x.e == "pause" then running = false elseif m.x.e == "resume" then running = true end
-    end
-  end
-  local deltas = type(rec.deltas) == "table" and rec.deltas or {}
-  local ids = {}
-  for cid in pairs(deltas) do ids[cid] = true end
-  for cid in pairs(sum) do ids[cid] = true end
-  local bad
-  for cid in pairs(ids) do
-    local r, g = deltas[cid] or {}, sum[cid] or {}
-    if not close(r.sum, g.sum, cid) then bad = { id = cid, run_v = r.sum, marks_v = g.sum, what = "sum" }
-    elseif not close(r.count, g.count) then bad = { id = cid, run_v = r.count, marks_v = g.count, what = "count" }
-    elseif r.stop ~= nil and g.stop ~= nil and r.stop ~= g.stop then
-      bad = { id = cid, run_v = r.stop, marks_v = g.stop, what = "stop" }
-    end
-    if bad then break end
-  end
-  if bad then
-    bad.run, bad.t, bad.src = id, W.now(), rec.src
-    return checkResult("bad", bad)
-  end
-  return checkResult("ok")
-end
-
 ---------------------------------------------------------------------------
--- (P2) The same check for the session and the boards' timers, which live tiles still read through their own
--- windows: at every logout (a /reload's too), and when a board is paused or stopped. marks.checks.session and
+-- (P2) The shadow check for the session and the boards' timers, which live tiles still read through their own
+-- windows, against the sum of their segments: at every logout (a /reload's too), and when a board is paused or
+-- stopped. (P1's check of a run at its end went with runs in P4.) marks.checks.session and
 -- marks.checks.board, each { ok, bad, skip = { [why] = n }, last = { ... }, time = the largest gap in active seconds
 -- seen, ms = the slowest check }. Active seconds may differ by the login's own segment: a window started at login can count the end of
 -- the loading screen or not, as it was flushed before its base or after (HC-56); that much is allowed and the gap
@@ -1129,16 +1077,39 @@ local function groupCheck(atLogin)
   C.group = n
 end
 
+--- (P4) A dungeon visit just ended at its leave line: kept as a bookmark when it had real play (Options:
+--- autoBookmarks), named after the instance. from: the id of its enter line.
+local function keepVisit(from, leave, z)
+  if not (from and leave) or (ns.settings and ns.settings.autoBookmarks == false) then return end
+  local s = M.Span(from, leave.i)
+  if not s or (s.activeSeconds or 0) < (ns.RECORD_MIN_ACTIVE or 300) then return end
+  if ns.BookmarkSpan then ns.BookmarkSpan(s, HC:ZoneName(z), "instance") end
+end
+
 local function instanceCheck(z)
   local C = mine()
   local inside = type(z) == "number" and z > (W.INSTANCE_BASE or 100000)
   if C.inst and C.inst ~= (inside and z or nil) then
-    M.Mark("leave", { z = C.inst })
+    local was = C.inst
+    local sw = spans(C).run
+    local from = type(sw) == "table" and sw.state == "running" and sw.line or nil
+    if not from then
+      -- (a visit begun before P4 came: no run span, but its door line)
+      local k = latest(C.list, "enter", function(m) return type(m.x) == "table" and m.x.z == was end)
+      from = k and C.list[k].i or nil
+    end
+    local leave = M.Mark("leave", { z = was })
     C.inst = nil
+    if leave then stopSpan(sw, leave.t, leave.i) end
+    keepVisit(from, leave, was)
   end
   if inside and C.inst ~= z then
-    M.Mark("enter", { z = z })
+    local enter = M.Mark("enter", { z = z })
     C.inst = z
+    if enter then
+      stopSpan(spans(C).run, enter.t, enter.i)
+      newSpan(C, "run", enter).z = z
+    end
   end
 end
 
@@ -1167,8 +1138,11 @@ local function onEnteringWorld(_, isLogin, isReload)
     if last and last.k ~= "logout" then odd("login without a logout line", last.k) end
     if not C.w.base then rebase(C.w) end
     C.day = nil                                   -- a day that ended offline gets no line ("only while logged in")
-    -- (P2) the last session's fight and pull end where it ended (its logout line, already counted in them)
-    for _, sw in pairs(spans(C)) do stopSpan(sw, last and last.t or W.now(), last and last.i) end
+    -- (P2) the last session's fight and pull end where it ended (its logout line, already counted in them); (P4) the
+    -- dungeon run carries on while the character is still in that instance (instanceCheck below ends it if not)
+    for kind, sw in pairs(spans(C)) do
+      if not (kind == "run" and C.inst) then stopSpan(sw, last and last.t or W.now(), last and last.i) end
+    end
     M.Mark("login")
   elseif last and last.k == "logout" then
     -- a /reload is not a line: the logout line it wrote goes, and its segment back into the open one
@@ -1191,6 +1165,16 @@ local function onEnteringWorld(_, isLogin, isReload)
   timeCheck()
   groupCheck(true)
   instanceCheck(ns.currentZone)
+  -- (P4) inside an instance entered before P4 came: its run is the span from its door line, made once
+  local rs = spans(C).run
+  if C.inst and not (type(rs) == "table" and rs.state == "running") then
+    local k = latest(C.list, "enter", function(m) return type(m.x) == "table" and m.x.z == C.inst end)
+    if k then
+      local sw = newSpan(C, "run", C.list[k])
+      local acc, best = spanSum(C, k, #C.list)
+      sw.acc, sw.max, sw.z = acc, copyBest(best), C.inst
+    end
+  end
   notices(C)
   if ns.isInitialLogin and W.inCombat() then C.fight = true end
 end
@@ -1312,44 +1296,6 @@ end
 
 callback("HC_ZONE_CHANGED", function(_, z) instanceCheck(z) end)
 callback("HC_TRACKERS_CHANGED", function() trackerNotices(mine()) end)
-callback("HC_RUN_STARTED", function(_, id)
-  mine().run = id
-  M.Mark("run", { id = id, e = "start" })
-end)
-callback("HC_RUN_PAUSED", function(_, id) M.Mark("run", { id = id, e = "pause" }) end)
-callback("HC_RUN_RESUMED", function(_, id) M.Mark("run", { id = id, e = "resume" }) end)
-callback("HC_RUN_STOPPED", function(_, id)
-  local C = mine()
-  if C.run ~= id then
-    -- a board's "Save as run" (no lines of its own in P1), a kept span (HC:KeepSpan: its sum came from the lines), or
-    -- a run already open when this build came
-    local rec = findRecord(id)
-    local why = "started before its lines"
-    if rec and rec.src == "board" then why = "a board's saved run" elseif rec and rec.src == "span" then why = "a kept span" end
-    return checkResult("skip", why)
-  end
-  C.run = nil
-  local stop = M.Mark("run", { id = id, e = "stop" })
-  M.CheckRun(id)
-  -- (P2) a record is a kept span: it names the two lines it lies between (they stay while it is kept), with
-  -- `paused` when the run was paused in between (its sum leaves those segments out)
-  local rec = findRecord(id)
-  local list = C.list
-  local s = latest(list, "run", function(m) return type(m.x) == "table" and m.x.id == id and m.x.e == "start" end)
-  if rec and s and stop then
-    local paused
-    for k = s + 1, #list do
-      local m = list[k]
-      if m.k == "run" and type(m.x) == "table" and m.x.id == id and m.x.e == "pause" then paused = true; break end
-    end
-    rec.span = { from = list[s].i, to = stop.i, paused = paused }
-  end
-end)
-callback("HC_RUN_DELETED", function(_, id)
-  local C = mine()
-  if C.run == id then C.run = nil; M.Mark("run", { id = id, e = "drop" }) end
-end)
-
 --- A board's timer was paused, started, stopped or reset (UI/BoardModel.lua, ControlAll). w: the board's window on
 --- this character after the action, was: its state before it. (P2) The line says the window (w = its number), its
 --- state after (s), its period's start (p) and whether the action began that period (r: a reset, or a start after a
@@ -1404,8 +1350,8 @@ function HC:Marks(opts)
   return out
 end
 
---- A span's sum (a live copy, shaped like HC:GetRun's totals): HC:Span(fromLineId, toLineId or "now"), or a scope:
---- HC:Span("session"), HC:Span("run"), HC:Span("fight"), HC:Span("pull"). opts.character: another character's
+--- A span's sum (a live copy): HC:Span(fromLineId, toLineId or "now"), or a scope: HC:Span("session"), HC:Span("run")
+--- (the dungeon run), HC:Span("fight"), HC:Span("pull"). opts.character: another character's
 --- lines (between two of them, or from one to its last line). Returns the span, or nil and why.
 function HC:Span(from, to, opts)
   if type(from) ~= "number" and type(from) ~= "string" then
@@ -1416,9 +1362,8 @@ function HC:Span(from, to, opts)
   return s, why
 end
 
---- Keep a span as a record (the Runs tab lists it; players call it a bookmark, M7). from: a line id; to: a line id,
---- or nil / "now" (a line is drawn now to end it). Returns the record id, or nil and why. The two lines stay while
---- the record is kept.
+--- Keep a span as a bookmark (M7; the Timeline tab lists it). from: a line id; to: a line id, or nil / "now" (a line
+--- is drawn now to end it). Returns the bookmark id, or nil and why. The two lines stay while the bookmark is kept.
 function HC:KeepSpan(from, to, label)
   if type(from) ~= "number" then error("HardCounters: KeepSpan(from[, to, label]): from must be a line id", 2) end
   if label ~= nil and type(label) ~= "string" then error("HardCounters: KeepSpan(from, to, label): label must be a string", 2) end
@@ -1430,7 +1375,39 @@ function HC:KeepSpan(from, to, label)
   end
   local s, why = M.Span(from, to)
   if not s then return nil, why end
-  return ns.SaveSpanRecord(s, label)
+  return ns.BookmarkSpan(s, label)
+end
+
+--- (P4) Is the character in a dungeon run now (inside an instance, its run span going on)?
+function HC:IsInRun()
+  local sw = M.SpanWindow("run")
+  return sw ~= nil and sw.state == "running"
+end
+
+--- (P4) The dungeon run's name: its instance's ("The Deadmines"), or nil before the first.
+function M.RunName()
+  local sw = M.SpanWindow("run")
+  return sw and sw.z and HC:ZoneName(sw.z) or nil
+end
+
+--- (P4) Draw a line on the timeline now, by hand: label (optional) names it. Returns the line id, or nil when there is
+--- no character yet.
+function HC:DrawLine(label)
+  if label ~= nil and type(label) ~= "string" then error("HardCounters: DrawLine([label]): label must be a string", 2) end
+  local m = M.Mark("line", { n = (label and label ~= "") and label:sub(1, 64) or nil })
+  return m and m.i or nil
+end
+
+--- The latest line drawn by hand (not the one a kept span drew to end itself), or nil: { id, t, name }.
+function M.LastDrawn()
+  local list = M.List()
+  for k = #list, 1, -1 do
+    local m = list[k]
+    if m.k == "line" and not (type(m.x) == "table" and m.x.keep) then
+      return { id = m.i, t = m.t, name = type(m.x) == "table" and m.x.n or nil }
+    end
+  end
+  return nil
 end
 
 ns.OnReady(function()
@@ -1454,7 +1431,7 @@ function M.Summary()
   local K = S.checks or {}
   return {
     lines = lines, kinds = S.stats and ns.U.copy(S.stats.kinds or {}), close = S.stats and ns.U.copy(S.stats.close or {}),
-    checks = { ok = K.ok, bad = K.bad, skip = K.skip,
+    checks = {
       session = K.session and { ok = K.session.ok, bad = K.session.bad, time = K.session.time } or nil,
       board = K.board and { ok = K.board.ok, bad = K.board.bad, time = K.board.time } or nil },
     errors = S.errors and S.errors.n or nil, odd = oddN,

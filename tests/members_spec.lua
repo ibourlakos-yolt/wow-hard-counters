@@ -9,7 +9,7 @@ local function start(env)
   local HC = env.HC
   HC:RegisterPack("Test", { namespace = "t" })
   HC:RegisterCounter({ id = "t:dist", version = 1, measures = { "sum", "count" },
-    dimensions = { { name = "mode", cap = 16 } }, aggregations = { {}, { "mode" } }, runBreakdowns = { "mode" } })
+    dimensions = { { name = "mode", cap = 16 } }, aggregations = { {}, { "mode" } } })
   Env.trackAll(env, "t:all", { "t:dist", "hc:time.active" })
   HC:RegisterReading("t:now", { title = "Moving now", tracker = "t:all", scopes = { "now", "run" },
     value = "member", memberLabel = function(k) return MODES[k] end,
