@@ -110,7 +110,7 @@ describe("load smoke test", function()
       assert.truthy(cs.STATS and cs.RefreshWindow)
       HC:ShowWindow(cs.WINDOW, true)
       local n = cs.RefreshWindow()
-      assert.are.equal(#cs.SECTIONS, n)                              -- all off: one heading each
+      assert.are.equal(0, n)                                         -- all off: the sheet draws, every stat reads "off"
       -- (HC-103) Against a target is dormant: no section, no tracker in any list, no reading offered; it collects
       -- (counts as on) and still reads
       assert.are.equal(#cs.TRACKERS - 1, #cs.SECTIONS)
@@ -158,6 +158,76 @@ describe("load smoke test", function()
       assert.are.equal(row.tracker, nsHC.ExplorerBrowser.selected)
       assert.are.same({}, ctx.env.errors)
     end)
+  end)
+
+  -- (2026-12-17) the character sheet: three pages, drawn from what the game lists. Page I counts its stats once
+  -- their sections are on; pages II and III draw skills and reputations; a long reputation list makes the tab
+  -- scroll, and the other pages fit again; a weapon skill and a profession offer a tile
+  it("draws the character sheet's three pages, and offers a tile of a weapon skill and a profession", function()
+    local saved = { rawget(_G, "C_SkillInfo"), rawget(_G, "C_Reputation") }
+    local ok, err = pcall(UI.with, function(ctx)
+      if not ctx.charstats then return end
+      local HC, cs, nsHC = ctx.HC, ctx.stats, ctx.hc
+      local lines = {
+        { name = "Professions", isHeader = true },
+        { name = "Mining", skillID = 186, rank = 187, maxRank = 225, modifier = 0 },
+        { name = "Secondary Skills", isHeader = true },
+        { name = "Fishing", skillID = 356, rank = 40, maxRank = 150, modifier = 5 },
+        { name = "Weapon Skills", isHeader = true, isCollapsed = true },
+        { name = "Staves", skillID = 136, rank = 100, maxRank = 100, modifier = 0 },
+        { name = "Languages", isHeader = true },
+        { name = "Common", skillID = 98, rank = 300, maxRank = 300 },
+      }
+      rawset(_G, "C_SkillInfo", {
+        GetNumSkillLines = function() return #lines end,
+        GetSkillLineInfo = function(i) return lines[i] end,
+        GetSkillLineInfoByID = function(id)
+          for _, d in ipairs(lines) do if d.skillID == id then return d end end
+        end,
+      })
+      local factions = 2
+      rawset(_G, "C_Reputation", {
+        GetNumFactions = function() return factions end,
+        GetFactionDataByIndex = function(i)
+          if i == 1 then return { name = "Alliance", isHeader = true } end
+          return { name = "Faction " .. i, factionID = 70 + i, reaction = 5, currentStanding = 4200,
+            currentReactionThreshold = 3000, nextReactionThreshold = 9000 }
+        end,
+      })
+      HC:ShowWindow(cs.WINDOW, true)
+      local main = nsHC.Windows.Host("_main")
+      assert.are.equal(0, cs.RefreshWindow())                       -- every section off: every stat reads "off"
+      for _, t in ipairs(cs.SECTIONS) do HC:SetTrackerOn(t.id, true) end
+      assert.is_true(cs.RefreshWindow() >= 20)                      -- a mage: attributes, armor, spells by school...
+      assert.are.equal(2, cs.ShowPage(2))
+      assert.are.equal(3, cs.ShowPage(3))
+      assert.are.equal(3, cs.ShowPage(9))                            -- no such page: the open one stays
+      assert.is_false(main.scrollBar:IsShown())
+      factions = 45                                                  -- more reputations than the window is tall
+      cs.RefreshWindow()
+      assert.is_true(main.scrollBar:IsShown())
+      assert.are.equal(1, cs.ShowPage(1))
+      assert.is_false(main.scrollBar:IsShown())                      -- page I is the window's size again
+      -- a weapon skill and a profession: a tile of the reading that takes a skill, its section turned on with it
+      local items = cs.MemberMenu(_G.UIParent, "Staves", "hcstats:skill", 136, "hcstats:melee")
+      assert.is_true(nsHC.Menu.IsShown())
+      assert.are.same({ "Staves", "Add tile..." }, { items[1].text, items[2].text })
+      nsHC.Menu.Hide()
+      HC:SetTrackerOn("hcstats:professions", false)
+      items = cs.MemberMenu(_G.UIParent, "Mining", "hcstats:profession", 186, "hcstats:professions")
+      local M = nsHC.BoardModel
+      local before = #M.CollectionTiles()
+      HC:AddTile("hcstats:profession", nil, 186)                    -- (no anchor: the first board, no picker)
+      assert.are.equal(before + 1, #M.CollectionTiles())
+      items[2].func()
+      assert.is_true(HC:IsTrackerOn("hcstats:professions"))
+      nsHC.Menu.Hide()
+      assert.is_nil(cs.MemberMenu(_G.UIParent, "Nothing", "nopack:none", 1))   -- no such reading: no menu
+      assert.are.same({}, ctx.env.errors)
+    end)
+    rawset(_G, "C_SkillInfo", saved[1])
+    rawset(_G, "C_Reputation", saved[2])
+    if not ok then error(err, 0) end
   end)
 
   it("probes the add-on restriction check once per restriction type", function()

@@ -93,8 +93,8 @@ describe("Character Stats, phase 1 (live readings)", function()
       end
     end
     -- (2026-11-24: Resistances and Gear; CS-15: Against a target, dormant since HC-103: in no list, its readings offered
-    -- nowhere, still read)
-    assert.are.equal(7, stats)
+    -- nowhere, still read; 2026-12-17: Professions, the character sheet's)
+    assert.are.equal(8, stats)
     assert.is_true(HC:IsDormant("hcstats:target"))
     local dormant = 0
     for _, s in ipairs(env.pack.STATS) do if s[3] == "hcstats:target" then dormant = dormant + 1 end end

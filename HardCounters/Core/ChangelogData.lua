@@ -8,6 +8,15 @@ ns.ChangelogData = {
   source = 20,   -- versions in CHANGELOG.md; the ones below are its first 6
   { version = "Next",
     sections = {
+      { title = "Character Stats is a character sheet now", items = {
+        "|cffffd100A sheet, not a list.|r The Character Stats tab (/hc stats) is laid out like a tabletop character sheet on parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then three pages of boxed fields.",
+        "|cffffd100I Abilities & Combat.|r Your five attributes down the left, each with what gear and buffs add. Avoidance, resistances and regeneration. Armor, Defense, speed and hit points. Your weapons with their skill, damage, speed and damage per second. Melee and ranged. Spellcasting by school, for the classes that cast. Everything you wear, each item in its quality's colour with a bar once it is worn down, and your purse.",
+        "|cffffd100II Proficiencies.|r Every weapon skill as a bar toward its cap, with a mark on the weapon you hold. Your professions and secondary skills. Class skills, the armor you can wear, the languages you speak.",
+        "|cffffd100III Allies & Deeds.|r Your guild and every reputation with its standing. Experience, where your hearthstone takes you, the room in your bags, and what Hard Counters counted since you logged in.",
+        "|cffffd100Turn on all.|r When sections of the sheet are off, it says how many and one button turns them all on; a click on a single number that reads \"off\" turns on its own section.",
+        "|cffffd100A profession on a board.|r A new reading, |cffffd100Profession skill|r (tracker Professions): a trade, cooking, first aid, fishing or riding as a bar toward its cap. Right-click a profession or a weapon skill on page II and pick |cffffd100Add tile...|r.",
+        "Not seen in the game yet when this was written: the looks are from the design, and some of what the sheet reads (guild, home, bags, item icons) has not been checked on this game client. A part the game does not answer for is left out or shows a dash.",
+      } },
       { title = "Fixes", items = {
         "|cffffd100The search box at the top of the Boards tab was cut off|r when the window first appeared: only its left end showed. The search boxes of the Boards tab, the Explorer and the Timeline are now drawn by Hard Counters itself (a dark field with a thin border that turns gold while you type in it), so they no longer depend on the game's own input art.",
       } },

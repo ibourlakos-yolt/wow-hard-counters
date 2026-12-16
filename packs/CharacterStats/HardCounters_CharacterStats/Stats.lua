@@ -428,6 +428,9 @@ local function skillCap(skillID)
   return m and m > 0 and m or nil
 end
 
+-- (the character sheet, at the end of this file: the weapon in a slot names its skill line; a line's entry, value and cap by id)
+ns.WeaponSkillID, ns.SkillLine, ns.SkillValue, ns.SkillCap = weaponSkillID, skillLine, skillValue, skillCap
+
 local function slotSkill(slot) return function() return skillValue(weaponSkillID(slot)) end end
 local function slotCap(slot) return function() return skillCap(weaponSkillID(slot)) end end
 local function holdsWeapon(slot) return function() return weaponSkillID(slot) ~= nil end end
@@ -605,6 +608,9 @@ ns.TRACKERS = {
   -- (CS-14, 2026-11-24) one reading, the school picked on the tile
   { id = "hcstats:resist", title = "Resistances", description = "Fire, frost, nature, shadow and arcane resistance, buffs included." },
   { id = "hcstats:gear", title = "Gear", description = "Your lowest durability and your average item level." },
+  -- (2026-12-17, the character sheet) one reading, the profession picked on the tile
+  { id = "hcstats:professions", title = "Professions",
+    description = "The skill of a profession you pick, toward its cap: a trade, cooking, first aid, fishing or riding." },
   -- (CS-15, 2026-11-30) your stats against an opponent's level: your target, or one picked on the tile
   { id = "hcstats:target", title = "Against a target",
     description = "Your armor, Defense and spell hit against an opponent's level: your target, or a level, a boss or a player picked on the tile. Estimates from the game's own formulas." },
@@ -712,6 +718,46 @@ end
 -- (CS-13) the weapon skills and Defense: what "Weapon skill: pick a skill" offers
 local WEAPON_SKILLS = { [UNARMED] = true, [DEFENSE] = true, [FIST_SKILL] = true }
 for _, sk in pairs(SKILL_OF_SUBCLASS) do WEAPON_SKILLS[sk] = true end
+ns.WEAPON_SKILLS = WEAPON_SKILLS
+
+---------------------------------------------------------------------------
+-- What kind of skill a line is (2026-12-17, the character sheet): "weapon", "class", "armor", "profession",
+-- "secondary", "language" or "other". Three ways, the first that answers: the line's category as the game numbers
+-- it (C_SkillInfo's skillLineCategoryID, Classic's table), the line's id against Classic's ids, the English name
+-- of the header it sits under in the skill panel. Unverified on Forever beyond weapon skills and Defense: a line
+-- none of the three knows is "other", and the sheet lists it under Other skills (nothing is dropped).
+---------------------------------------------------------------------------
+
+local KIND_OF_CATEGORY = { [6] = "weapon", [7] = "class", [8] = "armor", [9] = "secondary", [10] = "language",
+  [11] = "profession" }
+local KIND_OF_HEADER = { ["Weapon Skills"] = "weapon", ["Class Skills"] = "class", ["Armor Proficiencies"] = "armor",
+  ["Secondary Skills"] = "secondary", ["Languages"] = "language", ["Professions"] = "profession" }
+local KIND_OF_ID = {}
+for sk in pairs(WEAPON_SKILLS) do KIND_OF_ID[sk] = "weapon" end
+-- alchemy, blacksmithing, enchanting, engineering, herbalism, leatherworking, mining, skinning, tailoring (and the
+-- two later trades, should a client have them)
+for _, sk in ipairs({ 171, 164, 333, 202, 182, 165, 186, 393, 197, 755, 773 }) do KIND_OF_ID[sk] = "profession" end
+for _, sk in ipairs({ 185, 129, 356, 762 }) do KIND_OF_ID[sk] = "secondary" end       -- cooking, first aid, fishing, riding
+for _, sk in ipairs({ 415, 414, 413, 293, 433 }) do KIND_OF_ID[sk] = "armor" end      -- cloth, leather, mail, plate, shield
+for _, sk in ipairs({ 98, 109, 111, 113, 115, 137, 138, 139, 140, 141, 313, 315, 673 }) do KIND_OF_ID[sk] = "language" end
+
+--- The kind of a skill line: `d` its C_SkillInfo entry (or nil), `header` the name of the header it is listed under.
+local function skillKind(id, d, header)
+  local cat = type(d) == "table" and d.skillLineCategoryID or nil
+  if cat ~= nil and not HC:IsSecret(cat) and KIND_OF_CATEGORY[cat] then return KIND_OF_CATEGORY[cat] end
+  if id ~= nil and KIND_OF_ID[id] then return KIND_OF_ID[id] end
+  if type(header) == "string" and KIND_OF_HEADER[header] then return KIND_OF_HEADER[header] end
+  return "other"
+end
+ns.SkillKind = skillKind
+
+--- A line of the tile's skill picker ({ id, name, group }): a profession or a secondary skill?
+local function isProfession(line)
+  if type(line) ~= "table" or line.id == nil then return false end
+  local kind = skillKind(line.id, skillLine(line.id), line.group)
+  return kind == "profession" or kind == "secondary"
+end
+ns.IsProfession = isProfession
 
 ---------------------------------------------------------------------------
 -- Readings (DESIGN §3, phase 1). { id, title, tracker, read, formatter, applies, description, opts }
@@ -719,7 +765,7 @@ for _, sk in pairs(SKILL_OF_SUBCLASS) do WEAPON_SKILLS[sk] = true end
 ---------------------------------------------------------------------------
 
 local A, M, R, S, D = "hcstats:attributes", "hcstats:melee", "hcstats:ranged", "hcstats:spell", "hcstats:defence"
-local RS, G, T = "hcstats:resist", "hcstats:gear", "hcstats:target"
+local RS, G, T, PR = "hcstats:resist", "hcstats:gear", "hcstats:target", "hcstats:professions"
 
 local function schoolParam(any)
   return { dim = "school", type = "enum", members = SPELL_SCHOOLS, label = function(k) return SPELL_SCHOOL[k] end,
@@ -859,6 +905,11 @@ ns.STATS = {
     "The durability of the item you wear that breaks first, in %. Repair before it reaches 0." },
   { "ilvl", "Average item level", G, itemLevel, "decimal", hasCall("GetAverageItemLevel"),
     "The average item level of what you wear." },
+  -- (2026-12-17, the character sheet) a profession's skill as a bar toward its cap, the profession picked on the tile
+  { "profession", "Profession skill", PR, function(arg) return skillValue(arg) end, "number", nil,
+    "The skill of one of your professions, picked on the tile: a trade, cooking, first aid, fishing or riding. Its cap is the target.",
+    { param = { dim = "skill", type = "skill", filter = isProfession },
+      pickTitle = "Profession skill: pick a profession", target = function(arg) return skillCap(arg) end, noRow = true } },
 }
 
 -- The game tells us when stats may have changed: boards that show a stat redraw then (Hard Counters listens only
@@ -1110,4 +1161,341 @@ if HC.RegisterBoardPreset then
     tile("health", LH) })
   board("DRUID", "caster", { tile("spelldmg", BIG), tile("spellcrit", BH), tile("spellhit", BH), school("spelldmg", NATURE),
     school("spelldmg", ARCANE), tile("int"), tile("mp5cast"), tile("power", LH), tile("spellpen", LH), fsr() })
+end
+
+---------------------------------------------------------------------------
+-- The character sheet's facts that are not readings (2026-12-17; the user: "the most awesome character stats pane
+-- ... weapon proficiencies, professions and other stuff tied to the character"): who the character is, experience,
+-- the purse, every skill line by kind, what is worn and wielded, reputations, home and bags. `ns.Sheet`, read from
+-- the game when the sheet (UI/Window.lua) draws, never stored, never listened for: nothing here runs while the
+-- sheet is closed. In this file, not one of its own, so that a /reload loads it (a new file in the TOC needs the
+-- game restarted, and a /reload before that would have left the window without its data).
+--
+-- Every call is looked up by name and wrapped (a client without it answers nil, and the sheet leaves that part out),
+-- and every answer goes through plain(): a secret (the game hides some values in combat) reads as "no answer now",
+-- and what was read last stays on the sheet, marked stale. No arithmetic or comparison ever touches a secret.
+-- Unverified on Forever (in no probe yet): GetGuildInfo, GetBindLocation, GetXPExhaustion, the inventory texture
+-- and quality calls, C_Container's bag counts, a faction's `reaction`. Each is optional here.
+---------------------------------------------------------------------------
+
+do
+local pcall, floor = pcall, math.floor
+
+local Sheet = {}
+ns.Sheet = Sheet
+
+---------------------------------------------------------------------------
+-- Asking the game
+---------------------------------------------------------------------------
+
+--- v, or nil when it is nil or a secret.
+local function plain(v)
+  if v == nil or HC:IsSecret(v) then return nil end
+  return v
+end
+
+local function plainNum(v)
+  v = plain(v)
+  if type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
+local function plainStr(v)
+  v = plain(v)
+  if type(v) ~= "string" or v == "" then return nil end
+  return v
+end
+
+--- The first five returns of the global function `name`, or nothing when the client has no such call or it fails.
+local function call(name, ...)
+  local fn = _G[name]
+  if type(fn) ~= "function" then return nil end
+  local ok, a, b, c, d, e = pcall(fn, ...)
+  if not ok then return nil end
+  return a, b, c, d, e
+end
+Sheet.Call, Sheet.Plain = call, plain
+
+---------------------------------------------------------------------------
+-- Who: name, class, race, level, faction, guild, realm. One reused table.
+---------------------------------------------------------------------------
+
+local who = {}
+
+function Sheet.Identity()
+  who.name = plainStr((call("UnitName", "player")))
+  local class, token = call("UnitClass", "player")
+  who.class, who.classToken = plainStr(class), plainStr(token)
+  who.race = plainStr((call("UnitRace", "player")))
+  who.level = plainNum((call("UnitLevel", "player")))
+  local factionToken, factionName = call("UnitFactionGroup", "player")
+  who.faction = plainStr(factionName) or plainStr(factionToken)
+  local guild, rank = call("GetGuildInfo", "player")
+  who.guild, who.guildRank = plainStr(guild), plainStr(rank)
+  who.realm = plainStr((call("GetRealmName")))
+  return who
+end
+
+---------------------------------------------------------------------------
+-- Experience: points into this level, the level's size, rested points. `capped`: no further level.
+---------------------------------------------------------------------------
+
+local xp = {}
+
+function Sheet.Experience()
+  local cur, size = plainNum((call("UnitXP", "player"))), plainNum((call("UnitXPMax", "player")))
+  if cur and size then xp.cur, xp.max = cur, size end
+  xp.rested = plainNum((call("GetXPExhaustion"))) or 0
+  xp.capped = xp.max == nil or xp.max <= 0
+  return xp
+end
+
+--- The purse in copper, or nil.
+function Sheet.Money() return plainNum((call("GetMoney"))) end
+
+---------------------------------------------------------------------------
+-- An attribute's parts (UnitStat: stat, effective, positive and negative bonus): what the sheet's "bonus" pill shows.
+-- In combat the game hides them: the last parts read stay, `stale`.
+---------------------------------------------------------------------------
+
+local attributes = {}
+
+function Sheet.Attribute(index)
+  local a = attributes[index]
+  if not a then a = {}; attributes[index] = a end
+  local _, eff, pos, neg = call("UnitStat", "player", index)
+  eff, pos, neg = plainNum(eff), plainNum(pos), plainNum(neg)
+  if eff then
+    local bonus = (pos or 0) + (neg or 0)
+    a.eff, a.bonus, a.base, a.stale = eff, bonus, eff - bonus, false
+  else
+    a.stale = a.eff ~= nil
+  end
+  return a
+end
+
+---------------------------------------------------------------------------
+-- Speed: the fastest you run now, as a percentage of a character on foot (GetUnitSpeed's second return over the
+-- game's base of 7 yards a second). Secret in combat (Traveler's probes): the last one read, stale.
+---------------------------------------------------------------------------
+
+local speedPct
+
+function Sheet.Speed()
+  local _, run = call("GetUnitSpeed", "player")
+  run = plainNum(run)
+  if run and run > 0 then
+    local base = plainNum(_G.BASE_MOVEMENT_SPEED)
+    if not base or base <= 0 then base = 7 end
+    speedPct = run / base * 100
+    return speedPct, false
+  end
+  return speedPct, speedPct ~= nil
+end
+
+---------------------------------------------------------------------------
+-- Skill lines by kind (Stats.lua's SkillKind), in the skill panel's order. Lists are reused: read 1 .. list.n.
+-- A header the player collapsed in the skill panel hides its lines from the game's list, and so from here:
+-- `collapsed` counts them. `ok` is false when the client lists no skills at all.
+---------------------------------------------------------------------------
+
+local KINDS = { "weapon", "class", "armor", "profession", "secondary", "language", "other" }
+local skills = { collapsed = 0, ok = false }
+for _, kind in ipairs(KINDS) do skills[kind] = { n = 0 } end
+Sheet.SKILL_KINDS = KINDS
+
+function Sheet.Skills()
+  for _, kind in ipairs(KINDS) do skills[kind].n = 0 end
+  skills.collapsed, skills.ok = 0, false
+  local C = _G.C_SkillInfo
+  if type(C) ~= "table" or type(C.GetNumSkillLines) ~= "function" or type(C.GetSkillLineInfo) ~= "function" then
+    return skills
+  end
+  local ok, n = pcall(C.GetNumSkillLines)
+  n = ok and plainNum(n) or nil
+  if not n then return skills end
+  skills.ok = true
+  local header
+  for i = 1, n do
+    local okLine, d = pcall(C.GetSkillLineInfo, i)
+    if okLine and type(d) == "table" and not HC:IsSecret(d) then
+      if plain(d.isHeader) == true then
+        header = plainStr(d.name)
+        if plain(d.isCollapsed) == true then skills.collapsed = skills.collapsed + 1 end
+      else
+        local id, name = plainNum(d.skillID), plainStr(d.name)
+        if id and id > 0 and name then
+          local kind = ns.SkillKind(id, d, header)
+          local list = skills[kind] or skills.other
+          local k = list.n + 1
+          list.n = k
+          local e = list[k]
+          if not e then e = {}; list[k] = e end
+          e.id, e.name, e.kind, e.header = id, name, kind, header
+          e.rank, e.max, e.mod = plainNum(d.rank) or 0, plainNum(d.maxRank) or 0, plainNum(d.modifier) or 0
+        end
+      end
+    end
+  end
+  return skills
+end
+
+--- The word for how far a profession has been trained, from its cap (75 a step in the classic game), or nil.
+local STEP = { [75] = "Apprentice", [150] = "Journeyman", [225] = "Expert", [300] = "Artisan", [375] = "Master" }
+function Sheet.ProfessionStep(cap) return STEP[cap] end
+
+-- A profession's icon, by skill line id (the classic game's art); anything else gets the book.
+local ICONS = "Interface\\Icons\\"
+local PROFESSION_ICON = {
+  [171] = "Trade_Alchemy", [164] = "Trade_BlackSmithing", [333] = "Trade_Engraving", [202] = "Trade_Engineering",
+  [182] = "Trade_Herbalism", [165] = "INV_Misc_ArmorKit_17", [186] = "Trade_Mining", [393] = "INV_Misc_Pelt_Wolf_01",
+  [197] = "Trade_Tailoring", [185] = "INV_Misc_Food_15", [129] = "Spell_Holy_SealOfSacrifice", [356] = "Trade_Fishing",
+  [762] = "Spell_Nature_Swiftness", [633] = "Spell_Nature_MoonKey", [40] = "Trade_BrewPoison",
+  [755] = "INV_Misc_Gem_01", [773] = "INV_Inscription_Tradeskill01",
+}
+function Sheet.ProfessionIcon(id) return ICONS .. (PROFESSION_ICON[id] or "INV_Misc_Book_09") end
+
+---------------------------------------------------------------------------
+-- What is worn: the nineteen slots in the sheet's order (five across). One reused list.
+-- texture: the item's icon (a path or a file id), nil for an empty slot; empty: the slot's own empty art, or false.
+---------------------------------------------------------------------------
+
+local SLOTS = {
+  { 1, "Head", "HeadSlot" }, { 2, "Neck", "NeckSlot" }, { 3, "Shoulder", "ShoulderSlot" }, { 15, "Back", "BackSlot" },
+  { 5, "Chest", "ChestSlot" }, { 4, "Shirt", "ShirtSlot" }, { 19, "Tabard", "TabardSlot" }, { 9, "Wrist", "WristSlot" },
+  { 10, "Hands", "HandsSlot" }, { 6, "Waist", "WaistSlot" }, { 7, "Legs", "LegsSlot" }, { 8, "Feet", "FeetSlot" },
+  { 11, "Finger", "Finger0Slot" }, { 12, "Finger", "Finger1Slot" }, { 13, "Trinket", "Trinket0Slot" },
+  { 14, "Trinket", "Trinket1Slot" }, { 16, "Main hand", "MainHandSlot" }, { 17, "Off hand", "SecondaryHandSlot" },
+  { 18, "Ranged", "RangedSlot" },
+}
+local gear = {}
+
+function Sheet.Equipment()
+  for i, s in ipairs(SLOTS) do
+    local e = gear[i]
+    if not e then
+      e = { slot = s[1], label = s[2] }
+      gear[i] = e
+      local _, art = call("GetInventorySlotInfo", s[3])
+      e.empty = plain(art) or false
+    end
+    e.texture = plain((call("GetInventoryItemTexture", "player", s[1])))
+    e.quality = plainNum((call("GetInventoryItemQuality", "player", s[1])))
+    local cur, cap = call("GetInventoryItemDurability", s[1])
+    cur, cap = plainNum(cur), plainNum(cap)
+    e.durability = (cur and cap and cap > 0) and cur / cap or nil
+  end
+  return gear
+end
+
+--- The name of the item in a slot, from its link, or nil.
+local function itemName(slot)
+  local link = plainStr((call("GetInventoryItemLink", "player", slot)))
+  return link and link:match("%[(.-)%]") or nil
+end
+Sheet.ItemName = itemName
+
+---------------------------------------------------------------------------
+-- What is wielded: main hand, off hand, ranged. The damage range is the game's (attack power and buffs included);
+-- hidden in combat, the last range read stays, `stale`. `has`: the slot holds a weapon (bare hands count for the main
+-- hand). The readings named are Stats.lua's.
+---------------------------------------------------------------------------
+
+local weapons = {
+  { slot = 16, label = "Main hand", skill = "mainskill", speed = "mhspeed", dps = "mhdps" },
+  { slot = 17, label = "Off hand", skill = "offskill", speed = "ohspeed", dps = "ohdps" },
+  { slot = 18, label = "Ranged", skill = "rangedskill", speed = "rspeed", dps = "rdps" },
+}
+
+local function setRange(w, lo, hi)
+  lo, hi = plainNum(lo), plainNum(hi)
+  if lo and hi then w.lo, w.hi, w.stale = lo, hi, false else w.stale = w.lo ~= nil end
+end
+
+function Sheet.Weapons()
+  local lo, hi, offLo, offHi = call("UnitDamage", "player")
+  local _, rangedLo, rangedHi = call("UnitRangedDamage", "player")
+  setRange(weapons[1], lo, hi)
+  setRange(weapons[2], offLo, offHi)
+  setRange(weapons[3], rangedLo, rangedHi)
+  for _, w in ipairs(weapons) do
+    w.skillID = ns.WeaponSkillID(w.slot)
+    w.has = w.skillID ~= nil
+    w.name = itemName(w.slot) or (w.slot == 16 and "Unarmed" or nil)
+    w.texture = plain((call("GetInventoryItemTexture", "player", w.slot)))
+  end
+  return weapons
+end
+
+---------------------------------------------------------------------------
+-- Reputations, as the reputation panel lists them (headers included; a collapsed header hides its factions).
+-- One reused list: read 1 .. list.n. cur / span: points into the current standing and its size, when the game says.
+---------------------------------------------------------------------------
+
+local STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+local reps = { n = 0, collapsed = 0, ok = false }
+
+function Sheet.Reputations()
+  reps.n, reps.collapsed, reps.ok = 0, 0, false
+  local Rep = _G.C_Reputation
+  if type(Rep) ~= "table" or type(Rep.GetNumFactions) ~= "function" or type(Rep.GetFactionDataByIndex) ~= "function" then
+    return reps
+  end
+  local ok, n = pcall(Rep.GetNumFactions)
+  n = ok and plainNum(n) or nil
+  if not n then return reps end
+  reps.ok = true
+  for i = 1, n do
+    local okLine, d = pcall(Rep.GetFactionDataByIndex, i)
+    if okLine and type(d) == "table" and not HC:IsSecret(d) then
+      local name = plainStr(d.name)
+      if name then
+        local k = reps.n + 1
+        reps.n = k
+        local e = reps[k]
+        if not e then e = {}; reps[k] = e end
+        local header = plain(d.isHeader) == true
+        e.name, e.id = name, plainNum(d.factionID)
+        e.header = header and plain(d.isHeaderWithRep) ~= true
+        if header and plain(d.isCollapsed) == true then reps.collapsed = reps.collapsed + 1 end
+        e.atWar = plain(d.atWarWith) == true
+        e.reaction = plainNum(d.reaction)
+        e.standing = e.reaction and (plainStr(_G["FACTION_STANDING_LABEL" .. e.reaction]) or STANDING[e.reaction]) or nil
+        local cur, lo, hi = plainNum(d.currentStanding), plainNum(d.currentReactionThreshold), plainNum(d.nextReactionThreshold)
+        if not e.header and cur and lo and hi and hi > lo then e.cur, e.span = cur - lo, hi - lo
+        else e.cur, e.span = nil, nil end
+      end
+    end
+  end
+  return reps
+end
+
+---------------------------------------------------------------------------
+-- Home, where you are, room in the bags
+---------------------------------------------------------------------------
+
+function Sheet.Home() return plainStr((call("GetBindLocation"))) end
+
+function Sheet.Zone() return plainStr((call("GetRealZoneText"))) or plainStr((call("GetZoneText"))) end
+
+--- Free and total bag slots (the backpack and four bags), or nil when the client has neither count.
+function Sheet.Bags()
+  local C = _G.C_Container
+  local slots = type(C) == "table" and C.GetContainerNumSlots or _G.GetContainerNumSlots
+  local free = type(C) == "table" and C.GetContainerNumFreeSlots or _G.GetContainerNumFreeSlots
+  if type(slots) ~= "function" or type(free) ~= "function" then return nil end
+  local total, open = 0, 0
+  for bag = 0, 4 do
+    local okSlots, n = pcall(slots, bag)
+    local okFree, f = pcall(free, bag)
+    total = total + (okSlots and plainNum(n) or 0)
+    open = open + (okFree and plainNum(f) or 0)
+  end
+  if total <= 0 then return nil end
+  return floor(open), floor(total)
+end
+
+-- What Hard Counters and its other packs counted this session, shown on the sheet's third page when their readings
+-- are registered and on: experience and gold (built in), loot and fish (Farmer), distance and flights (Traveler).
+Sheet.DEEDS = { "hc:xpgained", "hc:gold", "hc:net", "hcfarm:items", "hcfarm:fished", "hctravel:distance", "hctravel:flights" }
 end

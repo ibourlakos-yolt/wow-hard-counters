@@ -1,7 +1,7 @@
 # Hard Counters: Character Stats — design document
 
 > **Status:** phase 1 built (2026-11-19, live readings; more stats, resistances, gear and role and class boards
-> 2026-11-24, §8). The concept below dates from 2026-11-15. Asked for by the user on 2026-11-15 as a new pack "for a detailed
+> 2026-11-24, §8; the window became a character sheet 2026-12-17, §8 "As built (2026-12-17)"). The concept below dates from 2026-11-15. Asked for by the user on 2026-11-15 as a new pack "for a detailed
 > collection of character stats tracking", to be **really detailed**, in the spirit of the "Forever Extended Character
 > Stats" addon (§2.1).
 >
@@ -500,6 +500,71 @@ spell miss table 4 / 5 / 6 / 17 %, a boss as +3 (the skull). It writes that tabl
 - **Not built:** resistance against an opponent (Resistance's one parameter is the school), presets with these tiles.
 - **To see in game:** Diagnostics' "CS-15 target calls" (secretness of the target calls in the first fight);
   the numbers beside Blizzard's own (Armor tooltip's "against your target" line, Defense's tooltip).
+
+### As built (2026-12-17): the character sheet
+
+The user, 2026-12-16: "go bananas and create the most awesome character stats pane ... weapon proficiencies,
+professions and other stuff tied to the character. Draw structural and thematic inspiration by DnD, or other
+mmorpgs. Make look like a character sheet." The window's list of 2026-11-19 (a heading per section, a row per stat)
+is replaced by a sheet laid out as the tabletop ones are. `UI/Window.lua` draws it; `ns.Sheet` (the end of `Stats.lua`) reads what is not a
+reading. **Not seen in the game when written:** the fake client measures no text and draws nothing.
+
+- **The shape.** Parchment 780 × 584 (the shared window's body is 802 × 588: no scroll bar, no wider panel), ink
+  text, boxed fields with their caption along the bottom edge, the quest log's display face for headings and big
+  numbers. A leather banner: portrait with the level on a plate, the name over a rule ("CHARACTER NAME"), six fields
+  three across (class and level in the class colour, race, faction, guild, realm, experience), and the experience
+  bar along its foot with rested experience as a lighter stretch. Under it three page tabs.
+- **I Abilities & Combat** (redrawn twice a second). Four columns. (1) The five attributes, each a box with the
+  number and a pill holding what gear and buffs add (`UnitStat`'s positive and negative bonus). (2) Avoidance
+  (dodge, parry, block, block value), Resistances (the sheet's saving throws, a school-coloured mark each),
+  Regeneration per 5 seconds, and "Proficiencies & languages" as a paragraph (armor, languages, trades). (3) Armor,
+  Defense and Speed boxed across the top (speed: `GetUnitSpeed`'s run speed over 7, in %); Hit points and Mana;
+  the Attacks table (main hand, off hand, ranged: icon and name, skill, damage range, speed, damage per second);
+  Melee and Ranged. (4) Equipment: nineteen slots five across, each icon in a border of its quality's colour, the
+  slot's own art when empty, a bar along its foot once it is worn down; item level, lowest durability, the purse.
+  Under it Spellcasting: power, crit and hit boxed across, then each school of `CLASS_SCHOOLS` with its damage and
+  crit, then healing, healing crit, penetration, haste. A class with no spell rows (a warrior) gets Regeneration
+  there instead.
+- **II Proficiencies** (every two seconds). Weapon proficiencies: every weapon skill a row with a mark (filled: the
+  line of a weapon held now), a bar toward its cap (brass at the cap), `rank/max` and the gear bonus in green.
+  Professions as cards (icon, name, Apprentice to Artisan from the cap, bar), Secondary skills smaller, Class
+  skills, Armor proficiencies, Languages, Other skills (a line no rule could place), and Notes.
+- **III Allies & Deeds** (every two seconds). Allies & organizations: the guild and rank, then every faction as the
+  reputation panel lists them (headers, standing word in red, ink or green, a bar into the standing). Experience
+  (level, points, rested, to go), Hearth & home (bind location, zone, bag room, purse), This session (seven readings
+  of Hard Counters, Farmer and Traveler over `session`, those registered and on). A reputation list taller than
+  the page makes the tab scroll (`minSize()`, `HC:RelayoutWindow`).
+- **Every stat cell is a reading**, read with `HC:Reading(id, "now", arg)` as before: stale in combat fades (or
+  passes the game's value through, CS-9), a stat the class has no use for is not drawn and the boxes close up (drawn
+  immediate-mode from pools: a refresh places what applies and hides the rest), an experimental reading still off is
+  left out. Hover: the reading's description. Right-click: `Add tile...`, `Its tracker` (`ns.RowMenu`, unchanged).
+- **Sections stay switches** (§6's decision stands): a stat whose tracker is off reads "off". New: the tab row says
+  how many sections are off beside **Turn on all**, and a click on one "off" turns on its own section. Whether the
+  sheet should read regardless of the switches is the user's call (QUEUE CS-26).
+- **A new tracker and reading:** Professions (`hcstats:professions`), one reading `hcstats:profession` "Profession
+  skill" (`now`, a `skill` parameter filtered to professions and secondary skills, the line's cap as its target).
+  Right-click a profession on page II: `Add tile...` (`ns.MemberMenu`, which turns the tracker on with the tile);
+  a weapon skill offers `hcstats:skill` the same way, a reputation Farmer's `hcfarm:standing` when Farmer is loaded.
+- **What kind a skill line is** (`ns.SkillKind`): the game's category (`skillLineCategoryID`, Classic's numbers: 6
+  weapon, 7 class, 8 armor, 9 secondary, 10 language, 11 profession), else Classic's line ids, else the English
+  name of the header it is listed under, else "other". Lines under a header folded in the game's Skills panel
+  are not in the game's list: Notes says so when one is folded.
+- **Game calls, all optional** (`ns.Sheet` looks each up by name and wraps it; a secret reads as no answer and the
+  last value stays, faded): `UnitName`, `UnitClass`, `UnitRace`, `UnitLevel`, `UnitFactionGroup`, `GetGuildInfo`,
+  `GetRealmName`, `UnitXP`, `UnitXPMax`, `GetXPExhaustion`, `GetMoney`, `UnitStat`, `GetUnitSpeed`,
+  `C_SkillInfo.GetNumSkillLines` / `GetSkillLineInfo`, `GetInventoryItemTexture` / `Quality` / `Link` /
+  `Durability`, `GetInventorySlotInfo`, `UnitDamage`, `UnitRangedDamage`, `C_Reputation.GetNumFactions` /
+  `GetFactionDataByIndex`, `C_Container` (or the globals) `GetContainerNumSlots` / `NumFreeSlots`,
+  `GetBindLocation`, `GetRealZoneText`, `SetPortraitTexture`. **In no probe on Forever yet:** the guild, bind
+  location, rested experience, inventory texture and quality, bag counts, a faction's `reaction`, a skill line's
+  category on every header, and every icon path (professions from Classic's art, the coins).
+- **Not built:** talents (Forever's talent calls are unprobed: CS-16), honor and PvP rank (Soldier's), a pet's
+  stats, the character as a 3D model (a model does not clip to the window's scroll frame on older clients), the
+  Against a target rows (dormant, HC-103: nowhere on the sheet; when woken they need a box on page I), unbuffed
+  values (CS-3), a page of its own for other characters of the account.
+- **Tests:** `tests/sheet_spec.lua` (6: skills by kind, the Professions reading, identity, values kept through
+  combat, equipment and reputations, a client with none of the calls); the engine's `tests/load_spec.lua` draws the
+  three pages under the fake client, makes page III scroll and offers the two tiles.
 
 ## 9. Open questions
 

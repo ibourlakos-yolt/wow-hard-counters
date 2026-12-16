@@ -18,7 +18,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 |---|---|
 | **Hard Counters** | The engine and the boards. Comes with **Hard Counters Basic**, always on: gold in and gold out (by source, if you like), net gold, gold owned, gold per hour, XP gained, XP this level, rested XP, time to level, your level. Ready-made Pocket, Leveling and Farming boards. |
 | **Hard Counters: Farmer** | Counts what you farm: a money Ledger by source (loot, vendor, quests, mail, ...), items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), "In bags: *item*" and "Standing progress: *faction*", and your fishing: each catch's count and share, the fish in your bags, casts, the ones that got away, catch rate and the wait for a bite, on a ready-made Fishing basket board. |
-| **Hard Counters: Character Stats** | Your character sheet as readings: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, durability and item level, and what your armor, Defense and spell hit mean against your target or a boss. Ready-made boards for every class, one for each role it can play: Warrior (Tank), Druid (Healer), ... |
+| **Hard Counters: Character Stats** | A character sheet laid out like a tabletop one, three pages: abilities and combat, proficiencies and professions, allies and deeds. Every stat on it is a reading: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, durability and item level, and what your armor, Defense and spell hit mean against your target or a boss. Ready-made boards for every class, one for each role it can play: Warrior (Tank), Druid (Healer), ... |
 | **Hard Counters: Traveler** | Counts how you travel: distance on foot, mounted, swimming, by flight path and by boat, instant travel such as blinks and teleports (each tile picks which), time moving, average and top speed (in yd/s or % of run speed), speed now (in combat too), jumps, falls, time in the air, corpse runs and flights. Ready-made Trip and Flight log boards. |
 | **Hard Counters: Diagnostics** | A console for finding problems: log, live values, storage use, game API checks. On in alpha and beta builds so reports are useful; untick it in the Packs tab if you don't want it. |
 
@@ -71,7 +71,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 | `/hc recap [session, run, boss, fight, level, day, lap]` | What the newest one came to, in a few chat lines |
 | `/hc news` | The What's new tab: what changed in this version and the ones before |
 | `/hc ledger` | Farmer's money Ledger |
-| `/hc stats` | The Character Stats window |
+| `/hc stats` | The Character Stats window: your character sheet |
 | `/hc edit` | Edit every board |
 | `/hc report` | The **Problems & Feedback** tab: a report to copy and paste for bug reports, with what is in it, and the feedback site's address |
 | `/hc diag` | The Diagnostics console |

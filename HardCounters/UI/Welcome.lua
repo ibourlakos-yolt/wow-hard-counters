@@ -114,7 +114,7 @@ end
 
 local PACK_WORDS = {
   hcfarm = "where your gold came from and where it went, by day, week or month",
-  hcstats = "your character sheet, stat by stat, each one ready to put on a board",
+  hcstats = "your character sheet: stats, skills, professions and reputations, each stat ready to put on a board",
   hcdiag = "for finding problems: the log, live values and checks of the game's API",
 }
 

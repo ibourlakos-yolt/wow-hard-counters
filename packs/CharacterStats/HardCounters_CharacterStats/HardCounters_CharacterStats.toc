@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Hard Counters: Character Stats
-## Notes: Your character sheet as readings: attributes, melee, ranged, spell, defence, on any board.
+## Notes: Your character sheet: attributes, combat, proficiencies, professions and reputations, each stat a reading for any board.
 ## Author: Ioannis (John) Bourlakos
 ## Version: 0.6.0-alpha1
 ## X-License: MIT
