@@ -47,12 +47,77 @@ M.KINDS = {
   line = "coarse",
   boss = "coarse", bossend = "coarse",
   fight = "fine", fightend = "fine",
+  tick = "fine",           -- (0.6) a snapshot: nothing happened, but play went on (M.PARAMS.tickEvery)
   group = "coarse",
   quest = "coarse", questdone = "coarse", questdrop = "coarse",
   board = "coarse",
   day = "days", week = "days",
   build = "notice", pack = "notice", tracker = "notice", counters = "notice",
 }
+
+---------------------------------------------------------------------------
+-- (0.6, DESIGN §24) Parameters: every number the timeline runs on that a player or a build may want to move, in one
+-- table. M.Param(key) reads the player's choice (the profile's settings, same key) inside its limits, else the
+-- default. The retention ages (keepFine, keepCoarse, keepDays) stay with M.Keep() below: they nest.
+--   tickEvery          active seconds between two lines after which a snapshot line (`tick`) is drawn, so a long
+--                      quiet stretch still has data points inside it (a recap's pace strip reads them). 0: never.
+--   bookmarkMinActive  active seconds under which a dungeon visit, a session or a board's Reset is not worth a
+--                      bookmark kept by itself.
+--   sessionJoin        seconds offline under which two sessions count as one sitting in the derived spans (a
+--                      disconnect, a relog to fix the UI). 0: every login is its own.
+--   derivedRows        derived spans one kind lists at most (the Timeline tab; newest first).
+--   seriesBuckets      points of a recap's pace strip.
+--   comparePeers       earlier spans of the same kind and place a recap compares with, at most.
+---------------------------------------------------------------------------
+M.PARAMS = {
+  tickEvery = { default = 600, min = 0, max = 3600 },
+  bookmarkMinActive = { default = 300, min = 0, max = 3600 },
+  sessionJoin = { default = 300, min = 0, max = 3600 },
+  derivedRows = { default = 60, min = 10, max = 500 },
+  seriesBuckets = { default = 24, min = 6, max = 60 },
+  comparePeers = { default = 5, min = 1, max = 20 },
+}
+
+--- A timeline parameter's value now: the setting when it is a number, held inside the parameter's limits.
+function M.Param(key)
+  local p = M.PARAMS[key]
+  if not p then return nil end
+  local s = ns.settings
+  local v = type(s) == "table" and s[key] or nil
+  if type(v) ~= "number" then return p.default end
+  if v < p.min then v = p.min elseif v > p.max then v = p.max end
+  return v
+end
+
+--- Set a timeline parameter (nil: back to its default). Returns the value now.
+function M.SetParam(key, v)
+  local p = M.PARAMS[key]
+  if not (p and ns.settings) then return nil end
+  if v ~= nil and type(v) ~= "number" then return M.Param(key) end
+  if v == p.default then v = nil end
+  ns.settings[key] = v
+  -- (a board's Reset reads the same threshold as a number: UI/BoardModel.lua)
+  if key == "bookmarkMinActive" then ns.RECORD_MIN_ACTIVE = M.Param(key) end
+  return M.Param(key)
+end
+
+--- (0.6) Which spans are kept as bookmarks by themselves, by derived kind (Spans.lua): the setting autoKeep, else
+--- these. The dungeon run's is the older setting autoBookmarks.
+M.AUTO_KEEP = { run = true, session = false, boss = false }
+function M.AutoKeep(kind)
+  local s = ns.settings
+  if kind == "run" then return not (s and s.autoBookmarks == false) end
+  local a = s and s.autoKeep
+  if type(a) == "table" and a[kind] ~= nil then return a[kind] and true or false end
+  return M.AUTO_KEEP[kind] == true
+end
+function M.SetAutoKeep(kind, on)
+  local s = ns.settings
+  if not s then return end
+  if kind == "run" then s.autoBookmarks = on and true or false; return end
+  if type(s.autoKeep) ~= "table" then s.autoKeep = {} end
+  s.autoKeep[kind] = on and true or false
+end
 -- How long each tier is kept: the pre-plan's defaults; (P3) Options, History sets them (keepFine, keepCoarse,
 -- keepDays; notices go with the day lines). M.Keep() reads them; M.KEEP is the fallback.
 M.KEEP = { fine = 86400, coarse = 10 * 86400, days = 30 * 86400, notice = 30 * 86400 }
@@ -79,9 +144,38 @@ M.GROUPS = {
   { key = "combat", on = false, kinds = { "fight", "fightend" } },
   { key = "quests", on = false, kinds = { "quest", "questdone", "questdrop" } },
   { key = "notices", on = false, kinds = { "build", "pack", "tracker", "counters" } },
+  { key = "snapshots", on = false, kinds = { "tick" } },   -- (0.6) data points, not moments: never a useful From
+  { key = "packs", on = false, kinds = {} },               -- (0.6) kinds a pack registered (M.RegisterKind)
 }
 M.GROUP_OF = {}
 for _, g in ipairs(M.GROUPS) do for _, k in ipairs(g.kinds) do M.GROUP_OF[k] = g.key end end
+
+--- (0.6) Kinds registered after the built-in ones, by a pack or a probe: { [kind] = { tier, group, title, words } }.
+M.KIND_DEFS = {}
+
+--- (0.6) A new kind of line (HC:RegisterLineKind): kind is namespaced ("mypack:wave"), def = { tier = "coarse"
+--- (default) | "fine" | "days", group = one of M.GROUPS' keys (default "packs"), title = "Wave", words =
+--- function(info) -> string (what one line says, optional) }. Returns true, or false and why.
+function M.RegisterKind(kind, def)
+  def = def or {}
+  if type(kind) ~= "string" or not kind:match("^[%w_]+:[%w_.%-]+$") then
+    return false, "a line kind must be namespaced, e.g. \"mypack:wave\""
+  end
+  if M.KINDS[kind] and not M.KIND_DEFS[kind] then return false, "a built-in kind" end
+  local tier = def.tier or "coarse"
+  if tier ~= "coarse" and tier ~= "fine" and tier ~= "days" then return false, "tier must be coarse, fine or days" end
+  local group = def.group or "packs"
+  local G
+  for _, g in ipairs(M.GROUPS) do if g.key == group then G = g end end
+  if not G then return false, "no such group: " .. tostring(group) end
+  if def.words ~= nil and type(def.words) ~= "function" then return false, "words must be a function" end
+  if not M.KIND_DEFS[kind] then G.kinds[#G.kinds + 1] = kind end
+  M.KINDS[kind] = tier
+  M.GROUP_OF[kind] = group
+  M.KIND_DEFS[kind] = { tier = tier, group = group, title = type(def.title) == "string" and def.title or kind,
+    words = def.words }
+  return true
+end
 
 --- (P3) Is a group of lines offered in From and To? (settings.lineGroups, else its default.)
 function M.GroupOn(key)
@@ -1080,11 +1174,26 @@ end
 --- (P4) A dungeon visit just ended at its leave line: kept as a bookmark when it had real play (Options:
 --- autoBookmarks), named after the instance. from: the id of its enter line.
 local function keepVisit(from, leave, z)
-  if not (from and leave) or (ns.settings and ns.settings.autoBookmarks == false) then return end
+  if not (from and leave) or not M.AutoKeep("run") then return end
   local s = M.Span(from, leave.i)
-  if not s or (s.activeSeconds or 0) < (ns.RECORD_MIN_ACTIVE or 300) then return end
+  if not s or (s.activeSeconds or 0) < M.Param("bookmarkMinActive") then return end
   if ns.BookmarkSpan then ns.BookmarkSpan(s, HC:ZoneName(z), "instance") end
 end
+
+--- (0.6) A span of a derived kind just closed (Spans.lua names it): kept as a bookmark when that kind's auto keep is
+--- on and it had real play. from, to: line ids. src: the bookmark's From ("session", "boss").
+local function keepDerived(kind, from, to, label)
+  if not (from and to and M.AutoKeep(kind) and ns.BookmarkSpan) then return end
+  local s = M.Span(from, to)
+  if not s or (s.activeSeconds or 0) < M.Param("bookmarkMinActive") then return end
+  -- (the same two lines kept before: a /reload inside a login's handling must not keep a session twice)
+  for _, rec in ipairs(ns.BookmarkRows and ns.BookmarkRows() or {}) do
+    local sp = rec.span
+    if rec.char == ns.guid and type(sp) == "table" and sp.from == from and sp.to == to then return end
+  end
+  ns.BookmarkSpan(s, label, kind)
+end
+M.KeepDerived = keepDerived
 
 local function instanceCheck(z)
   local C = mine()
@@ -1142,6 +1251,12 @@ local function onEnteringWorld(_, isLogin, isReload)
     -- dungeon run carries on while the character is still in that instance (instanceCheck below ends it if not)
     for kind, sw in pairs(spans(C)) do
       if not (kind == "run" and C.inst) then stopSpan(sw, last and last.t or W.now(), last and last.i) end
+    end
+    -- (0.6) the session that just ended (its login line to its logout line) is kept by itself when the player asked
+    -- for that (autoKeep.session): here, not at the logout, where a /reload would take the logout line back
+    if last and last.k == "logout" and M.AutoKeep("session") then
+      local k = latest(list, "login")
+      if k then keepDerived("session", list[k].i, last.i, nil) end
     end
     M.Mark("login")
   elseif last and last.k == "logout" then
@@ -1239,7 +1354,13 @@ listen("ENCOUNTER_END", function(_, id, _, _, _, success)
   elseif success == 1 or success == true then r = "kill"
   elseif success == 0 or success == false then r = "wipe"
   else odd("ENCOUNTER_END success is neither", type(success)) end
-  M.Mark("bossend", { id = eid, r = r })
+  local m = M.Mark("bossend", { id = eid, r = r })
+  -- (0.6) a kill kept by itself (autoKeep.boss): the span from its boss line
+  if m and r == "kill" and M.AutoKeep("boss") then
+    local C = mine()
+    local k = latest(C.list, "boss", function(b) return type(b.x) == "table" and b.x.id == eid end)
+    if k then keepDerived("boss", C.list[k].i, m.i, nil) end
+  end
 end)
 listen("GROUP_ROSTER_UPDATE", function() groupCheck(false) end)
 -- (do these exist on this client? counted only: a group size change is the line)
@@ -1410,10 +1531,136 @@ function M.LastDrawn()
   return nil
 end
 
+--- (0.6) A snapshot line: play went on for M.Param("tickEvery") active seconds with no line drawn. It says nothing
+--- by itself; its segment is a data point, so a long farm reads as a curve and not as one sum (Recap's pace strip).
+local function tickCheck()
+  if not live() then return end
+  local every = M.Param("tickEvery")
+  if not every or every <= 0 then return end
+  if HC.IsActive and not HC:IsActive() then return end
+  local C = mine()
+  local last = C.list[#C.list]
+  if last and (activeNow() - (last.a or 0)) >= every then M.Mark("tick") end
+end
+M.TickCheck = tickCheck
+
+--- (0.6) A line of a registered kind, drawn by a pack (HC:Mark). info: a number, a string (clipped) or a flat table
+--- of those (at most 8 fields): saved with the line.
+function M.MarkOf(kind, info)
+  if not M.KIND_DEFS[kind] then return nil, "unknown kind (HC:RegisterLineKind first)" end
+  local x
+  if type(info) == "table" then
+    x = {}
+    local n = 0
+    for k, v in pairs(info) do
+      if n >= 8 then break end
+      if (type(k) == "string" or type(k) == "number") and (type(v) == "number" or type(v) == "boolean" or type(v) == "string") then
+        x[k] = clip(v)
+        n = n + 1
+      end
+    end
+  elseif info ~= nil then
+    x = clip(info)
+  end
+  local m = M.Mark(kind, x)
+  if not m then return nil, "not ready" end
+  return m.i
+end
+
+--- (0.6) The lines and the open state of a character's timeline, for the modules that read it (Spans.lua, Recap.lua):
+--- the saved table itself, read only. key nil or "current": the logged-in character. Returns C (C.list) or nil.
+function M.Timeline(key)
+  if not (ns.SV and ns.guid) then return nil end
+  if key == nil or key == "current" or key == ns.guid then return mine() end
+  local S = ns.SV.marks
+  local C = S and type(S.chars) == "table" and S.chars[key] or nil
+  if type(C) ~= "table" or type(C.list) ~= "table" then return nil end
+  return numbered(C)
+end
+
+--- (0.6) What happened between line index i and j (j nil: the last line), by kind, and the moments worth a word:
+--- { n = lines, kinds = { [kind] = count }, kills, wipes, deaths, levels, questsDone, fights, bossKills = { ids } }.
+function M.Census(list, i, j)
+  local out = { n = 0, kinds = {}, kills = 0, wipes = 0, deaths = 0, levels = 0, questsDone = 0, fights = 0 }
+  for k = (i or 0) + 1, j or #list do
+    local m = list[k]
+    if m then
+      out.n = out.n + 1
+      out.kinds[m.k] = (out.kinds[m.k] or 0) + 1
+      if m.k == "bossend" and type(m.x) == "table" then
+        if m.x.r == "kill" then out.kills = out.kills + 1 elseif m.x.r == "wipe" then out.wipes = out.wipes + 1 end
+      elseif m.k == "death" then out.deaths = out.deaths + 1
+      elseif m.k == "level" then out.levels = out.levels + 1
+      elseif m.k == "questdone" then out.questsDone = out.questsDone + 1
+      elseif m.k == "fight" then out.fights = out.fights + 1 end
+    end
+  end
+  return out
+end
+
+--- (0.6) One counter's sum over the segments after line index i up to j (j nil: to now), cut into n buckets of equal
+--- wall time: { t0, t1, step, values = { n sums }, active = { n active seconds }, max }. A segment's sum is spread
+--- over the wall time it covers, so a long folded segment reads flat rather than as one spike. measure: "sum"
+--- (default) or "count". openD: the open segment's deltas when the caller already has them (M.OpenDeltas: one read
+--- for several counters). Returns nil when the span has no length.
+function M.OpenDeltas(C)
+  return C.w and C.w.base and openDeltas(C.w) or nil
+end
+
+function M.Series(C, i, j, counterId, n, measure, openD)
+  local list = C.list
+  local first = list[i]
+  if not first then return nil end
+  local openToo = j == nil
+  local t0 = first.t or 0
+  local t1 = openToo and W.now() or ((list[j] and list[j].t) or t0)
+  if t1 <= t0 then return nil end
+  n = n or M.Param("seriesBuckets")
+  measure = measure or "sum"
+  local step = (t1 - t0) / n
+  local values, active = {}, {}
+  for b = 1, n do values[b], active[b] = 0, 0 end
+  local function spread(a, b, v, act)
+    if b <= a then b = a + 0.001 end
+    local from = math.min(n, math.max(1, math.floor((a - t0) / step) + 1))
+    local to = math.min(n, math.floor((b - t0 - 1e-9) / step) + 1)
+    if to < from then to = from end
+    local len = b - a
+    for k = from, to do
+      local lo, hi = t0 + (k - 1) * step, t0 + k * step
+      local part = (math.min(b, hi) - math.max(a, lo)) / len
+      if part > 0 then
+        values[k] = values[k] + v * part
+        active[k] = active[k] + act * part
+      end
+    end
+  end
+  local TID = TIME()
+  local prevT = t0
+  for k = i + 1, j or #list do
+    local m = list[k]
+    local d = m.d
+    local x = d and d[counterId]
+    local T = d and d[TID]
+    spread(prevT, m.t or prevT, x and x[measure] or 0, T and T.sum or 0)
+    prevT = m.t or prevT
+  end
+  local od = openToo and (openD or M.OpenDeltas(C)) or nil
+  if od then
+    local x, T = od[counterId], od[TID]
+    spread(prevT, t1, x and x[measure] or 0, T and T.sum or 0)
+  end
+  local top = 0
+  for b = 1, n do if values[b] > top then top = values[b] end end
+  return { t0 = t0, t1 = t1, step = step, values = values, active = active, max = top }
+end
+
 ns.OnReady(function()
   for _, e in ipairs(early) do odd(e[1], e[2]) end
   hookAbandon()
   early = {}
+  ns.RECORD_MIN_ACTIVE = M.Param("bookmarkMinActive")
+  ns.Every(60, guard("tick", tickCheck))
   ns.Every(60, guard("day", timeCheck))
   ns.Every(3600, guard("prune", function() if ns.guid then M.Prune(mine(), W.now()) end end))
 end)
@@ -1429,7 +1676,19 @@ function M.Summary()
   local oddN = {}
   for k, o in pairs(S.odd or {}) do if type(o) == "table" then oddN[k] = o.n end end
   local K = S.checks or {}
+  -- (0.6) the parameters the player moved off their defaults, and how many spans each derived kind reads now
+  local params
+  for key, p in pairs(M.PARAMS) do
+    local v = M.Param(key)
+    if v ~= p.default then params = params or {}; params[key] = v end
+  end
+  local derived
+  if ns.Spans and ns.guid then
+    local okD, d = pcall(ns.Spans.Counts)
+    derived = okD and d or nil
+  end
   return {
+    params = params, derived = derived,
     lines = lines, kinds = S.stats and ns.U.copy(S.stats.kinds or {}), close = S.stats and ns.U.copy(S.stats.close or {}),
     checks = {
       session = K.session and { ok = K.session.ok, bad = K.session.bad, time = K.session.time } or nil,

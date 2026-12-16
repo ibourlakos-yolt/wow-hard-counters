@@ -99,8 +99,19 @@ describe("Character Stats, phase 1 (live readings)", function()
     local dormant = 0
     for _, s in ipairs(env.pack.STATS) do if s[3] == "hcstats:target" then dormant = dormant + 1 end end
     assert.is_true(dormant >= 5)
-    assert.are.equal(#env.pack.STATS - dormant, #HC:Readings({ tracker = nil, scope = "now" }) - #HC:Readings({ scope = "now", tracker = "hc:xpph" })
-      - #HC:Readings({ scope = "now", tracker = "hc:goldph" }))
+    -- (Hard Counters 0.5) the experimental ones (mana regen, the five-second rule)
+    -- are offered nowhere until the player turns them on; still read
+    local experimental = 0
+    for _, s in ipairs(env.pack.STATS) do if s[8] and s[8].experimental then experimental = experimental + 1 end end
+    assert.are.equal(5, experimental)
+    assert.are.equal(5, #HC:ExperimentalReadings())
+    local function offered()
+      return #HC:Readings({ tracker = nil, scope = "now" }) - #HC:Readings({ scope = "now", tracker = "hc:xpph" })
+        - #HC:Readings({ scope = "now", tracker = "hc:goldph" })
+    end
+    assert.are.equal(#env.pack.STATS - dormant - experimental, offered())
+    for _, x in ipairs(HC:ExperimentalReadings()) do HC:SetExperimentalOn(x.id, true) end
+    assert.are.equal(#env.pack.STATS - dormant, offered())
     HC:SetTrackerOn("hcstats:melee", false)
     local _, text = read(env, "ap")
     assert.are.equal("off", text)

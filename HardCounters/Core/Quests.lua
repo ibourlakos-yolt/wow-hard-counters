@@ -244,8 +244,9 @@ function Q.AcceptedNames()
 end
 
 -- The sources count from 0 again after a reload or a login: keep what fired this session with the quest.
+-- (HC-103) Not while the quests are dormant: a quest accepted before stays as it was saved, untouched.
 ns.On("PLAYER_LOGOUT", function()
-  if not ns.ready then return end
+  if not ns.ready or ns.IsDormant("quests") then return end
   local now, s = counts(), peek()
   for id, a in pairs(s.accepted) do
     if type(a) == "table" then

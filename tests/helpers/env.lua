@@ -234,6 +234,12 @@ function E:load()
       if path:match("Core/Registry%.lua$") then
         for _, id in ipairs(self.awake or E.awake or {}) do ns.DORMANT[id] = nil end
       end
+      -- (0.6) snapshot lines (Marks' tickEvery) are off in specs written before them: a spec about them sets
+      -- env.ticks (or Env.ticks) to the seconds between two, or true for the build's default
+      if path:match("Core/Marks%.lua$") then
+        local t = self.ticks or E.ticks
+        if t ~= true then ns.Marks.PARAMS.tickEvery.default = type(t) == "number" and t or 0 end
+      end
     end
   end
   ns.InitSettings = function()

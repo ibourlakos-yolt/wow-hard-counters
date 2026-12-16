@@ -19,6 +19,10 @@ ns.packs, ns.packOrder = {}, {}
 ns.DORMANT = {
   quests = true,                 -- the playtest quests: the quest log, /hc quests, the call on the report
   ["hcstats:target"] = true,     -- Character Stats' Against a target (CS-15)
+  -- (0.6) packs planned to be built asleep (the user, 2026-12-13): named before they exist, so the day their folders
+  -- load they collect and show nothing. Their probes are in Diagnostics already (AB-1, CD-1).
+  Abilities = true,
+  Countdowns = true,
 }
 --- Is this pack, tracker or feature (an id in ns.DORMANT) dormant?
 function ns.IsDormant(id) return id ~= nil and ns.DORMANT[id] == true end
@@ -34,6 +38,80 @@ function ns.IsDormantReading(id)
 end
 --- Public: a pack may ask whether one of its parts is dormant in this build.
 function HC:IsDormant(id) return ns.IsDormant(id) end
+
+-- Experimental readings (the user, 2026-12-16: "If there are questionable counters, readings, tiles, visualizations
+-- deactivate them by default; the player should be able to enable them in the explorer panel, after they are
+-- warned"). A reading registered with `experimental = "<why its number is not trusted yet>"` is off until the player
+-- turns it on (the Explorer, Readings, Experimental): off, it is like a dormant one (readable by id, its counters
+-- count, it leaves every catalog, a tile of it stays saved but is not drawn). The choice is the account's:
+-- globalSettings.experimental[id] = true | false. Readings.lua grandfathers the ones already on a board.
+local function expState()
+  local G = ns.globalSettings
+  local s = type(G) == "table" and G.experimental
+  return type(s) == "table" and s or nil
+end
+
+--- The reading whose `experimental` decides for this id: an alias reads as its target, a hidden twin (unitOf,
+--- foldInto) as its parent. nil when none of them is experimental.
+function ns.ExperimentalBase(id)
+  local rs = ns.readings
+  local r = rs and rs[id]
+  for _ = 1, 6 do
+    if not r then return nil end
+    if r.aliasOf and rs[r.aliasOf] then r = rs[r.aliasOf]
+    elseif r.experimental then return r
+    else
+      local up = r.unitOf or r.foldInto
+      r = up and rs[up] or nil
+    end
+  end
+  return nil
+end
+
+--- Why this reading is experimental (its pack's sentence), or nil when it is not.
+function ns.IsExperimental(id)
+  local b = ns.ExperimentalBase(id)
+  return b and b.experimental or nil
+end
+
+--- Did the player turn this experimental reading on? (false for a reading that is not experimental)
+function ns.ExperimentalOn(id)
+  local b = ns.ExperimentalBase(id)
+  if not b then return false end
+  local s = expState()
+  return s ~= nil and s[b.id] == true
+end
+
+--- Is the reading kept out of sight: dormant, or experimental and not turned on? Readable by id all the same.
+function ns.IsOffReading(id)
+  if ns.IsDormantReading(id) then return true end
+  return ns.ExperimentalBase(id) ~= nil and not ns.ExperimentalOn(id)
+end
+
+--- Turn an experimental reading on or off for the account: the catalogs are rebuilt, boards and the Explorer
+--- redrawn. Returns true, or false when the id is no experimental reading.
+function ns.SetExperimentalOn(id, on)
+  local b = ns.ExperimentalBase(id)
+  local G = ns.globalSettings
+  if not b or type(G) ~= "table" then return false end
+  if type(G.experimental) ~= "table" then G.experimental = {} end
+  G.experimental[b.id] = on and true or false
+  if type(G.experimentalKept) == "table" then G.experimentalKept[b.id] = nil end   -- the player's own choice now
+  if ns.RebuildReadingOrder then ns.RebuildReadingOrder() end
+  if ns.OnReadingsChanged then ns.OnReadingsChanged() end
+  if ns.RefreshBoards then ns.RefreshBoards() end
+  if ns.RefreshExplorer then ns.RefreshExplorer() end
+  ns.dirty = true
+  ns.Fire("HC_EXPERIMENTAL_CHANGED", b.id, on and true or false)
+  return true
+end
+
+function HC:IsExperimental(id) return ns.IsExperimental(id) end
+
+function HC:SetExperimentalOn(id, on)
+  if type(id) ~= "string" then error("HardCounters: SetExperimentalOn(id, on): id must be a reading id", 2) end
+  return ns.SetExperimentalOn(id, on)
+end
 
 --- Members a counter total keeps per dimension before the rest go to "other". A dimension whose cap is at most this
 --- is "small" (zones, sources, factions): every member is kept. Bigger ones (items): only watched members.

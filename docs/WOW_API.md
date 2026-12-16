@@ -83,6 +83,44 @@ HC-69): ✅ in game the same day, all of them work; `GetFrameLevel` doesn't refl
 texture on `PanelTabButtonTemplate` (`selectedTextX` / `deselectedTextX`, read by `PanelTemplates_SelectTab` /
 `DeselectTab`), `SetClampRectInsets` / `GetClampRectInsets`, `IsToplevel`, `GetFrameLevel`, `GetChildren`, `GameTooltip`.
 
+Planned packs (2026-12-16, probes only, nothing built on them; all ❓ until a `/hc report` from Forever answers),
+read through `_G` like the rest:
+- AD-1 (Adventurer): `C_QuestLog.GetNumQuestLogEntries`, `.GetInfo`, `.GetQuestObjectives`, `.IsQuestFlaggedCompleted`,
+  `.GetAllCompletedQuestIDs` (count only), `.GetQuestsOnMap` (count only), `.IsFailed`, `.IsComplete`; the legacy
+  `GetNumQuestLogEntries`, `GetQuestLogTitle`, `GetNumQuestLeaderBoards`, `GetQuestLogLeaderBoard`;
+  `C_SuperTrack.GetSuperTrackedQuestID`, `C_GossipInfo`; `GetStatistic`, `GetStatisticsCategoryList`,
+  `GetComparisonStatistic`; the globals `Questie`, `QuestieLoader`, `LibQuestieDB` (type only). Events
+  `QUEST_LOG_UPDATE`, `QUEST_LOG_CRITERIA_UPDATE`, `QUEST_WATCH_LIST_CHANGED`, `QUEST_DETAIL`, `UI_INFO_MESSAGE` (its
+  message type counted), `SUPER_TRACKING_CHANGED`.
+- SO-1 (Soldier): `GetPVPSessionStats`, `GetPVPYesterdayStats`, `GetPVPLifetimeStats`, `UnitHonor`, `UnitHonorMax`,
+  `UnitPVPRank`, `UnitIsPVP`, `C_PvP.GetScoreInfo`, `C_DeathRecap.GetRecapEvents`, `CanInspect`, `NotifyInspect` (not
+  called); a player target's `UnitGUID`, `UnitClass`, `UnitName`, `UnitLevel`, `UnitRace` (plain, secret or nil only),
+  `UnitIsEnemy`, `C_Secrets.ShouldUnitIdentityBeSecret`. Events `PLAYER_PVP_KILLS_CHANGED`, `HONOR_XP_UPDATE`,
+  `CHAT_MSG_COMBAT_HONOR_GAIN`, `PVP_MATCH_COMPLETE`, `PVP_MATCH_ACTIVE`, `UPDATE_BATTLEFIELD_STATUS`,
+  `UPDATE_BATTLEFIELD_SCORE`, `INSPECT_READY`, `PLAYER_PVP_RANK_CHANGED`, `PARTY_KILL`, `UNIT_DIED` (the last two may
+  be combat-log subevents only). Strings `DUEL_WINNER_KNOCKOUT`, `DUEL_WINNER_RETREAT`, `COMBATLOG_HONORGAIN`,
+  `COMBATLOG_HONORAWARD`.
+- AB-1 (Abilities): `C_SpellBook.GetSpellBookItemInfo`, `.GetNumSpellBookSkillLines`, `.GetSpellBookSkillLineInfo`,
+  `.HasPetSpells`, `Enum.SpellBookSpellBank`, the legacy `GetSpellBookItemInfo`, `GetNumSpellTabs`, `GetSpellTabInfo`;
+  `C_Spell.GetSpellInfo` / `GetSpellInfo`, `C_Spell.GetSpellPowerCost` / `GetSpellPowerCost`, `GetSpellSubtext`,
+  `IsSpellBookItemLowRank`, `HasPetSpells`, `C_Spell.GetSpellCooldown` / `GetSpellCooldown`, `GetSpellCharges`,
+  `UnitPower`; `C_DamageMeter` (function names, `IsDamageMeterAvailable`, `GetAvailableCombatSessions`: counts and
+  field types). Unit events (player) `UNIT_SPELLCAST_START/STOP/FAILED/FAILED_QUIET/INTERRUPTED/DELAYED`,
+  `UNIT_SPELLCAST_CHANNEL_START/STOP/UPDATE`, `UNIT_POWER_UPDATE`, `UNIT_PET`, and `UNIT_SPELLCAST_SUCCEEDED` for
+  `"pet"` (`RegisterUnitEvent`); events `SPELL_UPDATE_COOLDOWN`, `SPELLS_CHANGED`.
+- CD-1 (Countdowns): `GetItemCooldown`, `C_Container.GetItemCooldown`, `C_UnitAuras.GetAuraDuration`,
+  `C_Spell.GetSpellCooldownDuration`, the frame methods `StatusBar:SetTimerDuration` and
+  `Cooldown:SetCooldownFromDurationObject` (looked up on hidden frames, never called), `GetNumSavedInstances`,
+  `GetSavedInstanceInfo`, `C_DateAndTime.GetSecondsUntilDailyReset`, `GetQuestResetTime`, `RequestRaidInfo` (not
+  called), `C_Calendar`, `IsResting`, `GetInboxNumItems`, `MailFrame:IsShown`, `C_AuctionHouse.GetNumOwnedAuctions`,
+  `GetNumAuctionItems`, `GetInventoryItemCount("player", 0)`, `GetInventorySlotInfo("AmmoSlot")`. Events
+  `BAG_UPDATE_COOLDOWN`, `UPDATE_INSTANCE_INFO`, `MAIL_INBOX_UPDATE`, `PLAYER_UPDATE_RESTING`, `UPDATE_EXHAUSTION`,
+  `UPDATE_PENDING_MAIL`.
+- Farmer: `GetNumLootItems` with `GetLootSourceInfo(1)` (FM-5, types only), the globals `Auctionator`, `TSM_API`,
+  `AUCTIONATOR_SAVEDVARS` (FM-7, type only); `UI_ERROR_MESSAGE`'s message type counted (at most 60 values); event
+  `CHAT_MSG_SKILL`; strings `ERR_SKILL_UP_SI`, `INSTANCE_RESET_SUCCESS`, `INSTANCE_RESET_FAILED`,
+  `INSTANCE_RESET_FAILED_OFFLINE`, `INSTANCE_RESET_FAILED_ZONING`.
+
 Since HC-42 the launcher (`UI/Broker.lua`) also reads `CreateFrame`, `UIParent` and `GetCursorPosition`: its
 right-click menu opens at the cursor.
 

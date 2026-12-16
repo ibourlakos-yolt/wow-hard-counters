@@ -159,6 +159,10 @@ function ns.ReportSummary(body)
   out[#out + 1] = string.format(L["Error and warning counts, and the last %d warnings"], #(body.warn or {}))
   out[#out + 1] = string.format(L["%d packs, %d counters, %d bookmarks (no amounts)"], count(body.packs),
     body.counters or 0, body.bookmarks and body.bookmarks.kept or 0)
+  if type(body.marks) == "table" then
+    out[#out + 1] = string.format(L["Your timeline: %d lines by kind, how long drawing one takes, and what it could not explain (counts, no amounts)"],
+      body.marks.lines or 0)
+  end
   if body.granary then out[#out + 1] = L["Storage health (sizes and counts, no values)"] end
   if type(body.field) == "table" and #body.field > 0 then
     out[#out + 1] = string.format(L["%d field notes: moments of play (login, instances, levels, errors) with counts, no values"], #body.field)
@@ -168,7 +172,7 @@ function ns.ReportSummary(body)
     local parts = { string.format(L["%d API checks"], count(d.funcs)) }
     if d.events then parts[#parts + 1] = string.format(L["%d game events"], count(d.events)) end
     if d.strings then parts[#parts + 1] = L["client strings"] end
-    if d.samplers then parts[#parts + 1] = L["travel and movement counts (zone, map and spell IDs; no positions)"] end
+    if d.samplers then parts[#parts + 1] = L["play counts (travel, casts, combat outcomes: zone, map and spell IDs; no positions, no names)"] end
     out[#out + 1] = L["Diagnostics: "] .. table.concat(parts, ", ")
   elseif body.diag then
     out[#out + 1] = tostring(body.diag)

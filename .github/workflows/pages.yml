@@ -8,8 +8,9 @@ on:
   push:
     branches: [main]
     # (the quests' two copies: the issue form's list and the game's Core/QuestData.lua are tested against site/data)
+    # (HC-103: the stashed quest form and README.md are tested against quests.json's "dormant" too)
     paths: ['site/**', 'tests/site/**', '.github/workflows/pages.yml', '.github/ISSUE_TEMPLATE/diagnostics.yml',
-      'HardCounters/Core/QuestData.lua']
+      'HardCounters/Core/QuestData.lua', '.github/dormant/**', 'README.md']
   workflow_dispatch:
 
 permissions:
@@ -42,8 +43,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/configure-pages@v5
+      # (HC-103) the playtest quests sleep while site/data/quests.json says "dormant": true: their page, its script
+      # and the Hall stay out of the published copy. js/quests.js and data/quests.json stay (report.js imports them).
+      - name: Stage the site
+        run: |
+          rm -rf _site
+          cp -r site _site
+          if grep -q '"dormant": true' site/data/quests.json; then
+            rm -f _site/quests.html _site/js/questspage.js _site/data/hall.json
+            echo "Playtest quests dormant: quests.html, js/questspage.js and data/hall.json left out"
+          fi
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: _site
       - id: deploy
         uses: actions/deploy-pages@v4

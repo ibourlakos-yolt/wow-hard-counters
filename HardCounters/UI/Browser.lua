@@ -692,6 +692,35 @@ local function detailItem(self, d, i)
   return r
 end
 
+--- (0.6) A strip of small bars in a detail item (item.bars = { values = { ... }, max = top value }): how a number
+--- went over time, drawn right-aligned in the row (a recap's pace strip). Textures only: the game's fonts have no
+--- block characters. Returns the strip's width, 0 when there is nothing to draw.
+local BAR_W, BAR_GAP = 5, 1
+local function drawBars(r, bars)
+  local values = type(bars) == "table" and bars.values or nil
+  local n = values and #values or 0
+  r.bars = r.bars or {}
+  local top = n > 0 and num(bars.max, 0) or 0
+  if top <= 0 then n = 0 end
+  for i = 1, n do
+    local t = r.bars[i]
+    if not t then
+      t = r:CreateTexture(nil, "ARTWORK")
+      r.bars[i] = t
+    end
+    local v = num(values[i], 0)
+    local h = v > 0 and max(2, floor(v / top * (ITEM_H - 4) + 0.5)) or 1
+    t:ClearAllPoints()
+    t:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -2 - (n - i) * (BAR_W + BAR_GAP), 2)
+    t:SetSize(BAR_W, h)
+    if v > 0 then t:SetColorTexture(1, 0.82, 0, 0.85) else t:SetColorTexture(0.5, 0.5, 0.5, 0.5) end
+    t:Show()
+  end
+  for i = n + 1, #r.bars do r.bars[i]:Hide() end
+  r.barsShown = n
+  return n > 0 and (n * (BAR_W + BAR_GAP) + 6) or 0
+end
+
 function B:DrawDetail()
   local d, row = self.detail, self:SelectedRow()
   local info = row and self.spec.detail and self.spec.detail(row) or nil
@@ -748,8 +777,9 @@ function B:DrawDetail()
         r.btn:Hide()
         r.pill:Hide()
       end
+      local barsW = (item.bars or r.barsShown) and drawBars(r, item.bars) or 0
       r.value:ClearAllPoints()
-      if right then r.value:SetPoint("RIGHT", right, "LEFT", -10, 0) else r.value:SetPoint("RIGHT", r, "RIGHT", -2, 0) end
+      if right then r.value:SetPoint("RIGHT", right, "LEFT", -10, 0) else r.value:SetPoint("RIGHT", r, "RIGHT", -2 - barsW, 0) end
       r.value:SetText(item.value or "")
       color(r.value, item.grey and GREY or WHITE)
       r.text:ClearAllPoints()

@@ -1,0 +1,73 @@
+# The playtest quests' parts of the Diagnostics issue form (.github/ISSUE_TEMPLATE/diagnostics.yml), kept here while
+# the quests are dormant (HC-103, docs/DESIGN.md §23). GitHub reads issue forms from .github/ISSUE_TEMPLATE/ only:
+# this folder is ignored, so this file is not a form and needs only to stay valid YAML.
+# tests/site/quests.test.mjs keeps it in step while dormant: the quest list below must be site/data/quests.json's
+# open quests, by category then id (formOrder in site/js/quests.js).
+#
+# To put it back (waking the quests: flip "dormant" to false in site/data/quests.json, then):
+#   1. description: replace the form's line with the one under `description:` below.
+#   2. the markdown block: replace its first two lines ("Thanks for testing! ..." and "about, then copy ...") with
+#      the three lines under `intro:` below.
+#   3. the `quest` dropdown: insert it, with its two comment lines, right after the markdown block (before `check`).
+#   4. the `notes` textarea: replace its description with the one under `notes:` below.
+#   5. the `hall` checkboxes: add them at the end of `body:`.
+#   Then delete this file; tests/site/quests.test.mjs then checks the live form.
+
+description: "The report we asked you for, or a playtest quest you finished, with Hard Counters: Diagnostics loaded."
+
+intro: |
+        Thanks for testing! Load **Hard Counters: Diagnostics** (tick it in the Packs tab), play the bit we asked
+        about or a [playtest quest](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html), then copy the
+        text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
+
+body:
+  # The quest list must be site/data/quests.json's open quests, by category then id (formOrder in
+  # site/js/quests.js): tests/site/quests.test.mjs checks it.
+  - type: dropdown
+    id: quest
+    attributes:
+      label: Which playtest quests?
+      description: Every quest this report covers. Skip it if the report names its quests itself (Check your report says so), or if we asked you for a check by name.
+      multiple: true
+      options:
+        - "Q-1 Settling in"
+        - "Q-2 Window shopping"
+        - "Q-3 Every tab once"
+        - "Q-4 New here"
+        - "Q-5 Board builder"
+        - "Q-6 Tile tinkerer"
+        - "Q-7 Clock watcher"
+        - "Q-8 Planner"
+        - "Q-9 Saddle up"
+        - "Q-10 Need for speed"
+        - "Q-11 Home, sweet hearth"
+        - "Q-12 Frequent flyer"
+        - "Q-13 Leap of faith"
+        - "Q-14 Shapeshifter"
+        - "Q-15 Hopscotch"
+        - "Q-16 Loot goblin"
+        - "Q-17 Gone fishing"
+        - "Q-18 Coffee break"
+        - "Q-19 Back from the dead"
+        - "Q-20 Into the deep"
+        - "Q-21 Boards under fire"
+        - "Q-22 Know thyself"
+        - "Q-23 School's in"
+        - "Q-24 Blessed"
+        - "Q-25 Family business"
+        - "Q-26 History buff"
+        - "Q-27 Bookmark keeper"
+        - "Q-28 En garde"
+        - "Q-29 Know your enemy"
+
+notes:
+      description: Where the quest says "Tell us", answer here. Anything else you noticed is welcome too, and a screenshot helps (drag it into this box).
+
+hall:
+  - type: checkboxes
+    id: hall
+    attributes:
+      label: Hall of supporters
+      description: If this report earns points, we can list your GitHub name in the Halls (supporters, and legends once the quest retires). Nothing else about you goes there.
+      options:
+        - label: List me in the Hall of supporters

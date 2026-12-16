@@ -61,6 +61,9 @@ if (Test-Path -LiteralPath $libSrc) {
     Write-Warning "..\LibGranaryDB not found: not checking that the embedded LibGranaryDB is an exact copy."
 }
 
+# (HC-44) Release and release-candidate builds: Diagnostics off by default (see the zip loop below).
+$quietDiagnostics = $version -match '^\d+\.\d+\.\d+(-rc\d+)?$'
+
 $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
 $zipPath = Join-Path $dist "HardCounters-$version.zip"
@@ -73,7 +76,20 @@ try {
         $src = Join-Path $repo $folders[$name]
         Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {
             $rel = $_.FullName.Substring($src.Length).TrimStart('\') -replace '\\', '/'
-            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, "$name/$rel", 'Optimal') | Out-Null
+            if ($quietDiagnostics -and "$name/$rel" -eq 'HardCounters_Diagnostics/HardCounters_Diagnostics.toc') {
+                # (HC-44) a Release or a release candidate ships Diagnostics switched off: the player ticks it in the
+                # AddOn list when asked for a fuller report. Alphas and betas keep it on. The repo's TOC is not changed.
+                $utf8 = New-Object System.Text.UTF8Encoding($false)
+                $text = [IO.File]::ReadAllText($_.FullName, $utf8)
+                if ($text -notmatch '(?m)^## DefaultState:') {
+                    $text = [regex]::Replace($text, '(?m)^(## Version:[^\r\n]*)(\r?\n)', '$1$2## DefaultState: disabled$2', 1)
+                }
+                $entry = $zip.CreateEntry("$name/$rel", 'Optimal')
+                $w = New-Object IO.StreamWriter($entry.Open(), $utf8)
+                try { $w.Write($text) } finally { $w.Dispose() }
+            } else {
+                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $_.FullName, "$name/$rel", 'Optimal') | Out-Null
+            }
         }
         # The repo's LICENSE goes into every folder: players and hosts see folders, not the repo.
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $repo 'LICENSE'), "$name/LICENSE.txt", 'Optimal') | Out-Null

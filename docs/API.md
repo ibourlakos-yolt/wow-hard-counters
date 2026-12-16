@@ -149,6 +149,58 @@ the next one, so it holds the loot taken after the fight. Before the first fight
 
 The callback `HC_MARK` (kind, line id) fires for each line drawn.
 
+## 5.3 Derived spans, your own lines, the clocks (0.6, DESIGN §24; `HC:Supports("derivedSpans")`)
+
+Runs are not stored: they are read off the lines. A **span kind** names the two kinds of line a span sits between.
+Built in: `session` (login to logout; a relog within the player's "A relog within" joins the two), `run` (a
+dungeon's door to its way out), `boss` (to its end, `info.r` `"kill"` or `"wipe"`), `fight`, `level` (one level up to
+the next), `day`, `lap` (one hand-drawn line to the next), `quest` (taken to handed in), `group`. Nothing is open and
+nothing is saved for them: a derived span lasts as long as its two lines, and `HC:KeepSpan` makes one a bookmark.
+
+| Call | Notes |
+|---|---|
+| `HC:SpanKinds()` → list | `{ id, title, plural, tip, auto, pack }`: `auto` when the player has that kind kept as bookmarks by itself (dungeon runs by default; sessions and boss kills in Options). |
+| `HC:Spans(kind[, opts])` → list | Newest first, copies. `opts = { character, limit, since, open = false }` (`open = false` leaves out the one still going). Each `{ kind, from, to, start, stop, open, active, gold, zone, level, info }`: `from` and `to` are line ids (`to` nil while it runs), `active` its active seconds and `gold` the change in gold owned, both read from the lines' own stamps (no summing); `info` is what its lines say (`z` a dungeon's zone key, `id` and `r` a boss, `l` a level, `n` a lap's name, `q` a quest id). `HC:Span(from, to)` gives its numbers. |
+| `HC:RegisterLineKind(kind, def)` → ok, why | A pack's own kind of line: `kind` namespaced (`"mypack:wave"`), `def = { tier = "coarse" \| "fine" \| "days", group, title, words = function(info) → string }`. `group` is one of the pickers' groups (default `"packs"`, off in From and To until the player ticks it). |
+| `HC:DrawMark(kind[, info])` → line id \| nil, why | Draws a line of a registered kind now. `info`: a number, a string, or a flat table of up to 8 numbers, strings and booleans (saved with the line: counts and ids, never names or chat text). |
+| `HC:RegisterSpanKind(id, def)` → ok, why | A pack's own kind of span: `def = { title, plural, open = line kind, close = line kind, tip }`, or `chain = true` in place of `close` (one `open` line to the next). It shows on the Timeline tab under the built-in kinds. |
+| `HC:Clock()` → table | The character's one running clock: `{ active, lines, since, lastLine = { id, t, kind }, session = { start, active }, run = { start, active, open, zone } }`. `active` is the active seconds every line is stamped with. A board's own timer is not here: it is the board's (§5, scope `timer`). |
+
+The timeline's parameters are the player's (Options ▸ History ▸ Timeline): a snapshot line (`tick`) after 10 active
+minutes with no other line, 5 active minutes for a bookmark kept by itself, 5 minutes for a relog to join a session.
+A pack reads none of them; it reads spans.
+
+## 5.4 Recaps (0.6, DESIGN §24.3; `HC:Supports("recaps")`)
+
+A recap is what a span says for itself: its headline number, every reading that moved, what happened inside, how it
+went over time and how it compares with the earlier ones like it. `/hc recap [kind]` prints one; the Timeline tab's
+detail pane is one.
+
+| Call | Notes |
+|---|---|
+| `HC:Recap(kind)` / `HC:Recap(fromLineId[, toLineId])` / `HC:Recap({ bookmark = id })` → table \| nil, why | Plain data: `{ title, kind, when, start, stop, active, elapsed, zone, headline = { id, title, v, text }, numbers = { { id, title, v, text, perHour } }, moments = { { key, n, text } }, pace, compare, sections, lines }`. `moments` keys: `kills`, `wipes`, `deaths`, `levels`, `questsDone`, `fights`. `pace = { title, counter, values, max, n, step, perHour }`: one flow cut into `n` points of `step` seconds. `compare = { title, n, avg, avgText, pct, pctText, text, words }`: the headline against the average of up to five earlier spans of the same kind and place (the same dungeon, the same boss), nil with fewer than two. `lines`: the short form, a few strings. |
+| `HC:RegisterRecapSection(id, def)` → ok, why | A pack's own section of every recap: `id` namespaced, `def = { title, rows = function(record) → { { label, value } } }`. `record` is a copy of the span's record (a bookmark's shape, §5, plus `census` and `pace`). Return nil or an empty list to say nothing. |
+
+A bookmark kept on 0.6 carries `census = { n, fights, kills, wipes, deaths, levels, questsDone }` (only what
+happened) and `pace = { n, step, active = { ... }, by = { [counterId] = { ... } } }` for up to eight flows, copied
+out while its lines were still there. Older bookmarks have neither, and their recap leaves those parts out.
+
+
+## 5.5 Experimental readings (0.6, DESIGN §24.5; `HC:Supports("experimental")`)
+
+A reading registered with `experimental = "<one plain sentence>"` is off until the player turns it on in the
+Explorer (Readings, Experimental), where the sentence says why it is not trusted yet. Off, it is in no catalog and
+its tiles are saved but not drawn; `HC:Reading(id, ...)` still answers and its counters still count. Its aliases and
+hidden twins (`unitOf`, `foldInto`) follow it. A reading already on a board when it became experimental stays on.
+
+| Call | Notes |
+|---|---|
+| `HC:IsExperimental(id)` → reason \| nil | An alias or twin answers for its parent. |
+| `HC:ExperimentalReadings()` → list | `{ id, title, reason, on, kept, tracker, pack }`, copies, by pack then title; `kept`: on because it was on a board already. |
+| `HC:SetExperimentalOn(id, on)` → ok | The choice is the account's. Fires `HC_EXPERIMENTAL_CHANGED(id, on)`. |
+
+`HC:GetReading(id)` copies carry `experimental`.
+
 ## 4.1 Trackers and history (HC-19)
 
 A **tracker** is what the player switches on: a named feature that needs some counters. Nothing counts, listens or

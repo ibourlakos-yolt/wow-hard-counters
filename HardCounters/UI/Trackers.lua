@@ -14,10 +14,10 @@ local format, floor = string.format, math.floor
 
 local sizes, sizeTotal = {}, nil
 
-local TIP_LIVE = "No history: these numbers cover this session and your runs, and reset when you log out. Turn on "
+local TIP_LIVE = "No history: these numbers cover this session, your boards' timers and your timeline, and no day or week. Turn on "
   .. "history to keep daily totals, see today and this week, and compare with earlier days. About 20 KB a month."
 local HISTORY_TIP = {
-  off = "Live only: this session and your runs. Nothing on disk.",
+  off = "Live only: this session, your boards' timers and your timeline. No days, weeks or months.",
   lifetime = "All-time totals and records.",
   daily = "Today, this week, month, year and lifetime, and the Ledger. Days are kept for the number of days you choose. "
     .. "Long lists (every item, every route, a breakdown by zone) are kept by week, not by day.",
@@ -535,6 +535,12 @@ function HC:ShowTracker(id) ns.ShowTracker(id) end
 --- (0.5.0, public) A tile of a reading on a board, as the Explorer's Add tile... does (docs/API.md §7).
 function HC:AddTile(readingId, anchor, arg)
   if type(readingId) ~= "string" or not ns.readings[readingId] then return end
+  -- (0.6) an experimental reading still off: a tile of it would be saved and never drawn. Say where it is turned on.
+  if ns.IsExperimental and ns.IsExperimental(readingId) and not ns.ExperimentalOn(readingId) then
+    ns.Print(L["%s is experimental and off: turn it on first in the Explorer, under Readings, Experimental (it says why)."],
+      ns.readings[readingId].title or readingId)
+    return
+  end
   addToBoard(readingId, anchor, arg)
 end
 

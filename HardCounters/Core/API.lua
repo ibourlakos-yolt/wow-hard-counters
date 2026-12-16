@@ -31,6 +31,10 @@ local FEATURES = {
   fightScope = true,              -- (HC-101 P2) the scopes "fight" and "pull", read from the timeline
   bookmarks = true,               -- (HC-101 P4) HC:Bookmarks, GetBookmark, RenameBookmark, DeleteBookmark, DrawLine;
                                   -- HC_BOOKMARK_ADDED, _CHANGED, _DELETED; "run" is the dungeon run, from the timeline
+  experimental = true,            -- reading `experimental` (off until the player turns it on in the Explorer):
+                                  -- HC:IsExperimental, HC:ExperimentalReadings, HC:SetExperimentalOn
+  derivedSpans = true,            -- (0.6) HC:SpanKinds, Spans, RegisterSpanKind, RegisterLineKind, DrawMark, Clock
+  recaps = true,                  -- (0.6) HC:Recap, RegisterRecapSection; a bookmark's census and pace
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,

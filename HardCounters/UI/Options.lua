@@ -22,7 +22,7 @@ local BOOKMARK_CHOICES = { 25, 50, 100, 200, 300, 500, 750, 1000, 1500, 2000, 30
 local FINE_CHOICES = { 0, 3600, 3 * 3600, 6 * 3600, 12 * 3600, DAY, 2 * DAY, 3 * DAY, 7 * DAY, 14 * DAY }
 local COARSE_CHOICES = { DAY, 2 * DAY, 3 * DAY, 5 * DAY, 7 * DAY, 10 * DAY, 14 * DAY, 21 * DAY, 30 * DAY, 60 * DAY, 90 * DAY }
 local DAY_CHOICES = { 7 * DAY, 14 * DAY, 30 * DAY, 60 * DAY, 90 * DAY, 180 * DAY, 365 * DAY, 730 * DAY }
-local KB = { bookmark = 3.2, fineDay = 150, coarseDay = 80, dayDay = 3 }
+local KB = { bookmark = 4.5, fineDay = 160, coarseDay = 80, dayDay = 3 }   -- (0.6: a bookmark keeps its pace and census; snapshots ride with the fine tier)
 local WARN_KB = 5 * 1024
 
 local function sizeText(kb)
@@ -105,7 +105,7 @@ local function options()
       args = {
         maxBookmarks = {
           type = "select", order = 1, name = L["Bookmarks kept"],
-          desc = L["The newest bookmarks kept on the Timeline tab; older ones are dropped. About 3.2 KB each. Lowering it drops the oldest when the next one is kept."],
+          desc = L["The newest bookmarks kept on the Timeline tab; older ones are dropped. About 4.5 KB each. Lowering it drops the oldest when the next one is kept."],
           values = function() return sized(BOOKMARK_CHOICES, function(n) return tostring(n) end, function(n) return n * KB.bookmark end) end,
           sorting = BOOKMARK_CHOICES,
           get = function() return s().maxBookmarks or 500 end,
@@ -158,6 +158,43 @@ local function options()
           end,
           get = function(_, key) return ns.Marks.GroupOn(key) end,
           set = function(_, key, v) ns.Marks.SetGroupOn(key, v) end,
+        },
+        -- (0.6, DESIGN §24.1) the timeline's parameters (Marks.PARAMS) and what is kept by itself
+        tickEvery = {
+          type = "select", order = 15, name = L["Snapshot every"],
+          desc = L["After this much active play with no line drawn, the timeline draws a snapshot by itself, so a long quiet stretch still has points inside it: a recap's Pace bars read them. Snapshots are kept as long as combat lines. Never: a stretch with no fight, door or line of yours is one flat sum."],
+          values = { [0] = L["Never"], [300] = L["5 minutes"], [600] = L["10 minutes"], [900] = L["15 minutes"], [1800] = L["30 minutes"], [3600] = L["1 hour"] },
+          sorting = { 0, 300, 600, 900, 1800, 3600 },
+          get = function() return ns.Marks.Param("tickEvery") end,
+          set = function(_, v) ns.Marks.SetParam("tickEvery", v) end,
+        },
+        sessionJoin = {
+          type = "select", order = 16, name = L["A relog within"],
+          desc = L["Logging out and back in within this time counts as the same session on the Timeline tab (a disconnect, a relog to fix the interface). Never: every login is its own session."],
+          values = { [0] = L["Never"], [120] = L["2 minutes"], [300] = L["5 minutes"], [900] = L["15 minutes"], [1800] = L["30 minutes"], [3600] = L["1 hour"] },
+          sorting = { 0, 120, 300, 900, 1800, 3600 },
+          get = function() return ns.Marks.Param("sessionJoin") end,
+          set = function(_, v) ns.Marks.SetParam("sessionJoin", v); if ns.RefreshTimeline then ns.RefreshTimeline() end end,
+        },
+        bookmarkMinActive = {
+          type = "select", order = 17, name = L["Worth a bookmark after"],
+          desc = L["A dungeon visit, a session or a board's Reset is kept by itself only with at least this much active play. Shorter ones stay on the timeline as lines, to pick and Keep by hand."],
+          values = { [60] = L["1 minute"], [120] = L["2 minutes"], [300] = L["5 minutes"], [600] = L["10 minutes"], [900] = L["15 minutes"], [1800] = L["30 minutes"] },
+          sorting = { 60, 120, 300, 600, 900, 1800 },
+          get = function() return ns.Marks.Param("bookmarkMinActive") end,
+          set = function(_, v) ns.Marks.SetParam("bookmarkMinActive", v) end,
+        },
+        autoKeepSession = {
+          type = "toggle", order = 18, name = L["Bookmark every session by itself"], width = "full",
+          desc = L["At your next login, the session before it is kept as a bookmark. Off: your sessions are still listed on the Timeline tab for as long as their lines are kept."],
+          get = function() return ns.Marks.AutoKeep("session") end,
+          set = function(_, v) ns.Marks.SetAutoKeep("session", v) end,
+        },
+        autoKeepBoss = {
+          type = "toggle", order = 19, name = L["Bookmark every boss kill by itself"], width = "full",
+          desc = L["A boss fight you win is kept as a bookmark as it ends. Fights you lose stay on the timeline as lines."],
+          get = function() return ns.Marks.AutoKeep("boss") end,
+          set = function(_, v) ns.Marks.SetAutoKeep("boss", v) end,
         },
         historyDays = {
           type = "select", order = 2, name = L["Days kept, day by day"],
@@ -280,7 +317,8 @@ local function options()
   -- (HC-101 P3) the timeline's own group under History: the bookmarks kept, how long its lines are kept, the lines
   -- From and To offer
   local timeline = { type = "group", name = L["Timeline"], order = 3, inline = true, args = {} }
-  for _, k in ipairs({ "maxBookmarks", "keepFine", "keepCoarse", "keepDays", "keepTotal", "lineGroups" }) do
+  for _, k in ipairs({ "maxBookmarks", "keepFine", "keepCoarse", "keepDays", "keepTotal", "lineGroups", "tickEvery",
+      "sessionJoin", "bookmarkMinActive", "autoKeepSession", "autoKeepBoss" }) do
     timeline.args[k] = args.history.args[k]
     args.history.args[k] = nil
   end

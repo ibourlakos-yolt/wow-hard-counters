@@ -45,7 +45,11 @@ describe("chat lines", function()
   end)
 
   it("with Only news, leaves the version out (and says nothing when there is no news)", function()
-    local s = seen()
+    -- (0.6) this version's What's new already seen: "updated to X: /hc news..." is news, and would name the version
+    local fh = assert(io.open("HardCounters/Core/Init.lua", "rb"))
+    local version = fh:read("*a"):match('HC%.VERSION = "([^"]+)"')
+    fh:close()
+    local s = seen({ newsSeen = version })
     s.profiles = { Default = { loginLine = "news" } }
     UI.with(function(ctx)
       local lines = capture()

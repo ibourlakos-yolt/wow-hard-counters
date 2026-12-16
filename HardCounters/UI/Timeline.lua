@@ -6,6 +6,10 @@
 --     "Every line, this pick only" for a one-off look. Picking From shows the span (to To, or to now) as the list's
 --     first row, with its numbers and the notes it crosses; Keep... makes it a bookmark. Draw a line puts a line of
 --     yours at now (also /hc line [name]; /hc bookmark keeps from your last one to now).
+--   - (0.6, DESIGN §24) On the left: Bookmarks, then the kinds of span read from the lines (Core/Spans.lua: sessions,
+--     dungeon runs, boss fights, fights, levels, days, laps, quests, groups), each row summed on demand and cached
+--     (UI/Recap.lua). A row's detail is its recap: the headline against your usual, what happened inside, the pace
+--     strip, then the numbers. Keep... makes one a bookmark; Pick it moves its lines into From and To.
 --   - The list: every bookmark, newest first, with the fields of 0.5 over it (Who, Where, When, Length, From,
 --     Counted). Detail at the bottom: its numbers, counts and their top breakdowns, what dropped, the best single
 --     values, the notes it crossed (a build changed, trackers turned off), and the splits of a run kept before 0.6.
@@ -99,6 +103,7 @@ end
 
 local function recName(rec)
   if rec.pick then return L["Your pick (not kept yet)"] end
+  if rec.derived then return rec.label or "" end
   return rec.label or format(L["Bookmark #%d"], rec.id or 0)
 end
 
@@ -200,6 +205,16 @@ local function lineWords(m)
     return format(tx.on and L["Tracker on: %s"] or L["Tracker off: %s"], trackerTitle(tx.id))
   end
   if k == "counters" then return L["Counting changed (counters added or removed)"] end
+  if k == "tick" then return L["Snapshot"] end
+  -- (0.6) a pack's own kind (HC:RegisterLineKind): its words, else its title
+  local def = ns.Marks and ns.Marks.KIND_DEFS[k]
+  if def then
+    if def.words then
+      local ok, w = pcall(def.words, x)
+      if ok and type(w) == "string" and w ~= "" then return w end
+    end
+    return L[def.title]
+  end
   return tostring(k)
 end
 ns.LineWords = lineWords
@@ -283,7 +298,8 @@ local function lineItems(pickFn, checkedId, after)
 end
 
 local GROUP_TITLE = { places = "Sessions and places", bosses = "Bosses", groups = "Groups", days = "Days",
-  pauses = "Boards' pauses", combat = "Combat", quests = "Quests", notices = "Notes (builds, trackers)" }
+  pauses = "Boards' pauses", combat = "Combat", quests = "Quests", notices = "Notes (builds, trackers)",
+  snapshots = "Snapshots", packs = "Packs' lines" }
 local GROUP_TIP = {
   places = "Logins, logouts, a dungeon's doors, level ups, deaths and the lines you draw.",
   bosses = "A boss fight's start and its end (killed or lost).",
@@ -293,6 +309,8 @@ local GROUP_TIP = {
   combat = "Every fight's start and end: many lines (they are kept a day by default).",
   quests = "Quests taken, done and dropped: a questing hour buries the other lines.",
   notices = "Hard Counters or a pack updated, a tracker turned on or off: they show as notes on a span anyway.",
+  snapshots = "A line drawn by itself after a while with no other line, so a long quiet stretch still has points inside it. It marks no moment.",
+  packs = "Lines a pack draws for itself.",
 }
 ns.TimelineGroupTitle = function(key) return L[GROUP_TITLE[key] or key] end
 ns.TimelineGroupTip = function(key) return L[GROUP_TIP[key] or ""] end
@@ -429,6 +447,12 @@ function ns.BookmarkText(rec)
   out[#out + 1] = format(L["Bookmark: %s"], recName(rec)) .. (rec.charName and ("  (" .. rec.charName .. ")") or "")
   out[#out + 1] = format(L["%s   active %s, elapsed %s%s"], rangeText(rec), U.duration(rec.activeSeconds),
     U.duration(rec.elapsed), rec.mainZone and ("   " .. format(L["in %s"], zoneName(rec.mainZone))) or "")
+  -- (0.6) the recap's lines: what happened inside, and how it compares with the ones like it
+  local Rc = ns.Recap
+  local mt = Rc and Rc.MomentsText(rec)
+  if mt then out[#out + 1] = format(L["Inside: %s"], mt) end
+  local cmp = Rc and rec.derived and Rc.Compare(rec)
+  if cmp then out[#out + 1] = (cmp.title .. " " .. cmp.text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") end
   out[#out + 1] = ""
   for _, id in ipairs(ns.readingOrder) do
     local v, text = Wd.RecordReading(ns.readings[id], rec)
@@ -496,7 +520,32 @@ end
 --- The bookmarks, read in place (Core/Bookmarks.lua: no copies; never written here).
 local function records() return ns.BookmarkRows and ns.BookmarkRows() or {} end
 
-local function nodes() return { { key = "all", text = L["Bookmarks"], count = #records() } } end
+--- (0.6) The tree: the bookmarks you kept, then every kind of span the timeline reads by itself (Core/Spans.lua:
+--- sessions, dungeon runs, boss fights, levels, your laps ...), each with how many it reads now.
+local function Sp() return ns.Spans end
+
+local function kindOf(node)
+  return type(node) == "string" and node:match("^k:(.+)$") or nil
+end
+
+local function nodes()
+  local out = { { key = "all", text = L["Bookmarks"], count = #records(),
+    tip = L["The spans you kept, and the ones kept for you (a dungeon as you leave it). They never expire."] } }
+  local S = Sp()
+  if not S then return out end
+  out[#out + 1] = { key = "derived", text = L["Read from your lines"], level = 0,
+    tip = L["Spans Hard Counters finds on your timeline by itself. Nothing is stored for them: they last as long as "
+      .. "their lines (Options, History), and Keep... makes any one a bookmark."] }
+  local ok, counts = pcall(S.Counts)
+  counts = ok and counts or {}
+  for _, id in ipairs(S.ORDER) do
+    local def = S.KINDS[id]
+    out[#out + 1] = { key = "k:" .. id, text = L[def.plural or def.title], count = counts[id] or 0, level = 1,
+      grey = (counts[id] or 0) == 0,                    -- (nothing of this kind on the timeline yet)
+      tip = def.tip and L[def.tip] or nil }
+  end
+  return out
+end
 
 local function matches(search, ...)
   if search == "" then return true end
@@ -517,6 +566,12 @@ local DAY = 86400
 
 local function fromWord(rec)
   if rec.pick then return L["Your pick"] end
+  if rec.derived then
+    local def = ns.Spans and ns.Spans.KINDS[rec.kind]
+    return def and L[def.title] or ""
+  end
+  if rec.src == "session" then return L["Session"] end
+  if rec.src == "boss" then return L["Boss fight"] end
   if rec.src == "board" then return rec.board or L["A board"] end
   if rec.src == "instance" then return L["Dungeon"] end
   if rec.src == "span" then return L["Your span"] end
@@ -578,8 +633,41 @@ local function makeRow(rec, r)
     from = fromWord(rec), active = U.duration(rec.activeSeconds), head = text or "" } }
 end
 
-local function rows(_, search)
+--- (0.6) The spans of one derived kind as rows, newest first: each summed once (Recap caches a closed span's record),
+--- the one still going read fresh. The When and Length fields narrow them like bookmarks; the other fields are about
+--- bookmarks only.
+local function derivedRows(kind, search, out, r)
+  local S, Rc = Sp(), ns.Recap
+  local max = ns.Marks.Param("derivedRows")
+  local now = ns.wow.now()
+  for _, sp in ipairs(S.All(kind)) do
+    if #out >= max then break end
+    local age, a = now - (sp.start or 0), sp.active or 0
+    local ok = not ((F.when == "today" and age > DAY) or (F.when == "week" and age > 7 * DAY)
+      or (F.when == "month" and age > 30 * DAY) or (F.when == "older" and age <= 30 * DAY)
+      or (F.len == "short" and a >= 900) or (F.len == "mid" and (a < 900 or a > 3600)) or (F.len == "long" and a <= 3600))
+    if ok then
+      local name = Rc.SpanName(sp)
+      local where = zoneName(sp.zone)
+      if matches(search, name, where, whenText(sp)) then
+        local rec = Rc.ForSpan(sp)
+        if rec then
+          local row = makeRow(rec, r)
+          row.cells.name = sp.open and (PICK .. name .. "  " .. L["(still going)"] .. "|r") or name
+          row.cells.where = where
+          out[#out + 1] = row
+        end
+      end
+    end
+  end
+  return out
+end
+
+local function rows(node, search)
   local out, r = {}, headline()
+  local kind = kindOf(node)
+  if kind then return derivedRows(kind, search, out, r) end
+  if node == "derived" then return out end
   local pick = pickRecord()
   if pick then out[1] = makeRow(pick, r) end                -- the pick first, whatever the fields say
   for _, rec in ipairs(records()) do
@@ -803,6 +891,38 @@ local function splitItems(rec, items)
   end
 end
 
+--- (0.6) The recap's own lines (UI/Recap.lua): how it compares with the earlier spans of its kind, what happened
+--- inside, and the pace strip (how the headline number went over the span, as small bars).
+local function recapItems(rec, items)
+  local Rc = ns.Recap
+  if not Rc then return end
+  if rec.derived then
+    local cmp = Rc.Compare(rec)
+    if cmp then items[#items + 1] = { text = format(L["%s against your usual"], cmp.title), value = cmp.text } end
+  end
+  local mt = Rc.MomentsText(rec)
+  if mt then items[#items + 1] = { text = L["Inside"], value = mt } end
+  local pace = Rc.Pace(rec)
+  if pace then
+    local c = ns.counters[pace.counter]
+    local peak = pace.perHour and (ns.FormatValue(c and c.formatter, pace.max) .. L["/h"]) or ns.FormatValue(c and c.formatter, pace.max)
+    items[#items + 1] = { text = format(L["Pace: %s"], pace.title), value = format(L["peak %s"], peak),
+      bars = { values = pace.values, max = pace.max },
+      tip = format(L["How it went over the span, in %d steps of %s%s. A tall bar is a good stretch; a grey mark is one with none."],
+        pace.n, U.duration(pace.step or 0), pace.perHour and L[", per hour of active play"] or "") }
+  end
+end
+
+--- (0.6) Sections a pack adds to every recap (HC:RegisterRecapSection).
+local function packItems(rec, items)
+  local Rc = ns.Recap
+  if not Rc then return end
+  for _, s in ipairs(Rc.PackSections(rec)) do
+    items[#items + 1] = { text = L[s.title], head = true }
+    for _, row in ipairs(s.rows) do items[#items + 1] = item("  " .. row.label, row.value) end
+  end
+end
+
 local function detail(row)
   local rec = row.rec
   local parts = { format(L["Active %s"], U.duration(rec.activeSeconds)), format(L["elapsed %s"], U.duration(rec.elapsed)) }
@@ -817,8 +937,14 @@ local function detail(row)
   if rec.pick then
     lines[#lines + 1] = GREY .. L["Not kept yet: Keep... makes it a bookmark. Lines expire; a bookmark doesn't."] .. "|r"
   end
+  if rec.derived then
+    lines[#lines + 1] = GREY .. (rec.derived.open and L["Still going: its numbers move as you play."]
+      or L["Read from your lines, not kept: it lasts as long as they do. Keep... makes it a bookmark."]) .. "|r"
+  end
   local items = { { text = L["When"], value = rangeText(rec) } }
-  if rec.pick then
+  if rec.derived then
+    items[#items + 1] = { text = L["From"], value = fromWord(rec) }
+  elseif rec.pick then
     local a, b = lineById(P.from), lineById(P.to)
     items[#items + 1] = { text = L["From"], value = a and lineWords(a) or "" }
     items[#items + 1] = { text = L["To"], value = b and lineWords(b) or L["now"] }
@@ -838,9 +964,11 @@ local function detail(row)
         value = cmp:gsub(" vs your average here", "") .. "  " .. GREY .. format(L["(%d bookmarks)"], cnt) .. "|r" }
     end
   end
+  recapItems(rec, items)
   numberItems(rec, items)
   countItems(rec, items)
   liveItems(rec, items)
+  packItems(rec, items)
   noteItems(rec, items)
   splitItems(rec, items)
   return { title = recName(rec) .. "   " .. GREY .. rangeText(rec) .. "|r", lines = lines, items = items }
@@ -853,6 +981,28 @@ end
 local function actions(row)
   if not row then return {} end
   local rec = row.rec
+  if rec.derived then
+    local sp = rec.derived
+    return {
+      { text = L["Keep..."], tip = L["Keep this span as a bookmark: its numbers are copied out and never expire."],
+        func = function()
+          askText(L["Bookmark name (empty: none)"], rec.label or "", function(s)
+            local id, why = HC:KeepSpan(sp.from, sp.to or "now", s)
+            if not id then ns.Print("|cffff6060%s|r", tostring(why)); return end
+            refresh()
+            if browser then browser:Select(id, "all") end
+          end)
+        end },
+      { text = L["Copy as text"], tip = L["Every number of this span as plain text, to paste anywhere."],
+        func = function() browser:ShowText(recName(rec), ns.BookmarkText(rec)) end },
+      { text = L["Pick it"], tip = L["Puts this span's two lines in From and To at the top, to move either end before keeping it."],
+        func = function()
+          P.from, P.to, P.all = sp.from, sp.to, true
+          refresh()
+          if browser then browser:Select("pick", "all") end
+        end },
+    }
+  end
   if rec.pick then
     return {
       { text = L["Keep..."], tip = L["Keep this span as a bookmark: its numbers are copied out and never expire."], func = keepPick },
@@ -880,6 +1030,14 @@ end
 local function footer()
   local maxKept = (ns.settings and ns.settings.maxBookmarks) or 500
   local shown = browser and browser.rowsData or {}
+  -- (0.6) on a derived kind: the timeline's own clock (HC:Clock): how much there is to read from
+  if browser and (kindOf(browser.node) or browser.node == "derived") then
+    local c = HC:Clock()
+    if not c then return "" end
+    local keep = ns.Marks.Keep()
+    return format(L["%d lines since %s \194\183 %s active on this character \194\183 lines kept %s, fights %s (Options, History)"],
+      c.lines, c.since and lineWhen(c.since) or "-", U.duration(c.active), U.duration(keep.coarse), U.duration(keep.fine))
+  end
   local active, n = 0, 0
   for _, r in ipairs(shown) do
     if not r.rec.pick then active = active + (r.rec.activeSeconds or 0); n = n + 1 end
@@ -919,7 +1077,8 @@ local function build(f)
       { key = "head", title = "", width = 84, align = "RIGHT", sort = function(row) return row.headV or -math.huge end },
     },
     nodes = nodes, rows = rows, detail = detail, actions = actions, footer = footer,
-    noTree = true, filterBar = filterBar, filterClear = clearFilters,
+    -- (0.6) the tree: Bookmarks, then the kinds read from the lines (it folds like the Explorer's)
+    foldKey = ID, splitKey = ID, filterBar = filterBar, filterClear = clearFilters,
     header = {
       { text = L["Draw a line"], width = 90, func = function() if ns.DrawLine then ns.DrawLine() end end,
         tip = { title = L["Draw a line"], text = L["A line of yours on the timeline, now. Later, pick it as From (or To) and Keep the span. "
@@ -932,19 +1091,26 @@ local function build(f)
         tip = { title = L["From"], text = L["Where the span starts: any line still kept. Its numbers show as the list's first row. "
           .. "The menu's Lines shown picks which kinds of lines it offers."] } },
     },
-    empty = function(_, search)
+    empty = function(node, search)
       if search ~= "" then return L["Nothing matches the search."] end
+      if node == "derived" then return L["Pick a kind on the left: Sessions, Dungeon runs, Boss fights, Levels, Your laps..."] end
+      local kind = kindOf(node)
+      if kind then
+        local def = Sp() and Sp().KINDS[kind]
+        return format(L["None on your timeline yet. %s"], def and def.tip and L[def.tip] or "")
+      end
       return L["No bookmarks yet: leave a dungeon after 5 active minutes, use a board's Bookmark this, or pick From above and Keep."]
     end,
-    noSelection = L["Click a bookmark for its numbers. Pick From (and To) above to see any span of your timeline, then Keep it."],
+    noSelection = L["Click a row for its recap: its numbers, what happened inside and how it went. Pick From (and To) "
+      .. "above to see any span of your timeline, then Keep it."],
   })
   ns.TimelineBrowser = browser
 end
 
 Win.Register(ID, {
   title = L["Timeline"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", tabOrder = 4,
-  about = L["Your lines in time and the spans you kept between them as bookmarks: dungeons, board timers, your own."],
-  width = 760, height = 440, minWidth = 680, minHeight = 360,
+  about = L["Your lines in time, the sessions, runs, fights and levels read from them, and the spans you kept as bookmarks."],
+  width = 860, height = 460, minWidth = 760, minHeight = 380,
   build = build, onShow = function() refresh() end,
   onHide = function() if ns.Menu then ns.Menu.Hide() end end,
 })
@@ -991,6 +1157,9 @@ HC.RegisterCallback(owner, "HC_BOOKMARK_ADDED", function(_, id)
       if rec.src == "instance" then
         ns.Notify("run", L["%s: kept as bookmark #%d (%s active). /hc timeline"], rec.label or L["Dungeon"], rec.id,
           U.duration(rec.activeSeconds or 0))
+        -- (0.6) and what the run came to, in one line (the recap; Options, Chat: the same switch)
+        local okR, line = pcall(function() return ns.Recap and ns.Recap.OneLine(rec) end)
+        if okR and line then ns.Notify("run", "  %s", (line:gsub("%%", "%%%%"))) end
       end
       return
     end
@@ -1013,6 +1182,8 @@ local _ = ns.Help and ns.Help.Register(ID, {
   can = {
     "{From} and {To} at the top pick any span of your timeline: its numbers show as the list's first row. {Keep...} makes it a bookmark.",
     "{Draw a line} marks now, to pick later. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
+    "On the left, under {Read from your lines}: your sessions, dungeon runs, boss fights, fights, levels, days, laps between your own lines, quests and groups, found by themselves. Click one for its recap; {Keep...} makes it a bookmark, {Pick it} puts its two lines in From and To.",
+    "A recap says how long, your headline number, what happened {Inside} (fights, bosses, deaths, levels, quests), how it went over time (the small bars after Pace) and how it compares with your last ones like it. /hc recap [session, run, boss, fight, level, day, lap] prints the newest in chat.",
     "Click a bookmark: its {Numbers}, {Counts}, what dropped, its {Best} single values and its {Notes} fill the bottom of the tab. {Rename...} it, {Copy as text} to paste it anywhere, or {Delete} it.",
     "The fields over the list narrow it: {Who}, {Where}, {When}, {Length}, {From} (a board, a dungeon, your spans) and {Counted} (a tracker or one of its numbers); {Clear} puts them back.",
   },
@@ -1020,6 +1191,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   tour = {
     { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {From} and {To} list them; {Lines shown} in their menus picks which kinds. {Draw a line} adds one of yours." },
     { title = "Any span, after the fact", text = "Pick {From} (and {To}, or it ends now): the span's numbers show as the first row, without starting anything first. {Keep...} turns it into a bookmark." },
+    { title = "Read from your lines", text = "Nothing to start or stop: the list on the left reads your sessions, dungeon runs, boss fights, levels and the laps between your own lines straight off the timeline. They last as long as their lines; {Keep...} makes one a bookmark for good." },
     { title = "Bookmarks", text = "A dungeon keeps its own bookmark as you leave it (5 active minutes or more), and a board's menu keeps what its clock counted. Click one and its numbers fill the bottom of the tab; {Copy as text} shows all of it there to paste anywhere." },
   },
 })

@@ -264,6 +264,9 @@ local function readingNodes()
   end
   local out = { { key = "readings", text = L["Readings"], count = total } }
   for _, c in ipairs(cats) do out[#out + 1] = { key = "rc:" .. c, text = L[c], count = byCat[c], indent = 1 } end
+  -- (2026-12-16) the experimental readings, on or off: where the player turns one on, after a warning
+  local nx = #HC:ExperimentalReadings()
+  if nx > 0 then out[#out + 1] = { key = "rx", text = L["Experimental"], count = nx, indent = 1 } end
   return out
 end
 
@@ -280,15 +283,27 @@ local function counterQuality(r)
 end
 
 local function qualityBadge(r)
+  -- an experimental reading the player turned on (an off one is in no category: only under Experimental)
+  local x = ns.IsExperimental(r.id) and ("  |cff808080" .. L["(experimental)"] .. "|r") or ""
   local c, share = counterQuality(r)
-  if not c then return "" end
-  local s = ""
+  if not c then return x end
+  local s = x
   if c.accuracy == "estimate" or share then s = s .. "  |cff808080~|r" end
   if c.feasibility and c.feasibility.status == "degraded" then s = s .. "  |cff808080" .. L["(degraded)"] .. "|r" end
   return s
 end
 
+local qualityText0
+
 local function qualityText(r)
+  local text = qualityText0(r)
+  local why = ns.IsExperimental(r.id)
+  if not why then return text end
+  local x = format(L["experimental: %s"], why)
+  return text and (text .. "; " .. x) or x
+end
+
+function qualityText0(r)
   local c, share = counterQuality(r)
   if not c then return nil end
   local parts = {}
@@ -364,7 +379,7 @@ local function readingDetail(row)
   for _, d in ipairs(BM().DISPLAY_ORDER) do if BM().DisplayFits(probe, d) then fits[#fits + 1] = L[DISPLAY_WORD[d] or d] end end
   table.insert(items, 3, { text = L["Fits"], value = table.concat(fits, ", ") })
   local quality = qualityText(r)
-  if quality then table.insert(items, 4, { text = L["Quality"], value = quality }) end
+  if quality then table.insert(items, 4, { text = L["Quality"], value = quality, tip = quality }) end
   if t and t.on and not r.param then
     local ok, _, text = pcall(HC.Reading, HC, r.id, "session", nil)
     if ok and text then table.insert(items, 1, { text = L["This session"], value = text }) end
@@ -384,6 +399,96 @@ local function readingActions(row)
   if r.tracker then
     acts[#acts + 1] = { text = L["Its tracker"], func = function() browser:Select(r.tracker, "trackers") end,
       tip = L["Show this reading's tracker under Trackers: on or off, its history, its size."] }
+  end
+  return acts
+end
+
+---------------------------------------------------------------------------
+-- Experimental readings (2026-12-16, the user: "deactivate them by default; the player should be able to enable
+-- them in the explorer panel, after they are warned"): every one, on or off, with why it is not trusted yet
+---------------------------------------------------------------------------
+
+--- The saved tiles of a reading on this character's boards, drawn or not (an off reading's tiles stay saved).
+local function savedTileCount(id)
+  local B, n = BM().Store(), 0
+  for _, t in pairs(B.tiles or {}) do
+    if type(t) == "table" and t.kind == "reading" and t.reading == id then n = n + 1 end
+  end
+  return n
+end
+
+local function expStatus(x)
+  if not x.on then return L["Off"] end
+  return x.kept and L["On (kept: on your boards)"] or L["On"]
+end
+
+local function expRows(search)
+  local out = {}
+  for _, x in ipairs(HC:ExperimentalReadings()) do
+    local r = ns.readings[x.id]
+    if r and (matches(search, x.title) or matches(search, r.description) or matches(search, x.reason)) then
+      local t = r.tracker and HC:GetTracker(r.tracker)
+      out[#out + 1] = { key = "x:" .. x.id, exp = x, grey = not x.on,
+        cells = { name = TC().ListTitle(r), tracker = t and t.title or "", status = expStatus(x) } }
+    end
+  end
+  return out
+end
+
+local function expWarning(r, why)
+  return format(L["%s is experimental: %s Turn it on anyway? You can turn it off again here; tiles of it then leave your boards' HUD but stay saved."],
+    TC().ListTitle(r), why)
+end
+
+--- Turn it on after the warning, or off at once; the row stays selected.
+local function expSwitch(x, on)
+  local r = ns.readings[x.id]
+  if not r then return end
+  local function go()
+    HC:SetExperimentalOn(x.id, on)
+    if browser then browser.selected = "x:" .. x.id end
+    refreshAll()
+  end
+  if on then confirm(expWarning(r, x.reason), go) else go() end
+end
+
+local function expTip(x)
+  return { title = L["This experimental reading"], on = x.on,
+    state = x.on and L["Now: on, in the lists and on your boards"] or L["Now: off, in no list and on no HUD (its tiles stay saved)"],
+    text = x.reason,
+    click = x.on and L["Click: turn it off. Its tiles stop drawing and stay saved."] or L["Click: turn it on, after a warning."] }
+end
+
+local function expDetail(row)
+  local x = row.exp
+  local r = ns.readings[x.id]
+  local t = r and r.tracker and HC:GetTracker(r.tracker)
+  local lines = {}
+  if r and r.description then lines[#lines + 1] = r.description end
+  -- the reason wraps here (a detail item is one line): the player reads it whole before turning it on
+  lines[#lines + 1] = "|cffffd200" .. L["Why it is experimental"] .. ":|r " .. x.reason
+  local n = savedTileCount(x.id)
+  local items = {
+    { text = L["Status"], value = x.kept and L["kept: on your boards"] or nil,
+      status = { text = x.on and L["On"] or L["Off"], on = x.on, tip = expTip(x), func = function() expSwitch(x, not x.on) end } },
+    { text = L["Tracker"], value = t and t.title or L["none"] },
+    { text = format(L["On your boards (%d)"], n), value = (n > 0 and not x.on) and L["saved, not drawn"] or nil },
+  }
+  return { title = (r and TC().ListTitle(r) or x.title) .. "   |cff808080" .. (x.pack or "") .. "|r", lines = lines, items = items }
+end
+
+local function expActions(row)
+  local x = row.exp
+  if not x.on then
+    return { { text = L["Turn on..."], func = function() expSwitch(x, true) end,
+      tip = { title = L["Turn on..."], text = x.reason, click = L["Click: turn it on, after a warning."] } } }
+  end
+  local acts = { { text = L["Turn off"], func = function() expSwitch(x, false) end,
+    tip = { title = L["Turn off"], text = L["Its tiles stop drawing on your boards and stay saved; turn it on again here."] } } }
+  local r = ns.readings[x.id]
+  if r then
+    acts[#acts + 1] = { text = L["Add tile..."], func = function(btn) TC().AddToBoard(x.id, btn) end,
+      tip = { title = L["Add tile..."], text = TC().AddTip(), click = L["Click: add it (you pick the board when you have several)."] } }
   end
   return acts
 end
@@ -494,6 +599,7 @@ end
 local function kind(node)
   node = tostring(node)
   if node == "tiles" or node:sub(1, 3) == "tb:" then return "tiles" end
+  if node == "rx" then return "experimental" end
   if node == "readings" or node:sub(1, 3) == "rc:" then return "readings" end
   if node == "displays" then return "displays" end
   if TC().Owns(node) then return "trackers" end
@@ -509,6 +615,9 @@ local function columns(node)
     return { { key = "name", title = L["Name"] }, { key = "tracker", title = L["Tracker"], width = 120 },
       { key = "scopes", title = L["Periods"], width = 150 }, { key = "placed", title = L["Tiles"], width = 36, align = "RIGHT",
         sort = function(r) return tonumber(r.cells.placed) or 0 end } }
+  elseif k == "experimental" then
+    return { { key = "name", title = L["Name"] }, { key = "tracker", title = L["Tracker"], width = 120 },
+      { key = "status", title = L["Status"], width = 160 } }
   elseif k == "displays" then
     return { { key = "name", title = L["Display"] }, { key = "sizes", title = L["Sizes"], width = 150 },
       { key = "target", title = L["Target"], width = 50 }, { key = "used", title = L["Tiles"], width = 40, align = "RIGHT" } }
@@ -522,6 +631,7 @@ local function rows(node, search)
   local k = kind(node)
   if k == "tiles" then return tileRows(search, node) end
   if k == "readings" then return readingRows(node, search) end
+  if k == "experimental" then return expRows(search) end
   if k == "displays" then return displayRows(search) end
   if k == "trackers" then return TC().Rows(node, search) end
   return BC().Rows(node, search)
@@ -529,6 +639,7 @@ end
 
 local function detail(row)
   if row.entry then return tileDetail(row) end
+  if row.exp then return expDetail(row) end
   if row.reading then return readingDetail(row) end
   if row.display then return displayDetail(row) end
   if row.t or row.unloaded then return TC().Detail(row) end
@@ -538,6 +649,7 @@ end
 local function actions(row)
   if not row then return {} end
   if row.entry then return tileActions(row) end
+  if row.exp then return expActions(row) end
   if row.reading then return readingActions(row) end
   if row.display then return displayActions(row) end
   if row.t or row.unloaded then return TC().Actions(row) end
@@ -641,6 +753,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{Ready-made boards}, under {Boards}: pick one and {New board from it...}.",
     "A + beside a kind opens it, a - folds it; a right-click on a kind offers {Open all} and {Close all}.",
     "{Readings}: every number by category, with {Add tile...}; {Displays}: number, bar, gauge, odometer, mix, and the tiles that use each.",
+    "{Experimental}, under {Readings}: numbers we don't trust yet, off until you turn one on. Each says why; {Turn on...} warns you first, and a tile of one you turn off again stays saved.",
     "{Trackers}: what is counted, with its {Counting} switch, {History...} and its size on disk; {Not loaded} lists data of packs you no longer use.",
     "Drag the bar between the list and the details to give either more room; hover a board's row to see where it is on screen.",
   },

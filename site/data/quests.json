@@ -1,5 +1,6 @@
 {
   "version": 4,
+  "dormant": true,
   "logSince": "",
   "categories": [
     { "id": "first-steps", "title": "First steps", "blurb": "New to Hard Counters, or just updated? These need nothing but a look around." },

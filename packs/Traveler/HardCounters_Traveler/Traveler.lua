@@ -11,7 +11,7 @@ if not HC or (HC.API_VERSION or 0) < 1 or not ns.Motion then return end
 local type, pcall, ipairs, pairs, sqrt, tostring = type, pcall, ipairs, pairs, math.sqrt, tostring
 local GetTime = GetTime
 
-ns.VERSION = "0.5.0-beta6"
+ns.VERSION = "0.6.0-alpha1"
 local pack = HC:RegisterPack("Traveler", { namespace = "hctravel", version = ns.VERSION, title = "Traveler" })
 ns.pack = pack
 
@@ -433,25 +433,29 @@ HC:RegisterReading("hctravel:speednowpct", { title = "Speed now (%)", unitOf = "
 HC:RegisterReading("hctravel:longest", { title = "Farthest without stopping", tracker = DIST, counter = ID.leg,
   measure = "max", scopes = BEST, formatter = "distance", order = 45,
   description = "The longest stretch under your own power with no stop over 3 seconds and no change of how you travel." })
+-- Experimental (Hard Counters 0.5, off until the player turns them on in the Explorer): each has a recorded doubt
+local X_JUMPS = "Instant travel is guessed from sudden moves: a warrior's Charge was not counted in a test, a hearthstone may be."
+local X_AIR = "Time in the air is an estimate from falling and jumping flags."
+local X_DEATH = "Deaths and corpse runs have not been seen in a test yet: the count may be wrong."
 HC:RegisterReading("hctravel:jumps", { title = "Instant travel", tracker = DIST, counter = ID.jumps,
-  param = jumpParam(), scopes = ALL, formatter = "number", order = 46,
+  param = jumpParam(), scopes = ALL, formatter = "number", order = 46, experimental = X_JUMPS,
   description = "Jumps from place to place: hearthstone, teleports, summons, blinks and leaps, releases, instance doors, boat"
     .. " crossings. Pick which on the tile." })
 HC:RegisterReading("hctravel:hops", { title = "Jumps", tracker = DIST, counter = ID.hop, param = airParam("Jumps"),
   scopes = ALL, formatter = "number", order = 47,
   description = "Spacebar jumps from the ground; or, picked on the tile, falls of a second or more (slow falls apart)." })
 HC:RegisterReading("hctravel:airtime", { title = "Time in the air", tracker = DIST, counter = ID.airtime,
-  param = airParam(nil), scopes = ALL, formatter = "duration", order = 48,
+  param = airParam(nil), scopes = ALL, formatter = "duration", order = 48, experimental = X_AIR,
   description = "Time in the air from jumps and falls, measured 4 times a second (about)." })
 HC:RegisterReading("hctravel:longestair", { title = "Longest time in the air", tracker = DIST, counter = ID.airtime,
-  measure = "max", scopes = BEST, formatter = "duration", order = 48.5,
+  measure = "max", scopes = BEST, formatter = "duration", order = 48.5, experimental = X_AIR,
   description = "Your longest single jump or fall, in seconds in the air (the game gives no heights)." })
 HC:RegisterReading("hctravel:corpseruns", { title = "Corpse runs", tracker = DIST, counter = ID.corpse, scopes = ALL,
-  formatter = "number", order = 49, description = "Times you ran back to your corpse as a ghost and took your body." })
+  formatter = "number", order = 49, experimental = X_DEATH, description = "Times you ran back to your corpse as a ghost and took your body." })
 HC:RegisterReading("hctravel:healer", { title = "Spirit healer resurrections", tracker = DIST, counter = ID.healer, scopes = ALL,
-  formatter = "number", order = 49.5, description = "Times you took the spirit healer's resurrection." })
+  formatter = "number", order = 49.5, experimental = X_DEATH, description = "Times you took the spirit healer's resurrection." })
 HC:RegisterReading("hctravel:corpse", { title = "Distance to corpse", tracker = DIST, scopes = { "now" }, formatter = "distance",
-  compute = function() return corpseDistance() end, order = 50,
+  compute = function() return corpseDistance() end, order = 50, experimental = X_DEATH,
   description = "While a ghost: how far away your corpse is. Empty otherwise." })
 HC:RegisterReading("hctravel:flights", { title = "Flights taken", tracker = FLIGHTS, counter = ID.flight,
   measure = "count", scopes = ALL, formatter = "number", order = 51, description = "Flight paths taken, counted on landing." })

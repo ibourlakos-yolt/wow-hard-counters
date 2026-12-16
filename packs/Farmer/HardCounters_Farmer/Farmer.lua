@@ -11,7 +11,7 @@ local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfo
 local GetTime = GetTime
 local tonumber, type, pairs = tonumber, type, pairs
 
-ns.VERSION = "0.5.0-beta6"
+ns.VERSION = "0.6.0-alpha1"
 local pack = HC:RegisterPack("Farmer", { namespace = "hcfarm", version = ns.VERSION, title = "Farmer" })
 ns.pack = pack
 
@@ -517,6 +517,8 @@ HC:RegisterReading("hcfarm:standing", { title = "Standing progress: %s", pickTit
   tracker = "hcfarm:rep", counter = ID.rep,
   param = { dim = "faction", type = "faction", label = factionLabel }, scopes = { "now" }, formatter = "number",
   order = 31, refresh = { "UPDATE_FACTION" },
+  -- (Hard Counters 0.5: off until the player turns it on in the Explorer)
+  experimental = "The faction list reads differently on this client: the tile may show '-'.",
   description = "Reputation inside your current standing with one faction; as a bar it fills toward the next standing.",
   compute = function(_, _, arg) return (standing(arg)) end,
   target = function(arg)
@@ -548,6 +550,7 @@ HC:RegisterReading("hcfarm:best", { title = "Best drop (vendor price)", tracker 
 HC:RegisterReading("hcfarm:rep", { title = "Reputation gained", rateTitle = "Rep/h", tracker = "hcfarm:rep", counter = ID.rep,
   param = { dim = "faction", type = "faction", label = factionLabel, optional = true, anyLabel = "Any faction" },
   scopes = ALL, formatter = "number", order = 28,
+  experimental = "Bonus reputation lines are not read yet: the total can come out low.",
   description = "Reputation gained: with every faction together, or one picked on the tile." })
 
 HC:RegisterView("hcfarm:ledger.in", { counter = ID.moneyIn, groupBy = "source", grain = "day", title = "Income by source" })
@@ -586,11 +589,13 @@ HC:RegisterReading("hcfarm:fishbags", { title = "Fish in bags", tracker = "hcfar
 
 -- (0.3.0-beta3) Casts and their timing. No "fastest bite": a board's timer keeps a flow's best (its max) only.
 local FISH_BEST = { "run", "today", "week", "month", "year", "lifetime" }   -- a best single value: the board's timer or history
+-- (Hard Counters 0.5) off until the player turns them on in the Explorer: the casts may never be seen on this client
+local X_CASTS = "Casts are counted from channel events this game client may not send: if casts never move, these stay empty."
 HC:RegisterReading("hcfarm:fishcasts", { title = "Fishing casts", rateTitle = "Casts/h", tracker = "hcfarm:fishing",
-  counter = ID.casts, scopes = ALL, formatter = "number", order = 34,
+  counter = ID.casts, scopes = ALL, formatter = "number", order = 34, experimental = X_CASTS,
   description = "Times you cast Fishing, caught or not. A cast the game refuses (no pole, no water) isn't one." })
 HC:RegisterReading("hcfarm:fishmissed", { title = "Got away", rateTitle = "Got away/h", tracker = "hcfarm:fishing",
-  counter = ID.missed, scopes = ALL, formatter = "number", order = 35,
+  counter = ID.missed, scopes = ALL, formatter = "number", order = 35, experimental = X_CASTS,
   description = "Casts with no catch: clicked too early or too late, nothing bit before the bobber vanished, or the cast was broken." })
 local function catchRate(get, scope)
   local all, missed = get("hcfarm:fishcasts", scope), get("hcfarm:fishmissed", scope)
@@ -599,16 +604,16 @@ local function catchRate(get, scope)
 end
 ns.CatchRate = catchRate
 HC:RegisterReading("hcfarm:fishrate", { title = "Catch rate", tracker = "hcfarm:fishing", inputs = { "hcfarm:fishcasts", "hcfarm:fishmissed" },
-  compute = catchRate, scopes = ALL, formatter = "percent", order = 36,
+  compute = catchRate, scopes = ALL, formatter = "percent", order = 36, experimental = X_CASTS,
   description = "The share of your casts that caught something." })
 HC:RegisterReading("hcfarm:fishwait", { title = "Average wait for a bite", tracker = "hcfarm:fishing", counter = ID.wait,
-  measure = "avg", scopes = { "run", "session" }, formatter = "seconds", order = 37,
+  measure = "avg", scopes = { "run", "session" }, formatter = "seconds", order = 37, experimental = X_CASTS,
   description = "Seconds from your cast to the click, averaged over the casts that caught something." })
 HC:RegisterReading("hcfarm:fishwaitmax", { title = "Longest wait for a bite", tracker = "hcfarm:fishing", counter = ID.wait,
-  measure = "max", scopes = FISH_BEST, formatter = "seconds", order = 38,
+  measure = "max", scopes = FISH_BEST, formatter = "seconds", order = 38, experimental = X_CASTS,
   description = "Your longest wait from a cast to a catch." })
 HC:RegisterReading("hcfarm:fishtime", { title = "Time waiting for bites", tracker = "hcfarm:fishing", counter = ID.wait,
-  scopes = ALL, formatter = "duration", order = 39,
+  scopes = ALL, formatter = "duration", order = 39, experimental = X_CASTS,
   description = "Every catch's wait added up: time with a line in the water that ended in a catch." })
 
 if HC.RegisterBoardPreset then

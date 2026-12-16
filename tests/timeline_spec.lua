@@ -46,7 +46,13 @@ describe("the Timeline tab", function()
       local br = ns.TimelineBrowser
       ns.RefreshTimeline()
       assert.are.equal(0, #br.rowsData)
-      assert.is_false(br.tree:IsShown())
+      -- (0.6) the tree: Bookmarks, then the kinds read from the lines
+      assert.is_true(br.tree:IsShown())
+      assert.are.equal("all", br.node)
+      local keys = {}
+      for _, n in ipairs(br.nodesData) do keys[#keys + 1] = n.key end
+      assert.are.same({ "all", "derived", "k:session", "k:run", "k:boss", "k:fight", "k:level", "k:day", "k:lap",
+        "k:quest", "k:group" }, keys)
       assert.are.equal(6, #br.filterFields)
       local hb = br.headerBtns
       assert.are.same({ "Draw a line", "Keep...", "To", "From: pick a line" },
@@ -171,7 +177,159 @@ describe("the Timeline tab", function()
       assert.truthy(h.keepTotal.name():find("about", 1, true))
       assert.truthy(h.maxBookmarks.values()[500]:find("MB", 1, true))
       assert.is_true(ns.OptionsTable().args.main.args.general.args.autoBookmarks.get())
+      -- (0.6) the timeline's parameters and what is kept by itself
+      assert.are.equal(0, h.tickEvery.get())                    -- (specs boot with snapshots off: ui_boot)
+      h.tickEvery.set(nil, 900)
+      assert.are.equal(900, M.Param("tickEvery"))
+      assert.are.equal(300, h.sessionJoin.get())
+      h.sessionJoin.set(nil, 0)
+      assert.are.equal(0, M.Param("sessionJoin"))
+      assert.are.equal(300, h.bookmarkMinActive.get())
+      h.bookmarkMinActive.set(nil, 600)
+      assert.are.equal(600, ns.RECORD_MIN_ACTIVE)
+      assert.is_false(h.autoKeepSession.get())
+      h.autoKeepSession.set(nil, true)
+      assert.is_true(M.AutoKeep("session"))
+      assert.is_false(h.autoKeepBoss.get())
       assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("reads sessions, dungeon runs and laps off the lines, with a recap for each; /hc recap says it in chat", function()
+    UI.with(function(ctx)
+      local HC, ns, env = ctx.HC, ctx.hc, ctx.env
+      local Win = ns.Windows
+      local zone = 1429
+      ns.wow.zone = function() return zone end
+      env:fire("ZONE_CHANGED_NEW_AREA")
+      local said = {}
+      local print = ns.Print
+      ns.Print = function(fmt, ...) said[#said + 1] = select("#", ...) > 0 and fmt:format(...) or fmt; print(fmt, ...) end
+      -- three runs of the same dungeon, each with fights and gold: the third is the best
+      local function run(gold)
+        zone = 100036
+        env:fire("ZONE_CHANGED_NEW_AREA")
+        for _ = 1, 3 do
+          env:fire("PLAYER_REGEN_DISABLED")
+          HC:Emit("hc:money.in", gold, "none", 100036)
+          env:advance(120)
+          env:fire("PLAYER_REGEN_ENABLED")
+          env:advance(30)
+        end
+        zone = 1429
+        env:fire("ZONE_CHANGED_NEW_AREA")
+        env:advance(60)
+      end
+      run(100); run(100); run(400)
+      _G.SlashCmdList.HARDCOUNTERS("timeline")
+      Win.Content("timeline"):SetSize(862, 568)
+      local br = ns.TimelineBrowser
+      ns.RefreshTimeline()
+      local count = {}
+      for _, n in ipairs(br.nodesData) do count[n.key] = n.count end
+      assert.are.equal(3, count["k:run"])
+      assert.are.equal(9, count["k:fight"])
+      assert.are.equal(1, count["k:session"])
+      assert.are.equal(3, count.all)                              -- each run kept its own bookmark
+      -- Dungeon runs: three rows, newest first, the dungeon's name, summed
+      br.node = "k:run"
+      br:Refresh()
+      assert.are.equal(3, #br.rowsData)
+      local row = br.rowsData[1]
+      assert.are.equal(HC:ZoneName(100036), row.cells.name)
+      assert.are.equal("Dungeon run", row.cells.from)
+      assert.are.equal(450, row.rec.activeSeconds)
+      assert.are.equal(1200, row.rec.deltas["hc:money.in"].sum)
+      assert.are.equal(3, row.rec.census.fights)
+      -- its recap in the detail: against the two before it, what happened inside, the pace strip
+      br.selected = row.key
+      local info = br.spec.detail(br:SelectedRow())
+      local by = {}
+      for _, it in ipairs(info.items) do by[it.text] = it end
+      assert.are.equal("3 fights", by.Inside.value)
+      local usual, pace
+      for _, it in ipairs(info.items) do
+        if it.text:find("against your usual", 1, true) then usual = it end
+        if it.text:find("^Pace: ") then pace = it end
+      end
+      assert.truthy(usual.value:find("your last 2 runs here", 1, true))
+      assert.truthy(usual.value:find("+300%", 1, true))
+      assert.are.equal(24, #pace.bars.values)
+      assert.is_true(pace.bars.max > 0)
+      br:Draw()                                                   -- the bars draw without an error
+      local acts = br.spec.actions(br:SelectedRow())
+      assert.are.same({ "Keep...", "Copy as text", "Pick it" }, { acts[1].text, acts[2].text, acts[3].text })
+      acts[2].func()
+      local text = br.textPane.edit:GetText()
+      assert.truthy(text:find("Inside: 3 fights", 1, true))
+      assert.truthy(text:find("your last 2 runs here", 1, true))
+      assert.is_nil(text:find("|c", 1, true))                     -- plain text: no colour codes
+      -- Pick it: its two lines become From and To
+      acts[3].func()
+      assert.are.equal("all", br.node)
+      assert.are.equal("pick", br.selected)
+      assert.are.equal(row.rec.span.from, ns.TimelinePick.from)
+      assert.are.equal(row.rec.span.to, ns.TimelinePick.to)
+      ns.TimelineClearPick()
+      -- Keep... on a derived row makes a bookmark of it
+      br.node = "k:fight"
+      br:Refresh()
+      assert.are.equal(9, #br.rowsData)
+      br.selected = br.rowsData[1].key
+      ns.Boards.AskText = function(_, current, fn) assert.are.equal("Fight", current); fn("Last pull") end
+      br.spec.actions(br:SelectedRow())[1].func()
+      assert.are.equal("Last pull", HC:Bookmarks()[1].label)
+      assert.are.equal("all", br.node)
+      -- the session, still going; the footer says what there is to read from
+      br.node = "k:session"
+      br:Refresh()
+      assert.are.equal(1, #br.rowsData)
+      assert.truthy(br.rowsData[1].cells.name:find("still going", 1, true))
+      assert.truthy(br.footer:GetText():find("lines since", 1, true))
+      -- a kind with nothing yet says what it would hold
+      br.node = "k:level"
+      br:Refresh()
+      assert.are.equal(0, #br.rowsData)
+      -- laps between two lines drawn by hand
+      _G.SlashCmdList.HARDCOUNTERS("line first")
+      env:advance(90)
+      _G.SlashCmdList.HARDCOUNTERS("line second")
+      br.node = "k:lap"
+      br:Refresh()
+      assert.are.equal(2, #br.rowsData)
+      assert.are.equal("first", br.rowsData[2].cells.name)
+      assert.are.equal(90, br.rowsData[2].rec.activeSeconds)
+      -- /hc recap: the newest run, a few lines; a kind unknown lists the kinds
+      said = {}
+      _G.SlashCmdList.HARDCOUNTERS("recap run")
+      assert.truthy(said[1]:find(HC:ZoneName(100036), 1, true))
+      assert.truthy(table.concat(said, "\n"):find("3 fights", 1, true))
+      assert.truthy(table.concat(said, "\n"):find("your last 2 runs here", 1, true))
+      said = {}
+      _G.SlashCmdList.HARDCOUNTERS("recap nothing")
+      assert.truthy(said[1]:find("session, run, boss", 1, true))
+      said = {}
+      _G.SlashCmdList.HARDCOUNTERS("recap level")
+      assert.truthy(said[1]:find("no level on your timeline yet", 1, true))
+      -- the public call: plain data, and a pack's own section in it
+      assert.is_true(HC:RegisterRecapSection("t:extra", { title = "Extra", rows = function(rec)
+        return { { label = "Fights", value = rec.census and rec.census.fights or 0 } }
+      end }))
+      assert.is_false((HC:RegisterRecapSection("extra", { title = "x", rows = function() end })))
+      local recap = HC:Recap("run")
+      assert.are.equal(HC:ZoneName(100036), recap.title)
+      assert.are.equal(450, recap.active)
+      assert.are.equal("fights", recap.moments[1].key)
+      assert.are.equal(2, recap.compare.n)
+      assert.are.same({ label = "Fights", value = "3" }, recap.sections[1].rows[1])
+      assert.is_nil((HC:Recap("nothing")))
+      local b = HC:Bookmarks({ src = "instance" })[1]
+      assert.are.equal(450, HC:Recap({ bookmark = b.id }).active)
+      local lap = HC:Spans("lap")[2]
+      assert.are.equal(90, HC:Recap(lap.from, lap.to).active)
+      -- the dungeon's chat notice carries the recap's line
+      ns.Print = print
+      assert.are.same({}, env.errors)
     end)
   end)
 end)

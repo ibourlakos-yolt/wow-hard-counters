@@ -3,7 +3,69 @@
 What changed for players, newest first. A beta keeps your saved data; an alpha may reset it, and when one does, its
 entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## Next
+## 0.6.0-alpha1 (2026-12-16)
+
+An alpha: work in progress, for the Alpha channel. **It keeps your saved data.** Your runs become bookmarks at the
+first start, one way: an older version can't read them back, so copy `SavedVariables\HardCounters.lua` aside first
+if a way back matters to you. **Quit the game fully and start it again** before playing: files were added and
+renamed, and a `/reload` is not enough.
+
+### Sessions, runs, fights and levels, read by themselves
+- **Read from your lines.** The Timeline tab has a list on its left now: **Bookmarks**, then what Hard Counters
+  finds on your timeline by itself: your sessions, dungeon runs, boss fights, fights, levels, days, the laps
+  between lines you drew, quests and groups. Nothing is started or stopped for them, so nothing can be left open.
+  They last as long as their lines (Options, History); **Keep...** makes any one a bookmark, and **Pick it** puts
+  its two lines in From and To so you can move either end first.
+- **A recap for each.** Click one: how long it took, your headline number, **against your usual** (your last few
+  runs of the same dungeon, tries at the same boss, sessions, levels), what happened **inside** (fights, bosses
+  killed and lost, deaths, level ups, quests done), then every number as before. Bookmarks you keep from now on
+  say the same for good.
+- **Pace.** A recap shows how its headline number went over time as a strip of small bars: a tall bar is a good
+  stretch, a grey mark one with nothing.
+- **`/hc recap`** says the newest one in chat: `/hc recap` for your session, or `run`, `boss`, `fight`, `level`,
+  `day`, `lap`. Leaving a dungeon says its recap in one line under the bookmark's.
+- **Draw a line is a lap button.** Each line you draw (`/hc line`, the tab, a board's menu) ends a lap and starts
+  the next; Your laps lists them.
+- **Snapshots.** After ten minutes of play with no fight, door or line of yours, the timeline draws a quiet line
+  by itself, so a long farm reads as a curve and not as one sum. They are kept as long as combat lines and are
+  never offered in From and To unless you tick them.
+- **Sessions survive a relog.** Logging out and back in within five minutes counts as the same session.
+- **More to choose** (Options, History, Timeline): how often a snapshot is drawn, how long a relog still joins a
+  session, how much play is worth a bookmark kept by itself (five minutes, as before), and two new switches:
+  bookmark every session, bookmark every boss kill. Both start off.
+- **A bookmark takes a little more room** (about 4.5 KB, 3.2 before): it keeps its recap's pace and what happened
+  inside.
+
+### Experimental readings start switched off
+- Some numbers have an open doubt against them: they are estimates, or a tester's client showed they can come out
+  wrong. They are off now until you turn them on: **Explorer, Readings, Experimental** lists each one with why,
+  and **Turn on...** asks first. Turning one off again takes its tiles off your HUD and keeps them saved.
+- **If you already use one, it stays on.** A reading that is on one of your boards when you update is kept on,
+  and chat says so once.
+- The list: Traveler's Instant travel, Time in the air, Longest time in the air, Corpse runs, Spirit healer and
+  Distance to corpse; Farmer's Fishing casts, Got away, Catch rate, Average wait, Longest wait and Time waiting,
+  Standing progress and Reputation gained; Character Stats' four mana regeneration readings and the five-second
+  rule.
+- **A ready-made board made from now on leaves those tiles out** until you turn their reading on (a healer's class
+  board: its mana regeneration and five-second rule tiles; the Fishing basket: its casts and waits).
+- Everything else counts and shows as before. Spell damage and Spell crit stay on; their description now says
+  that a school picked on the tile may read the same as your best school.
+
+### What's new, in the window
+- **A What's new tab** in the Hard Counters window: what changed in this version and the five before it. `/hc
+  news` opens it, and chat says once when you have updated.
+
+### Polish
+- The window's texts no longer speak of runs where they mean bookmarks or the timeline.
+- The report you can copy for us (Problems & Feedback) says it holds your timeline's line counts.
+
+### Behind the scenes
+- **Probes for packs to come.** With Diagnostics on, `/hc report` now also says what this game client does for
+  four packs we have not built yet: questing (Adventurer), PvP (Soldier), casts, mana and cooldowns (Abilities),
+  and buffs, cooldowns, resets and mail (Countdowns). Counts, types and game IDs only: never names, chat or
+  positions.
+- **Playtest quests are asleep everywhere**: in the game, on the feedback site and in the report form. They come
+  back when they are ready.
 
 ### Timeline: any stretch of play, after the fact (runs are gone)
 - **The Runs tab is the Timeline tab.** Hard Counters draws a line at every login, a dungeon's doors, level ups,
@@ -91,6 +153,12 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - **Update note:** this version adds a file too. Quit the game fully and start it again.
 
 ### For pack authors
+- 0.6 (docs/API.md §5.3, §5.4, DESIGN §24): derived spans: `HC:SpanKinds()`, `HC:Spans(kind, opts)`,
+  `HC:RegisterSpanKind`; your own lines: `HC:RegisterLineKind(kind, def)`, `HC:DrawMark(kind, info)`; the clocks in
+  one read, `HC:Clock()`; recaps: `HC:Recap(kind | fromLine[, toLine] | { bookmark = id })` and
+  `HC:RegisterRecapSection(id, def)`. A bookmark kept on 0.6 carries `census` and `pace`. A reading may say
+  `experimental = "why"`: it is off until the player turns it on (`HC:IsExperimental`, `HC:ExperimentalReadings`,
+  `HC:SetExperimentalOn`). `HC:Supports("derivedSpans")`, `"recaps"`, `"experimental"`.
 - HC-101 P2 (docs/API.md §5.2, DESIGN §22.2): `HC:Marks(opts)` lists a character's lines; `HC:Span(from, to, opts)`
   sums any span between two lines, or a scope (`"session"`, `"run"`, `"fight"`, `"pull"`, `"timer"` with a board);
   `HC:KeepSpan(from, to, label)` keeps one as a bookmark (`src = "span"`). New

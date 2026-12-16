@@ -2843,3 +2843,153 @@ packs, no tiles visually". A dormant feature is in the build and runs; the playe
 - **Tests:** `quests_spec` wakes the quests (`Env.awake = { "quests" }`, also in `ui_boot`) and checks the sleep in
   its own block; `load_spec` (no section, no tracker, no reading offered, collects, a dormant tile takes no row);
   Character Stats' `stats_spec` (seven trackers listed).
+
+### 23.1 Inert, everywhere (0.6.0-alpha1, 2026-12-16)
+
+The user, 2026-12-16: "Make the whole playtest questing inert; which means keep the underlying logic somewhere but
+don't let it surface yet." The playtest quests keep all their logic and show nowhere.
+
+- **In the game:** `ns.DORMANT.quests` hides the Quests button and its call, `/hc quests`, the report's
+  `body.quests`, the tab's Help (its `what` sentence too, which had slipped through) and tour lines, and the Guide's
+  paragraphs. A quest accepted earlier stays in the saved settings exactly as it was: the logout handler no longer
+  touches it while dormant.
+- **Outside the game, one field decides:** `"dormant": true` in `site/data/quests.json`. The site's pages hide every
+  quest element (`hidden data-dormant="quests"`); the Pages workflow publishes a staged copy without `quests.html`,
+  `js/questspage.js` and `data/hall.json`; the Diagnostics issue form asks for no quest (its quest parts wait in
+  `.github/dormant/diagnostics-quests.yml`); README.md keeps its paragraph in an HTML comment.
+- **Tests:** `tests/quests_spec.lua` (the Help's `what`, a dormant logout leaves `global.quests` as saved);
+  `tests/site/quests.test.mjs` checks the dormant state off that one field and holds the stashed form to the open
+  quest list.
+- **To wake them:** (1) delete `quests` from `ns.DORMANT` and set `"dormant": false` in quests.json; (2) put the
+  stashed form parts back as that file says, then delete it, and take the comment off README.md's paragraph; (3)
+  drop `hidden data-dormant="quests"` from the site's elements (the turn-in callout keeps its own `hidden`). The
+  suites name anything still asleep.
+
+## 24. The timeline's second layer: derived spans, parameters, recaps (0.6.0-alpha1, 2026-12-16)
+
+The user, 2026-12-16: "we are re-imagining the runs (aka stints, aka stretches). Instead we are introducing a
+timeline of events and data snapshots that could derive what we had in runs. There's a global timer and there are
+also the per board/window timers for their own reasons." §22 built the timeline and retired runs; this section is
+what is read from it.
+
+### 24.1 Two kinds of clock
+
+- **The character's one clock** is its active seconds ever (`hc:time.active`'s counter total). Every line is stamped
+  with it (`a`), with the time, the zone, the level, the gold owned and the group's size. It never starts, pauses or
+  stops by a player's hand, so nothing on it can be left open. `HC:Clock()` reads it with what hangs off it: lines
+  kept, the session, the dungeon run.
+- **A board's timer** is the board's own window over the counter totals (§16.8): the player starts, pauses and
+  resets it, for its own reasons, and it draws `board` lines so its period can also be read as a span. It is not a
+  second timeline. Live tiles on a timer keep reading their window (decided 2026-12-13); the session and the boards
+  are checked against their spans at each logout (§22.2).
+
+### 24.2 Derived spans: the run, re-invented (`Core/Spans.lua`)
+
+A run was a thing with a state (started, paused, parked, left open: run #65 stayed open six days and kept every
+dungeon run out). A **derived span** is a question asked of the lines: two line ids found on read. Nothing is stored
+and nothing is open.
+
+- **Kinds:** `session` (login to logout; a login after a crash ends the old one at the line before it), `run` (a
+  dungeon's `enter` to its `leave`), `boss` (`boss` to `bossend` of the same encounter, `info.r` kill or wipe; a
+  login drops one left open), `fight`, `level` (one `level` line to the next), `day`, `lap` (one hand-drawn line to
+  the next: `/hc line` as a lap button, what splits were), `quest` (taken to done, by id), `group` (forming to
+  breaking up). A pack registers its own (`HC:RegisterSpanKind`) between its own lines (`HC:RegisterLineKind`,
+  `HC:DrawMark`).
+- **Cost:** one walk over the lines per kind, cached until a line is drawn or expires. A span's active seconds and
+  gold change come from its two lines' stamps, with no summing; its numbers are `Marks.Span(from, to)` when someone
+  looks, and a closed span's record is cached (its sum cannot change: folding keeps it).
+- **Sessions join:** two sessions less than `sessionJoin` seconds apart are one sitting (a disconnect).
+- **Kept by themselves:** dungeon runs as before (`autoBookmarks`); sessions (at the next login, where a `/reload`
+  can no longer take the logout line back) and boss kills when the player asks (`autoKeep`), each only with
+  `bookmarkMinActive` active seconds, and never twice for the same two lines.
+- **What it does not do:** tiles do not read derived spans. The live scopes stay `session`, `run`, `fight`, `pull`
+  and `timer` (§21, §22.2); the newest derived `run` and the `run` scope are the same two lines.
+
+### 24.3 Parameters (`Marks.PARAMS`, `Marks.Param`)
+
+One table for the numbers the timeline runs on; the player's choice is the same key in the profile, held inside
+the parameter's limits (Options, History, Timeline):
+
+| Key | Default | What |
+|---|---|---|
+| `tickEvery` | 600 s | Active seconds with no line after which a **snapshot** line (`tick`, fine tier, group `snapshots`, off in From and To) is drawn, so a quiet hour has points inside it. 0: never. |
+| `bookmarkMinActive` | 300 s | Under this, a dungeon visit, a session, a boss kill or a board's Reset keeps no bookmark by itself. |
+| `sessionJoin` | 300 s | A relog within this is the same session. 0: every login its own. |
+| `derivedRows` | 60 | Spans one kind lists on the tab. |
+| `seriesBuckets` | 24 | Points of a pace series. |
+| `comparePeers` | 5 | Earlier spans a recap compares with. |
+
+The retention ages (`keepFine`, `keepCoarse`, `keepDays`, §22.3) stay with `Marks.Keep()`: they nest. Kinds and
+groups are a registry now (`Marks.RegisterKind`): a pack's kind names its tier and its group (`packs` by default).
+
+### 24.4 Recaps: the report side (`UI/Recap.lua`)
+
+A run had one report, written when it stopped. A **recap** is asked for, of any span, after the fact: a derived
+span, a hand-picked one, a bookmark kept a year ago. It is built from a record (§22.3's shape) and nothing else:
+
+- the **headline** reading (the player's choice) and every reading that moved, with its per hour;
+- **inside:** a census of the lines in it (fights, boss kills and wipes, deaths, level ups, quests done);
+- **pace:** one flow cut into 24 points over the span's time (`Marks.Series`: a segment's sum is spread over the
+  time it covers, so a folded stretch reads flat, not as a spike), drawn as small bars (textures: the game's fonts
+  have no block characters); per hour of active play when the points carry active seconds;
+- **against your usual:** the headline against the average of up to five earlier spans of the same kind and place
+  (the same dungeon, the same boss), from the timeline first, then from older bookmarks; none with fewer than two;
+- a **pack's own section** (`HC:RegisterRecapSection`).
+
+Census and pace are copied into a record while its lines are still there (`ns.SpanInside`: `rec.census`,
+`rec.pace` for up to eight flows), so a bookmark's recap says them for good; a bookmark is about 4.5 KB now (3.2
+before). Shown on the Timeline tab (a tree: Bookmarks, then "Read from your lines" with each kind and its count; a
+row's detail is its recap; Keep..., Copy as text, Pick it), in chat (`/hc recap [kind]`, and one line under a
+dungeon's bookmark notice), and to packs (`HC:Recap`).
+
+### 24.5 Experimental readings
+
+The user, 2026-12-16: "If there are questionable counters, readings, tiles, visualizations deactivate them by
+default; the player should be able to enable them in the explorer panel, after they are warned."
+
+A reading may say `experimental = "<why it is not trusted yet>"`. It is then off like a dormant one (in no catalog,
+no tile drawn, still readable by id, its counter still counting) until the player turns it on under Explorer,
+Readings, Experimental: a confirm says why first. The state is account-wide. A reading already on a board when
+this build first loads stays on ("kept"), with one chat line saying so: nothing a player uses is taken away. The
+line between experimental and not is a recorded doubt (an estimate, a tester's report, an API that reads
+differently on this client), never "not yet seen in game" alone.
+
+### 24.6 Choices made while building, not asked
+
+Snapshots default to 10 minutes; sessions join at 5 minutes; the tab's tree and its words ("Read from your
+lines", "Pick it", "Inside", "Pace"); the player word "recap" (the word "report" is the Problems & Feedback
+string's); sessions kept at the next login, not at logout; a lap is between two hand-drawn lines, with a kept
+span's own end line left out; compare needs two peers; tiles do not read derived spans; `/hc recap` with no kind
+is the session; the experimental list (in the changelog) and the "kept" rule for tiles already placed.
+
+### 24.7 Tests
+
+`tests/derived_spec.lua` (parameters; snapshots, away, off; sessions, the join, a /reload, a crash; every built-in
+kind; spans kept by themselves, once; a pack's lines and spans; census and series summing to the span; a record's
+census and pace; the report's counts), `tests/timeline_spec.lua` (the tree, a kind's rows, the recap's items and
+bars, Keep..., Pick it, Copy as text, `/hc recap`, `HC:Recap`, a pack's section, the options),
+`tests/experimental_spec.lua`, `tests/probes_packs_spec.lua` (the probes for packs not built yet: Adventurer,
+Soldier, Abilities, Countdowns).
+
+### 24.8 Made with the packs to come in mind (none of them is built)
+
+The four planned packs (the notes' pack plan and Countdowns vision) shaped three things here, and got their probes:
+
+- **Adventurer (questing):** the `quest` span kind is its "time per quest" with no store of its own; a quest's
+  objectives would be a recap section. Probes `AD-1`: the quest log's calls and shapes, objective events, the
+  tracking and gossip calls, statistics, whether Questie is there.
+- **Soldier (PvP):** a battleground is a span between two lines the pack draws (`HC:RegisterLineKind`,
+  `HC:DrawMark`, `HC:RegisterSpanKind`): its recap, its "against your usual" and its bookmark come free. Probes
+  `SO-1`: honor calls and events, battleground events, whether a hostile player's identity reads plain or secret
+  (the answer only, never the value), the duel strings.
+- **Abilities (casts, mana, cooldowns):** its numbers are per fight: the `fight` kind, the fight scope and a recap
+  section are its surfaces. Probes `AB-1`: the cast events as pairs (started, succeeded, failed, interrupted), the
+  spell id plain or secret in and out of combat, power read at each cast against the listed cost, the cooldown and
+  spellbook calls, the damage meter after a fight.
+- **Countdowns:** not a timeline client (its readings tick: §19.3). Probes `CD-1`: item and spell cooldowns, aura
+  timing fields, duration objects, resets and lockouts, rested and mail.
+- Farmer's leftovers ride along (`FM-5` loot source, full-bag error types, instance-reset strings; `FM-7` auction
+  addons), and the CS-15 sampler now reaches the report.
+
+Every probe stores types, counts, statuses and game IDs only (docs/WOW_API.md lists the calls). Abilities and
+Countdowns are named in `ns.DORMANT` already, so the day their folders exist they load asleep (§23).

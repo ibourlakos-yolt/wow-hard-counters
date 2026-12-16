@@ -14,7 +14,7 @@ if not HC or (HC.API_VERSION or 0) < 1 or not (HC.Supports and HC:Supports("live
 
 local type, select, ipairs = type, select, ipairs
 
-ns.VERSION = "0.5.0-beta6"
+ns.VERSION = "0.6.0-alpha1"
 ns.pack = HC:RegisterPack("CharacterStats", { namespace = "hcstats", version = ns.VERSION, title = "Character Stats" })
 
 ---------------------------------------------------------------------------
@@ -728,6 +728,14 @@ end
 local resistRows = {}
 for _, k in ipairs(RESISTS) do resistRows[#resistRows + 1] = { arg = k, title = RESIST[k] .. " resistance" } end
 
+-- (Hard Counters 0.5) Experimental: off until the player turns them on in the Explorer, each with its recorded doubt
+-- (s[8].experimental, passed to RegisterReading)
+-- (Spell damage and Spell crit stay on: the number itself is the character sheet's. The doubt is the school pick,
+-- which read the same for every school in one test: their description says so. Marking them would have taken the
+-- headline tile off every caster's class board.)
+local X_MANA = "Mana regeneration from buffs and gear is not confirmed: Blessing of Wisdom and mana-per-5 gear may be missed."
+local X_FSR = "The five-second rule is timed from your mana dropping, which the game hides in combat."
+
 ns.STATS = {
   { "str", "Strength", A, attribute(1), "number", nil, "Strength with gear and buffs." },
   { "agi", "Agility", A, attribute(2), "number", nil, "Agility with gear and buffs." },
@@ -776,7 +784,7 @@ ns.STATS = {
   { "rangedskill", "Ranged skill", R, slotSkill(SLOT_RANGED), "number", holdsWeapon(SLOT_RANGED),
     "Weapon skill of your ranged weapon (bow, gun, crossbow, thrown, wand). Its cap is the target." },
   { "spelldmg", "Spell damage", S, bySchool("GetSpellBonusDamage"), "number", usesSchools,
-    "Bonus spell damage: of your best school, or one school picked on the tile.",
+    "Bonus spell damage: of your best school, or one school picked on the tile (on this game client the schools may all read the same).",
     { param = schoolParam("Spell damage (best school)") } },
   { "healing", "Bonus healing", S, function() return first(GetSpellBonusHealing) end, "number", classIs(HEALER),
     "Bonus healing from gear." },
@@ -784,7 +792,7 @@ ns.STATS = {
     "Crit chance of your healing spells: the spell crit of the school your class heals with (Holy or Nature).",
     { noRow = true } },
   { "spellcrit", "Spell crit", S, bySchool("GetSpellCritChance"), "percent", usesSchools,
-    "Spell crit chance: of your best school, or one school picked on the tile.",
+    "Spell crit chance: of your best school, or one school picked on the tile (on this game client the schools may all read the same).",
     { param = schoolParam("Spell crit (best school)") } },
   { "spellhit", "Spell hit", S, function() return first(GetSpellHitModifier) end, "percent", classIs(CASTER),
     "Spell hit bonus from gear and talents." },
@@ -795,20 +803,22 @@ ns.STATS = {
     function() return classIs(CASTER)() and hasCall("UnitSpellHaste")() end,
     "Casting speed bonus from gear and buffs, in %.", { noRow = true } },
   { "mp5", "Mana regen (not casting)", S, manaRegen(false), "number", classIs(MANA),
-    "Mana per 5 seconds while not casting, Blessing of Wisdom and Mana Spring included." },
+    "Mana per 5 seconds while not casting, Blessing of Wisdom and Mana Spring included.", { experimental = X_MANA } },
   { "mp5cast", "Mana regen (casting)", S, manaRegen(true), "number", classIs(MANA),
-    "Mana per 5 seconds while casting (the five-second rule), Blessing of Wisdom and Mana Spring included." },
+    "Mana per 5 seconds while casting (the five-second rule), Blessing of Wisdom and Mana Spring included.",
+    { experimental = X_MANA } },
   -- (2026-11-25) the same two per second, mana from spirit alone, and the five-second rule itself
   { "mps", "Mana per second (not casting)", S, manaRegen(false, true), "decimal", classIs(MANA),
-    "Mana regenerated each second while not casting: Mana regen (not casting) divided by 5.", { noRow = true } },
+    "Mana regenerated each second while not casting: Mana regen (not casting) divided by 5.",
+    { noRow = true, experimental = X_MANA } },
   { "mpscast", "Mana per second (casting)", S, manaRegen(true, true), "decimal", classIs(MANA),
-    "Mana regenerated each second while casting: Mana regen (casting) divided by 5.", { noRow = true } },
+    "Mana regenerated each second while casting: Mana regen (casting) divided by 5.", { noRow = true, experimental = X_MANA } },
   { "mp5spirit", "Mana regen from spirit", S, regen("GetManaRegenFromSpirit", false, 5), "decimal",
     function() return classIs(MANA)() and hasCall("GetManaRegenFromSpirit")() end,
     "The part of your mana per 5 seconds that comes from spirit: what the five-second rule switches off." },
   { "fsr", "Five-second rule", S, fsrElapsed, "seconds", classIs(MANA),
     "Seconds since you last spent mana on a spell, up to 5. As a bar it fills while spirit regeneration is off and is full when it is back. Spells that cost nothing (Fishing, professions, a wand, mounts, food, potions) and free casts leave it full. Where your mana is hidden in combat, a clearcast spell may start it.",
-    { target = function() return FSR end, noRow = true, plain = true } },
+    { target = function() return FSR end, noRow = true, plain = true, experimental = X_FSR } },
   { "armor", "Armor", D, armorNow, "number", nil, "Armor with gear and buffs." },
   { "dodge", "Dodge", D, function() return first(GetDodgeChance) end, "percent", nil, "Dodge chance." },
   { "parry", "Parry", D, function() return first(GetParryChance) end, "percent", classIs(PARRY), "Parry chance." },
@@ -977,6 +987,7 @@ for i, s in ipairs(ns.STATS) do
     -- (`plain`: a clock of our own, the five-second rule: never secret, redrawn by HC:ReadingsChanged)
     stale = stale,
     live = LIVE[s[1]],
+    experimental = o.experimental,       -- (off until the player turns it on: X_MANA, X_FSR above)
     target = o.target or TARGET[s[1]] })
   if o.rows then
     for _, row in ipairs(o.rows) do

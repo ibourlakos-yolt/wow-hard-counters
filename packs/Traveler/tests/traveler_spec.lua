@@ -93,6 +93,17 @@ describe("Traveler on Hard Counters", function()
       "airtime", "longestair", "corpseruns", "healer", "corpse", "flights", "flightdist", "longestflight" }) do
       assert.is_truthy(HC:GetReading("hctravel:" .. id), id)
     end
+    -- (Hard Counters 0.5) experimental, each with its recorded doubt: off (in no list) until the player turns it on
+    if HC.ExperimentalReadings then
+      local x = {}
+      for _, e in ipairs(HC:ExperimentalReadings()) do x[e.id] = true end
+      assert.are.same({ ["hctravel:jumps"] = true, ["hctravel:airtime"] = true, ["hctravel:longestair"] = true,
+        ["hctravel:corpseruns"] = true, ["hctravel:healer"] = true, ["hctravel:corpse"] = true }, x)
+      local offered = {}
+      for _, e in ipairs(HC:Readings()) do offered[e.id] = true end
+      assert.is_nil(offered["hctravel:jumps"])
+      assert.is_true(offered["hctravel:hops"])
+    end
     local fresh = env.ns.DefaultProfile()
     assert.is_falsy(fresh.trackers and fresh.trackers["hctravel:distance"] and fresh.trackers["hctravel:distance"].on)
   end)

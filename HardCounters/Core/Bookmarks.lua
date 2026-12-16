@@ -141,6 +141,49 @@ function ns.BookmarkWindow(snap, label, from)
 end
 
 local NOTES_KEEP = 20          -- notices a bookmark says it crossed (P3: a build changed, trackers off ...)
+local PACE_COUNTERS = 8        -- flows a record keeps a pace series of (the registry's order)
+local CENSUS_KEYS = { "fights", "kills", "wipes", "deaths", "levels", "questsDone" }
+
+--- (0.6, DESIGN §24.3) What happened inside a span and how it went over time, read while its lines are still kept
+--- and copied into the record, so a bookmark's recap says it for good:
+---   rec.census = { n = lines inside, fights, kills, wipes, deaths, levels, questsDone } (only what happened)
+---   rec.pace = { n = points, step = seconds each, active = { active seconds per point }, by = { [counterId] = {
+---     the flow's sum per point } } } for up to PACE_COUNTERS flows that moved (Marks.Series: a segment's sum is
+---     spread over the time it covers). Left out for a span with fewer than three lines inside (one flat point) and
+---     for a board's period with pauses.
+function ns.SpanInside(rec, span, totals)
+  local Mk = ns.Marks
+  if not (Mk and Mk.Timeline and span.from) or span.paused then return end
+  local C = Mk.Timeline(span.character)
+  if not C then return end
+  local i = Mk.IndexOf(C.list, span.from)
+  local j = span.to and Mk.IndexOf(C.list, span.to) or nil
+  if not i or (span.to and not j) then return end
+  local cen = Mk.Census(C.list, i, j)
+  local census = { n = cen.n }
+  for _, k in ipairs(CENSUS_KEYS) do if (cen[k] or 0) > 0 then census[k] = cen[k] end end
+  rec.census = census
+  if cen.n < 3 then return end
+  local n = Mk.Param("seriesBuckets")
+  local openD = j == nil and Mk.OpenDeltas(C) or nil        -- (read once for every flow below)
+  local pace, count
+  for _, cid in ipairs(ns.counterOrder) do
+    local c, x = ns.counters[cid], totals[cid]
+    if x and c and c.kind ~= "stock" and cid ~= TIME and (x.sum or 0) ~= 0 then
+      local s = Mk.Series(C, i, j, cid, n, nil, openD)
+      if s and s.max > 0 then
+        pace = pace or { n = n, step = math.floor(s.step + 0.5), by = {}, active = {} }
+        if not pace.active[1] then for b = 1, n do pace.active[b] = math.floor(s.active[b] + 0.5) end end
+        local v = {}
+        for b = 1, n do v[b] = math.floor(s.values[b] + 0.5) end
+        pace.by[cid] = v
+        count = (count or 0) + 1
+        if count >= PACE_COUNTERS then break end
+      end
+    end
+  end
+  rec.pace = pace
+end
 
 --- A span of the timeline (Marks.lua M.Span's table) as a record, not kept: its sum, its bests, every member of a big
 --- dimension (segments keep them all, M6b) up to ITEMS_KEEP, the notices it crossed. rec.span names its two lines.
@@ -169,6 +212,8 @@ function ns.SpanRecord(span, label, src)
     end
   end
   rec.mainZone = mainZone(rec.deltas) or (type(ns.currentZone) == "number" and ns.currentZone or nil)
+  local okI, errI = pcall(ns.SpanInside, rec, span, totals)
+  if not okI and ns.Marks then ns.Marks.NoteError("inside", errI) end
   if type(span.notes) == "table" and #span.notes > 0 then
     rec.notes = {}
     for i = 1, math.min(#span.notes, NOTES_KEEP) do rec.notes[i] = U.deepcopy(span.notes[i]) end

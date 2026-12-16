@@ -410,7 +410,9 @@ local function present(t)
 end
 -- luacheck: push no max line length
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "Problems & Feedback is where you tell us how Hard Counters is going. It makes the report to paste when something breaks, and gives the feedback site's address: there you check that report and post it, tell us how it plays, or send a check we asked for. It is also where the playtest quests are: short things to play that we can't check by ourselves. It is there with or without Diagnostics; with Diagnostics loaded the report also carries its checks of the game's API.",
+  what = "Problems & Feedback is where you tell us how Hard Counters is going. It makes the report to paste when something breaks, and gives the feedback site's address: there you check that report and post it, tell us how it plays, or send a check we asked for."
+    .. (QUESTS and " It is also where the playtest quests are: short things to play that we can't check by ourselves." or "")
+    .. " It is there with or without Diagnostics; with Diagnostics loaded the report also carries its checks of the game's API.",
   can = present({
     "{Select link} selects the feedback site's address; Ctrl+C copies it, then paste it in your browser. Check a report there shows what yours holds before you post it, Tell us how it feels needs no report at all.",
     "Say in a line what went wrong (optional): it goes in the report as you write it.",

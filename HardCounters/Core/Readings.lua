@@ -127,8 +127,8 @@ local function sortOrder()
   for _, id in ipairs(allIds) do
     local r = ns.readings[id]
     -- hidden (a reading merged into another, a unit twin): readable, not offered
-    -- (HC-103) and a dormant one: readable, never offered
-    local dormant = ns.IsDormantReading(id)
+    -- (HC-103) and a dormant one: readable, never offered; an experimental one the player hasn't turned on likewise
+    local dormant = ns.IsOffReading(id)
     if not r.aliasOf and not r.hidden and not dormant then all[#all + 1] = id end
     -- (a reading with a parameter has no single run value, unless its choice defaults to the whole total: an
     -- optional member, or a set with no default)
@@ -140,6 +140,8 @@ local function sortOrder()
   ns.allReadingOrder = all
   ns.readingOrder = runs
 end
+--- Rebuild the catalogs (an experimental reading turned on or off: Registry.lua).
+ns.RebuildReadingOrder = sortOrder
 
 --- Does the reading read a stock's level (a counter of kind stock, its last value: no measure of its own)? Not a
 --- computed one, not a best.
@@ -461,6 +463,10 @@ function HC:RegisterReading(id, def)
   if def.rateTitle ~= nil and type(def.rateTitle) ~= "string" then misuse("RegisterReading('%s'): rateTitle must be a string", id) end
   if def.recentTitle ~= nil and type(def.recentTitle) ~= "string" then misuse("RegisterReading('%s'): recentTitle must be a string", id) end
   if def.mixList ~= nil and def.mixList ~= true then misuse("RegisterReading('%s'): mixList must be true", id) end
+  -- off until the player turns it on (Registry.lua): one plain sentence, why its number is not trusted yet
+  if def.experimental ~= nil and (type(def.experimental) ~= "string" or def.experimental == "") then
+    misuse("RegisterReading('%s'): experimental must be a sentence saying why the reading is not trusted yet", id)
+  end
   -- (HC-96) what toTarget moves toward, and the titles of the new calcs
   if def.toward ~= nil and type(def.toward) ~= "string" then misuse("RegisterReading('%s'): toward must be a reading id", id) end
   for _, k in ipairs({ "toTargetTitle", "toTargetRecentTitle", "changeTitle" }) do
@@ -496,6 +502,7 @@ function HC:RegisterReading(id, def)
     memberLabel = def.memberLabel,
     toward = def.toward, toTargetTitle = def.toTargetTitle, toTargetRecentTitle = def.toTargetRecentTitle,
     changeTitle = def.changeTitle,
+    experimental = def.experimental,  -- why it is off until the player turns it on (Registry.lua)
     -- `per = "activeHour"` (before HC-51): per hour by default; with no rateTitle its title is the rate's, so it
     -- offers only perHour
     defaultCalc = per and "perHour" or nil, legacyPer = per and not calcs and def.rateTitle == nil or nil,
@@ -505,6 +512,8 @@ function HC:RegisterReading(id, def)
   for aid, d in pairs(aliasDefs) do
     if d.aliasOf == id then ns.readings[aid] = makeAlias(aid, d) end
   end
+  -- a pack loading after Hard Counters: its experimental readings already on a board stay on (keepExperimental)
+  if r.experimental and ns.KeepExperimental then ns.KeepExperimental() end
   sortOrder()
   -- packs load after Hard Counters, whose displays are already drawn by then
   if ns.OnReadingsChanged then ns.OnReadingsChanged() end
@@ -531,6 +540,7 @@ local function publicCopy(r)
       default = r.param.defaultName or (r.param.defaultSet and U.copy(r.param.defaultSet)) } or nil,
     hidden = r.hidden, foldInto = r.foldInto, unitOf = r.unitOf, unitLabel = r.unitLabel, ticks = r.ticks or false,
     value = r.value or "number",
+    experimental = ns.IsExperimental(r.id),   -- why it is off until turned on (an alias's, a twin's: its parent's)
     applies = ns.ReadingApplies(r) }   -- (evaluated now: HC-28's rule for this character)
 end
 
@@ -567,6 +577,111 @@ function HC:Readings(filter)
   end
   return out
 end
+
+---------------------------------------------------------------------------
+-- Experimental readings (Registry.lua): the list the Explorer shows, and the ones a player already uses
+---------------------------------------------------------------------------
+
+local function packOf(id)
+  local nsName = U.namespace(id)
+  for name, p in pairs(ns.packs or {}) do
+    if p.namespace == nsName then return p.title or name end
+  end
+  return nsName or ""
+end
+
+--- Every experimental reading, on or off (not its aliases and hidden twins: they follow it), sorted by pack then
+--- title: { { id, title, reason, on, kept (on because it was on a board when it became experimental), tracker,
+--- pack }, ... }. Copies.
+function HC:ExperimentalReadings()
+  local G = ns.globalSettings
+  local kept = type(G) == "table" and type(G.experimentalKept) == "table" and G.experimentalKept or {}
+  local out = {}
+  for _, id in ipairs(allIds) do
+    local r = ns.readings[id]
+    if r.experimental and not r.aliasOf and not r.hidden and not ns.IsDormantReading(id) then
+      local on = ns.ExperimentalOn(id)
+      out[#out + 1] = { id = id, title = (r.title:gsub("%%s", "...")), reason = r.experimental, on = on,
+        kept = on and kept[id] == true or false, tracker = r.tracker, pack = packOf(id) }
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.pack ~= b.pack then return a.pack < b.pack end
+    if a.title ~= b.title then return a.title < b.title end
+    return a.id < b.id
+  end)
+  return out
+end
+
+-- Grandfathering (the user: "Don't sacrifice any of the counters/readings/tiles that are working fine"): once per
+-- account (globalSettings.experimentalSeen), every reading that a saved board of any character already shows and that
+-- is experimental now stays on (experimental[id] = true, experimentalKept[id] = true). It runs once settings are read,
+-- again whenever a pack registers an experimental reading before the first PLAYER_ENTERING_WORLD of the load, and a
+-- last time there, before the boards first draw (Boards.lua's handler comes after this file's). One chat line says it.
+local expKept = 0             -- readings kept on this load (said at the first PLAYER_ENTERING_WORLD)
+local expSettled = false      -- the first PLAYER_ENTERING_WORLD of this load has passed
+
+local function scanStore(B, found)
+  if type(B) ~= "table" then return end
+  local function look(t)
+    if type(t) == "table" and t.kind == "reading" and type(t.reading) == "string" then found[t.reading] = true end
+  end
+  if type(B.tiles) == "table" then for _, t in pairs(B.tiles) do look(t) end end
+  if type(B.list) == "table" then
+    for _, b in ipairs(B.list) do
+      if type(b) == "table" and type(b.tiles) == "table" then
+        for _, t in ipairs(b.tiles) do look(t) end
+      end
+    end
+  end
+end
+
+function ns.KeepExperimental()
+  local G = ns.globalSettings
+  if expSettled or type(G) ~= "table" or G.experimentalSeen then return end
+  local found = {}
+  for _, cs in pairs(ns.allCharSettings or {}) do
+    if type(cs) == "table" then scanStore(cs.boards, found) end
+  end
+  if type(ns.charSettings) == "table" then scanStore(ns.charSettings.boards, found) end
+  if type(ns.settings) == "table" then scanStore(ns.settings.boards, found) end   -- 0.2's shared boards
+  for rid in pairs(found) do
+    local b = ns.ExperimentalBase(rid)
+    if b then
+      if type(G.experimental) ~= "table" then G.experimental = {} end
+      if G.experimental[b.id] == nil then
+        G.experimental[b.id] = true
+        if type(G.experimentalKept) ~= "table" then G.experimentalKept = {} end
+        G.experimentalKept[b.id] = true
+        expKept = expKept + 1
+      end
+    end
+  end
+end
+
+-- settings are read now: the catalogs follow the account's choices (readings registered before were sorted without)
+ns.OnReady(function()
+  ns.KeepExperimental()
+  sortOrder()
+end)
+
+ns.On("PLAYER_ENTERING_WORLD", function()
+  if expSettled or not ns.ready then return end
+  ns.KeepExperimental()
+  expSettled = true
+  local G = ns.globalSettings
+  if type(G) ~= "table" then return end
+  local first = not G.experimentalSeen
+  G.experimentalSeen = 1
+  sortOrder()
+  if first and expKept > 0 then
+    local L = ns.L
+    local msg = expKept == 1
+      and L["1 reading on your boards is experimental and stays on: the Explorer, Readings, Experimental says why."]
+      or format(L["%d readings on your boards are experimental and stay on: the Explorer, Readings, Experimental says why."], expKept)
+    if ns.Notify then ns.Notify("important", msg) elseif ns.Print then ns.Print(msg) end
+  end
+end, "Readings")
 
 ---------------------------------------------------------------------------
 -- Values

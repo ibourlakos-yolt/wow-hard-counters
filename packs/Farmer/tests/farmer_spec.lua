@@ -86,7 +86,12 @@ describe("Farmer on Hard Counters", function()
     local ids = env.HC:Counters()
     assert.are.equal(12, #ids)                        -- hc:time.active, Basics' 4, Farmer's 7
     assert.truthy(env.HC:GetCounter("hcfarm:loot.items"))
-    -- with the run scope, aliases included: Basics' 8 (Gold out: 2026-11-24), Farmer's 12 (vendorph: an alias)
+    -- with the run scope, aliases included: Basics' 8 (Gold out: 2026-11-24), Farmer's 12 (vendorph: an alias), of
+    -- which 7 are experimental (Hard Counters 0.5: Reputation gained and the six of casts, off until turned on)
+    assert.are.equal(13, #env.ns.readingOrder)
+    local x = env.HC:ExperimentalReadings()
+    assert.are.equal(8, #x)                           -- and Standing progress (no run scope)
+    for _, r in ipairs(x) do env.HC:SetExperimentalOn(r.id, true) end
     assert.are.equal(20, #env.ns.readingOrder)
     assert.truthy(env.HC:GetView("hcfarm:ledger.in"))
     assert.is_true(env.HC:Supports("bigDimensions"))

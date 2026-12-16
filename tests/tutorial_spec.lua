@@ -195,7 +195,7 @@ describe("the tutorial", function()
 end)
 
 describe("the Guide tab", function()
-  it("is the last of Hard Counters' own tabs, with a page for each subject", function()
+  it("is the last of Hard Counters' own tabs but What's new, with a page for each subject", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local G, Win = ns.Guide, ns.Windows

@@ -127,7 +127,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   what = "Options holds every setting of Hard Counters, the same as /hc options and the game's own options under AddOns: the window, boards and the move key, the minimap button, what it says in chat, history and storage, Diagnostics, and profiles.",
   can = {
     "{General}: what \"this week\" means, the data broker feed, dungeon runs, the move key for boards, tab labels, the window's scale, the minimap button, chat (the login line, the chat window, a dungeon's run kept, first-time hints), automatic field notes.",
-    "{History}: how many runs are kept, how many days, hours and weeks of history, and when your day ends.",
+    "{History}: how many days, hours and weeks of history are kept and when your day ends; under it, the timeline: how long its lines and how many bookmarks are kept, snapshots, and what is bookmarked by itself.",
     "{Profiles}: share settings between characters, or keep one set each.",
   },
   effect = "A setting applies at once, except the hour the day ends, which waits for the next reload or login (the option says so). Boards stay each character's own whatever the profile.",

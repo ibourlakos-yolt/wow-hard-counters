@@ -6,7 +6,7 @@ local HC = {}
 ns.HC = HC
 ns.ADDON = ADDON
 
-HC.VERSION = "0.5.0-beta6"
+HC.VERSION = "0.6.0-alpha1"
 HC.API_VERSION = 1      -- experimental until 2-3 packs have shipped against it (DESIGN §10)
 HC.EXPERIMENTAL = true
 

@@ -187,9 +187,10 @@ end
 
 --- (v8) Is this tile drawn on its board's HUD frame? A placement with `off` stays on its board in the Overview
 --- tab only ("Only here"), whether or not the board itself is on the HUD. Labels are always drawn.
--- (HC-103) a tile of a dormant reading is kept in the saved boards but never drawn, listed or read out
+-- (HC-103) a tile of a dormant reading is kept in the saved boards but never drawn, listed or read out; so is one of
+-- an experimental reading the player hasn't turned on (Registry.lua): it comes back when they do
 local function dormantTile(t)
-  return type(t) == "table" and t.kind == "reading" and ns.IsDormantReading(t.reading) or false
+  return type(t) == "table" and t.kind == "reading" and ns.IsOffReading(t.reading) or false
 end
 M.TileDormant = dormantTile
 --- Not on the HUD: the player kept it "Only here" (off), or its reading is dormant.

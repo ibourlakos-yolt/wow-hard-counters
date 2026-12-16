@@ -57,6 +57,11 @@ local function boot(opts)
       if path:match("Core/Registry%.lua$") and a[3].DORMANT then
         for _, id in ipairs(opts.awake or Env.awake or {}) do a[3].DORMANT[id] = nil end
       end
+      -- (0.6) snapshot lines off unless the spec asks (opts.ticks: seconds, or true for the build's default)
+      if path:match("Core/Marks%.lua$") and a[3].Marks then
+        local t = opts.ticks or Env.ticks
+        if t ~= true then a[3].Marks.PARAMS.tickEvery.default = type(t) == "number" and t or 0 end
+      end
     end
   end
   -- (0.4.0) the Options tab draws AceConfig's panel into an AceGUI container: the fake client can't draw AceGUI's

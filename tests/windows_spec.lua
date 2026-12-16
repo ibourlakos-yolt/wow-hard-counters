@@ -377,7 +377,7 @@ describe("windows", function()
         for _, t in ipairs(main.sideTabs) do if t:IsShown() then out[#out + 1] = t.hcId end end
         return out
       end
-      assert.are.same({ "boards", "explorer", "packs", "timeline", "guide" }, sideIds())   -- (0.4.0)
+      assert.are.same({ "boards", "explorer", "packs", "timeline", "guide", "changelog" }, sideIds())   -- (0.4.0; What's new 0.6)
       local bottom = bottomTitles()
       assert.are.equal("Overview", bottom[1])                       -- (0.4.0) Hard Counters' summary first
       assert.are.equal("Options", bottom[#bottom - 2])              -- then Options,
@@ -389,7 +389,7 @@ describe("windows", function()
       -- a window of ours sorts by its tabOrder down the side; a pack's window joins the bottom row before Diagnostics
       Win.Register("t:ours", counting({ title = "Ours", tabOrder = 2.7, icon = "Interface\\Icons\\INV_Misc_Map_01" }))
       HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400 }))
-      assert.are.same({ "boards", "explorer", "t:ours", "packs", "timeline", "guide" }, sideIds())
+      assert.are.same({ "boards", "explorer", "t:ours", "packs", "timeline", "guide", "changelog" }, sideIds())
       bottom = bottomTitles()
       assert.are.equal("Diagnostics", bottom[#bottom])
       assert.are.equal("Options", bottom[#bottom - 2])

@@ -187,6 +187,17 @@ local function entries()
       or L["none yet"],
     action = { text = L["Draw a line"], func = function() if ns.DrawLine then ns.DrawLine() end end,
       tip = L["Draw a line on your timeline now: later, Keep from it to any other line as a bookmark."] } })
+  -- (0.6) what the timeline reads by itself: its lines, and the spans found between them
+  local clock = HC.Clock and HC:Clock()
+  if clock and ns.Spans then
+    local okC, n = pcall(ns.Spans.Counts)
+    n = okC and n or {}
+    row({ label = L["Read from your lines"],
+      value = format(L["%d lines \194\183 %d sessions, %d dungeon runs, %d boss fights, %d levels"], clock.lines or 0,
+        n.session or 0, n.run or 0, n.boss or 0, n.level or 0),
+      action = { text = L["Recap"], func = function() if ns.ChatRecap then ns.ChatRecap("session") end end,
+        tip = L["What this session has come to so far, in a few chat lines (/hc recap). The Timeline tab has every one."] } })
+  end
   row({ label = L["Bookmarks kept"], value = format(L["%d (the newest %d are kept: Options, History)"], sum.kept or 0, limit),
     action = { text = L["Timeline"], func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end,
       tip = L["The Timeline tab: your lines and every bookmark, with its numbers."] } })
@@ -304,7 +315,7 @@ end
 
 ns.Windows.Register(ID, {
   title = L["Overview"], icon = "Interface\\Icons\\INV_Misc_Note_01", place = "bottom", bottomOrder = -100,
-  about = "Where everything stands for this character: packs, trackers, boards, runs, history, warnings.",
+  about = "Where everything stands for this character: packs, trackers, boards, bookmarks, history, warnings.",
   width = 720, height = 440, minWidth = MIN_W, minHeight = MIN_H,
   minSize = function() return MIN_W, contentH end,
   build = build,

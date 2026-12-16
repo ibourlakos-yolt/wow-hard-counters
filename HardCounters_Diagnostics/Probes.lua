@@ -48,6 +48,15 @@ local STRINGS = {
   "FACTION_STANDING_INCREASED_BONUS", "GOLD_AMOUNT", "SILVER_AMOUNT", "COPPER_AMOUNT", "ERR_INV_FULL",
   "ERR_QUEST_REWARD_MONEY_S", "ERR_QUEST_REWARD_EXP_I",
 }
+-- The feature a string or an event serves, for the probe list (the rest are "Core")
+local STRING_FEATURE, EVENT_FEATURE = {}, {}
+local function addStrings(feature, list)
+  for _, name in ipairs(list) do STRINGS[#STRINGS + 1] = name; STRING_FEATURE[name] = feature end
+end
+-- SO-1 (Soldier, planned 2026-12-16): duel results and honor lines; Farmer's leftovers: skill-ups, instance resets
+addStrings("SO-1", { "DUEL_WINNER_KNOCKOUT", "DUEL_WINNER_RETREAT", "COMBATLOG_HONORGAIN", "COMBATLOG_HONORAWARD" })
+addStrings("Core", { "ERR_SKILL_UP_SI", "INSTANCE_RESET_SUCCESS", "INSTANCE_RESET_FAILED", "INSTANCE_RESET_FAILED_OFFLINE",
+  "INSTANCE_RESET_FAILED_ZONING" })
 
 local FUNCS = {
   { "issecretvalue", function() return exists(G("issecretvalue")) end },
@@ -1545,6 +1554,466 @@ FUNCS[#FUNCS + 1] = { "TR-1 taxi nodes", function()
   return "ok", format("zone %s; continent %s", count(map), count(continentOf(map)))
 end }
 
+---------------------------------------------------------------------------
+-- Planned packs (2026-12-16): Adventurer (AD-1, questing), Soldier (SO-1, PvP), Abilities (AB-1: casts, mana,
+-- cooldowns, damage), Countdowns (CD-1: buffs, cooldowns, resets, mail and auction expiry, rested), and Farmer's
+-- leftovers (FM-5, FM-7). What the Forever client gives, before any of them is built. Types, counts, booleans,
+-- statuses and game IDs (spell, quest, item) only: never a name, a GUID, a coordinate or a client text. Calls with
+-- side effects (NotifyInspect, RequestRaidInfo, ...) are checked for existence only: "(not called)".
+---------------------------------------------------------------------------
+
+--- "{k:type ...}" for a table's string keys, sorted: API field names and their types, never the values.
+local function fieldTypes(t, max)
+  if type(t) ~= "table" or W.isSecret(t) then return describe(t) end
+  local keys = {}
+  for k, v in pairs(t) do if type(k) == "string" then keys[#keys + 1] = k .. ":" .. describe(v) end end
+  table.sort(keys)
+  return "{" .. table.concat(keys, " ", 1, math.min(#keys, max or 40)) .. "}"
+end
+
+--- "name=type ..." for globals (dotted paths), and how many are neither a function nor a table.
+local function kinds(names)
+  local parts, missing = {}, 0
+  for _, n in ipairs(names) do
+    local d = describe(G(n))
+    if d ~= "function" and d ~= "table" then missing = missing + 1 end
+    parts[#parts + 1] = n .. "=" .. d
+  end
+  return table.concat(parts, " "), missing
+end
+
+--- How many functions a namespace table has (0 when it isn't a table).
+local function fnCount(t)
+  local n = 0
+  if type(t) == "table" and not W.isSecret(t) then
+    for k, v in pairs(t) do if type(k) == "string" and type(v) == "function" then n = n + 1 end end
+  end
+  return n
+end
+
+--- The return types of fn(...), or why not ("missing", "error").
+local function rtypes(fn, ...)
+  local s, d = call(fn, ...)
+  if s == "ok" then return d == "" and "none" or d end
+  return s
+end
+
+local function combatWord()
+  local ok, c = pcall(W.inCombat)
+  return (ok and c) and "in" or "out"
+end
+
+--- plain / secret / mixed / nil for all of a call's returns; never the values (identity calls on a hostile player).
+local function plainness(ok, ...)
+  if not ok then return "error" end
+  local plain, secret = 0, 0
+  for i = 1, select("#", ...) do
+    local v = select(i, ...)
+    if W.isSecret(v) then secret = secret + 1 elseif v ~= nil then plain = plain + 1 end
+  end
+  if secret > 0 and plain > 0 then return "mixed" end
+  if secret > 0 then return "secret" end
+  if plain > 0 then return "plain" end
+  return "nil"
+end
+
+--- A plain yes/no from fn(...): "yes", "no", "secret", "missing", "error".
+local function yesNo(fn, ...)
+  if type(fn) ~= "function" then return "missing" end
+  local ok, v = pcall(fn, ...)
+  if not ok then return "error" end
+  if W.isSecret(v) then return "secret" end
+  return v and "yes" or "no"
+end
+
+-- AD-1 (Adventurer): the quest log, objectives as numbers, completed quests, the tracked quest, statistics, Questie.
+FUNCS[#FUNCS + 1] = { "AD-1 quest log API", function()
+  local legacy = kinds({ "GetNumQuestLogEntries", "GetQuestLogTitle", "GetNumQuestLeaderBoards", "GetQuestLogLeaderBoard" })
+  local out = { "legacy " .. legacy .. " GetNumQuestLogEntries()=" .. rtypes(G("GetNumQuestLogEntries")) }
+  local Q = G("C_QuestLog")
+  if type(Q) ~= "table" then return "missing", ("C_QuestLog=" .. describe(Q) .. "; " .. out[1]):sub(1, 900) end
+  out[#out + 1] = "GetNumQuestLogEntries=" .. rtypes(Q.GetNumQuestLogEntries)
+  local okN, n = false, nil
+  if type(Q.GetNumQuestLogEntries) == "function" then okN, n = pcall(Q.GetNumQuestLogEntries) end
+  local questID
+  if type(Q.GetInfo) ~= "function" then
+    out[#out + 1] = "GetInfo=missing"
+  elseif okN and type(n) == "number" and not W.isSecret(n) then
+    local entry = "no quest"
+    for i = 1, math.min(n, 60) do                 -- (the entries count headers too)
+      local ok, d = pcall(Q.GetInfo, i)
+      if ok and type(d) == "table" and not W.isSecret(d) then
+        local h = d.isHeader
+        if not W.isSecret(h) and not h then
+          local id = d.questID
+          if type(id) == "number" and not W.isSecret(id) then questID = id end
+          entry = fieldTypes(d)
+          break
+        end
+      end
+    end
+    out[#out + 1] = "GetInfo " .. entry
+  else
+    out[#out + 1] = "GetInfo not tried (count " .. (okN and describe(n) or "error") .. ")"
+  end
+  local getObj = Q.GetQuestObjectives
+  if type(getObj) ~= "function" then
+    out[#out + 1] = "GetQuestObjectives=missing"
+  elseif not questID then
+    out[#out + 1] = "GetQuestObjectives: no quest to ask"
+  else
+    local ok, objs = pcall(getObj, questID)
+    if not ok then out[#out + 1] = "GetQuestObjectives=error"
+    elseif type(objs) ~= "table" or W.isSecret(objs) then out[#out + 1] = "GetQuestObjectives=" .. describe(objs)
+    else
+      local first = objs[1]
+      local f = "none"
+      if type(first) == "table" and not W.isSecret(first) then
+        f = format("numFulfilled=%s numRequired=%s type=%s finished=%s", describe(first.numFulfilled),
+          describe(first.numRequired), describe(first.type), describe(first.finished))
+      end
+      out[#out + 1] = format("GetQuestObjectives n=%d first: %s", #objs, f)
+    end
+  end
+  out[#out + 1] = "IsQuestFlaggedCompleted(783)=" .. rtypes(Q.IsQuestFlaggedCompleted or G("IsQuestFlaggedCompleted"), 783)
+  local all = Q.GetAllCompletedQuestIDs
+  if type(all) == "function" then
+    local ok, ids = pcall(all)
+    out[#out + 1] = "GetAllCompletedQuestIDs=" .. ((ok and type(ids) == "table" and not W.isSecret(ids))
+      and ("count " .. #ids) or (ok and describe(ids) or "error"))
+  else
+    out[#out + 1] = "GetAllCompletedQuestIDs=missing"
+  end
+  -- quests on the map carry positions: counted only
+  local onMap = Q.GetQuestsOnMap
+  if type(onMap) == "function" then
+    local map = plainNum(G("C_Map.GetBestMapForUnit"), "player")
+    local ok, list = false, nil
+    if map then ok, list = pcall(onMap, map) end
+    out[#out + 1] = "GetQuestsOnMap=" .. (not map and "no map" or not ok and "error"
+      or (type(list) == "table" and not W.isSecret(list)) and ("count " .. #list) or describe(list))
+  else
+    out[#out + 1] = "GetQuestsOnMap=missing"
+  end
+  out[#out + 1] = "IsFailed=" .. describe(Q.IsFailed) .. " IsComplete=" .. describe(Q.IsComplete)
+  return "ok", table.concat(out, "; "):sub(1, 1200)
+end }
+
+FUNCS[#FUNCS + 1] = { "AD-1 tracking and gossip", function()
+  local st = G("C_SuperTrack.GetSuperTrackedQuestID")
+  local gi = G("C_GossipInfo")
+  local detail = format("C_SuperTrack=%s GetSuperTrackedQuestID=%s:%s C_GossipInfo=%s fns=%d", describe(G("C_SuperTrack")),
+    describe(st), rtypes(st), describe(gi), fnCount(gi))
+  if type(st) ~= "function" and type(gi) ~= "table" then return "missing", detail end
+  return "ok", detail
+end }
+
+FUNCS[#FUNCS + 1] = { "AD-1 statistics", function()
+  local stat = G("GetStatistic")
+  local cats = G("GetStatisticsCategoryList")
+  local list = "missing"
+  if type(cats) == "function" then
+    local ok, t = pcall(cats)
+    list = not ok and "error" or (type(t) == "table" and not W.isSecret(t)) and ("count " .. #t) or describe(t)
+  end
+  -- 60: "Total deaths" on Retail and Classic (Forever's IDs may differ): the type of the answer only
+  local detail = format("GetStatistic=%s GetStatistic(60)=%s GetStatisticsCategoryList=%s GetCategoryNumAchievements=%s"
+    .. " GetComparisonStatistic=%s", describe(stat), rtypes(stat, 60), list, describe(G("GetCategoryNumAchievements")),
+    describe(G("GetComparisonStatistic")))
+  return type(stat) == "function" and "ok" or "missing", detail
+end }
+
+FUNCS[#FUNCS + 1] = { "AD-1 Questie", function()
+  -- (presence only: never read beyond type())
+  return "ok", format("Questie=%s QuestieLoader=%s LibQuestieDB=%s", describe(G("Questie")), describe(G("QuestieLoader")),
+    describe(G("LibQuestieDB")))
+end }
+
+-- SO-1 (Soldier): honor and kills, the scoreboard, death recap, inspecting; and whether a hostile player's identity
+-- reads plain, secret or nil (never the value).
+FUNCS[#FUNCS + 1] = { "SO-1 honor API", function()
+  local parts = {}
+  for _, c in ipairs({ { "GetPVPSessionStats" }, { "GetPVPYesterdayStats" }, { "GetPVPLifetimeStats" },
+    { "UnitHonor", "player" }, { "UnitHonorMax", "player" }, { "UnitPVPRank", "player" }, { "UnitIsPVP", "player" } }) do
+    parts[#parts + 1] = c[1] .. "=" .. rtypes(G(c[1]), c[2])
+  end
+  local found = 0
+  for _, name in ipairs({ "GetPVPSessionStats", "GetPVPLifetimeStats", "UnitHonor", "UnitPVPRank" }) do
+    if type(G(name)) == "function" then found = found + 1 end
+  end
+  local more = kinds({ "C_PvP", "C_PvP.GetScoreInfo", "C_DeathRecap.GetRecapEvents", "CanInspect" })
+  parts[#parts + 1] = more
+  parts[#parts + 1] = "NotifyInspect(not called)=" .. describe(G("NotifyInspect"))
+  return found > 0 and "ok" or "missing", table.concat(parts, " "):sub(1, 900)
+end }
+
+FUNCS[#FUNCS + 1] = { "SO-1 target identity", function()
+  local okE, e = pcall(G("UnitExists") or function() return nil end, "target")
+  if not okE then return "error", "UnitExists" end
+  if W.isSecret(e) then return "secret", "UnitExists(target)" end
+  if not e then return "ok", "no target" end
+  local okP, isP = pcall(G("UnitIsPlayer") or function() return nil end, "target")
+  if okP and W.isSecret(isP) then return "secret", "UnitIsPlayer(target)" end
+  if not (okP and isP) then return "ok", "no target (not a player)" end
+  local function read(name)
+    local fn = G(name)
+    if type(fn) ~= "function" then return "missing" end
+    return plainness(pcall(fn, "target"))
+  end
+  local should = G("C_Secrets.ShouldUnitIdentityBeSecret")
+  return "ok", format("combat=%s hostile=%s attack=%s guid=%s class=%s name=%s level=%s race=%s"
+    .. " ShouldUnitIdentityBeSecret=%s:%s", combatWord(), yesNo(G("UnitIsEnemy"), "player", "target"),
+    yesNo(G("UnitCanAttack"), "player", "target"), read("UnitGUID"), read("UnitClass"), read("UnitName"),
+    read("UnitLevel"), read("UnitRace"), describe(should), rtypes(should, "target"))
+end }
+
+-- AB-1 (Abilities): a spell the player knows, from the spell book (the first that isn't passive), else Auto Attack.
+local function knownSpell()
+  local bank = G("Enum.SpellBookSpellBank.Player") or 0
+  local info = G("C_SpellBook.GetSpellBookItemInfo")
+  if type(info) == "function" then
+    for i = 1, 40 do
+      local ok, d = pcall(info, i, bank)
+      if not ok or type(d) ~= "table" or W.isSecret(d) then break end
+      local id, passive = d.spellID, d.isPassive
+      if type(id) == "number" and not W.isSecret(id) and (W.isSecret(passive) or passive ~= true) then
+        return id, "C_SpellBook"
+      end
+    end
+  end
+  local legacy = G("GetSpellBookItemInfo")
+  if type(legacy) == "function" then
+    for i = 1, 40 do
+      local ok, kind, id = pcall(legacy, i, "spell")
+      if not ok or kind == nil then break end
+      if not W.isSecret(kind) and kind == "SPELL" and type(id) == "number" and not W.isSecret(id) then return id, "legacy" end
+    end
+  end
+  return 6603, "fallback"
+end
+
+FUNCS[#FUNCS + 1] = { "AB-1 spell info", function()
+  local id, src = knownSpell()
+  local parts = { format("spell=%d(%s)", id, src) }
+  local csi = G("C_Spell.GetSpellInfo")
+  if type(csi) == "function" then
+    local ok, d = pcall(csi, id)
+    parts[#parts + 1] = "C_Spell.GetSpellInfo=" .. (ok and fieldTypes(d) or "error")
+    parts[#parts + 1] = "castTime=" .. ((ok and type(d) == "table" and not W.isSecret(d)) and describe(d.castTime) or "-")
+  else
+    parts[#parts + 1] = "C_Spell.GetSpellInfo=missing"
+  end
+  parts[#parts + 1] = "GetSpellInfo=" .. rtypes(G("GetSpellInfo"), id)
+  local cost = G("C_Spell.GetSpellPowerCost") or G("GetSpellPowerCost")
+  if type(cost) == "function" then
+    local ok, list = pcall(cost, id)
+    if not ok then parts[#parts + 1] = "cost=error"
+    elseif type(list) ~= "table" or W.isSecret(list) then parts[#parts + 1] = "cost=" .. describe(list)
+    else parts[#parts + 1] = format("cost n=%d first=%s", #list, fieldTypes(list[1])) end
+  else
+    parts[#parts + 1] = "cost=missing"
+  end
+  parts[#parts + 1] = (kinds({ "GetSpellSubtext", "C_Spell.GetSpellSubtext", "IsSpellBookItemLowRank", "HasPetSpells",
+    "C_SpellBook.HasPetSpells" }))
+  if type(csi) ~= "function" and type(G("GetSpellInfo")) ~= "function" then return "missing", table.concat(parts, " ") end
+  return "ok", table.concat(parts, " "):sub(1, 900)
+end }
+
+FUNCS[#FUNCS + 1] = { "AB-1 cooldown API", function()
+  local id = knownSpell()
+  local parts = { "spell=" .. id, "combat=" .. combatWord(), "GetSpellCooldown=" .. rtypes(G("GetSpellCooldown"), id) }
+  local cs = G("C_Spell.GetSpellCooldown")
+  if type(cs) == "function" then
+    local ok, d = pcall(cs, id)
+    if ok and type(d) == "table" and not W.isSecret(d) then
+      parts[#parts + 1] = format("C_Spell.GetSpellCooldown=%s isActive=%s isEnabled=%s", fieldTypes(d),
+        describe(d.isActive), describe(d.isEnabled))
+    else
+      parts[#parts + 1] = "C_Spell.GetSpellCooldown=" .. (ok and describe(d) or "error")
+    end
+  else
+    parts[#parts + 1] = "C_Spell.GetSpellCooldown=missing"
+  end
+  parts[#parts + 1] = kinds({ "GetSpellCharges", "C_Spell.GetSpellCharges" })
+  if type(cs) ~= "function" and type(G("GetSpellCooldown")) ~= "function" then return "missing", table.concat(parts, " ") end
+  return "ok", table.concat(parts, " "):sub(1, 900)
+end }
+
+FUNCS[#FUNCS + 1] = { "AB-1 spellbook walk", function()
+  local SB = G("C_SpellBook")
+  local parts = { "C_SpellBook=" .. describe(SB) .. " fns=" .. fnCount(SB) }
+  local num, line = G("C_SpellBook.GetNumSpellBookSkillLines"), G("C_SpellBook.GetSpellBookSkillLineInfo")
+  local lines, items, odd = nil, 0, 0
+  if type(num) == "function" and type(line) == "function" then
+    local n = plainNum(num)
+    if n then
+      lines = n
+      for i = 1, math.min(n, 20) do
+        local ok, l = pcall(line, i)
+        local c = ok and type(l) == "table" and not W.isSecret(l) and l.numSpellBookItems or nil
+        if type(c) == "number" and not W.isSecret(c) then items = items + c else odd = odd + 1 end
+      end
+      parts[#parts + 1] = format("skill lines=%d items=%d unreadable=%d", lines, items, odd)
+    else
+      parts[#parts + 1] = "skill lines=" .. select(2, plainNum(num))
+    end
+  else
+    -- the old tabs: GetNumSpellTabs, GetSpellTabInfo(i) -> name, texture, offset, numSlots
+    local tabs, info = G("GetNumSpellTabs"), G("GetSpellTabInfo")
+    local n = plainNum(tabs)
+    if n and type(info) == "function" then
+      lines = n
+      for i = 1, math.min(n, 20) do
+        local ok, _, _, _, slots = pcall(info, i)
+        if ok and type(slots) == "number" and not W.isSecret(slots) then items = items + slots else odd = odd + 1 end
+      end
+      parts[#parts + 1] = format("legacy tabs=%d items=%d unreadable=%d", lines, items, odd)
+    else
+      parts[#parts + 1] = "legacy " .. kinds({ "GetNumSpellTabs", "GetSpellTabInfo" })
+    end
+  end
+  local itemInfo = G("C_SpellBook.GetSpellBookItemInfo")
+  if type(itemInfo) == "function" then
+    local ok, d = pcall(itemInfo, 1, G("Enum.SpellBookSpellBank.Player") or 0)
+    if ok and type(d) == "table" and not W.isSecret(d) then
+      local plain, secret = 0, 0
+      for _, v in pairs(d) do if W.isSecret(v) then secret = secret + 1 else plain = plain + 1 end end
+      parts[#parts + 1] = format("item 1 fields plain=%d secret=%d %s", plain, secret, fieldTypes(d))
+    else
+      parts[#parts + 1] = "item 1=" .. (ok and describe(d) or "error")
+    end
+  end
+  if not lines and type(SB) ~= "table" then return "missing", table.concat(parts, " ") end
+  return "ok", table.concat(parts, " "):sub(1, 900)
+end }
+
+-- (run again 3 s after the first fight of each load ends: ns.StartProbes)
+FUNCS[#FUNCS + 1] = { "AB-1 damage meter", function()
+  local DM = G("C_DamageMeter")
+  if type(DM) ~= "table" or W.isSecret(DM) then return "missing", "C_DamageMeter=" .. describe(DM) end
+  local names = {}
+  for k, v in pairs(DM) do if type(k) == "string" and type(v) == "function" then names[#names + 1] = k end end
+  table.sort(names)
+  local sessions = "missing"
+  local get = DM.GetAvailableCombatSessions
+  if type(get) == "function" then
+    local ok, list = pcall(get)
+    if not ok then sessions = "error"
+    elseif type(list) == "table" and not W.isSecret(list) then sessions = format("n=%d first=%s", #list, fieldTypes(list[1]))
+    else sessions = describe(list) end
+  end
+  return "ok", format("combat=%s fns=%d [%s] IsDamageMeterAvailable=%s sessions=%s", combatWord(), #names,
+    table.concat(names, ","), rtypes(DM.IsDamageMeterAvailable), sessions):sub(1, 900)
+end }
+
+-- CD-1 (Countdowns): item cooldowns (also Traveler's TR-24: the hearthstone), aura timing, duration objects, resets
+-- and lockouts, rested, mail expiry, owned auctions, ammo.
+FUNCS[#FUNCS + 1] = { "CD-1 item cooldown", function()
+  local legacy, cont = G("GetItemCooldown"), G("C_Container.GetItemCooldown")
+  local detail = format("combat=%s GetItemCooldown(6948)=%s C_Container.GetItemCooldown(6948)=%s", combatWord(),
+    rtypes(legacy, 6948), rtypes(cont, 6948))
+  if type(legacy) ~= "function" and type(cont) ~= "function" then return "missing", detail end
+  return "ok", detail
+end }
+
+FUNCS[#FUNCS + 1] = { "CD-1 aura timing", function()
+  local side = "combat=" .. combatWord()
+  local durFn = "GetAuraDuration=" .. describe(G("C_UnitAuras.GetAuraDuration"))
+  local get = G("C_UnitAuras.GetAuraDataByIndex")
+  if type(get) == "function" then
+    local ok, a = pcall(get, "player", 1, "HELPFUL")
+    if not ok then return "error", side .. " GetAuraDataByIndex" end
+    if W.isSecret(a) then return "ok", side .. " aura=secret " .. durFn end
+    if type(a) ~= "table" then return "ok", side .. " no helpful aura " .. durFn end
+    return "ok", format("%s expirationTime=%s duration=%s spellId=%s %s", side, describe(a.expirationTime),
+      describe(a.duration), describe(a.spellId), durFn)
+  end
+  local buff = G("UnitBuff")
+  if type(buff) ~= "function" then return "missing", "C_UnitAuras.GetAuraDataByIndex and UnitBuff" end
+  -- UnitBuff: name, icon, count, dispelType, duration, expirationTime, ...
+  local ok, name, _, _, _, duration, expiration = pcall(buff, "player", 1)
+  if not ok then return "error", side .. " UnitBuff" end
+  if name == nil then return "ok", side .. " no helpful aura (UnitBuff) " .. durFn end
+  return "ok", format("%s UnitBuff expirationTime=%s duration=%s %s", side, describe(expiration), describe(duration), durFn)
+end }
+
+local durFrames                                    -- a hidden status bar and cooldown, made once, never shown
+FUNCS[#FUNCS + 1] = { "CD-1 duration objects", function()
+  if not durFrames then
+    local ok, err = pcall(function()
+      local parent = CreateFrame("Frame", nil, UIParent)
+      parent:Hide()
+      durFrames = { bar = CreateFrame("StatusBar", nil, parent), cd = CreateFrame("Cooldown", nil, parent) }
+    end)
+    if not ok then return "error", "frames: " .. tostring(err):sub(1, 100) end
+  end
+  local bar, cd = durFrames.bar, durFrames.cd
+  local fns = kinds({ "C_Spell.GetSpellCooldownDuration", "C_UnitAuras.GetAuraDuration" })
+  return "ok", format("%s StatusBar:SetTimerDuration=%s Cooldown:SetCooldownFromDurationObject=%s", fns,
+    describe(bar and bar.SetTimerDuration), describe(cd and cd.SetCooldownFromDurationObject))
+end }
+
+FUNCS[#FUNCS + 1] = { "CD-1 resets and lockouts", function()
+  local parts = {}
+  local n, why = plainNum(G("GetNumSavedInstances"))
+  parts[#parts + 1] = "GetNumSavedInstances=" .. (n and tostring(n) or why)
+  if n and n > 0 then parts[#parts + 1] = "GetSavedInstanceInfo(1)=" .. rtypes(G("GetSavedInstanceInfo"), 1) end
+  parts[#parts + 1] = "GetSecondsUntilDailyReset=" .. rtypes(G("C_DateAndTime.GetSecondsUntilDailyReset"))
+  parts[#parts + 1] = "GetQuestResetTime=" .. rtypes(G("GetQuestResetTime"))
+  parts[#parts + 1] = "RequestRaidInfo(not called)=" .. describe(G("RequestRaidInfo"))
+  parts[#parts + 1] = "C_Calendar=" .. describe(G("C_Calendar"))
+  return why == "missing" and "missing" or "ok", table.concat(parts, " ")
+end }
+
+FUNCS[#FUNCS + 1] = { "CD-1 rested and mail", function()
+  local parts = { "IsResting=" .. rtypes(G("IsResting")), "GetXPExhaustion=" .. rtypes(G("GetXPExhaustion")),
+    "GetInboxNumItems=" .. rtypes(G("GetInboxNumItems")) }
+  local mf, open = G("MailFrame"), false
+  if type(mf) == "table" and type(mf.IsShown) == "function" then
+    local ok, shown = pcall(mf.IsShown, mf)
+    open = ok and not W.isSecret(shown) and shown == true
+  end
+  local n = plainNum(G("GetInboxNumItems"))
+  if open and n and n > 0 then
+    -- GetInboxHeaderInfo: packageIcon, stationeryIcon, sender, subject, money, CODAmount, daysLeft (7th), ...
+    local header = G("GetInboxHeaderInfo")
+    local daysLeft = "missing"
+    if type(header) == "function" then
+      local ok, _, _, _, _, _, _, d = pcall(header, 1)
+      daysLeft = ok and describe(d) or "error"
+    end
+    parts[#parts + 1] = format("mailbox open: GetInboxHeaderInfo(1)=%s daysLeft(7th)=%s", rtypes(header, 1), daysLeft)
+  else
+    parts[#parts + 1] = "mailbox " .. (open and "open, empty" or "closed")
+  end
+  parts[#parts + 1] = kinds({ "C_AuctionHouse.GetNumOwnedAuctions", "GetNumAuctionItems" })
+  return "ok", table.concat(parts, " ")
+end }
+
+FUNCS[#FUNCS + 1] = { "CD-1 ammo", function()
+  local fn = G("GetInventoryItemCount")
+  local detail = format("GetInventoryItemCount(player,0)=%s GetInventorySlotInfo(AmmoSlot)=%s", rtypes(fn, "player", 0),
+    rtypes(G("GetInventorySlotInfo"), "AmmoSlot"))
+  return type(fn) == "function" and "ok" or "missing", detail
+end }
+
+-- FM-5 (Farmer): with the loot window open, what GetLootSourceInfo gives for the first slot (types: never the GUID)
+FUNCS[#FUNCS + 1] = { "FM-5 loot source", function()
+  local src = G("GetLootSourceInfo")
+  if type(src) ~= "function" then return "missing", "GetLootSourceInfo" end
+  local n, why = plainNum(G("GetNumLootItems"))
+  if why == "missing" then return "missing", "GetNumLootItems" end
+  if why == "secret" then return "secret", "GetNumLootItems" end
+  if not n or n <= 0 then return "ok", "no loot open" end
+  return "ok", format("slots=%d GetLootSourceInfo(1)=%s", n, rtypes(src, 1))
+end }
+
+-- FM-7 (Farmer): auction addons whose prices an addon could read (presence only)
+FUNCS[#FUNCS + 1] = { "FM-7 auction addons", function()
+  return "ok", format("Auctionator=%s TSM_API=%s AUCTIONATOR_SAVEDVARS=%s", describe(G("Auctionator")),
+    describe(G("TSM_API")), describe(G("AUCTIONATOR_SAVEDVARS")))
+end }
+
 -- Events: count fires per instance type; first fires record argument types and secretness.
 local EVENTS = {
   "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_SYSTEM",
@@ -1573,12 +2042,34 @@ local EVENTS = {
   -- (How often a roster update changes the group's size is counted by the engine's marks: marks.stats.)
   "QUEST_ACCEPTED", "QUEST_REMOVED", "GROUP_JOINED", "GROUP_LEFT", "GROUP_ROSTER_UPDATE",
 }
+-- The planned packs (2026-12-16; their function probes above). PARTY_KILL and UNIT_DIED may be combat-log subevents
+-- only: then RegisterEvent fails and missingEvents says so.
+local PACK_EVENTS = {
+  { "AD-1", "QUEST_LOG_UPDATE", "QUEST_LOG_CRITERIA_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_DETAIL", "UI_INFO_MESSAGE",
+    "SUPER_TRACKING_CHANGED" },
+  { "SO-1", "PLAYER_PVP_KILLS_CHANGED", "HONOR_XP_UPDATE", "CHAT_MSG_COMBAT_HONOR_GAIN", "PVP_MATCH_COMPLETE",
+    "PVP_MATCH_ACTIVE", "UPDATE_BATTLEFIELD_STATUS", "UPDATE_BATTLEFIELD_SCORE", "INSPECT_READY", "PLAYER_PVP_RANK_CHANGED",
+    "PARTY_KILL", "UNIT_DIED" },
+  { "AB-1", "SPELL_UPDATE_COOLDOWN", "SPELLS_CHANGED" },
+  { "CD-1", "BAG_UPDATE_COOLDOWN", "UPDATE_INSTANCE_INFO", "MAIL_INBOX_UPDATE", "PLAYER_UPDATE_RESTING", "UPDATE_EXHAUSTION",
+    "UPDATE_PENDING_MAIL" },
+  { "Core", "CHAT_MSG_SKILL" },                    -- (Farmer's leftovers: skill-ups)
+}
+for _, group in ipairs(PACK_EVENTS) do
+  for i = 2, #group do EVENTS[#EVENTS + 1] = group[i]; EVENT_FEATURE[group[i]] = group[1] end
+end
 -- CS-1: unit stat events, for the player only (RegisterUnitEvent where the client has it; UNIT_AURA fires for every
--- unit around you otherwise)
+-- unit around you otherwise). AB-1: the player's casts, power and pet (the pet's own casts: startAb1's frame).
 local UNIT_EVENTS = {
   "UNIT_STATS", "UNIT_AURA", "UNIT_ATTACK_POWER", "UNIT_RANGED_ATTACK_POWER", "UNIT_ATTACK_SPEED", "UNIT_DAMAGE",
   "UNIT_RESISTANCES", "UNIT_MAXHEALTH", "UNIT_MAXPOWER", "UNIT_SPELLCAST_SUCCEEDED",
+  "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET",
+  "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+  "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_POWER_UPDATE", "UNIT_PET",
 }
+for _, ev in ipairs({ "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET",
+  "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP",
+  "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_POWER_UPDATE", "UNIT_PET" }) do EVENT_FEATURE[ev] = "AB-1" end
 for _, ev in ipairs(UNIT_EVENTS) do EVENTS[#EVENTS + 1] = ev end
 local IS_UNIT_EVENT = {}
 for _, ev in ipairs(UNIT_EVENTS) do IS_UNIT_EVENT[ev] = true end
@@ -1596,9 +2087,11 @@ local CHAT_PATTERNS = {
 -- Farmer's parser does.
 local OPEN_END = { CHAT_MSG_COMBAT_XP_GAIN = true, CHAT_MSG_COMBAT_FACTION_CHANGE = true }
 -- Events whose first argument is a small enum worth counting (interaction type: which window; the encounter's ID,
--- a game ID like a zone's).
+-- a game ID like a zone's; the message type of an error or info line: Farmer's leftovers, AD-1's objective lines).
+-- At most ARG1_CAP distinct values per event.
 local COUNT_ARG1 = { PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true,
-  ENCOUNTER_START = true, ENCOUNTER_END = true, BOSS_KILL = true }
+  ENCOUNTER_START = true, ENCOUNTER_END = true, BOSS_KILL = true, UI_ERROR_MESSAGE = true, UI_INFO_MESSAGE = true }
+local ARG1_CAP = 60
 
 local compiled = {}
 local function patternsFor(event)
@@ -1637,7 +2130,11 @@ local function recordEvent(event, ...)
     local a1 = ...
     if type(a1) == "number" and not W.isSecret(a1) then
       e.arg1 = e.arg1 or {}
-      e.arg1[a1] = (e.arg1[a1] or 0) + 1
+      if e.arg1[a1] == nil then
+        if (e.arg1n or 0) >= ARG1_CAP then e.arg1over = (e.arg1over or 0) + 1; a1 = nil
+        else e.arg1n = (e.arg1n or 0) + 1 end
+      end
+      if a1 ~= nil then e.arg1[a1] = (e.arg1[a1] or 0) + 1 end
     end
   end
   local pats = patternsFor(event)
@@ -1792,7 +2289,8 @@ local function bump(t, ...)
 end
 
 local function onUnitCombat(unit, what, flag)
-  if W.isSecret(unit) then bump(cs15.outcomes, "secret"); return end
+  -- (through cs15 itself: a cleared sampler has lost its subtables, bump makes them again)
+  if W.isSecret(unit) then bump(cs15, "outcomes", "secret"); return end
   if unit ~= "player" and unit ~= "target" then return end
   local key
   if unit == "target" then
@@ -1805,7 +2303,7 @@ local function onUnitCombat(unit, what, flag)
   local side = plainOr(G("IsInGroup")) == true and "group" or "solo"
   if W.isSecret(what) or type(what) ~= "string" then what = "secret" end
   if W.isSecret(flag) then flag = "secret" elseif type(flag) ~= "string" or flag == "" then flag = "-" end
-  bump(cs15.outcomes, unit, side, key, what, flag)
+  bump(cs15, "outcomes", unit, side, key, what, flag)
 end
 
 local function onCs15(event, unit, ...)
@@ -1814,7 +2312,7 @@ local function onCs15(event, unit, ...)
   elseif (event == "UNIT_FACTION" or event == "UNIT_FLAGS") and unit == "target" then
     local now = attackable("target")
     if wasAttackable == false and now then
-      bump(cs15.flips, event, plainOr(G("UnitIsPlayer"), "target") == true and "player" or "npc")
+      bump(cs15, "flips", event, plainOr(G("UnitIsPlayer"), "target") == true and "player" or "npc")
     end
     wasAttackable = now
   elseif event == "UNIT_COMBAT" then
@@ -1826,9 +2324,7 @@ ns.Cs15Event = onCs15                          -- (tests: the fake client has no
 
 local function startCs15(p)
   if type(p.cs15) ~= "table" then p.cs15 = {} end
-  cs15 = p.cs15
-  cs15.flips = type(cs15.flips) == "table" and cs15.flips or {}
-  cs15.outcomes = type(cs15.outcomes) == "table" and cs15.outcomes or {}
+  cs15 = p.cs15                                -- (flips and outcomes appear with their first count, as bosses' do)
   local f = CreateFrame("Frame")
   for _, ev in ipairs(CS15_EVENTS) do
     if not pcall(f.RegisterEvent, f, ev) then p.missingEvents[ev] = true end
@@ -1908,6 +2404,125 @@ local function startBosses(p)
   bosses = p.bosses                            -- (its tables appear with the first count: "never fired" till then)
 end
 
+---------------------------------------------------------------------------
+-- AB-1 (Abilities, planned 2026-12-16): the player's casts as flat counts in HardCountersDiagDB.probes.ab1, across
+-- loads. A START pairs with the outcome that follows it (succeeded, failed, failed quietly, interrupted); a
+-- SUCCEEDED with no START is an instant; STOP is counted by whether it came while the cast was still open (before
+-- its outcome) or after. Per event: the spell-ID argument plain or secret, in and out of combat (a secret one is
+-- never compared). At each SUCCEEDED, UnitPower("player") plain or secret by combat, whether a UNIT_POWER_UPDATE came
+-- first, and, when the read before (at the START for a cast, the previous read for an instant) and the one after are
+-- both plain, whether the drop equals the spell's listed cost: costCast/costInstant Yes, No, Unknown. The pet's
+-- UNIT_SPELLCAST_SUCCEEDED is counted on a frame of its own (petSucceeded). Counts only: no spell IDs are kept here
+-- (TR-6 keeps those), and nothing is allocated per event.
+---------------------------------------------------------------------------
+local AB1_V = 1
+local ab1                                      -- HardCountersDiagDB.probes.ab1
+local abState = { open = false, before = nil, last = nil, powerFirst = false }
+local AB1_EVENTS = { UNIT_SPELLCAST_START = true, UNIT_SPELLCAST_STOP = true, UNIT_SPELLCAST_FAILED = true,
+  UNIT_SPELLCAST_FAILED_QUIET = true, UNIT_SPELLCAST_INTERRUPTED = true, UNIT_SPELLCAST_DELAYED = true,
+  UNIT_SPELLCAST_CHANNEL_START = true, UNIT_SPELLCAST_CHANNEL_STOP = true, UNIT_SPELLCAST_CHANNEL_UPDATE = true,
+  UNIT_SPELLCAST_SUCCEEDED = true, UNIT_POWER_UPDATE = true }
+-- the outcome of an open cast, and of one with no START
+local AB1_CLOSE = { UNIT_SPELLCAST_FAILED = "failed", UNIT_SPELLCAST_FAILED_QUIET = "failedQuiet",
+  UNIT_SPELLCAST_INTERRUPTED = "interrupted" }
+local AB1_LOOSE = { UNIT_SPELLCAST_FAILED = "failedLoose", UNIT_SPELLCAST_FAILED_QUIET = "failedQuietLoose",
+  UNIT_SPELLCAST_INTERRUPTED = "interruptedLoose" }
+local AB1_COUNT = { UNIT_SPELLCAST_DELAYED = "delayed", UNIT_SPELLCAST_CHANNEL_START = "channels",
+  UNIT_SPELLCAST_CHANNEL_STOP = "channelStops", UNIT_SPELLCAST_CHANNEL_UPDATE = "channelUpdates" }
+
+local function abInc(k) ab1[k] = (ab1[k] or 0) + 1 end
+
+--- UnitPower("player") when plain (counted plain or secret by combat), else nil.
+local function abPower(inCombat)
+  local fn = _G.UnitPower
+  if type(fn) ~= "function" then abInc("powerMissing"); return nil end
+  local ok, v = pcall(fn, "player")
+  if not ok then abInc("powerError"); return nil end
+  if W.isSecret(v) then abInc(inCombat and "powerSecretIn" or "powerSecretOut"); return nil end
+  abInc(inCombat and "powerPlainIn" or "powerPlainOut")
+  if type(v) == "number" then return v end
+  return nil
+end
+
+--- A spell's listed cost (its first cost entry; 0 when none is listed), or nil when unknown.
+local function abCost(spellID)
+  local CS = _G.C_Spell
+  local fn = type(CS) == "table" and CS.GetSpellPowerCost or _G.GetSpellPowerCost
+  if type(fn) ~= "function" then return nil end
+  local ok, list = pcall(fn, spellID)
+  if not ok or type(list) ~= "table" or W.isSecret(list) then return nil end
+  local e = list[1]
+  if e == nil then return 0 end
+  if type(e) ~= "table" or W.isSecret(e) then return nil end
+  local c = e.cost
+  if type(c) ~= "number" or W.isSecret(c) then return nil end
+  return c
+end
+
+local function ab1Event(event, unit, _, spellID)
+  if not ab1 then return end
+  if W.isSecret(unit) then abInc("unitSecret"); return end
+  if unit == "pet" then
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then abInc("petSucceeded") end
+    return
+  end
+  if unit ~= "player" then return end
+  if event == "UNIT_POWER_UPDATE" then abState.powerFirst = true; return end
+  local okC, c = pcall(W.inCombat)
+  local inCombat = okC and c or false
+  local plainId = false
+  if W.isSecret(spellID) then abInc(inCombat and "idSecretIn" or "idSecretOut")
+  elseif type(spellID) == "number" then plainId = true; abInc(inCombat and "idPlainIn" or "idPlainOut")
+  else abInc("idOther") end
+  if event == "UNIT_SPELLCAST_START" then
+    if abState.open then abInc("startNoOutcome") end
+    abInc("started")
+    abState.open, abState.powerFirst = true, false
+    abState.before = abPower(inCombat)
+  elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+    local paired = abState.open
+    abState.open = false
+    abInc(paired and "succeeded" or "instant")
+    if abState.powerFirst then abInc("powerEventFirst") end
+    abState.powerFirst = false
+    local before = paired and abState.before or abState.last
+    local after = abPower(inCombat)
+    if before and after then
+      local cost = plainId and abCost(spellID) or nil
+      local key
+      if cost == nil then key = paired and "costCastUnknown" or "costInstantUnknown"
+      elseif before - after == cost then key = paired and "costCastYes" or "costInstantYes"
+      else key = paired and "costCastNo" or "costInstantNo" end
+      abInc(key)
+    end
+    abState.before, abState.last = nil, after
+  elseif AB1_CLOSE[event] then
+    if abState.open then abInc(AB1_CLOSE[event]) else abInc(AB1_LOOSE[event]) end
+    abState.open, abState.before = false, nil
+  elseif event == "UNIT_SPELLCAST_STOP" then
+    abInc(abState.open and "stopOpen" or "stopAfter")
+  elseif AB1_COUNT[event] then
+    abInc(AB1_COUNT[event])
+  end
+end
+
+ns.Ab1Event = ab1Event                         -- (tests: the fake client's RegisterUnitEvent registers nothing)
+
+local function startAb1(p)
+  if type(p.ab1) ~= "table" or p.ab1.v ~= AB1_V then p.ab1 = { v = AB1_V } end
+  ab1 = p.ab1
+  abState.open, abState.before, abState.last, abState.powerFirst = false, nil, nil, false
+  -- the pet's casts on a frame of their own: the main frame's UNIT_SPELLCAST_SUCCEEDED is the player's only, and
+  -- without RegisterUnitEvent a plain registration would bring every unit's casts
+  local f = CreateFrame("Frame")
+  if f.RegisterUnitEvent and pcall(f.RegisterUnitEvent, f, "UNIT_SPELLCAST_SUCCEEDED", "pet") then
+    ab1.reg = "ok"
+    f:SetScript("OnEvent", function(_, event, ...) pcall(ab1Event, event, ...) end)
+  else
+    ab1.reg = "no RegisterUnitEvent"
+  end
+end
+
 function ns.StartProbes()
   local db = HardCountersDiagDB
   db.probes = type(db.probes) == "table" and db.probes or {}
@@ -1928,6 +2543,8 @@ function ns.StartProbes()
   if not okC then B.Log("warn", "Diag", "CS-15 probes failed to start: %s", tostring(errC)) end
   local okB, errB = pcall(startBosses, p)
   if not okB then B.Log("warn", "Diag", "boss probes failed to start: %s", tostring(errB)) end
+  local okA, errA = pcall(startAb1, p)
+  if not okA then B.Log("warn", "Diag", "AB-1 sampler failed to start: %s", tostring(errA)) end
   local f = CreateFrame("Frame")
   for _, ev in ipairs(EVENTS) do
     local ok
@@ -1935,7 +2552,7 @@ function ns.StartProbes()
     else ok = pcall(f.RegisterEvent, f, ev) end
     if not ok then p.missingEvents[ev] = true end
   end
-  local autoRan, combatRan = false, false
+  local autoRan, combatRan, meterRan = false, false, false
   -- (0.4.0) Hard Counters' field notes (Core/FieldNotes.lua): at a level gained, on leaving an instance and after a
   -- caught error, the probes run again (at most once every five minutes), and the first error of a session also
   -- saves the log as a snapshot, so a report made later still says what led to it
@@ -1961,6 +2578,7 @@ function ns.StartProbes()
     if not ok then B.Log("warn", "Diag", "probe %s failed: %s", event, tostring(err)) end
     if event == "LOADING_SCREEN_ENABLED" or event == "LOADING_SCREEN_DISABLED" then onLoading(event) end
     if event == "UNIT_SPELLCAST_SUCCEEDED" then pcall(travelCast, ...) end
+    if AB1_EVENTS[event] then pcall(ab1Event, event, ...) end
     if event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" or event == "ZONE_CHANGED_NEW_AREA" then pcall(travelArea) end
     if event == "TAXIMAP_OPENED" then pcall(travelTaxiMap) end
     if DEATH_WORDS[event] then pcall(t6DeathEvent, event) end
@@ -1976,6 +2594,14 @@ function ns.StartProbes()
       B.Wow.after(2, function()
         local okRun, errRun = pcall(ns.RunProbes)
         if not okRun then B.Log("warn", "Diag", "combat probe run failed: %s", tostring(errRun)) end
+      end)
+    end
+    -- AB-1: the damage meter's sessions once that first fight is over (3 s after it ends, once per load)
+    if event == "PLAYER_REGEN_ENABLED" and combatRan and not meterRan then
+      meterRan = true
+      B.Wow.after(3, function()
+        local okRun, errRun = pcall(ns.RunProbe, "AB-1 damage meter")
+        if not okRun then B.Log("warn", "Diag", "damage meter probe run failed: %s", tostring(errRun)) end
       end)
     end
     -- the first in-game run never pressed "Run probes": run the function probes once per login/reload by themselves
@@ -2068,6 +2694,8 @@ local SAMPLERS = {
   { "Item link fields", "links", "Core" },
   { "Edit Mode", "editMode", "HC-42" },
   { "Boss fights", "bosses", "HC-101" },
+  { "CS-15 target tallies", "cs15", "CS-15" },
+  { "AB-1 casts", "ab1", "AB-1" },
 }
 local KEEP_ON_CLEAR = { v = true, reg = true, hook = true }
 
@@ -2118,10 +2746,11 @@ function ns.ProbeList()
       status = funcStatus(h), last = last and last.t, runnable = true }
   end
   for _, ev in ipairs(EVENTS) do
-    out[#out + 1] = { key = "event:" .. ev, kind = "event", name = ev, feature = "Core", status = eventStatus(p, ev) }
+    out[#out + 1] = { key = "event:" .. ev, kind = "event", name = ev, feature = EVENT_FEATURE[ev] or "Core",
+      status = eventStatus(p, ev) }
   end
   for _, name in ipairs(STRINGS) do
-    out[#out + 1] = { key = "string:" .. name, kind = "string", name = name, feature = "Core",
+    out[#out + 1] = { key = "string:" .. name, kind = "string", name = name, feature = STRING_FEATURE[name] or "Core",
       status = stringStatus(p, name), runnable = true }
   end
   for _, s in ipairs(SAMPLERS) do

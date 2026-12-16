@@ -47,6 +47,12 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 - **The timeline:** Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts
   everything between them. The **Timeline** tab picks any span, *From* one line *To* another, after the fact, and
   keeps it as a **bookmark**. Dungeons bookmark themselves as you leave; a board can bookmark its clock's stretch.
+- **Recaps, with nothing to start:** the Timeline tab also lists your sessions, dungeon runs, boss fights, levels
+  and the laps between lines you drew, read straight off the timeline. Click one for its recap: your headline
+  number against your last ones like it, what happened inside, and how it went over time. `/hc recap` says the
+  newest in chat.
+- **Experimental readings are off until you turn them on.** A few numbers we don't trust yet (estimates, or ones a
+  tester's game got wrong) wait under **Explorer ▸ Readings ▸ Experimental**, each with the reason.
 - **History comes with your tiles.** Placing a tile switches its tracker on, with daily totals (90 days by default),
   unless you chose that tracker's history yourself. The **Explorer** tab lists every tracker with what it keeps and
   what it takes on disk; **Options ▸ History** sets how long days, hours and weeks are kept, how many bookmarks
@@ -62,6 +68,8 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 | `/hc boards`, `/hc explorer`, `/hc timeline`, `/hc overview`, `/hc options` | Those tabs (`/hc trackers`: the Explorer on Trackers) |
 | `/hc board` | List your boards; `/hc board <name>` puts one on your HUD or takes it off; `/hc board new` makes one |
 | `/hc line [name]`, `/hc bookmark [name]` | Draw a line on your timeline now; keep from your last line to now as a bookmark |
+| `/hc recap [session, run, boss, fight, level, day, lap]` | What the newest one came to, in a few chat lines |
+| `/hc news` | The What's new tab: what changed in this version and the ones before |
 | `/hc ledger` | Farmer's money Ledger |
 | `/hc stats` | The Character Stats window |
 | `/hc edit` | Edit every board |
@@ -107,9 +115,11 @@ Everything goes through the **[feedback site](https://ibourlakos-yolt.github.io/
 needed. **Asked to run a check?** Use the
 [diagnostics form](https://github.com/ibourlakos-yolt/wow-hard-counters/issues/new?template=diagnostics.yml).
 
+<!-- dormant: playtest quests (they sleep everywhere until they are ready; docs/DESIGN.md §23). Put this back with them:
 **Want to help us test?** Pick a **[playtest quest](https://ibourlakos-yolt.github.io/wow-hard-counters/quests.html)**
 (ride a mount, take a flight, run a dungeon...), play it, and turn the report in on the diagnostics form. Reports
 that teach us something earn points and a place in the Hall of supporters, if you want one.
+-->
 
 No GitHub account? Leave a comment on the [CurseForge page](https://www.curseforge.com/wow/addons/hard-counters) and
 we'll take it from there.

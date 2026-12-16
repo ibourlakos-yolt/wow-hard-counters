@@ -17,12 +17,102 @@ test("the site's quest and hall files are sound", async () => {
   assert.deepEqual(check(await data("quests"), await data("hall")), []);
 });
 
-test("the Diagnostics form lists exactly the open quests, by category then id, and takes several", async () => {
-  const form = await read(".github/ISSUE_TEMPLATE/diagnostics.yml");
+// (HC-103) The playtest quests sleep while quests.json says "dormant": true. That one field decides what the tests
+// below expect: while dormant, nothing outside the game shows a quest (the site's pages hide them, the Pages workflow
+// leaves quests.html out, the issue form asks for none, README.md keeps its paragraph in a comment), and the form's
+// quest parts wait in .github/dormant/diagnostics-quests.yml, held to the same checks as the live form. To wake
+// them: set "dormant" to false, put the stashed parts back (that file says where), drop the hidden
+// data-dormant="quests" attributes; these tests then say what is still asleep.
+const STASH = ".github/dormant/diagnostics-quests.yml";
+const exists = (path) => read(path).then(() => true, () => false);
+const isDormant = async () => (await data("quests")).dormant === true;
+
+// The quest parts of the Diagnostics form, wherever they are now: the live form when awake, the stash while dormant.
+test("the Diagnostics form's quest list is exactly the open quests, by category then id, and takes several", async () => {
+  const form = await read((await isDormant()) ? STASH : ".github/ISSUE_TEMPLATE/diagnostics.yml");
   const listed = [...form.matchAll(/^\s*- "(Q-\d+) ([^"]+)"\s*$/gm)].map((m) => `${m[1]} ${m[2]}`);
   assert.deepEqual(listed, formOrder(await data("quests")));
   assert.match(form, /^\s*multiple: true\s*$/m);
   assert.match(form, /- label: List me in the Hall of supporters/);
+});
+
+test("the quests' dormancy is one field, and the Pages workflow reads it the way the file writes it", async () => {
+  const quests = await data("quests");
+  assert.ok(quests.dormant === undefined || typeof quests.dormant === "boolean", "quests.json: dormant is true or false");
+  // the workflow greps for it (no JSON tool in the step): the text must say it exactly so
+  const text = await read("site/data/quests.json");
+  assert.equal(/"dormant": true/.test(text), quests.dormant === true);
+  const yml = await read(".github/workflows/pages.yml");
+  assert.match(yml, /grep -q '"dormant": true' site\/data\/quests\.json/);
+  assert.match(yml, /rm -f _site\/quests\.html _site\/js\/questspage\.js _site\/data\/hall\.json/);
+  assert.match(yml, /cp -r site _site/);
+  assert.match(yml, /^\s*path: _site\s*$/m);
+});
+
+test("while dormant, the live Diagnostics form asks for no quest; awake, the stash is gone", async () => {
+  // (what the form shows: its YAML comments left out)
+  const form = (await read(".github/ISSUE_TEMPLATE/diagnostics.yml")).replace(/^\s*#.*$/gm, "");
+  if (await isDormant()) {
+    assert.doesNotMatch(form, /^\s*- "Q-\d+/m, "the live form lists a quest");
+    assert.doesNotMatch(form, /id: quest\b/);
+    assert.doesNotMatch(form, /Hall of supporters/);
+    assert.doesNotMatch(form, /quests\.html|playtest|Tell us/i);
+    assert.ok(await exists(STASH), `${STASH} keeps the form's quest parts while dormant`);
+  } else {
+    assert.match(form, /id: quest\b/);
+    assert.ok(!(await exists(STASH)), `${STASH}: its parts are back in the form; delete it`);
+  }
+});
+
+/** The page without every element marked data-dormant="quests" (and what is inside it). */
+function awakeOnly(html) {
+  let out = html;
+  for (;;) {
+    const open = out.match(/<([a-z][a-z0-9]*)\b[^>]*\bdata-dormant="quests"[^>]*>/i);
+    if (!open) return out;
+    const tag = open[1].toLowerCase();
+    const re = new RegExp(`<(/?)${tag}\\b[^>]*>`, "gi");
+    re.lastIndex = open.index + open[0].length;
+    let depth = 1, end = out.length;
+    for (let m; depth > 0 && (m = re.exec(out));) {
+      depth += m[1] ? -1 : 1;
+      if (depth === 0) end = m.index + m[0].length;
+    }
+    out = out.slice(0, open.index) + out.slice(end);
+  }
+}
+
+const PAGES = ["site/index.html", "site/report.html", "site/privacy.html"];
+
+test("while dormant, the published pages hide every quest; awake, nothing is held back", async () => {
+  const dormant = await isDormant();
+  for (const page of PAGES) {
+    const html = await read(page);
+    const marked = [...html.matchAll(/<[a-z][a-z0-9]*\b[^>]*\bdata-dormant="quests"[^>]*>/gi)].map((m) => m[0]);
+    if (!dormant) {
+      assert.deepEqual(marked, [], `${page}: drop data-dormant="quests" (and its hidden) now the quests are awake`);
+      continue;
+    }
+    assert.ok(marked.length > 0, page);
+    for (const tag of marked) assert.match(tag, /\shidden[\s>]/, `${page}: ${tag} is not hidden`);
+    const rest = awakeOnly(html);
+    assert.doesNotMatch(rest, /quests\.html/, `${page}: a link to the Quests page outside a dormant element`);
+    assert.doesNotMatch(rest, /playtest quest|Hall of supporters|>\s*Quests\s*</i, `${page}: words about the quests outside a dormant element`);
+  }
+  // no CSS rule may show a hidden element
+  assert.match(await read("site/css/site.css"), /\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
+  // nor may a script that stays published link to the page that doesn't
+  if (dormant) {
+    for (const js of ["site/js/report.js", "site/js/hcreport.js", "site/js/quests.js"]) {
+      assert.doesNotMatch(await read(js), /quests\.html/, js);
+    }
+  }
+});
+
+test("while dormant, README.md links to the Quests page only inside an HTML comment", async () => {
+  if (!(await isDormant())) return;
+  const readme = (await read("README.md")).replace(/<!--[\s\S]*?-->/g, "");
+  assert.doesNotMatch(readme, /quests\.html/, "README.md: keep the playtest quest paragraph in <!-- dormant: ... -->");
 });
 
 // "description: with Hard Counters: Diagnostics loaded" is not YAML (a second ": " in a plain value), and GitHub

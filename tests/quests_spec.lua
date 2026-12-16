@@ -467,6 +467,8 @@ describe("playtest quests, dormant", function()
       _G.SlashCmdList.HARDCOUNTERS("quests")                        -- unknown now: nothing opens the log
       assert.are.equal("report", ns.ReportFace())
       local help = ns.Help.For("report")
+      assert.is_nil(help.what:lower():find("quest", 1, true))        -- (the page's first paragraph too)
+      assert.truthy(help.what:find("with or without Diagnostics", 1, true))
       assert.is_true(#help.can >= 5)
       for _, s in ipairs(help.can) do assert.is_nil(s:find("{Quests}", 1, true)) end
       for _, s in ipairs(help.tour) do assert.are_not.equal("Nothing broke? Take a quest", s.title) end
@@ -475,5 +477,38 @@ describe("playtest quests, dormant", function()
       assert.truthy(page:find("Tell us how it feels", 1, true))
       assert.is_nil(page:find("Playtest quests", 1, true))
     end, seen())
+  end)
+
+  it("names them in the tab's help only when awake", function()
+    UI.with(function(ctx)
+      local what = ctx.hc.Help.For("report").what
+      assert.truthy(what:find("It is also where the playtest quests are", 1, true))
+      assert.truthy(what:find("we asked for. It is also", 1, true))
+      assert.truthy(what:find("ourselves. It is there with or without Diagnostics", 1, true))
+    end, { awake = { "quests" }, settings = seen().settings })
+  end)
+
+  it("leaves a quest accepted before as it was saved, at logout too", function()
+    local sv = seen()
+    sv.settings.global.quests = { accepted = { ["Q-9"] = { t = 1794650000, rev = 1, seen = { ["hc:money"] = 2 } } },
+      done = {} }
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      assert.is_true(ns.IsDormant("quests"))
+      ctx.env:advance(3)
+      ctx.env:fire("PLAYER_MONEY")
+      ctx.env:fire("PLAYER_LOGOUT")
+      assert.are.same({ accepted = { ["Q-9"] = { t = 1794650000, rev = 1, seen = { ["hc:money"] = 2 } } }, done = {} },
+        ns.globalSettings.quests)
+    end, sv)
+    -- awake, the same logout keeps what fired this session with the quest (the logic is kept, only asleep)
+    sv = seen()
+    sv.settings.global.quests = { accepted = { ["Q-9"] = { t = 1794650000, rev = 1 } }, done = {} }
+    sv.awake = { "quests" }
+    UI.with(function(ctx)
+      ctx.env:advance(3)
+      ctx.env:fire("PLAYER_LOGOUT")
+      assert.is_table(ctx.hc.globalSettings.quests.accepted["Q-9"].seen)
+    end, sv)
   end)
 end)
