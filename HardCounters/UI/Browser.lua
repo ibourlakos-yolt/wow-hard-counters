@@ -114,13 +114,8 @@ function Browser.New(parent, spec)
   b.detailH = num(saved, DETAIL_H)
 
   -- top: search, Filters, the provider's header buttons
-  local s = CreateFrame("EditBox", nil, parent, "InputBoxTemplate")
-  s:SetSize(TREE_W - 10, 20)
-  s:SetPoint("TOPLEFT", 12, -5)
-  s:SetAutoFocus(false)
-  s.hint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  s.hint:SetPoint("LEFT", 2, 0)
-  s.hint:SetText(Browser.SearchKeyOn() and L["Search (Ctrl+K)"] or L["Search"])
+  -- (0.6.0-alpha2) our own box (Widgets.SearchBox), as on the Boards tab: no input template to mis-stretch
+  local s = Wd.SearchBox(parent, 6, -5, TREE_W - 4, Browser.SearchKeyOn() and L["Search (Ctrl+K)"] or L["Search"])
   s:SetScript("OnTextChanged", function(self)
     local text = (self:GetText() or "")
     self.hint:SetShown(text == "")
@@ -128,8 +123,6 @@ function Browser.New(parent, spec)
     b.listOff = 0
     b:Refresh()
   end)
-  s:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  s:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   b.searchBox = s
   byParent[parent] = b
 

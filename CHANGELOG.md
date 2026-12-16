@@ -3,6 +3,14 @@
 What changed for players, newest first. A beta keeps your saved data; an alpha may reset it, and when one does, its
 entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## Next
+
+### Fixes
+- **The search box at the top of the Boards tab was cut off** when the window first appeared: only its left end
+  showed. The search boxes of the Boards tab, the Explorer and the Timeline are now drawn by Hard Counters itself
+  (a dark field with a thin border that turns gold while you type in it), so they no longer depend on the game's
+  own input art.
+
 ## 0.6.0-alpha1 (2026-12-16)
 
 An alpha: work in progress, for the Alpha channel. **It keeps your saved data.** Your runs become bookmarks at the

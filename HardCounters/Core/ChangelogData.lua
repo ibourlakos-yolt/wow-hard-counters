@@ -5,7 +5,14 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 19,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 20,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "Next",
+    sections = {
+      { title = "Fixes", items = {
+        "|cffffd100The search box at the top of the Boards tab was cut off|r when the window first appeared: only its left end showed. The search boxes of the Boards tab, the Explorer and the Timeline are now drawn by Hard Counters itself (a dark field with a thin border that turns gold while you type in it), so they no longer depend on the game's own input art.",
+      } },
+    },
+  },
   { version = "0.6.0-alpha1", date = "2026-12-16",
     intro = {
       { p = "An alpha: work in progress, for the Alpha channel. |cffffd100It keeps your saved data.|r Your runs become bookmarks at the first start, one way: an older version can't read them back, so copy SavedVariables\\HardCounters.lua aside first if a way back matters to you. |cffffd100Quit the game fully and start it again|r before playing: files were added and renamed, and a /reload is not enough." },
@@ -146,24 +153,6 @@ ns.ChangelogData = {
       { title = "Changed", items = {
         "|cffffd100Report a problem is now Problems & Feedback.|r Same tab along the bottom, same /hc report; it now asks for both (\"Something broke, or something felt off?\") and has the address of our |cffffd100feedback site|r in a box to copy (|cffffd100Select link|r, Ctrl+C, paste it in your browser). On the site: |cffffd100Check a report|r shows what your report holds before you post it and opens the bug form with your line filled in, |cffffd100Tell us how it feels|r asks eight short questions (no report needed), and |cffffd100Send diagnostics|r is for a check we asked you to run.",
         "|cffffd100The Guide has a Problems & Feedback page|r (/hc guide feedback): how to report a problem, how to tell us how it plays, what a report holds, and what to do without a GitHub account. Start here, The window, Packs and the tutorial's last step point to it.",
-      } },
-    },
-  },
-  { version = "0.5.0-beta2", date = "2026-11-28",
-    intro = {
-      { p = "A beta, |cffffd100still experimental|r. Fixes errors in combat on boards with Character Stats numbers, and adds Copy to board, Alt+click on the Boards tab's cards, and a Move... submenu on the HUD." },
-      { p = "|cffffd100Saved data:|r kept. |cffffd100Updating:|r /reload is enough after 0.5.0-beta1 (no new addon files); from an older version, restart the game client." },
-    },
-    sections = {
-      { title = "Changed", items = {
-        "|cffffd100Alt+click a card in the Boards tab|r shows how its number is made, the same tooltip as Alt+click on the HUD (any other click closes it). The small |cffffd100?|r on the cards is gone; the card's menu still has How it's made. The key is the one in Options, Boards (\"Explain a number with\").",
-        "|cffffd100Copy to board|r on a tile (its menu on the HUD, its card's menu in the Boards tab, More... in the Explorer): a copy with the same settings on any board, its own included, or on a new board named after it. The original stays.",
-        "On the HUD, a tile's menu groups its moves under |cffffd100Move...|r: to the top, up, down, to the bottom, to another board.",
-        "The tutorial's HUD step names the Hide tab and Alt+click; the Guide too.",
-      } },
-      { title = "Fixed", items = {
-        "|cffffd100In combat, a board with Character Stats numbers logged an error at every redraw|r (a tester's report: over two thousand in one session; BugSack stayed quiet, the numbers still showed). The game hides those stats in combat and 0.5's Big and Medium tiles tried to measure them to fit the number and the trend arrow. A hidden value is no longer measured: it keeps its size, with no arrow, until the fight ends.",
-        "The HUD tooltip's backup close (a click off its board, for a game client without the click event) never ran.",
       } },
     },
   },

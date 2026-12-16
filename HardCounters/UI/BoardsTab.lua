@@ -612,13 +612,9 @@ end
 
 local function build(f)
   content = f
-  local s = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  s:SetSize(200, 20)
-  s:SetPoint("TOPLEFT", 14, -6)
-  s:SetAutoFocus(false)
-  s.hint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  s.hint:SetPoint("LEFT", 2, 0)
-  s.hint:SetText(L["Search your tiles or boards"])
+  -- (0.6.0-alpha2) our own box (Widgets.SearchBox): the game's input template drew only its left end here at the
+  -- window's first appearance. Its left edge lines up with the board panels' (PAD).
+  local s = Wd.SearchBox(f, PAD, -6, 206, L["Search your tiles or boards"])
   f.searchBox = s                                   -- (A3) Ctrl+K finds it
   s:SetScript("OnTextChanged", function(self)
     local text = self:GetText() or ""
@@ -626,8 +622,6 @@ local function build(f)
     search = text:lower()
     refresh()
   end)
-  s:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  s:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   f.search = s
   f.new = Wd.Button(f, L["New board..."], 110, function()
     if Bo() then Bo().OpenNewBoard() end

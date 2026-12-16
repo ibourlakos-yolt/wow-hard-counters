@@ -283,6 +283,67 @@ function W.Hairline(t, horizontal)
   return t
 end
 
+--- A search box drawn by us (0.6.0-alpha2; the user's screenshot, 2026-12-16: at the window's first appearance the
+--- Boards tab's box showed only its left cap and a stub of its middle, no right end and no hint). It was Blizzard's
+--- InputBoxTemplate: three textures, the middle one stretched between the caps, which did not stretch on the first
+--- show inside the window's scroll frame. So no template: a dark field with a hairline border, every region pinned
+--- to the box's own corners, and the box itself pinned by two points off its parent's top left (its rect needs no
+--- size of its own), a level above the tab's panels and cards. Returns the EditBox (s.hint: the grey words shown
+--- while it is empty; the caller sets OnTextChanged). x, y: its top left in the parent; width; hint.
+function W.SearchBox(parent, x, y, width, hint)
+  local H = 20
+  local s = CreateFrame("EditBox", nil, parent)
+  s:SetSize(width, H)
+  s:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+  s:SetPoint("BOTTOMRIGHT", parent, "TOPLEFT", x + width, y - H)
+  s:SetFrameLevel(parent:GetFrameLevel() + 6)
+  s:SetAutoFocus(false)
+  local font = rawget(_G, "GameFontHighlightSmall")
+  if font then pcall(s.SetFontObject, s, font) end
+  pcall(s.SetTextInsets, s, 6, 6, 0, 0)
+  pcall(s.SetMaxLetters, s, 60)
+  local bg = s:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(s)
+  bg:SetColorTexture(0, 0, 0, 0.55)
+  s.bg, s.edges = bg, {}
+  for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local t = s:CreateTexture(nil, "BORDER")
+    t:SetColorTexture(0.58, 0.52, 0.42, 0.9)
+    if i <= 2 then
+      t:SetPoint(side .. "LEFT", s, side .. "LEFT", 0, 0)
+      t:SetPoint(side .. "RIGHT", s, side .. "RIGHT", 0, 0)
+    else
+      t:SetPoint("TOP" .. side, s, "TOP" .. side, 0, 0)
+      t:SetPoint("BOTTOM" .. side, s, "BOTTOM" .. side, 0, 0)
+    end
+    W.Hairline(t, i <= 2)
+    s.edges[i] = t
+  end
+  s.hint = s:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  s.hint:SetPoint("LEFT", s, "LEFT", 6, 0)
+  s.hint:SetText(hint or "")
+  s:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+  s:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  -- the border lights up while the cursor is in it (the template's own art did nothing of the kind)
+  s:SetScript("OnEditFocusGained", function(self) for _, t in ipairs(self.edges) do t:SetColorTexture(1, 0.82, 0, 0.9) end end)
+  s:SetScript("OnEditFocusLost", function(self) for _, t in ipairs(self.edges) do t:SetColorTexture(0.58, 0.52, 0.42, 0.9) end end)
+  -- (playtest hook) one look, a moment after it is first shown: a box that came out narrower than asked is logged,
+  -- so the next report or saved file says whether this ever happens again
+  s.wanted = width
+  s:SetScript("OnShow", function(self)
+    local after = ns.wow and ns.wow.after
+    if self.checked or type(after) ~= "function" then return end
+    self.checked = true
+    after(1, function()
+      local w = self.GetWidth and self:GetWidth()
+      if type(w) == "number" and w < self.wanted - 2 and ns.Log then
+        ns.Log("warn", "UI", "a search box is %d wide, %d wanted", math.floor(w + 0.5), self.wanted)
+      end
+    end)
+  end)
+  return s
+end
+
 --- A button that looks like a dropdown: a dark field with the chosen value on the left and a down arrow on the
 --- right (plain frames: the client's dropdown templates differ between clients). onClick(self) opens its menu
 --- (ns.Menu.Show(self, items)); SetText sets the chosen value.

@@ -1274,6 +1274,23 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       for _ = 1, 40 do BM.AddReading(pocket, "hc:gold") end
       ns.RefreshBoards()
       assert.is_true(ns.Windows.Host("_main").scrollMax > 0)
+      -- (0.6.0-alpha2) the search box is drawn by us, not the game's input template (which showed only its left end
+      -- at the window's first appearance): a field, four edges, its hint, above the cards, and it lights up in use
+      local sb = f.search
+      assert.are.equal(4, #sb.edges)
+      assert.is_table(sb.bg)
+      assert.are.equal("Search your tiles or boards", sb.hint:GetText())
+      assert.are.equal(206, sb:GetWidth())
+      assert.is_true(sb:GetFrameLevel() > ns.BoardsCards[1]:GetFrameLevel())
+      assert.is_function(sb:GetScript("OnEditFocusGained"))
+      sb:GetScript("OnEditFocusGained")(sb)
+      sb:GetScript("OnEditFocusLost")(sb)
+      -- the browser tabs use the same box
+      ns.ShowExplorer(true)
+      local eb = ns.ExplorerBrowser.searchBox
+      assert.are.equal(4, #eb.edges)
+      assert.truthy(eb.hint:GetText():find("Search", 1, true))
+      ns.ShowBoards(true)
       -- the search narrows the cards
       f.search:SetText("zzz")
       f.search:GetScript("OnTextChanged")(f.search)
