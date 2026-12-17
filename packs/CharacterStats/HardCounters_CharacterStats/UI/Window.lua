@@ -13,15 +13,20 @@
 -- turned on (a click on the number, or Turn on all), a stat the game hides in combat fades to the last value read
 -- (or passes the game's own value straight to the text, CS-9). The rest is ns.Sheet's (Stats.lua): asked of the game while the
 -- sheet is open, twice a second for page I, every two seconds for the lists.
--- Drawn immediate-mode: each refresh takes widgets from the open page's pools and places them, so a box that does
--- not apply to this character (parry for a mage, spellcasting for a warrior) is simply not drawn and the rest closes
--- up. Plain frames, solid colours, item and coin icons; no template. Only Hard Counters' public API.
+-- Drawn immediate-mode with Hard Counters' Sword Coast kit (HC:Kit(); the kit began as this file's own drawing code
+-- and moved to the core on 2026-12-17, so every tab can look like this one): each refresh takes widgets from the
+-- open page's pools and places them, so a box that does not apply to this character (parry for a mage, spellcasting
+-- for a warrior) is simply not drawn and the rest closes up. The banner and the item slots are the sheet's own, in
+-- the kit's colours and faces. Plain frames, solid colours, item and coin icons; no template. Only Hard Counters'
+-- public API.
 -- luacheck: no max line length (help prose: one sentence, one string)
 local ADDON, ns = ...   -- luacheck: ignore 211
 
 local HC = HardCounters
-if not (HC and ns.ROWS and ns.Sheet and HC.Supports and HC:Supports("windows")) then return end
+-- (the sheet is drawn with Hard Counters' Sword Coast kit: a Hard Counters without it has no sheet)
+if not (HC and ns.ROWS and ns.Sheet and HC.Supports and HC:Supports("windows") and HC:Supports("kit")) then return end
 
+local K = HC:Kit()
 local S = ns.Sheet
 local ipairs, pairs, type, rawget = ipairs, pairs, type, rawget
 local floor, max, min, format = math.floor, math.max, math.min, string.format
@@ -35,8 +40,6 @@ for _, t in ipairs(ns.TRACKERS) do
   if not (HC.IsDormant and HC:IsDormant(t.id)) then SECTIONS[#SECTIONS + 1] = t end
 end
 ns.SECTIONS = SECTIONS
-local TRACKER_TITLE = {}
-for _, t in ipairs(ns.TRACKERS) do TRACKER_TITLE[t.id] = t.title end
 
 ---------------------------------------------------------------------------
 -- The sheet's measures and colours
@@ -52,11 +55,16 @@ local VALUE_W = 46                           -- the room a row keeps for its val
 -- page I's four columns: attributes, defences, combat, gear and spells
 local XA, WA, XB, WB, XC, WC, XD, WD = 12, 88, 108, 172, 288, 276, 572, 196
 
-local PAPER, FIELD, SHADE = { 0.87, 0.79, 0.62 }, { 0.93, 0.87, 0.73 }, { 0.76, 0.67, 0.49 }
-local INK, FAINT, RULE = { 0.18, 0.11, 0.04 }, { 0.46, 0.38, 0.26 }, { 0.36, 0.25, 0.12 }
-local GOOD, BAD, BRASS = { 0.10, 0.36, 0.10 }, { 0.55, 0.08, 0.05 }, { 0.62, 0.44, 0.10 }
-local LEATHER, GOLD, DIM = { 0.13, 0.08, 0.05 }, { 1, 0.82, 0 }, { 0.72, 0.62, 0.42 }
-local GOOD_CODE = "|cff1a5c1a"
+-- the kit's roles as colours: parchment for the pages, leather for the banner
+local function role(name, ground)
+  local r, g, b = K.Color(name, ground)
+  return { r, g, b }
+end
+local SHADE = role("trough")
+local INK, FAINT, RULE = role("text"), role("faint"), role("rule")
+local GOOD, BAD, BRASS = role("good"), role("bad"), role("caution")
+local LEATHER, GOLD, DIM, BONE = role("ground", "leather"), role("heading", "leather"), role("faint", "leather"), role("text", "leather")
+local GOOD_CODE = K.Code("good")
 local SCHOOL_COLOR = {                       -- the dots beside resistances and spell schools
   Holy = { 0.80, 0.62, 0.12 }, Fire = { 0.80, 0.24, 0.08 }, Nature = { 0.20, 0.52, 0.14 }, Frost = { 0.22, 0.48, 0.80 },
   Shadow = { 0.40, 0.22, 0.60 }, Arcane = { 0.66, 0.36, 0.72 },
@@ -148,86 +156,41 @@ function ns.MemberMenu(anchor, title, reading, arg, tracker)
 end
 
 local MENU_HINT = "Right-click: Add tile..."
-local function hideTip() GameTooltip:Hide() end
-
-local function openTip(owner, title)
-  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-  GameTooltip:SetText(title or "", 1, 1, 1)
-end
-local function tipLine(text, r, g, b)
-  if text and text ~= "" then GameTooltip:AddLine(text, r or 0.8, g or 0.8, b or 0.8, true) end
-end
-local function tipHint()
-  if HC.Supports and HC:Supports("packMenus") then tipLine(MENU_HINT, 0.5, 0.5, 0.5) end
-end
 
 local refresh                                -- (below)
-
-local function cellEnter(self)
-  local row = self.row
-  if not row then return end
-  openTip(self, row.title)
-  tipLine(row.tip)
-  if self.off then
-    tipLine(format("Its section, %s, is off. Click to turn it on.", TRACKER_TITLE[row.tracker] or "?"), 1, 0.82, 0)
-  elseif self.stale then
-    tipLine("In combat the game hides this: the value is the last one read.", 1, 0.82, 0)
-  end
-  if HC.Supports and HC:Supports("packMenus") then tipLine("Right-click: Add tile..., Its tracker.", 0.5, 0.5, 0.5) end
-  GameTooltip:Show()
-end
-
-local function cellClick(self, button)
-  local row = self.row
-  if not row then return end
-  if button == "RightButton" then ns.RowMenu(self, row)
-  elseif self.off then
-    HC:SetTrackerOn(row.tracker, true)
-    refresh(true)
-  end
-end
 
 local wield = {}                             -- skill line id -> true: the line of a weapon held now
 local standingReading                        -- Farmer's "Standing progress" reading, when Farmer is loaded
 local deedInfo = {}                          -- reading id -> { id, title, tip } or false (not registered)
 
-local function hoverEnter(self)
+--- What a room of the sheet says under the mouse, in the kit's one tooltip grammar (K.Tip), by its `kind`:
+--- "skill", "slot" (the game's own item tooltip), "rep", "deed", "plain".
+local function hoverTip(self)
   local kind, d = self.kind, self.d
+  local menus = HC.Supports and HC:Supports("packMenus")
   if kind == "skill" and d then
-    openTip(self, d.name)
-    if d.max and d.max > 1 then tipLine(format("Skill %d of %d.", d.rank or 0, d.max)) end
-    if d.mod and d.mod ~= 0 then tipLine(format("%+d from gear, talents or buffs.", d.mod)) end
-    if d.max and d.max > 1 and d.rank and d.rank >= d.max then tipLine("At its cap for your level.") end
-    if wield[d.id] then tipLine("The weapon you hold uses this skill.", 1, 0.82, 0) end
-    if self.a then tipHint() end
+    local text = {}
+    if d.max and d.max > 1 then text[#text + 1] = format("Skill %d of %d.", d.rank or 0, d.max) end
+    if d.mod and d.mod ~= 0 then text[#text + 1] = format("%+d from gear, talents or buffs.", d.mod) end
+    if d.max and d.max > 1 and d.rank and d.rank >= d.max then text[#text + 1] = "At its cap for your level." end
+    return { title = d.name, text = text, state = wield[d.id] and "The weapon you hold uses this skill." or nil, on = true,
+      right = self.a and menus and MENU_HINT or nil, anchor = "ANCHOR_RIGHT" }
   elseif kind == "slot" and d then
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if d.texture and GameTooltip.SetInventoryItem then
-      GameTooltip:SetInventoryItem("player", d.slot)
-    else
-      GameTooltip:SetText(d.label or "", 1, 1, 1)
-      tipLine("Nothing worn.")
+    if d.texture then
+      return { custom = function(tt) if tt.SetInventoryItem then tt:SetInventoryItem("player", d.slot) end end }
     end
+    return { title = d.label or "", text = "Nothing worn.", anchor = "ANCHOR_RIGHT" }
   elseif kind == "rep" and d then
-    openTip(self, d.name)
-    tipLine(d.standing)
-    if d.cur and d.span then
-      tipLine(format("%s of %s to the next standing.", HC:FormatNumber(d.cur), HC:FormatNumber(d.span)))
-    end
-    if d.atWar then tipLine("At war.", 1, 0.3, 0.3) end
-    if standingReading then tipHint() end
+    return { title = d.name, text = d.standing,
+      rows = d.cur and d.span and { { "To the next standing", format("%s of %s", HC:FormatNumber(d.cur), HC:FormatNumber(d.span)) } } or nil,
+      warn = d.atWar and "At war." or nil, right = standingReading and menus and MENU_HINT or nil, anchor = "ANCHOR_RIGHT" }
   elseif kind == "deed" and d then
-    openTip(self, d.title)
-    tipLine(d.tip)
-    tipLine("Since you logged in.", 0.5, 0.5, 0.5)
-    tipHint()
+    return { title = d.title, text = d.tip, state = "Since you logged in.", right = menus and MENU_HINT or nil,
+      anchor = "ANCHOR_RIGHT" }
   elseif kind == "plain" then
-    openTip(self, self.a)
-    tipLine(self.b)
-  else
-    return
+    return { title = self.a or "", text = self.b, anchor = "ANCHOR_RIGHT" }
   end
-  GameTooltip:Show()
+  return nil
 end
 
 local function hoverClick(self, button)
@@ -243,371 +206,42 @@ local function hoverClick(self, button)
 end
 
 ---------------------------------------------------------------------------
--- The drawing kit: text in two faces, boxes, rules, dots, bars, icons, and the cells that hold a reading
+-- Drawing: Hard Counters' Sword Coast kit (HC:Kit(), docs/API.md 10). The sheet was where that look began: its own
+-- drawing kit lived here until 2026-12-17 and is the core's now, so every tab can look like this one. What is left
+-- here are short names for the page's calls, as the pages below were written with them, and the cell of a stat.
 ---------------------------------------------------------------------------
 
-local function font(name, fallback) return rawget(_G, name) and name or fallback end
-local TITLE_FONT = font("QuestTitleFont", "GameFontNormalLarge")
+local function T(p, style, x, y, w, text, justify, c) return p:Text(style, x, y, w, text, justify, c) end
+local function Para(p, x, y, w, h, text, c) return p:Para(x, y, w, h, text, c) end
+local function Box(p, x, y, w, h, caption) return p:Box(x, y, w, h, caption) end
+local function Line(p, x, y, w, h, c, alpha, over) return p:Line(x, y, w, h, c, alpha, over) end
+local function Dot(p, x, y, c, filled) return p:Mark(x, y, c, filled and true or false) end
+local function Pill(p, x, y, w, h) return p:Pill(x, y, w, h) end
+local function Bar(p, x, y, w, h, frac, c) return p:Bar(x, y, w, h, frac, c) end
+local function Icon(p, x, y, size, texture, whole) return p:Icon(x, y, size, texture, whole) end
 
---- The typeface of one of the game's font objects, at a size of our own (the game's stays when it can't be asked).
-local function setFace(fs, like, size)
-  local obj = rawget(_G, like)
-  if type(obj) ~= "table" or type(obj.GetFont) ~= "function" then return end
-  local ok, file = pcall(obj.GetFont, obj)
-  if ok and type(file) == "string" then pcall(fs.SetFont, fs, file, size, "") end
-end
-
-local function setColor(region, c, a)
-  if region.SetTextColor then region:SetTextColor(c[1], c[2], c[3], a or 1)
-  else region:SetColorTexture(c[1], c[2], c[3], a or 1) end
-end
-
--- title: the quest log's display face (headings and the big numbers); body: the game's text face
-local STYLE = {
-  num = { face = "QuestTitleFont", base = TITLE_FONT, size = 24, h = 28 },
-  mid = { face = "QuestTitleFont", base = TITLE_FONT, size = 17, h = 20 },
-  head = { face = "QuestTitleFont", base = TITLE_FONT, size = 14, h = 16 },
-  body = { face = "GameFontNormal", base = "GameFontHighlightSmall", size = 11, h = 13 },
-  cap = { face = "GameFontNormal", base = "GameFontHighlightSmall", size = 9, h = 10 },
-}
-
---- Ink on paper: the style's face and size, no shadow, one line that is cut short rather than wrapped.
-local function newText(parent, style)
-  local st = STYLE[style]
-  local fs = parent:CreateFontString(nil, "OVERLAY", st.base)
-  setFace(fs, st.face, st.size)
-  fs:SetShadowOffset(0, 0)
-  fs:SetShadowColor(0, 0, 0, 0)
-  fs:SetWordWrap(false)
-  fs:SetTextColor(INK[1], INK[2], INK[3])
-  return fs
-end
-
--- One pixel, whatever the window's scale (2026-12-17, the user's first look: "some of the hairlines don't properly
--- appear"). At the shared window's 1.08 a height of "1" is not a pixel, so an edge came out two pixels thick, or one,
--- or not at all, by where it fell. The game's PixelUtil sizes a region in whole pixels and places it on a pixel.
-local PU = rawget(_G, "PixelUtil")
-if type(PU) ~= "table" or type(PU.SetSize) ~= "function" or type(PU.SetPoint) ~= "function"
-  or type(PU.SetWidth) ~= "function" or type(PU.SetHeight) ~= "function" then
-  PU = nil
-end
-
-local function hairH(t) if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end end
-local function hairW(t) if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end end
-
---- Four hairlines again at one pixel each (the scale may have changed since they were made).
-local function snapEdges(t)
-  hairH(t[1]); hairH(t[2]); hairW(t[3]); hairW(t[4])
-end
-
---- Four hairlines around a region, anchored to it (they follow when it moves).
-local function edges(parent, region, c, layer, alpha)
-  local t = {}
-  for i = 1, 4 do
-    t[i] = parent:CreateTexture(nil, layer or "BORDER")
-    t[i]:SetColorTexture(c[1], c[2], c[3], alpha or 1)
-  end
-  t[1]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[1]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0)
-  t[2]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0); t[2]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0)
-  t[3]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[3]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0)
-  t[4]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0); t[4]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0)
-  snapEdges(t)
-  return t
-end
-
-local function setEdges(t, c, alpha)
-  for i = 1, 4 do t[i]:SetColorTexture(c[1], c[2], c[3], alpha or 1) end
-end
-
--- A page keeps a pool of each kind of widget; a refresh takes them in order and hides what it left over.
-local function newPage(parent)
-  local p = CreateFrame("Frame", nil, parent)
-  p.pool, p.used = {}, {}
-  return p
-end
-
-local function take(p, kind, make)
-  local list = p.pool[kind]
-  if not list then list = {}; p.pool[kind] = list end
-  local n = (p.used[kind] or 0) + 1
-  p.used[kind] = n
-  local w = list[n]
-  if not w then w = make(p); list[n] = w end
-  return w
-end
-
-local function begin(p)
-  for kind in pairs(p.used) do p.used[kind] = 0 end
-end
-
-local function finish(p)
-  for kind, list in pairs(p.pool) do
-    for i = (p.used[kind] or 0) + 1, #list do list[i]:Hide() end
-  end
-end
-
-local function at(region, p, x, y)
-  region:ClearAllPoints()
-  if PU then PU.SetPoint(region, "TOPLEFT", p, "TOPLEFT", x, -y)
-  else region:SetPoint("TOPLEFT", p, "TOPLEFT", x, -y) end
-end
-
---- A size in whole pixels, one at least each way.
-local function sized(region, w, h)
-  if PU then PU.SetSize(region, w, h, 1, 1) else region:SetSize(w, h) end
-end
-
-for name, st in pairs(STYLE) do
-  st.tkey, st.vkey = "t:" .. name, "v:" .. name
-  st.newText = function(p) return newText(p, name) end
-  st.newCell = function(p)
-    local b = CreateFrame("Button", nil, p)
-    b.value = newText(b, name)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(RULE[1], RULE[2], RULE[3], 0.14)
-    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    b:SetScript("OnEnter", cellEnter)
-    b:SetScript("OnLeave", hideTip)
-    b:SetScript("OnClick", cellClick)
-    return b
-  end
-end
-
---- A line of text at x, y (from the page's top left), w wide. Returns the font string.
-local function T(p, style, x, y, w, text, justify, c)
-  local st = STYLE[style]
-  local fs = take(p, st.tkey, st.newText)
-  at(fs, p, x, y)
-  fs:SetWidth(w)
-  fs:SetHeight(st.h)
-  fs:SetJustifyH(justify or "LEFT")
-  fs:SetText(text or "")
-  c = c or INK
-  fs:SetTextColor(c[1], c[2], c[3])
-  fs:Show()
-  return fs
-end
-
-local function newPara(p)
-  local fs = newText(p, "body")
-  fs:SetWordWrap(true)
-  fs:SetJustifyH("LEFT")
-  fs:SetJustifyV("TOP")
-  fs:SetSpacing(2)
-  return fs
-end
-
---- A paragraph: wrapped text in a w x h room.
-local function Para(p, x, y, w, h, text, c)
-  local fs = take(p, "para", newPara)
-  at(fs, p, x, y)
-  fs:SetWidth(w)
-  fs:SetHeight(h)
-  fs:SetText(text or "")
-  c = c or INK
-  fs:SetTextColor(c[1], c[2], c[3])
-  fs:Show()
-  return fs
-end
-
-local function newBox(p)
-  local b = {}
-  b.fill = p:CreateTexture(nil, "BACKGROUND")
-  b.edges = edges(p, b.fill, RULE, "BORDER")
-  b.caption = newText(p, "cap")
-  b.caption:SetPoint("TOPLEFT", b.fill, "TOPLEFT", 3, -4)
-  b.caption:SetPoint("TOPRIGHT", b.fill, "TOPRIGHT", -3, -4)
-  b.caption:SetJustifyH("CENTER")
-  b.caption:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
-  function b:Show()
-    self.fill:Show()
-    for i = 1, 4 do self.edges[i]:Show() end
-    self.caption:Show()
-  end
-  function b:Hide()
-    self.fill:Hide()
-    for i = 1, 4 do self.edges[i]:Hide() end
-    self.caption:Hide()
-  end
-  return b
-end
-
---- A boxed field, its caption along the top edge (the user, 2026-12-17: titles run along the top of their panes,
---- not the bottom): what a box holds starts CAP_H under its top.
-local function Box(p, x, y, w, h, caption)
-  local b = take(p, "box", newBox)
-  at(b.fill, p, x, y)
-  sized(b.fill, w, h)
-  snapEdges(b.edges)
-  setColor(b.fill, FIELD)
-  b.caption:SetText(caption or "")
-  b:Show()
-  return b
-end
-
-local function newRule(p) return p:CreateTexture(nil, "ARTWORK") end
-
---- A faint rule under a row (a form's line), or any small block of colour. `over`: drawn over the others of its
---- layer (a rule laid on a block).
-local function Line(p, x, y, w, h, c, alpha, over)
-  local t = take(p, "rule", newRule)
-  at(t, p, x, y)
-  sized(t, w, h or 1)
-  t:SetDrawLayer("ARTWORK", over and 1 or 0)
-  setColor(t, c or RULE, alpha or (c and 1 or 0.3))
-  t:Show()
-  return t
-end
-
-local function newHollow(p)
-  local h = {}
-  h.outer = p:CreateTexture(nil, "ARTWORK")
-  h.inner = p:CreateTexture(nil, "ARTWORK")
-  h.inner:SetDrawLayer("ARTWORK", 1)
-  -- (the paper shows through a pixel inside the square's edge, whatever the scale)
-  if PU then
-    PU.SetPoint(h.inner, "TOPLEFT", h.outer, "TOPLEFT", 1, -1, 1, 1)
-    PU.SetPoint(h.inner, "BOTTOMRIGHT", h.outer, "BOTTOMRIGHT", -1, 1, 1, 1)
-  else
-    h.inner:SetPoint("TOPLEFT", h.outer, "TOPLEFT", 1, -1)
-    h.inner:SetPoint("BOTTOMRIGHT", h.outer, "BOTTOMRIGHT", -1, 1)
-  end
-  h.inner:SetColorTexture(FIELD[1], FIELD[2], FIELD[3], 1)
-  function h:Show() self.outer:Show(); self.inner:Show() end
-  function h:Hide() self.outer:Hide(); self.inner:Hide() end
-  return h
-end
-
---- The mark at the head of a row, 8 square: filled, or hollow (a square with the field's colour laid inside it).
-local function Dot(p, x, y, c, filled)
-  if filled then Line(p, x, y, 8, 8, c, 1) return end
-  local h = take(p, "hollow", newHollow)
-  at(h.outer, p, x, y)
-  sized(h.outer, 8, 8)
-  setColor(h.outer, c)
-  h:Show()
-end
-
---- A darker lozenge inside a box, ruled above and below: where an attribute's bonus is written.
-local function Pill(p, x, y, w, h)
-  Line(p, x, y, w, h, SHADE, 1)
-  Line(p, x, y, w, 1, RULE, 0.8, true)
-  Line(p, x, y + h - 1, w, 1, RULE, 0.8, true)
-end
-
-local function newBar(p)
-  local b = {}
-  b.trough = p:CreateTexture(nil, "ARTWORK")
-  b.fill = p:CreateTexture(nil, "OVERLAY")
-  b.fill:SetPoint("TOPLEFT", b.trough, "TOPLEFT", 0, 0)
-  b.fill:SetPoint("BOTTOMLEFT", b.trough, "BOTTOMLEFT", 0, 0)
-  function b:Show() self.trough:Show() end
-  function b:Hide() self.trough:Hide(); self.fill:Hide() end
-  return b
-end
-
---- A bar filled to `frac` (0 to 1) of its width.
-local function Bar(p, x, y, w, h, frac, c)
-  local b = take(p, "bar", newBar)
-  at(b.trough, p, x, y)
-  b.trough:SetSize(w, h)
-  setColor(b.trough, SHADE)
-  frac = frac or 0
-  if frac ~= frac or frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
-  local fw = floor(w * frac + 0.5)
-  if fw > 0 then
-    b.fill:SetWidth(fw)
-    setColor(b.fill, c or RULE)
-    b.fill:Show()
-  else
-    b.fill:Hide()
-  end
-  b:Show()
-  return b
-end
-
-local function newIcon(p)
-  local t = p:CreateTexture(nil, "ARTWORK")
-  t:SetTexCoord(0.07, 0.93, 0.07, 0.93)      -- (an icon without its own worn border)
-  return t
-end
-
-local function Icon(p, x, y, size, texture, whole)
-  local t = take(p, "icon", newIcon)
-  at(t, p, x, y)
-  t:SetSize(size, size)
-  if whole then t:SetTexCoord(0, 1, 0, 1) else t:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
-  t:SetTexture(texture)
-  t:Show()
-  return t
-end
-
-local function newHover(p)
-  local b = CreateFrame("Button", nil, p)
-  local hl = b:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetAllPoints()
-  hl:SetColorTexture(RULE[1], RULE[2], RULE[3], 0.12)
-  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  b:SetScript("OnEnter", hoverEnter)
-  b:SetScript("OnLeave", hideTip)
-  b:SetScript("OnClick", hoverClick)
-  return b
-end
-
---- A room that answers the mouse: a tooltip by `kind` ("skill", "slot", "rep", "deed", "plain") and a right-click menu.
+--- A room that answers the mouse: a tooltip by `kind` (hoverTip) and a right-click menu (hoverClick).
 local function Hover(p, x, y, w, h, kind, d, a, b)
-  local f = take(p, "hover", newHover)
-  at(f, p, x, y)
-  f:SetSize(w, h)
+  local f = p:Hover(x, y, w, h, hoverTip, hoverClick)
   f.kind, f.d, f.a, f.b = kind, d, a, b
-  f:Show()
   return f
 end
 
 local drawn = 0                              -- stat values shown by the refresh under way (sections that are on)
+local function turnedOn() refresh(true) end
 
---- A cell holding a reading: its value now, "off" while its section is off, faded while the game hides it.
---- Returns true when its section is on.
+--- A cell holding a reading (the kit's reading cell): its value now, "off" while its section is off (a click
+--- turns it on), faded while the game hides it. Returns true when its section is on.
 local function V(p, style, x, y, w, h, key, arg, justify)
-  local stat = STAT[key]
-  local st = STYLE[style]
-  local b = take(p, st.vkey, st.newCell)
-  at(b, p, x, y)
-  b:SetSize(w, h)
-  local v = b.value
-  v:ClearAllPoints()
-  if justify == "CENTER" then v:SetPoint("CENTER", b, "CENTER", 0, 0)
-  elseif justify == "LEFT" then v:SetPoint("LEFT", b, "LEFT", 2, 0)
-  else v:SetPoint("RIGHT", b, "RIGHT", -2, 0) end
-  -- (as wide as its cell: a value too long for it is cut short, it never runs over its neighbour, as a weapon's
-  -- speed ran over its damage on 2026-12-17)
-  v:SetWidth(max(1, w - 4))
-  v:SetJustifyH(justify or "RIGHT")
-  b.row = rowFor(stat, arg)
-  local on = HC:IsTrackerOn(stat.tracker)
-  b.off, b.stale = not on, false
-  if not on then
-    v:SetText("off")
-    v:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
-  else
-    local _, text, _, state = HC:Reading(stat.id, "now", arg)
-    local stale = state == "stale"
-    b.stale = stale
-    -- in combat: the game's value handed straight to the font string where it is one value (CS-9)
-    local lv, fmt
-    if stale and HC.ReadingLive then lv, fmt = HC:ReadingLive(stat.id, arg) end
-    if lv ~= nil then
-      v:SetFormattedText(fmt, lv)
-      v:SetTextColor(INK[1], INK[2], INK[3])
-    else
-      v:SetText(text or "-")
-      local c = stale and FAINT or INK
-      v:SetTextColor(c[1], c[2], c[3])
-    end
-    drawn = drawn + 1
+  local row = rowFor(STAT[key], arg)
+  local o = row.opts
+  if not o then
+    o = { arg = row.arg, title = row.title, tip = row.tip, changed = turnedOn }
+    row.opts = o
   end
-  b:Show()
+  o.justify = justify or "RIGHT"
+  local on = p:Reading(style, x, y, w, h, row.id, o)
+  if on then drawn = drawn + 1 end
   return on
 end
 
@@ -783,7 +417,7 @@ local function attacks(p, x, y, w)
   local ix = x + 6
   local hy = y + CAP_H
   T(p, "cap", ix, hy, 96, "WEAPON", nil, FAINT)
-  T(p, "cap", ix + 96, hy, 30, "SKILL", "RIGHT", FAINT)
+  T(p, "cap", ix + 82, hy, 44, "SKILL", "RIGHT", FAINT)
   T(p, "cap", ix + 126, hy, 60, "DAMAGE", "RIGHT", FAINT)
   T(p, "cap", ix + 186, hy, 42, "SPEED", "RIGHT", FAINT)
   T(p, "cap", ix + 228, hy, 36, "DPS", "RIGHT", FAINT)
@@ -816,15 +450,14 @@ local function newSlot(p)
   b.icon = b:CreateTexture(nil, "ARTWORK")
   b.icon:SetPoint("TOPLEFT", 1, -1)
   b.icon:SetPoint("BOTTOMRIGHT", -1, 1)
-  b.edges = edges(b, b, RULE, "OVERLAY")
+  b.edges = K.Edges(b, b, "OVERLAY")
   b.wear = b:CreateTexture(nil, "OVERLAY")
   b.wear:SetPoint("BOTTOMLEFT", 2, 2)
   b.wear:SetHeight(3)
   local hl = b:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
   hl:SetColorTexture(1, 1, 1, 0.2)
-  b:SetScript("OnEnter", hoverEnter)
-  b:SetScript("OnLeave", hideTip)
+  K.Tip(b, hoverTip)
   b.kind = "slot"
   return b
 end
@@ -832,8 +465,8 @@ end
 --- One slot of the paper doll: the item's icon in a border of its quality's colour, the slot's own art when empty,
 --- and a bar along its foot once the item is worn down.
 local function Slot(p, x, y, size, e)
-  local b = take(p, "slot", newSlot)
-  at(b, p, x, y)
+  local b = p:Take("slot", newSlot)                  -- (a widget of the pack's own in the page's pools)
+  p:Place(b, x, y)
   b:SetSize(size, size)
   b.d = e
   if e.texture then
@@ -843,8 +476,9 @@ local function Slot(p, x, y, size, e)
     b.icon:Show()
     local items = rawget(_G, "ITEM_QUALITY_COLORS")
     local q = e.quality and type(items) == "table" and items[e.quality] or nil
-    if type(q) == "table" and q.r then for i = 1, 4 do b.edges[i]:SetColorTexture(q.r, q.g, q.b, 1) end
-    else setEdges(b.edges, e.quality and QUALITY[e.quality] or RULE) end
+    local c = e.quality and QUALITY[e.quality] or RULE
+    if type(q) == "table" and q.r then K.PaintEdges(b.edges, q.r, q.g, q.b, 1)
+    else K.PaintEdges(b.edges, c[1], c[2], c[3], 1) end
   else
     if e.empty then
       b.icon:SetTexture(e.empty)
@@ -854,7 +488,7 @@ local function Slot(p, x, y, size, e)
     else
       b.icon:Hide()
     end
-    setEdges(b.edges, RULE, 0.6)
+    K.PaintEdges(b.edges, RULE[1], RULE[2], RULE[3], 0.6)
   end
   local wear = e.durability
   if e.texture and wear and wear < 1 then
@@ -1264,14 +898,14 @@ end
 ---------------------------------------------------------------------------
 
 local win, sheet, banner
-local pages, tabs = {}, {}
+local pages, pageFrames, tabs = {}, {}, nil  -- the kit's pages, the frames they are painted on, the row of page tabs
 local page, sheetH = 1, H
 local elapsed, slowIn = 0, 0
 
---- Text on the leather band: the game's own shadowed face.
+--- Text on the leather band: one of the kit's styles on its leather ground (light text, the game's shadow).
 local function bandText(parent, style, c)
-  local fs = parent:CreateFontString(nil, "OVERLAY", style == "cap" and "GameFontHighlightSmall" or "GameFontHighlight")
-  if style == "cap" then setFace(fs, "GameFontNormal", 9) end
+  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(fs, style, "leather")
   fs:SetJustifyH("LEFT")
   fs:SetWordWrap(false)
   fs:SetTextColor(c[1], c[2], c[3])
@@ -1292,7 +926,8 @@ local function buildBanner()
   b.portrait = sheet:CreateTexture(nil, "ARTWORK")
   b.portrait:SetPoint("TOPLEFT", sheet, "TOPLEFT", M, -11)
   b.portrait:SetSize(56, 56)
-  b.portraitEdge = edges(sheet, b.portrait, GOLD, "OVERLAY", 0.7)
+  b.portraitEdge = K.Edges(sheet, b.portrait, "OVERLAY")
+  K.PaintEdges(b.portraitEdge, GOLD[1], GOLD[2], GOLD[3], 0.7)
   b.plate = sheet:CreateTexture(nil, "OVERLAY")
   b.plate:SetPoint("BOTTOMRIGHT", b.portrait, "BOTTOMRIGHT", 6, -5)
   b.plate:SetSize(24, 15)
@@ -1305,19 +940,13 @@ local function buildBanner()
   b.nameCap = bandText(sheet, "cap", DIM)
   b.nameCap:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -9)
   b.nameCap:SetText("CHARACTER NAME")
-  b.name = sheet:CreateFontString(nil, "OVERLAY", TITLE_FONT)
-  setFace(b.name, "QuestTitleFont", 26)
+  b.name = bandText(sheet, "name", GOLD)
   b.name:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -21)
   b.name:SetWidth(250)
-  b.name:SetJustifyH("LEFT")
-  b.name:SetWordWrap(false)
-  b.name:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
-  b.name:SetShadowOffset(1, -1)
-  b.name:SetShadowColor(0, 0, 0, 1)
   b.nameRule = sheet:CreateTexture(nil, "ARTWORK")
   b.nameRule:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -54)
   b.nameRule:SetWidth(250)
-  hairH(b.nameRule)
+  K.Hairline(b.nameRule)
   b.nameRule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
 
   -- six fields, three across: a caption, its value under it, on a rule
@@ -1329,13 +958,13 @@ local function buildBanner()
     f.cap = bandText(sheet, "cap", DIM)
     f.cap:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -y)
     f.cap:SetText(caption)
-    f.value = bandText(sheet, "body", { 1, 1, 1 })
+    f.value = bandText(sheet, "prose", BONE)
     f.value:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 11))
     f.value:SetWidth(134)
     f.rule = sheet:CreateTexture(nil, "ARTWORK")
     f.rule:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 26))
     f.rule:SetWidth(134)
-    hairH(f.rule)
+    K.Hairline(f.rule)
     f.rule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
     b.fields[i] = f
   end
@@ -1357,8 +986,7 @@ local function buildBanner()
   b.xpFill:SetColorTexture(0.58, 0.20, 0.62, 1)
   b.xp.kind = "plain"
   b.xp.a = "Experience"
-  b.xp:SetScript("OnEnter", hoverEnter)
-  b.xp:SetScript("OnLeave", hideTip)
+  K.Tip(b.xp, hoverTip)
   return b
 end
 
@@ -1366,7 +994,11 @@ local shown = {}                             -- (the banner's composed texts: ma
 
 local function drawBanner()
   local b = banner
-  S.Call("SetPortraitTexture", b.portrait, "player")
+  -- the portrait is drawn once each time the sheet is opened (it was asked for again every two seconds)
+  if not shown.portrait then
+    S.Call("SetPortraitTexture", b.portrait, "player")
+    shown.portrait = true
+  end
   b.name:SetText(who.name or "")
   if who.level then b.level:SetFormattedText("%d", who.level) else b.level:SetText("") end
   local f = b.fields
@@ -1412,32 +1044,6 @@ local function drawBanner()
   end
 end
 
---- A flat button on the paper: an outlined label, inked in while it is the open page.
-local function inkButton(parent, label, w, h)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(w, h)
-  b.fill = b:CreateTexture(nil, "BACKGROUND")
-  b.fill:SetAllPoints()
-  b.edges = edges(b, b, RULE, "BORDER")
-  b.label = newText(b, "body")
-  b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
-  b.label:SetText(label)
-  local hl = b:CreateTexture(nil, "HIGHLIGHT")
-  hl:SetAllPoints()
-  hl:SetColorTexture(RULE[1], RULE[2], RULE[3], 0.18)
-  function b:SetInked(on)
-    if on then
-      setColor(self.fill, RULE)
-      self.label:SetTextColor(FIELD[1], FIELD[2], FIELD[3])
-    else
-      setColor(self.fill, FIELD)
-      self.label:SetTextColor(INK[1], INK[2], INK[3])
-    end
-  end
-  b:SetInked(false)
-  return b
-end
-
 local function sectionsOff()
   local n = 0
   for _, t in ipairs(SECTIONS) do if not HC:IsTrackerOn(t.id) then n = n + 1 end end
@@ -1463,19 +1069,19 @@ function refresh(full)
     sheet.turnOn:SetShown(off > 0)
     sheet.notice:SetShown(off > 0)
     if off > 0 then sheet.notice:SetText(off == 1 and "1 section is off" or format("%d sections are off", off)) end
-    for i, tab in ipairs(tabs) do tab:SetInked(i == page) end
+    tabs:Select(page)
   end
   local p = pages[page]
   local need = H
   if page == 1 then
     drawn = 0
-    begin(p)
+    p:Begin()
     drawCombat(p)
-    finish(p)
+    p:Finish()
   elseif full then
-    begin(p)
+    p:Begin()
     if page == 2 then drawProficiencies(p) else need = drawAllies(p) end
-    finish(p)
+    p:Finish()
   else
     need = sheetH
   end
@@ -1492,7 +1098,7 @@ ns.RefreshWindow = function() return refresh(true) end
 function ns.ShowPage(n)
   if not pages[n] then return page end
   page = n
-  for i, p in ipairs(pages) do p:SetShown(i == n) end
+  for i, frame in ipairs(pageFrames) do frame:SetShown(i == n) end
   refresh(true)
   return page
 end
@@ -1502,56 +1108,46 @@ local function build(f)
   sheet = CreateFrame("Frame", nil, f)
   sheet:SetPoint("TOP", f, "TOP", 0, 0)
   sheet:SetSize(W, H)
-  local paper = sheet:CreateTexture(nil, "BACKGROUND")
-  paper:SetAllPoints()
-  paper:SetColorTexture(PAPER[1], PAPER[2], PAPER[3], 1)
-  edges(sheet, sheet, LEATHER, "OVERLAY")
+  K.Ground(sheet, "parchment")                       -- the paper, under the banner and the pages
+  local rim = K.Edges(sheet, sheet, "OVERLAY")
+  K.PaintEdges(rim, LEATHER[1], LEATHER[2], LEATHER[3], 1)
   banner = buildBanner()
 
-  -- the page tabs, and to their right what is off and the switch for all of it
+  -- the page tabs (the kit's: joined, the open page filled), and to their right what is off and the switch for it
+  local labels, tips = {}, {}
   for i, label in ipairs(TABS) do
-    local tab = inkButton(sheet, NUMERAL[i] .. "   " .. label, TAB_W, TAB_H)
-    tab:SetPoint("TOPLEFT", sheet, "TOPLEFT", M + (i - 1) * (TAB_W + 4), -TABS_Y)
-    tab:SetScript("OnClick", function() ns.ShowPage(i) end)
-    tab:SetScript("OnEnter", function(self)
-      openTip(self, label)
-      tipLine(TAB_TIP[i])
-      tipLine("Click: turn to this page.", 0.5, 0.5, 0.5)
-      GameTooltip:Show()
-    end)
-    tab:SetScript("OnLeave", hideTip)
-    tabs[i] = tab
+    labels[i] = NUMERAL[i] .. "   " .. label
+    tips[i] = { title = label, kind = "Page", text = TAB_TIP[i], click = "Click: turn to this page." }
   end
-  sheet.turnOn = inkButton(sheet, "Turn on all", 96, TAB_H)
-  sheet.turnOn:SetPoint("TOPRIGHT", sheet, "TOPRIGHT", -M, -TABS_Y)
-  sheet.turnOn:SetScript("OnClick", function()
+  tabs = K.Tabs(sheet, labels, function(i) ns.ShowPage(i) end, { ground = "parchment", width = TAB_W, tips = tips })
+  tabs:SetPoint("TOPLEFT", sheet, "TOPLEFT", M, -TABS_Y)
+  sheet.turnOn = K.Action(sheet, "Turn on all", { title = "Turn on all", kind = "Action",
+    text = "Every section of the sheet starts reading, here and on your boards. They are live readings: they cost nothing while no board or sheet shows them.",
+    click = "Click: switch on every section you switched off." }, function()
     for _, t in ipairs(SECTIONS) do
       if not HC:IsTrackerOn(t.id) then HC:SetTrackerOn(t.id, true) end
     end
     refresh(true)
-  end)
-  sheet.turnOn:SetScript("OnEnter", function(self)
-    openTip(self, "Turn on all")
-    tipLine("Every section of the sheet starts reading, here and on your boards. They are live readings: they cost nothing while no board or sheet shows them.")
-    GameTooltip:Show()
-  end)
-  sheet.turnOn:SetScript("OnLeave", hideTip)
-  sheet.notice = newText(sheet, "body")
+  end, { ground = "parchment", width = 96 })
+  sheet.turnOn:SetPoint("TOPRIGHT", sheet, "TOPRIGHT", -M, -TABS_Y)
+  sheet.notice = sheet:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(sheet.notice, "body", "parchment")
   sheet.notice:SetPoint("RIGHT", sheet.turnOn, "LEFT", -8, 0)
   sheet.notice:SetJustifyH("RIGHT")
   sheet.notice:SetTextColor(BAD[1], BAD[2], BAD[3])
   local tabRule = sheet:CreateTexture(nil, "ARTWORK")
   tabRule:SetPoint("TOPLEFT", sheet, "TOPLEFT", M, -(TABS_Y + TAB_H))
   tabRule:SetWidth(W - 2 * M)
-  hairH(tabRule)
+  K.Hairline(tabRule)
   tabRule:SetColorTexture(RULE[1], RULE[2], RULE[3], 1)
 
   for i = 1, 3 do
-    local p = newPage(sheet)
-    p:SetPoint("TOPLEFT", sheet, "TOPLEFT", 0, -PAGE_Y)
-    p:SetPoint("BOTTOMRIGHT", sheet, "BOTTOMRIGHT", 0, 0)
-    p:SetShown(i == page)
-    pages[i] = p
+    local frame = CreateFrame("Frame", nil, sheet)
+    frame:SetPoint("TOPLEFT", sheet, "TOPLEFT", 0, -PAGE_Y)
+    frame:SetPoint("BOTTOMRIGHT", sheet, "BOTTOMRIGHT", 0, 0)
+    frame:SetShown(i == page)
+    pageFrames[i] = frame
+    pages[i] = K.Ground(frame, "parchment")
   end
 
   -- while the window is open: page I twice a second (its values are asked of the game, nothing is cached but the
@@ -1579,7 +1175,7 @@ HC:RegisterWindow(WINDOW, {
   width = W, height = H, minWidth = W, minHeight = H,
   minSize = function() return W, sheetH end,
   build = build,
-  onShow = function(f) f:SetScript("OnUpdate", f.tick); slowIn = 4; refresh(true) end,
+  onShow = function(f) f:SetScript("OnUpdate", f.tick); slowIn = 4; shown.portrait = nil; refresh(true) end,
   onHide = function(f) f:SetScript("OnUpdate", nil) end,
 })
 

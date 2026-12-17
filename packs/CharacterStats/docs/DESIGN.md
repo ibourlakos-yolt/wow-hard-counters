@@ -521,6 +521,14 @@ reading. **Not seen in the game when written:** the fake client measures no text
   cell, cut short rather than run over its neighbour. Regeneration sits under Melee where there is room (Melee
   ended in an almost empty box that ran to the page's foot), which also gives its labels the width they lacked.
   The page tabs have tooltips.
+- **Drawn with Hard Counters' kit since 2026-12-17** (`HC:Kit()`, Hard Counters API §10; needs
+  `HC:Supports("kit")`, else the tab does not register). The sheet's own drawing code was where the Sword Coast
+  look began; it moved to the core so every tab can use it, and `UI/Window.lua` lost about 370 lines. What is left
+  here: the pages' layout, the banner and the item slot (a widget of the pack's own in the page's pools,
+  `page:Take`), in the kit's colours and faces. A stat is the kit's reading cell (`page:Reading`): its states,
+  tooltip and right-click menu are the same as everywhere. The page tabs are the kit's tabs (joined, the open one
+  filled), Turn on all an action plate; tooltips follow the one grammar (an item slot still shows the game's own
+  item tooltip). Captions are 10 px (9 before). The portrait is drawn when the sheet opens, not every two seconds.
 - **The shape.** Parchment 780 × 584 (the shared window's body is 802 × 588: no scroll bar, no wider panel), ink
   text, boxed fields with their caption along the top edge, the quest log's display face for headings and big
   numbers. A leather banner: portrait with the level on a plate, the name over a rule ("CHARACTER NAME"), six fields

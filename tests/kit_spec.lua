@@ -68,6 +68,25 @@ describe("the Sword Coast kit", function()
       assert.is_false(b2.fill:IsShown())
       assert.is_false(t1:IsShown())
       assert.is_false(h:IsShown())
+      -- a widget of a pack's own joins the page's pools (Character Stats' item slot): reused, hidden when left over
+      local made = 0
+      local function make(page)
+        made = made + 1
+        local w = _G.CreateFrame("Button", nil, page)
+        w.edges = K.Edges(w, w, "OVERLAY")
+        K.PaintEdges(w.edges, 1, 0.5, 0, 1)
+        return w
+      end
+      p:Begin()
+      local s1, s2 = p:Take("slot", make), p:Take("slot", make)
+      p:Place(s1, 10, 20)
+      p:Finish()
+      p:Begin()
+      assert.are.equal(s1, p:Take("slot", make))
+      p:Finish()
+      assert.are.same({ 2, 4, false }, { made, #s1.edges, s2:IsShown() })
+      K.Hairline(s1.edges[1])
+      K.Hairline(s1.edges[3], false)
       assert.are.same({}, ctx.env.errors)
     end)
   end)
@@ -149,6 +168,11 @@ describe("the Sword Coast kit", function()
       f:GetScript("OnEnter")(f)
       f:GetScript("OnLeave")(f)
       assert.are.equal(1, asked)
+      -- a tooltip the game fills itself (an item): the spec's custom function gets the tooltip
+      local got
+      K.Tip(f, { custom = function(tt, owner) got = owner == f and tt == _G.GameTooltip end })
+      f:GetScript("OnEnter")(f)
+      assert.is_true(got)
       assert.are.same({}, ctx.env.errors)
     end)
   end)

@@ -151,6 +151,15 @@ local function showEdges(t, on)
   for i = 1, 4 do t[i]:SetShown(on) end
 end
 
+--- For a widget of a pack's own (an item slot): four hairlines around `region`, made on `parent`, one pixel each
+--- at any scale; K.PaintEdges(edges, r, g, b[, a]) colours them. K.Hairline(texture, horizontal) makes one
+--- texture a pixel high (or wide).
+function K.Edges(parent, region, layer) return edges(parent, region, layer) end
+function K.PaintEdges(t, r, g, b, a) paintEdges(t, r, g, b, a) end
+function K.Hairline(texture, horizontal)
+  if horizontal == false then hairW(texture) else hairH(texture) end
+end
+
 ---------------------------------------------------------------------------
 -- Text
 ---------------------------------------------------------------------------
@@ -235,6 +244,13 @@ end
 function K.ShowTip(owner, spec)
   local tt = rawget(_G, "GameTooltip")
   if type(tt) ~= "table" or type(spec) ~= "table" then return end
+  -- a tooltip the game fills itself (an item, a spell): spec.custom(tooltip, owner)
+  if type(spec.custom) == "function" then
+    tt:SetOwner(owner, spec.anchor or "ANCHOR_RIGHT")
+    spec.custom(tt, owner)
+    tt:Show()
+    return
+  end
   local lines = K.TipLines(spec)
   if #lines == 0 then return end
   tt:SetOwner(owner, spec.anchor or "ANCHOR_TOP")
@@ -295,6 +311,14 @@ local function take(p, kind, make)
   if not w then w = make(p); list[n] = w end
   return w
 end
+
+--- A widget of a pack's own in the page's pools (an item slot): the next free one of `kind`, made by make(page)
+--- when the pool has none. It is yours to place (page:Place) and show; Finish hides the ones a redraw left over
+--- (it needs a Hide method).
+function Page:Take(kind, make) return take(self, kind, make) end
+
+--- Put a region at x, y from the page's top left, on a whole pixel.
+function Page:Place(region, x, y) at(region, self, x, y) end
 
 --- Start a redraw: everything is free again.
 function Page:Begin()

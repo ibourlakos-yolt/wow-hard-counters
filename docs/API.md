@@ -582,6 +582,8 @@ standing alone is `num` or `mid`.** No shadow on parchment, the game's shadow on
 | `page:Line(x, y, w[, h, colour, alpha, over])` | A rule (no colour: the faint line under a row) or any block of colour |
 | `page:Mark(x, y, colour, on[, inside])`, `page:Pill(x, y, w, h)`, `page:Bar(x, y, w, h, frac[, colour])`, `page:Icon(x, y, size, texture[, whole])` | An 8 px square, filled or hollow (`on == false`); a lozenge for a bonus; a bar in a trough whose fill changes colour when full; an icon |
 | `page:Hover(x, y, w, h, tip[, onClick])` → room | A room that answers the mouse: a tooltip (below) and a click, `onClick(room, button)` |
+| `page:Take(kind, make)` → widget, `page:Place(region, x, y)` | **A widget of your own in the page's pools** (Character Stats' item slot): the next free one of `kind`, made by `make(page)` when the pool has none; place it and show it, and `Finish` hides the ones a redraw left over (it needs a `Hide`). `Place` puts any region at x, y on a whole pixel |
+| `K.Edges(parent, region[, layer])` → edges, `K.PaintEdges(edges, r, g, b[, a])`, `K.Hairline(texture[, horizontal])` | For such a widget: four one-pixel hairlines around a region, their colour, and one texture made a pixel high (`horizontal == false`: a pixel wide) |
 | `page:Reading(style, x, y, w, h, readingId[, opts])` → on | **A reading shown the one way**: its value; `off` in faint while its tracker is off, and a click turns it on; the last value, faint, while the game hides it in combat (or the game's own value passed through); `-` for no answer. Hover says what it is; right-click offers **Add tile...** and **Its tracker**. `opts = { arg, scope ("now"), justify, title, tip, changed = function() }` |
 
 **Five controls, told apart by shape.** Each takes a tooltip and **must** have one (a control made without is
@@ -608,6 +610,7 @@ game's own tooltip, its lines coloured as item and talent tooltips teach players
 | `warn` | Can't, off, needs | Red |
 | `caution` | Hidden in combat, an estimate | Amber |
 | `hints = { "Click: ...", "Right-click: ..." }` (or `click`, `right`, `alt`) | What each gesture does, one line each | Green |
+| `custom = function(tooltip, owner)` | A tooltip the game fills itself (an item: `tooltip:SetInventoryItem("player", slot)`); the other fields are not used | The game's |
 
 **The words for states**, the same in every window: `off` (its tracker is off; a click turns it on), a faint value
 (hidden in combat, or a rate still settling), `-` (no answer), `~` before an estimate, `needs history`,

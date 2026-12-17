@@ -28,6 +28,9 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   arrow for a submenu, Delete in red.
 - **A menu's first line is its caption, not an item:** it no longer lights up under the mouse. Nor does an item
   that a click can do nothing to.
+- **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
+  Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
+  green.
 - For pack authors: `HC:Kit()` (`HC:Supports("kit")`) is what a pack's window is drawn with from now on: two
   grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape,
   one tooltip grammar. docs/API.md §10, docs/PACKS.md rule 12.
