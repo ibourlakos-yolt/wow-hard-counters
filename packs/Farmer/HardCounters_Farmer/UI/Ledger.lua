@@ -73,7 +73,7 @@ local TRACKER = "hcfarm:ledger"
 
 local function refresh()
   if not (win and win:IsShown()) then return end
-  -- off (Farmer's trackers start off): one line and a button in place of the numbers (TRACKERS_AND_BOARDS §2.2)
+  -- off (the player switched the Ledger off: it starts on since 2026-12-17): one line and a button in place of the numbers (TRACKERS_AND_BOARDS §2.2)
   local on = not HC.IsTrackerOn or HC:IsTrackerOn(TRACKER)
   win.offPanel:SetShown(not on)
   if not on then return end

@@ -383,7 +383,8 @@ local function detail(row)
       if n > 0 then tiles, boards = tiles + n, boards + 1 end
     end
     lines[#lines + 1] = tiles > 0 and format(L["Used by %d tile(s) on %d board(s)."], tiles, boards)
-      or ("|cff808080" .. L["No tile uses it: it could be off."] .. "|r")
+      or ("|cff808080" .. (t.on and L["No tile uses it. Don't want it counted? Click Counting below to switch it off."]
+        or L["No tile uses it."]) .. "|r")
   end
   -- its readings, the ones this character doesn't use last under a heading of their own (HC-28)
   local items, unusedHead = {}, false
@@ -406,6 +407,10 @@ local function detail(row)
   return { title = t.title .. "   |cff808080" .. packOf(t) .. "|r", lines = lines, items = items }
 end
 
+-- (2026-12-17, every tracker starts on) what the switch's tooltip says of a tracker that is counting
+local TIP_ON = "Every tracker starts on. Switched off, it counts nothing and costs nothing,"
+  .. " and stays off until you switch it back or place one of its tiles."
+
 local function actions(row)
   if not row then return {} end
   if row.unloaded then
@@ -424,7 +429,7 @@ local function actions(row)
     func = function() switch(t, not t.on) end,
     tip = { title = t.title, state = t.on and L["Now: on, counting"] or L["Now: off, counting nothing"], on = t.on,
       text = (not t.on and t.needsHistory) and format(L["Switched on, it keeps %s history."], t.needsHistory)
-        or L["Off, it counts nothing and costs nothing; a tile placed from it switches it back on."],
+        or (t.on and L[TIP_ON] or L["Off, it counts nothing and costs nothing; a tile placed from it switches it back on."]),
       click = t.on and L["Click: switch it off (it asks first)."] or L["Click: switch it on."] } } }
   if not liveOnly(t) then
     acts[#acts + 1] = { text = L["History..."], func = function(btn) historyMenu(btn, t) end,

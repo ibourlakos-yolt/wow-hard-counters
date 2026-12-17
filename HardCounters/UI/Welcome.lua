@@ -261,7 +261,7 @@ STEPS = {
         bullet(format(L["%s (under Boards): start from one with New board from it..."], gold(L["Ready-made boards"]))),
         bullet(format(L["%s: every number by category, with Add tile...; %s: number, bar, gauge, odometer, mix."], gold(L["Readings"]), gold(L["Displays"]))),
         bullet(format(L["%s (under Readings): numbers we don't trust yet, off until you turn one on, each with why."], gold(L["Experimental"]))),
-        bullet(format(L["%s: on or off, how much history each keeps, and its size on disk."], gold(L["Trackers"]))),
+        bullet(format(L["%s: what is counted. Every tracker starts on; switch off the ones you don't want. Each says how much history it keeps and its size on disk."], gold(L["Trackers"]))),
         bullet(L["Hover a board's row: it shows where it is on screen (faintly, if it is not on your HUD)."]))
     end },
 
@@ -273,7 +273,7 @@ STEPS = {
         "",
         bullet(L["Tick the packs you want: the game is told at once."]),
         bullet(format(L["When a pack has to be loaded or unloaded the tab shows %s: a few seconds, nothing is lost (/reload does the same)."], gold(L["Reload now"]))),
-        bullet(L["A pack's numbers count as soon as you place one of its tiles: its tracker is switched on for you, with daily history."]),
+        bullet(L["A pack's numbers count as soon as it is loaded; placing one of its tiles starts daily history for that tracker. What you don't want counted you switch off in the Explorer, under Trackers."]),
         "",
         chosen and L["You have chosen your packs already; change your mind here any time."]
           or L["Do it now if you like: this window stays open, and the tutorial waits."])

@@ -2311,6 +2311,15 @@ The first build had a tab that was hidden until `/hc quests` found it (`Windows.
 The user's intent 3, reworded after the test account's saved file was read: **history follows use, and how deep it
 goes depends on each breakdown's shape.** Three decisions (E1 to E3 of the review).
 
+> **2026-12-17, every tracker starts on** (the user: "activate all counters and trackers by default for everyone").
+> `RegisterTracker`'s `default` is `"on"` when left out, and Farmer, Traveler and Character Stats register theirs
+> on. A tracker a player switched off (`settings.trackers[id].on == false`) stays off; experimental readings stay
+> off. History is unchanged (a tile placed starts Daily) except for a tracker with `needsHistory` (Farmer's
+> Ledger), which now keeps it for everyone who has the pack. What it changes: a tile placed later no longer begins
+> from nothing, the character sheet reads without a switch to find, and every source of every loaded pack runs
+> from the first login. That cost is not measured yet. The texts that said "goes on with its tiles" (Packs tab,
+> Guide, tutorial, the Explorer's help) now say how to switch a tracker off.
+
 **What was true.** Since 0.4.0 a tile placed turns its tracker on with Daily history, so "history is off by
 default" had stopped being the rule: every tracker that ever had a tile kept days. After 3.5 weeks the test
 account's history took 292 KB of a 669 KB file, and most of it was one thing: **the day grain of long or crossed

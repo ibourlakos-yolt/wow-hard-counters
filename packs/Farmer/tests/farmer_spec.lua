@@ -453,31 +453,39 @@ describe("the Fishing basket (2026-11-25)", function()
 end)
 
 describe("Farmer's trackers", function()
-  it("start off and New: nothing of Farmer's counts or listens, Basics' starters still count", function()
+  it("start on and New: everything of Farmer's counts from the first login; switched off, one counts nothing", function()
+    -- (2026-12-17, the user: "activate all counters and trackers by default for everyone"; they started off before)
     local env = boot({ defaults = true })
     local HC = env.HC
-    for _, id in ipairs({ "hcfarm:ledger", "hcfarm:loot", "hcfarm:rep" }) do
-      assert.is_false(HC:IsTrackerOn(id))
+    for _, id in ipairs({ "hcfarm:ledger", "hcfarm:loot", "hcfarm:fishing", "hcfarm:rep" }) do
+      assert.is_true(HC:IsTrackerOn(id))
       assert.is_true(HC:GetTracker(id).new)
+      assert.is_false(HC:GetTracker(id).chosen)      -- on by its default, not by the player's choice
     end
     local active = {}
     for _, s in ipairs(env.ns.SourceStats()) do active[s.id] = s.active end
-    assert.is_false(active["hcfarm:loot"])
-    assert.is_false(active["hcfarm:rep"])
+    assert.is_true(active["hcfarm:loot"])
+    assert.is_true(active["hcfarm:rep"])
     assert.is_true(active["hcfarm:money"])           -- names the sources of Basics' money and XP
     env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_SELF:format(S.link(7909, "Aquamarine")))
-    assert.is_false(HC:CounterState("hcfarm:loot.items").active)
-    assert.are.equal("off", select(4, HC:Reading("hcfarm:items", "session")))
-    -- Basics counts gold with Farmer's sources, Live only
+    assert.is_true(HC:CounterState("hcfarm:loot.items").active)
+    assert.is_nil(select(4, HC:Reading("hcfarm:items", "session")))
+    -- Loot has no tile yet: it counts live only, nothing on disk
+    assert.are.equal("off", HC:CounterState("hcfarm:loot.items").history)
+    -- the Ledger needs daily history: on from the start, it keeps that for the money counters
     env:fire("CHAT_MSG_MONEY", "You loot 5 Silver")
     env.game.money = env.game.money + 500
     env:fire("PLAYER_MONEY")
     env:advance(3)
     assert.are.equal(500, env.ns.Win.Total(env.ns.Session(), "hc:money.in"))
-    assert.are.equal("off", HC:CounterState("hc:money.in").history)
-    -- the Ledger needs daily history: switching it on turns that on for the money counters
-    HC:SetTrackerOn("hcfarm:ledger", true)
     assert.are.equal("daily", HC:CounterState("hc:money.in").history)
     assert.is_true(HC:CounterState("hc:money.in").stored)
+    -- what the player switches off stops counting and is theirs from then on
+    HC:SetTrackerOn("hcfarm:loot", false)
+    assert.is_false(HC:IsTrackerOn("hcfarm:loot"))
+    assert.is_true(HC:GetTracker("hcfarm:loot").chosen)
+    assert.is_false(HC:CounterState("hcfarm:loot.items").active)
+    assert.are.equal("off", select(4, HC:Reading("hcfarm:items", "session")))
+    assert.is_true(HC:IsTrackerOn("hcfarm:rep"))
   end)
 end)

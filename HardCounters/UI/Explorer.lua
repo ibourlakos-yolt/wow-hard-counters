@@ -762,6 +762,6 @@ local _ = ns.Help and ns.Help.Register(ID, {
     { title = "Kinds on the left", text = "The list on the left is by kind: {Boards}, {Tiles}, {Readings}, {Trackers}, then your other characters. A + opens a kind; click one and the columns change with it.", before = function() ns.ShowExplorer(true, "boards") end },
     { title = "A row, its details, its actions", text = "Click a row: its details fill the lower half, with switches you can click (green: on), and the buttons at the bottom act on it. Rarer actions are under {More...}; a right-click on the row lists them all." },
     { title = "Add something", text = "Under {Readings}, pick a number and {Add tile...}; under {Tiles}, {Displays} adds a tile drawn as a bar or a gauge; under {Boards}, {Ready-made boards} and {New board from it...}.", before = function() ns.ShowExplorer(true, "readings") end },
-    { title = "What is counted", text = "Under {Trackers}, each tracker says whether it is {Counting}, what history it keeps and what it takes on disk. {History...} chooses how much; placing a tile turns it on for you.", before = function() ns.ShowExplorer(true, "trackers") end },
+    { title = "What is counted", text = "Under {Trackers}, each tracker says whether it is {Counting}, what history it keeps and what it takes on disk. Every tracker starts on: click {Counting} to switch off one you don't want (it asks first, and counts nothing after). {History...} chooses how much is kept; placing a tile starts history for you.", before = function() ns.ShowExplorer(true, "trackers") end },
   },
 })

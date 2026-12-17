@@ -166,7 +166,7 @@ describe("the Packs tab", function()
       assert.is_true(list[1].builtin)
       assert.are.equal("Farmer", list[2].title)
       assert.is_true(#list[2].trackers > 0)
-      assert.are.equal(0, list[2].on)                        -- a pack's trackers are off until chosen
+      assert.are.equal(#list[2].trackers, list[2].on)        -- (2026-12-17) every tracker of a loaded pack starts on
       -- the tab: a row per pack; ticking Traveler too
       ns.ShowPacks(true)
       local f = ns.Windows.Content("packs")
@@ -183,9 +183,12 @@ describe("the Packs tab", function()
       assert.is_true(f.reload:IsShown())
       assert.is_true(P.Chosen())                             -- (0.4.0) the tick is the choice; no Use these packs
       assert.is_nil(f.apply)
-      -- Farmer is loaded, but its trackers wait for a tile of theirs (ns.ActivateTracker)
+      -- Farmer is loaded: its trackers count (2026-12-17: every tracker starts on), none by the player's choice
       for _, t in ipairs(HC:Trackers()) do
-        if t.pack == "Farmer" and not t.needsHistory then assert.is_false(t.on) end
+        if t.pack == "Farmer" then
+          assert.is_true(t.on)
+          assert.is_false(t.chosen)
+        end
       end
       -- Traveler is not: the game is told, the tab asks for a reload and offers it
       assert.is_true(ctx.env.addonEnabled.HardCounters_Traveler)
@@ -195,10 +198,12 @@ describe("the Packs tab", function()
       assert.truthy(f.history:GetText():find("daily history", 1, true))
       click(f.reload)
       assert.are.equal(1, ctx.env.reloads)
-      -- P.Use (the slash path) applies the ticks and leaves trackers alone
+      -- P.Use (the slash path) applies the ticks and leaves trackers alone: one the player switched off stays off
       local first = list[2].trackers[1].id
+      HC:SetTrackerOn(first, false)
       P.Use()
       assert.is_false(HC:IsTrackerOn(first))
+      HC:SetTrackerOn(first, true)
       -- unticking a loaded pack: off for the next load at the click itself, a reload asked; ticking it back undoes it
       click(P.Rows[2].check)
       assert.is_false(ctx.env.addonEnabled.HardCounters_Farmer)
@@ -298,20 +303,28 @@ describe("the Packs tab", function()
     end, SEEN)
   end)
 
-  it("after the reload, a pack turned on in the tab is noted loaded; its trackers wait for its tiles (0.4.0)", function()
+  it("after the reload, a pack turned on in the tab is noted loaded; its trackers count, history waits for a tile", function()
     UI.with(function(ctx)
       if not ctx.farmer then return end
       local ns, HC = ctx.hc, ctx.HC
       addons(ctx, true)
       ctx.env:advance(3)
       local done = ns.Packs.FinishPending()
-      local on = 0
-      for _, t in ipairs(HC:Trackers()) do if t.pack == "Farmer" and t.on and not t.needsHistory then on = on + 1 end end
-      assert.are.equal(0, on)
-      -- a tile of Farmer's on a board: its tracker goes on, with daily history
+      -- (2026-12-17) every tracker starts on; history is as before: off until a tile is placed
+      local on, all = 0, 0
+      for _, t in ipairs(HC:Trackers()) do
+        if t.pack == "Farmer" and not t.needsHistory then
+          all = all + 1
+          if t.on then on = on + 1 end
+        end
+      end
+      assert.is_true(all > 0)
+      assert.are.equal(all, on)
+      local r = ns.readings["hcfarm:items"]
+      assert.are.equal("off", HC:GetTracker(r.tracker).history)
+      -- a tile of Farmer's on a board: its tracker starts keeping daily history
       local b = ns.BoardModel.Create(nil, { name = "Loot" })
       ns.Boards.AddReading(b, "hcfarm:items")
-      local r = ns.readings["hcfarm:items"]
       assert.is_true(HC:IsTrackerOn(r.tracker))
       assert.are.equal("daily", HC:GetTracker(r.tracker).history)
       assert.is_true(type(done) == "table")

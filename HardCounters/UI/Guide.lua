@@ -228,12 +228,12 @@ local PAGES = {
   { key = "history", title = L["Trackers and history"], text = function()
     return join({
       gold(L["Trackers: what is counted"]),
-      L["Every reading belongs to a tracker. The Explorer tab lists them under Trackers, by category, with a switch for each."],
-      item(L["Off: nothing in it is counted, and it costs nothing. Switch off what you don't care about."]),
+      L["Every reading belongs to a tracker. The Explorer tab lists them under Trackers, by category, with a switch for each. Every tracker starts on."],
       item(L["On: its readings count for your boards, for this session and on your timeline."]),
+      item(L["Off: nothing in it is counted, and it costs nothing. To switch off what you don't care about: Explorer, Trackers, select it, click Counting (it asks first). It stays off until you switch it back, or place one of its tiles."]),
       item(L["Click a tracker for its readings, each with the periods it can show and Add tile."]),
       head(L["History: on with your tiles"]),
-      L["When you place a tile, its tracker goes on with daily history (unless you chose otherwise). Without history Hard Counters keeps nothing beyond what your boards show, your timeline's recent lines and the bookmarks you kept. With it, a tracker's totals are kept between sessions, and its tiles can count today, this week, this month, this year and lifetime, for this character or the whole account."],
+      L["When you place a tile, its tracker starts keeping daily history (unless you chose otherwise). Without history Hard Counters keeps nothing beyond what your boards show, your timeline's recent lines and the bookmarks you kept. With it, a tracker's totals are kept between sessions, and its tiles can count today, this week, this month, this year and lifetime, for this character or the whole account."],
       item(L["Explorer tab, Trackers, select one, History...: Keep history is the one switch."]),
       item(L["Advanced chooses how much: Lifetime (one running total), Daily (day by day, for 14 to 365 days) or Detailed (hours too)."]),
       item(L["Daily keeps totals and short breakdowns (by source, by zone, by kind) day by day. Long lists (every item, every route, a breakdown crossed with zones) are kept by week, month, year and lifetime: a tile for one item reads \"kept by week\" on today and counts on this week. Detailed keeps those by day too, and takes more room."]),
@@ -277,7 +277,7 @@ local PAGES = {
   { key = "packs", title = L["Packs"], text = function()
     local out = {
       gold(L["Packs: where the numbers come from"]),
-      L["Hard Counters itself is the engine, the boards and this window. Packs give it readings. One download brings several. The Packs tab is where you choose: tick the ones you want. A pack's tracker goes on, with history, when you place one of its tiles. A pack you untick is not loaded any more after a reload (the tab has a Reload now button)."],
+      L["Hard Counters itself is the engine, the boards and this window. Packs give it readings. One download brings several. The Packs tab is where you choose: tick the ones you want. A pack's trackers count from the moment it is loaded, and keep history from the first tile of theirs you place; a tracker you don't want is switched off in the Explorer, under Trackers. A pack you untick is not loaded any more after a reload (the tab has a Reload now button)."],
       head(L["Loaded on this character"]),
     }
     add(out, packLines())

@@ -211,7 +211,7 @@ function Packs.LoadedCount()
   return n
 end
 
-local HISTORY = "A pack's numbers count as soon as you place one of its tiles (+ Tile on a board, or a ready-made board): its tracker is switched on for you, with daily history, so today, this week and this month work at once. How much history is kept, and for how long: {Options}, History. A tracker by tracker: the {Explorer} tab, Trackers."
+local HISTORY = "A pack's numbers count from the moment it is loaded: every tracker starts on. Placing a tile (+ Tile on a board, or a ready-made board) also starts daily history for its tracker, so today, this week and this month work at once. Don't want something counted? Switch its tracker off in the {Explorer} tab, under Trackers: off, it counts nothing and costs nothing. How much history is kept, and for how long: {Options}, History."
 
 ---------------------------------------------------------------------------
 -- The tab
@@ -225,7 +225,8 @@ local function wanted(p)
 end
 
 local function stateText(p)
-  -- (0.5.0) "counting", not "on": since 0.4 a tracker goes on with its tiles, so "3 of 7 on" read as a to-do
+  -- (0.5.0) "counting", not "on": "3 of 7 on" read as a to-do. (2026-12-17) every tracker starts on: fewer than
+  -- all counting means the player switched some off
   if p.builtin then return format(L["Always on \194\183 %d of %d trackers counting"], p.on, #p.trackers) end
   if p.missing then
     if type(p.needs) == "table" and #p.needs > 0 then

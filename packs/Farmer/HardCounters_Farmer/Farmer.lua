@@ -72,23 +72,24 @@ HC:RegisterCounter({ id = ID.rep, version = 1, kind = "flow", unit = "reputation
   capture = { mode = "push-delta", source = "CHAT_MSG_COMBAT_FACTION_CHANGE (increases)" }, feasibility = CHAT })
 
 ---------------------------------------------------------------------------
--- Trackers (Hard Counters HC-19): what the player switches on. A pack's trackers start off (the user's decision,
--- TRACKERS_AND_BOARDS §0.3); nothing below counts, listens or polls until one is on. The Ledger reads Basics' money
--- counters and needs daily history: switching it on turns that on for them.
+-- Trackers (Hard Counters HC-19): what the player switches off. Every tracker starts on (the user, 2026-12-17:
+-- "activate all counters and trackers by default for everyone"; they started off before, TRACKERS_AND_BOARDS §0.3);
+-- one a player switched off stays off, and then nothing of it counts, listens or polls. The Ledger reads Basics'
+-- money counters and needs daily history: being on, it keeps that for them.
 ---------------------------------------------------------------------------
 
 HC:RegisterTracker("hcfarm:ledger", { title = "Ledger", category = "Farming", icon = 133785,
-  counters = { ID.moneyIn, ID.moneyOut, ID.owned }, default = "off", needsHistory = "daily",
+  counters = { ID.moneyIn, ID.moneyOut, ID.owned }, default = "on", needsHistory = "daily",
   description = "Income by source and spending by sink, for today, this week, month, year or lifetime." })
 HC:RegisterTracker("hcfarm:loot", { title = "Loot", category = "Farming", icon = 133639,
-  counters = { ID.items, ID.vendor }, default = "off",
+  counters = { ID.items, ID.vendor }, default = "on",
   description = "Items looted, their vendor value and your best drop." })
 HC:RegisterTracker("hcfarm:fishing", { title = "Fishing", category = "Farming", icon = 136245,
-  counters = { ID.fish, ID.casts, ID.missed, ID.wait }, default = "off",
+  counters = { ID.fish, ID.casts, ID.missed, ID.wait }, default = "on",
   description = "What you fish up, item by item (fish, junk, clams, chests): your catch, its mix and the fish in your bags;"
     .. " your casts, the ones that got away and how long each bite took." })
 HC:RegisterTracker("hcfarm:rep", { title = "Reputation", category = "Farming", icon = 236681,
-  counters = { ID.rep }, default = "off", description = "Reputation gained, by faction." })
+  counters = { ID.rep }, default = "on", description = "Reputation gained, by faction." })
 
 ---------------------------------------------------------------------------
 -- Patterns from the client's strings

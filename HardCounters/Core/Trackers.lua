@@ -5,6 +5,9 @@
 --                    counter history = the most any such tracker keeps (Off < Lifetime < Daily < Detailed)
 --                    source active   = some counter it feeds is active (RegisterSource's `feeds`)
 --
+-- Every tracker starts on (2026-12-17, the user: "activate all counters and trackers by default for everyone"; a
+-- pack's started off before): a player who switched one off keeps it off, a pack may still register one with
+-- default = "off". Off is what the player does to what they don't want counted.
 -- History is off by default: an active counter without history is **Live only**: no LibGranaryDB registration at
 -- all; its totals live in memory (the login state, the dungeon run) and survive a /reload, not a logout. With history
 -- on, the counter is registered with the grains and retention of its preset and `removed = "keep"`, so lowering
@@ -75,7 +78,7 @@ end
 -- Registration
 ---------------------------------------------------------------------------
 
---- def = { title, counters = { id, ... }, default = "on"|"off" (packs: "off"), needsHistory = "lifetime"|"daily"|
+--- def = { title, counters = { id, ... }, default = "on"|"off" (left out: "on"), needsHistory = "lifetime"|"daily"|
 ---   "detailed" (the tracker makes no sense without it: Farmer's Ledger), icon, category, description }.
 function HC:RegisterTracker(id, def)
   if not U.validId(id) then misuse("RegisterTracker: id must be \"namespace:name\", got %s", tostring(id)) end
@@ -93,7 +96,7 @@ function HC:RegisterTracker(id, def)
   for _, p in pairs(ns.packs) do if p.namespace == nsName then pack = p end end
   if nsName ~= "hc" and not pack then misuse("RegisterTracker('%s'): register a pack with namespace '%s' first", id, tostring(nsName)) end
   local t = {
-    id = id, title = def.title or id, counters = U.copy(def.counters), default = def.default or "off",
+    id = id, title = def.title or id, counters = U.copy(def.counters), default = def.default or "on",
     needsHistory = def.needsHistory, icon = def.icon, category = def.category, description = def.description,
     pack = pack and pack.name or nil, packTitle = pack and pack.title or "Hard Counters",
     builtin = pack and pack.builtin or nil,     -- (Hard Counters Basic: always there, never announced as new)

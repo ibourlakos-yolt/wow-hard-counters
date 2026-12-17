@@ -271,7 +271,7 @@ describe("playtest quests", function()
     end, seen())
   end)
 
-  it("warns when a tracker the quest needs is switched off (a pack's trackers start off)", function()
+  it("warns when a tracker the quest needs is switched off (the player's doing: every tracker starts on)", function()
     UI.with(function(ctx)
       if not ctx.farmer then return end
       local ns = ctx.hc

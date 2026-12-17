@@ -159,9 +159,11 @@ Statuses below are **desk research only** (🟡 reported, ❓ unverified) until 
 7. **Never persist creature GUIDs** (obfuscated per session).
 8. **Log through Hard Counters' logger.** Lines are tagged `[Pack:<name>]`. Never `print` directly. A pack's health counters and version appear in its own section of `/hc report` (see [`DESIGN.md`](DESIGN.md) §8).
 9. **Every counter belongs to a tracker** (`RegisterTracker`, v2, HC-19). A counter no tracker lists never counts
-   (a warning in the diagnostics log). A pack's trackers start **off** (`default = "off"`) and show as *New* in the
-   Trackers window; the player switches them on. Declare `needsHistory` only when the tracker makes no sense
-   without it (a ledger by day).
+   (a warning in the diagnostics log). A pack's trackers start **on** (since 2026-12-17: `default` left out is
+   `"on"`) and show as *New* in the Explorer's Trackers list; the player switches off what they don't want, and
+   a tracker they switched off stays off. So what a tracker's sources do, they do for every player from the
+   first login: keep them cheap, and pass `default = "off"` for one that is not. Declare `needsHistory` only when
+   the tracker makes no sense without it (a ledger by day): on by default, it keeps that history for everyone.
 10. **Every event a pack listens to goes through `RegisterSource`, with `feeds`** naming the counters it writes,
     so Hard Counters can switch it off when those counters are off: events unregistered, polls paused, hooks
     ignored. A pack's own frames listening to events are a bug: they keep costing while the player has the

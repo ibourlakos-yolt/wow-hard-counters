@@ -53,7 +53,9 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
   newest in chat.
 - **Experimental readings are off until you turn them on.** A few numbers we don't trust yet (estimates, or ones a
   tester's game got wrong) wait under **Explorer ▸ Readings ▸ Experimental**, each with the reason.
-- **History comes with your tiles.** Placing a tile switches its tracker on, with daily totals (90 days by default),
+- **Everything counts from the start.** Every tracker is on as soon as its pack is loaded. Don't want something
+  counted? **Explorer ▸ Trackers**, select it, click **Counting**: off, it counts nothing and costs nothing.
+- **History comes with your tiles.** Placing a tile starts daily totals for its tracker (90 days by default),
   unless you chose that tracker's history yourself. The **Explorer** tab lists every tracker with what it keeps and
   what it takes on disk; **Options ▸ History** sets how long days, hours and weeks are kept, how many bookmarks
   are kept, how long your timeline's lines are kept, and when your day ends.

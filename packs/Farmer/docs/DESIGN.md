@@ -264,8 +264,8 @@ The user: a resettable "Fishing Basket" board that counts the fishable items in 
 fish looted, with a percentage breakdown of the catch.
 
 - **Counter** `hcfarm:fish.caught` (flow, items; dimensions `fish` (item id, cap 200: small, so every catch is kept
-  per character and per board timer) and `zone`; `runBreakdowns = { "fish" }`). **Tracker** "Fishing" (Farming,
-  off by default, like every pack tracker).
+  per character and per board timer) and `zone`; `runBreakdowns = { "fish" }`). **Tracker** "Fishing" (Farming;
+  on by default since 2026-12-17, like every tracker: it was off before).
 - **What a catch is:** your own loot line (`CHAT_MSG_LOOT`, parsed as Loot does) while a fishing bobber's loot window
   is open, or up to 2 s after it closes (auto loot). The bobber: `IsFishingLoot()` at `LOOT_READY`/`LOOT_OPENED`;
   without it, loot that opens while your Fishing channel runs or within 2 s of it ending (Fishing by spell id,

@@ -120,11 +120,12 @@ HC:RegisterCounter({ id = ID.flight, version = 1, kind = "flow", unit = "yards",
   feasibility = FEAS, best = true })
 
 local DIST_COUNTERS = { ID.dist, ID.time, ID.jumps, ID.leg, ID.speed, ID.hop, ID.airtime, ID.corpse, ID.healer }
+-- (2026-12-17, the user: every tracker starts on; one a player switched off stays off)
 HC:RegisterTracker("hctravel:distance", { title = "Distance", category = "Travel", icon = 132307,
-  counters = DIST_COUNTERS, default = "off",
+  counters = DIST_COUNTERS, default = "on",
   description = "How far you travel and how: on foot, mounted, swimming, flight paths, boats, blinks and teleports; jumps, falls and corpse runs." })
 HC:RegisterTracker("hctravel:flights", { title = "Flights", category = "Travel", icon = 132239,
-  counters = { ID.flight }, default = "off", description = "Flight paths taken: how many, how far, the longest." })
+  counters = { ID.flight }, default = "on", description = "Flight paths taken: how many, how far, the longest." })
 
 ---------------------------------------------------------------------------
 -- Reading the game into a sample (no allocation per tick: one table, refilled)

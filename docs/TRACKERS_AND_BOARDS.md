@@ -104,6 +104,10 @@ one-time tip pointing at the Trackers window. When a new pack appears, the Track
 
 ### 3.1 Off by default
 
+> **2026-12-17:** this heading is about *history*. Trackers themselves start **on** since that day (the user:
+> "activate all counters and trackers by default for everyone"), which replaces §0.3's "a pack's trackers start
+> off": a player switches off what they don't want, and what they switched off stays off.
+
 Every tracker starts **Live only**: nothing is written to disk for it. What still works:
 - **this login:** totals since the real login, kept in memory and carried across `/reload` (one number per counter
   in the login state), gone at logout;

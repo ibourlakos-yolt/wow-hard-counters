@@ -203,11 +203,12 @@ hidden twins (`unitOf`, `foldInto`) follow it. A reading already on a board when
 
 ## 4.1 Trackers and history (HC-19)
 
-A **tracker** is what the player switches on: a named feature that needs some counters. Nothing counts, listens or
-polls unless a tracker that is on needs it:
+A **tracker** is what the player switches off: a named feature that needs some counters. **Every tracker starts
+on** (since 2026-12-17; a pack's started off before), so a pack's numbers count from the moment it is loaded; a
+tracker the player switched off stays off. Nothing counts, listens or polls unless a tracker that is on needs it:
 
 ```lua
-HC:RegisterTracker("mypack:fishing", { title = "Fishing", counters = { "mypack:fish" }, default = "off",
+HC:RegisterTracker("mypack:fishing", { title = "Fishing", counters = { "mypack:fish" },
   category = "Fun", icon = 136245, description = "Fish caught, by zone." })
 HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" }, feeds = { "mypack:fish" },
   handler = onLoot })
@@ -225,7 +226,7 @@ HC:RegisterSource("mypack:loot", { mode = "event", events = { "CHAT_MSG_LOOT" },
 
 | Call | Notes |
 |---|---|
-| `HC:RegisterTracker(id, def)` | `title`, `counters`, `default` (`"on"`/`"off"`; packs: off), `needsHistory`, `icon`, `category`, `description`. `counters = {}` (check `HC:Supports("liveTrackers")`) is a tracker of live readings only: it switches its readings on and off, has no history and no history button (Character Stats' phase 1) |
+| `HC:RegisterTracker(id, def)` | `title`, `counters`, `default` (`"on"`/`"off"`; left out: on. Pass `"off"` only for a tracker that should wait for the player: one that is costly, or noisy), `needsHistory` (with the tracker on by default this starts history for everyone: declare it only when the tracker is nothing without it), `icon`, `category`, `description`. `counters = {}` (check `HC:Supports("liveTrackers")`) is a tracker of live readings only: it switches its readings on and off, has no history and no history button (Character Stats' phase 1) |
 | `HC:Trackers()`, `HC:GetTracker(id)` | Copies: `{ id, title, counters, on, history, days, chosenHistory, lastHistory, needsHistory, pack, packTitle, new, ... }` (`lastHistory`: what the switch brings back, HC-48) |
 | `HC:IsTrackerOn(id)`, `HC:SetTrackerOn(id, on)` | Saved per AceDB profile; switching marks it seen |
 | `HC:IsDormant(id)` | (HC-103) Is this pack (its name), tracker or feature in the build but switched off? A dormant tracker counts as on (its counters write, its readings read) and shows nowhere: not in `HC:Trackers()`, its readings not in `HC:Readings()` or any catalog, a tile of one not drawn. A pack's own window leaves out a dormant section (Character Stats does) |

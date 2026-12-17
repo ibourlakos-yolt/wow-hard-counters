@@ -591,8 +591,9 @@ local TARGET = {
 }
 
 ---------------------------------------------------------------------------
--- Trackers: one per catalog section. Live readings only (counters = {}): switching one on costs nothing but the
--- calls its tiles make while drawn. Off by default, like every pack's (TRACKERS_AND_BOARDS §0.3).
+-- Trackers: one per catalog section. Live readings only (counters = {}): one that is on costs nothing but the
+-- calls its tiles make while drawn. On by default, like every tracker (the user, 2026-12-17: the sheet reads
+-- without a switch to find first; a section a player switched off stays off and reads "off").
 ---------------------------------------------------------------------------
 
 ns.TRACKERS = {
@@ -616,7 +617,7 @@ ns.TRACKERS = {
     description = "Your armor, Defense and spell hit against an opponent's level: your target, or a level, a boss or a player picked on the tile. Estimates from the game's own formulas." },
 }
 for _, t in ipairs(ns.TRACKERS) do
-  HC:RegisterTracker(t.id, { title = t.title, category = "Character", counters = {}, default = "off",
+  HC:RegisterTracker(t.id, { title = t.title, category = "Character", counters = {}, default = "on",
     description = t.description .. " Live only: in combat a value is the last one read before the fight." })
 end
 

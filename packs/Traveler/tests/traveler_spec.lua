@@ -80,12 +80,14 @@ local function near(a, b, tol) return type(a) == "number" and math.abs(a - b) <=
 describe("Traveler on Hard Counters", function()
   after_each(function() for _, n in ipairs(GAME) do _G[n] = nil end end)
 
-  it("registers its pack, two trackers and its readings; the trackers start off for a fresh install", function()
+  it("registers its pack, two trackers and its readings; the trackers start on for a fresh install", function()
     local env = boot()
     local HC = env.HC
     local t = HC:GetTracker("hctravel:distance")
     assert.is_truthy(t)
     assert.is_truthy(HC:GetTracker("hctravel:flights"))
+    -- (2026-12-17) every tracker starts on
+    assert.are.same({ "on", "on" }, { t.default, HC:GetTracker("hctravel:flights").default })
     local r = HC:GetReading("hctravel:distance")
     assert.is_true(r.param.multi)
     assert.are.equal("Everything but teleports", r.param.default)

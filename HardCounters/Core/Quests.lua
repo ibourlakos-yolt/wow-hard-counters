@@ -100,8 +100,8 @@ end
 --- When it was turned in: { t, rev, hc } or nil.
 function Q.Done(id) return peek().done[id] end
 
---- The trackers a quest needs that are switched off now, by their titles ("Fishing"): a pack's trackers start off,
---- and a quest played with its tracker off leaves nothing in the report. A tracker whose pack isn't loaded is left
+--- The trackers a quest needs that are switched off now, by their titles ("Fishing"): a player may have switched
+--- one off, and a quest played with its tracker off leaves nothing in the report. A tracker whose pack isn't loaded is left
 --- to Q.Missing.
 function Q.TrackersOff(id)
   local out = {}

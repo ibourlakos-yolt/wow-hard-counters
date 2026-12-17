@@ -5,6 +5,21 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 
 ## Next
 
+### Everything counts from the start
+- **Every tracker starts on.** A pack's numbers count from the moment the pack is loaded: loot, reputation, your
+  fishing catch, distance and flights, your character's stats. Before, a pack's trackers stayed off until you placed
+  one of their tiles, so a tile added later began from nothing and the character sheet read "off" until you found
+  the switch.
+- **What you switched off stays off.** A tracker you turned off yourself is left alone.
+- **Don't want something counted?** **Explorer**, **Trackers**, select it, click **Counting**: it asks first, and
+  after that it counts nothing and costs nothing. It stays off until you switch it back or place one of its tiles.
+- **History is as before:** a tracker starts keeping daily totals when you place its first tile. The exception is
+  Farmer's Ledger, which is day-by-day totals and nothing else, so it keeps them from the start (about 20 KB a
+  month).
+- **Experimental readings stay off** until you turn them on (Explorer, Readings, Experimental).
+- For pack authors: `RegisterTracker`'s `default` is `"on"` when left out. Pass `default = "off"` for a tracker
+  that should wait for the player.
+
 ### Character Stats is a character sheet now
 - **A sheet, not a list.** The Character Stats tab (`/hc stats`) is laid out like a tabletop character sheet on
   parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then
@@ -17,8 +32,9 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   professions and secondary skills. Class skills, the armor you can wear, the languages you speak.
 - **III Allies & Deeds.** Your guild and every reputation with its standing. Experience, where your hearthstone
   takes you, the room in your bags, and what Hard Counters counted since you logged in.
-- **Turn on all.** When sections of the sheet are off, it says how many and one button turns them all on; a click on
-  a single number that reads "off" turns on its own section.
+- **Turn on all.** Every section reads from the start. When you have switched sections of the sheet off, it says
+  how many and one button turns them all on; a click on a single number that reads "off" turns on its own section.
+- Each box has its title along its top edge, and every line of the sheet is one pixel at any window scale.
 - **A profession on a board.** A new reading, **Profession skill** (tracker Professions): a trade, cooking, first
   aid, fishing or riding as a bar toward its cap. Right-click a profession or a weapon skill on page II and pick
   **Add tile...**.

@@ -110,7 +110,7 @@ describe("load smoke test", function()
       assert.truthy(cs.STATS and cs.RefreshWindow)
       HC:ShowWindow(cs.WINDOW, true)
       local n = cs.RefreshWindow()
-      assert.are.equal(0, n)                                         -- all off: the sheet draws, every stat reads "off"
+      assert.is_true(n >= 20)                                        -- (2026-12-17) every section starts on: the sheet reads
       -- (HC-103) Against a target is dormant: no section, no tracker in any list, no reading offered; it collects
       -- (counts as on) and still reads
       assert.are.equal(#cs.TRACKERS - 1, #cs.SECTIONS)
@@ -120,8 +120,11 @@ describe("load smoke test", function()
       assert.is_true(HC:IsTrackerOn("hcstats:target"))
       assert.is_true(HC:IsDormant("hcstats:target"))
       assert.truthy(HC:GetReading("hcstats:vsarmor"))
+      -- a section the player switches off reads "off" (fewer values drawn), and comes back
+      HC:SetTrackerOn("hcstats:defence", false)
+      assert.is_true(cs.RefreshWindow() < n)
       HC:SetTrackerOn("hcstats:defence", true)
-      assert.is_true(cs.RefreshWindow() > n)
+      assert.are.equal(n, cs.RefreshWindow())
       _G.SlashCmdList.HARDCOUNTERS("stats")
       local M, B = nsHC.BoardModel, nsHC.Boards
       for _, key in ipairs({ "hcstats:mage.caster", "hcstats:warrior.melee", "hcstats:hunter.ranged", "hcstats:druid.tank" }) do
@@ -196,7 +199,8 @@ describe("load smoke test", function()
       })
       HC:ShowWindow(cs.WINDOW, true)
       local main = nsHC.Windows.Host("_main")
-      assert.are.equal(0, cs.RefreshWindow())                       -- every section off: every stat reads "off"
+      for _, t in ipairs(cs.SECTIONS) do HC:SetTrackerOn(t.id, false) end
+      assert.are.equal(0, cs.RefreshWindow())                       -- every section switched off: every stat reads "off"
       for _, t in ipairs(cs.SECTIONS) do HC:SetTrackerOn(t.id, true) end
       assert.is_true(cs.RefreshWindow() >= 20)                      -- a mage: attributes, armor, spells by school...
       assert.are.equal(2, cs.ShowPage(2))

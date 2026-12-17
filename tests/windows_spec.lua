@@ -975,7 +975,8 @@ describe("the Explorer's trackers", function()
       if ctx.farmer then
         local ledger = rowWith("^Ledger")
         assert.truthy(ledger.cells[1]:GetText():find("New"))
-        assert.are.equal("needs daily", ledger.cells[3]:GetText())
+        -- (2026-12-17) every tracker starts on: the Ledger keeps the daily history it needs from the start
+        assert.truthy(ledger.cells[3]:GetText():find("Daily", 1, true))
       end
       -- nothing selected: a hint, and no actions
       assert.truthy(br.detail.text:GetText():find("Click a row", 1, true))

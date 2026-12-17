@@ -8,12 +8,21 @@ ns.ChangelogData = {
   source = 20,   -- versions in CHANGELOG.md; the ones below are its first 6
   { version = "Next",
     sections = {
+      { title = "Everything counts from the start", items = {
+        "|cffffd100Every tracker starts on.|r A pack's numbers count from the moment the pack is loaded: loot, reputation, your fishing catch, distance and flights, your character's stats. Before, a pack's trackers stayed off until you placed one of their tiles, so a tile added later began from nothing and the character sheet read \"off\" until you found the switch.",
+        "|cffffd100What you switched off stays off.|r A tracker you turned off yourself is left alone.",
+        "|cffffd100Don't want something counted?|r |cffffd100Explorer|r, |cffffd100Trackers|r, select it, click |cffffd100Counting|r: it asks first, and after that it counts nothing and costs nothing. It stays off until you switch it back or place one of its tiles.",
+        "|cffffd100History is as before:|r a tracker starts keeping daily totals when you place its first tile. The exception is Farmer's Ledger, which is day-by-day totals and nothing else, so it keeps them from the start (about 20 KB a month).",
+        "|cffffd100Experimental readings stay off|r until you turn them on (Explorer, Readings, Experimental).",
+        "For pack authors: RegisterTracker's default is \"on\" when left out. Pass default = \"off\" for a tracker that should wait for the player.",
+      } },
       { title = "Character Stats is a character sheet now", items = {
         "|cffffd100A sheet, not a list.|r The Character Stats tab (/hc stats) is laid out like a tabletop character sheet on parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then three pages of boxed fields.",
         "|cffffd100I Abilities & Combat.|r Your five attributes down the left, each with what gear and buffs add. Avoidance, resistances and regeneration. Armor, Defense, speed and hit points. Your weapons with their skill, damage, speed and damage per second. Melee and ranged. Spellcasting by school, for the classes that cast. Everything you wear, each item in its quality's colour with a bar once it is worn down, and your purse.",
         "|cffffd100II Proficiencies.|r Every weapon skill as a bar toward its cap, with a mark on the weapon you hold. Your professions and secondary skills. Class skills, the armor you can wear, the languages you speak.",
         "|cffffd100III Allies & Deeds.|r Your guild and every reputation with its standing. Experience, where your hearthstone takes you, the room in your bags, and what Hard Counters counted since you logged in.",
-        "|cffffd100Turn on all.|r When sections of the sheet are off, it says how many and one button turns them all on; a click on a single number that reads \"off\" turns on its own section.",
+        "|cffffd100Turn on all.|r Every section reads from the start. When you have switched sections of the sheet off, it says how many and one button turns them all on; a click on a single number that reads \"off\" turns on its own section.",
+        "Each box has its title along its top edge, and every line of the sheet is one pixel at any window scale.",
         "|cffffd100A profession on a board.|r A new reading, |cffffd100Profession skill|r (tracker Professions): a trade, cooking, first aid, fishing or riding as a bar toward its cap. Right-click a profession or a weapon skill on page II and pick |cffffd100Add tile...|r.",
         "Not seen in the game yet when this was written: the looks are from the design, and some of what the sheet reads (guild, home, bags, item icons) has not been checked on this game client. A part the game does not answer for is left out or shows a dash.",
       } },
