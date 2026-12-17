@@ -20,13 +20,13 @@
 -- Core/DiagBridge.lua). ns.ShowReportBox(opts) opens the tab: /hc report, the Overview, Diagnostics' Report button.
 local ADDON, ns = ...
 
-local L, Wd = ns.L, ns.Widgets
+local L, Wd, K = ns.L, ns.Widgets, ns.Kit
 local format, max = string.format, math.max
 
 local ID = "report"
+local GROUND = "parchment"                       -- (Sword Coast: a page you read and fill in)
 local PAD, LEFT_W, GAP, MIN_W, MIN_H = 12, 250, 14, 600, 450
 local OPTS = { "class", "addons", "name" }
-local AMBER = { 1, 0.75, 0.1 }
 local LETTER, QUEST_MARK = "Interface\\Icons\\INV_Letter_15", "Interface\\GossipFrame\\ActiveQuestIcon"
 local content
 local note = ""             -- the player's note: kept until the next reload, never saved
@@ -63,17 +63,18 @@ local function questCall()
     ns.Windows.RefreshTabs()
   end
   local f = content
-  if not f then return end
+  if not (f and f.questCall) then return end
   f.questCall:SetShown(not dormant)
   f.questBtn:SetShown(not dormant)
   if dormant then return end
+  local mark = K.Code("name", GROUND)             -- (the quest giver's "!" and "?", in the paper's name colour)
   if #accepted == 0 then
-    f.questCall:SetText("|cffffd200!|r  " .. L["Nothing broke? Take a playtest quest: play a bit, send the report, earn a place in the Hall."])
+    f.questCall:SetText(mark .. "!|r  " .. L["Nothing broke? Take a playtest quest: play a bit, send the report, earn a place in the Hall."])
   else
     local ids = {}
     for i, e in ipairs(accepted) do ids[i] = e.id end
     local names = #accepted == 1 and Q.AcceptedNames() or table.concat(ids, ", ")
-    f.questCall:SetText("|cffffd200?|r  " .. format(L["Turning in %s: the report below names it."], names))
+    f.questCall:SetText(mark .. "?|r  " .. format(L["Turning in %s: the report below names it."], names))
   end
 end
 ns.RefreshQuestCall = questCall                                    -- (the quests' face, after Accept and I sent it)
@@ -113,20 +114,6 @@ local function commitNote()
   if content:IsShown() then rebuild() end
 end
 
-local function check(parent, label)
-  local ok, c = pcall(CreateFrame, "CheckButton", nil, parent, "UICheckButtonTemplate")
-  if not ok or type(c) ~= "table" then
-    c = CreateFrame("CheckButton", nil, parent)
-    c:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-    c:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
-  end
-  c:SetSize(24, 24)
-  c.label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
-  c.label:SetText(label)
-  return c
-end
-
 -- a right-click menu opens where the pointer is, not under the whole text box
 local function cursorAnchor(f)
   local a = f.cursor
@@ -150,8 +137,17 @@ local function textWidth(f)
   return max(w - (PAD + LEFT_W + GAP) - 40, 200)
 end
 
+-- what each tick is for (a tick had no tooltip before the kit: every control has one now)
+local TICK_TIP = {
+  class = "Your class is in the report: a check's result means one thing on a mage and another on a warrior. It names no one.",
+  addons = "Your list of addons is in the report: a clash with another addon can only be found with it. It names no one.",
+  name = "Your character's name and realm are in the report. Off unless you tick it: on GitHub a report is public.",
+}
+
+--- The report's face, drawn with the Sword Coast kit on parchment (2026-12-18): a page you read and fill in.
 local function build(f)
   content = f
+  if not K then Wd.NeedsRestart(f); return end
   f.opts, f.checks = defaults(), {}
   -- the two faces: the report's widgets live on p, the quests' panel on its own frame (built when first asked for)
   local p = CreateFrame("Frame", nil, f)
@@ -160,109 +156,105 @@ local function build(f)
   f.questsFace = CreateFrame("Frame", nil, f)
   f.questsFace:SetAllPoints(f)
   f.questsFace:Hide()
+  K.Ground(p, GROUND)
+  local function text(style, role)
+    local fs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(fs, style, GROUND)
+    fs:SetJustifyH("LEFT")
+    if role then fs:SetTextColor(K.Color(role, GROUND)) end
+    return fs
+  end
 
-  f.intro = Wd.Text(p, "GameFontHighlightSmall", "TOPLEFT", PAD, -10)
+  f.intro = text("body")
+  f.intro:SetPoint("TOPLEFT", PAD, -10)
   f.intro:SetPoint("TOPRIGHT", -PAD, -10)
   f.intro:SetText(L["Something broke, or something felt off? Tell us: both help. Hard Counters sends nothing: you copy "
     .. "the report below and paste it yourself, and on GitHub it is public. Your class and your list of addons are in "
     .. "it unless you untick them; your character's name and realm only if you tick that box."])
 
-  -- the feedback site: its address in a box to copy (typing puts it back), and a button that selects it
-  f.siteLabel = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  f.siteLabel:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -12)
+  -- the feedback site: its address in a field to copy (typing puts it back), and a button that selects it
+  f.siteLabel = text("body")
+  f.siteLabel:SetPoint("TOPLEFT", f.intro, "BOTTOMLEFT", 0, -14)
   f.siteLabel:SetText(L["Send it, and your feedback, to:"])
-  local sb = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
-  sb:SetSize(300, 20)
+  local siteTip = function() return { title = L["The feedback site"],
+    text = L["Ctrl+C copies the address; paste it in your browser. There: Check a report shows what yours holds "
+      .. "before you post it and opens the bug form, Tell us how it feels asks eight short questions (no report "
+      .. "needed), and Send diagnostics is for a check we asked you to run."] } end
+  local sb = K.Field(p, siteTip, { width = 300, ground = GROUND })
   sb:SetPoint("LEFT", f.siteLabel, "RIGHT", 12, 0)
-  sb:SetAutoFocus(false)
   sb:SetText(ns.FEEDBACK_SITE)
   local function selectSite()
     sb:SetFocus()
     sb:HighlightText()
   end
-  sb:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+  sb:OnFocus(function(self) self:HighlightText() end)
   sb:SetScript("OnMouseUp", function(self) self:HighlightText() end)
   sb:SetScript("OnTextChanged", function(self, userInput)
     if userInput then self:SetText(ns.FEEDBACK_SITE); self:HighlightText() end
   end)
-  sb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  sb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  local siteTip = function() return { title = L["The feedback site"],
-    text = L["Ctrl+C copies the address; paste it in your browser. There: Check a report shows what yours holds "
-      .. "before you post it and opens the bug form, Tell us how it feels asks eight short questions (no report "
-      .. "needed), and Send diagnostics is for a check we asked you to run."] } end
-  Wd.RichTip(sb, siteTip)
   f.siteBox = sb
-  f.siteBtn = Wd.Button(p, L["Select link"], 100, selectSite)
-  f.siteBtn:SetHeight(22)
+  f.siteBtn = K.Action(p, L["Select link"], siteTip, selectSite, { width = 100, ground = GROUND })
   f.siteBtn:SetPoint("LEFT", sb, "RIGHT", 8, 0)
-  Wd.RichTip(f.siteBtn, siteTip)
 
-  -- the call to the playtest quests: one line and a button, never more (this tab's first job is a player with
+  -- the call to the playtest quests: one line and a link, never more (this tab's first job is a player with
   -- a problem: nothing here may come between them and the report)
-  f.questCall = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.questCall:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -14)
-  f.questCall:SetJustifyH("LEFT")
-  f.questBtn = Wd.Button(p, L["Quests"], 90, function() showFace("quests") end)
-  f.questBtn:SetHeight(22)
-  f.questBtn:SetPoint("LEFT", f.questCall, "RIGHT", 10, 0)
-  Wd.RichTip(f.questBtn, function() return { title = L["Playtest quests"],
+  f.questCall = text("body")
+  f.questCall:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -16)
+  f.questBtn = K.Link(p, L["Quests"], function() return { title = L["Playtest quests"],
     text = L["Short things to play that we can't check by ourselves: a mount we don't have, a class we don't play. "
       .. "Accept one, play it, and your report says which quest it is for. Reports that teach us something earn "
-      .. "points in the Hall of supporters on the feedback site."] } end)
+      .. "points in the Hall of supporters on the feedback site."],
+    click = L["Click: the quest log, the other face of this tab."] } end,
+    function() showFace("quests") end, { ground = GROUND })
+  f.questBtn:SetPoint("LEFT", f.questCall, "RIGHT", 10, 0)
 
   -- left: the note, the ticks, what is in it
-  f.noteLabel = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  if ns.IsDormant("quests") then f.noteLabel:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -14)
-  else f.noteLabel:SetPoint("TOPLEFT", f.questCall, "BOTTOMLEFT", 0, -16) end
-  f.noteLabel:SetText(L["What went wrong? (optional)"])
-  local nb = CreateFrame("EditBox", nil, p, "InputBoxTemplate")
-  nb:SetSize(LEFT_W - 10, 20)
-  nb:SetPoint("TOPLEFT", f.noteLabel, "BOTTOMLEFT", 6, -4)
-  nb:SetAutoFocus(false)
-  nb:SetMaxLetters(ns.REPORT_NOTE_MAX)
-  nb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-  nb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  nb:SetScript("OnEditFocusLost", commitNote)
-  Wd.RichTip(nb, function() return { title = L["What went wrong?"],
+  f.noteLabel = text("cap", "faint")
+  if ns.IsDormant("quests") then f.noteLabel:SetPoint("TOPLEFT", f.siteLabel, "BOTTOMLEFT", 0, -16)
+  else f.noteLabel:SetPoint("TOPLEFT", f.questCall, "BOTTOMLEFT", 0, -18) end
+  f.noteLabel:SetText(L["WHAT WENT WRONG? (OPTIONAL)"])
+  local nb = K.Field(p, function() return { title = L["What went wrong?"],
     text = L["A line in your own words: what you did, what you expected. It goes in the report as you write it."],
-    click = L["Enter or a click elsewhere puts it in the report."] } end)
+    click = L["Enter or a click elsewhere puts it in the report."] } end,
+    { width = LEFT_W, ground = GROUND, maxLetters = ns.REPORT_NOTE_MAX })
+  nb:SetPoint("TOPLEFT", f.noteLabel, "BOTTOMLEFT", 0, -4)
+  nb:OnFocus(nil, commitNote)
   f.noteBox = nb
 
   local labels = { name = L["Include my character's name"], class = L["Include my character's class"],
     addons = L["Include my addon list"] }
   local prev = nb
   for i, k in ipairs(OPTS) do
-    local c = check(p, labels[k])
-    c:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", i == 1 and -6 or 0, i == 1 and -8 or 0)
-    c:SetScript("OnClick", function()
-      f.opts[k] = not f.opts[k] or nil
-      rebuild()
-    end)
+    local c = K.Toggle(p, function(self) return { title = labels[k], kind = L["Tick"],
+      state = self.kitOn and L["Now: in the report"] or L["Now: left out"], on = self.kitOn and true or false,
+      text = L[TICK_TIP[k]], click = self.kitOn and L["Click: leave it out."] or L["Click: put it in."] } end,
+      function()
+        f.opts[k] = not f.opts[k] or nil
+        rebuild()
+      end, { width = LEFT_W, ground = GROUND, bare = true, steady = true })
+    c:SetState(labels[k], false)
+    c:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, i == 1 and -8 or 0)
     f.checks[k] = c
     prev = c
   end
 
-  f.summary = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.summary = text("body", "faint")
   f.summary:SetPoint("TOPLEFT", prev, "BOTTOMLEFT", 0, -8)
   f.summary:SetWidth(LEFT_W)
-  f.summary:SetJustifyH("LEFT")
 
   -- left, at the bottom: Diagnostics' helpers when it is loaded, else where to turn it on
   local on = CreateFrame("Frame", nil, p)
   on:SetSize(LEFT_W, 74)
   on:SetPoint("BOTTOMLEFT", PAD, 10)
-  local function tool(text, y, name, tipText, after)
-    local b = Wd.Button(on, text, 170, function()
+  local function tool(label, y, name, tipText, after)
+    local b = K.Action(on, label, function() return { title = label, text = tipText } end, function()
       local tools = ns.reportTools
       if not (tools and tools[name]) then return end
       local ok, err = pcall(tools[name])
       if not ok then ns.Error(err) end
       if after then after() end
-    end)
-    b:SetHeight(22)
+    end, { width = 170, ground = GROUND })
     b:SetPoint("TOPLEFT", 0, y)
-    Wd.RichTip(b, function() return { title = text, text = tipText } end)
     return b
   end
   f.runBtn = tool(L["Run the checks first"], 0, "runChecks",
@@ -275,27 +267,54 @@ local function build(f)
   local off = CreateFrame("Frame", nil, p)
   off:SetSize(LEFT_W, 60)
   off:SetPoint("BOTTOMLEFT", PAD, 10)
-  local offText = Wd.Text(off, "GameFontDisableSmall", "TOPLEFT", 0, 0, LEFT_W)
+  local offText = off:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(offText, "body", GROUND)
+  offText:SetTextColor(K.Color("faint", GROUND))
+  offText:SetPoint("TOPLEFT", 0, 0)
+  offText:SetWidth(LEFT_W)
+  offText:SetJustifyH("LEFT")
   offText:SetText(L["Diagnostics is off: the report is shorter. The Packs tab turns it on."])
-  local packs = Wd.Button(off, L["Packs"], 90, function() if ns.ShowPacks then ns.ShowPacks(true) end end)
+  local packs = K.Link(off, L["Packs"], function() return { title = L["Packs"],
+    text = L["Tick Diagnostics in the Packs tab: a report then carries the game's API checks."],
+    click = L["Click: the Packs tab."] } end,
+    function() if ns.ShowPacks then ns.ShowPacks(true) end end, { ground = GROUND })
   packs:SetPoint("BOTTOMLEFT", 0, 0)
-  Wd.RichTip(packs, function() return { title = L["Packs"],
-    text = L["Tick Diagnostics in the Packs tab: a report then carries the game's API checks."] } end)
   f.diagOff, f.packsBtn = off, packs
 
-  -- right: the report, read-only, on a dark ground
-  local bg = p:CreateTexture(nil, "BACKGROUND")
+  -- right: the report, read-only, in a field of its own
+  local bg = p:CreateTexture(nil, "BORDER")
   bg:SetPoint("TOPLEFT", f.noteLabel, "TOPLEFT", LEFT_W + GAP - 4, 4)
   bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, 36)
-  bg:SetColorTexture(0, 0, 0, 0.3)
-  local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
+  bg:SetColorTexture(K.Color("field", GROUND))
+  local rim = K.Edges(p, bg, "ARTWORK")
+  K.PaintEdges(rim, K.Color("rule", GROUND))
+  local scroll = CreateFrame("ScrollFrame", nil, p)
   scroll:SetPoint("TOPLEFT", f.noteLabel, "TOPLEFT", LEFT_W + GAP, 0)
-  scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - 22, 40)
+  scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - 16, 40)
+  local bar = K.Scroll(p, function(offset) scroll:SetVerticalScroll(offset) end, { ground = GROUND })
+  bar:SetPoint("TOPRIGHT", bg, "TOPRIGHT", -3, -3)
+  bar:SetPoint("BOTTOMRIGHT", bg, "BOTTOMRIGHT", -3, 3)
+  local function scrollTo(offset)
+    local range = scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange() or 0
+    if type(range) ~= "number" then range = 0 end
+    offset = max(0, math.min(offset, range))
+    scroll:SetVerticalScroll(offset)
+    bar:SetRange(range)
+    bar:SetOffset(offset)
+  end
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(self, delta)
+    local at = self.GetVerticalScroll and self:GetVerticalScroll() or 0
+    scrollTo((type(at) == "number" and at or 0) - (delta or 0) * 48)
+  end)
+  scroll:SetScript("OnScrollRangeChanged", function() scrollTo(0) end)
   local edit = CreateFrame("EditBox", nil, scroll)
   edit:SetMultiLine(true)
   edit:SetMaxLetters(0)
   edit:SetAutoFocus(false)
   edit:SetFontObject(ChatFontNormal)
+  edit:SetTextColor(K.Color("text", GROUND))
+  if edit.SetShadowOffset then edit:SetShadowOffset(0, 0) end
   edit:SetWidth(textWidth(f))
   edit:SetScript("OnEscapePressed", function(self) self:ClearFocus(); ns.Windows.ShowMain(false) end)
   edit:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
@@ -310,23 +329,25 @@ local function build(f)
   edit:SetScript("OnTextChanged", function(self, userInput)
     if userInput and f.text then self:SetText(f.text); self:HighlightText() end
   end)
+  K.Tip(edit, function() return { title = L["The report"], anchor = "ANCHOR_TOPLEFT",
+    text = L["What you copy and paste where you report the problem. It is text only: read it before you send it."],
+    hints = { L["Click: select all of it. Then Ctrl+C copies."], L["Right-click: Select all."] } } end)
   scroll:SetScrollChild(edit)
-  f.scroll, f.edit = scroll, edit
+  f.scroll, f.edit, f.scrollBar = scroll, edit, bar
 
   -- bottom: Select all, the hint, the size
-  f.selectBtn = Wd.Button(p, L["Select all"], 90, selectAll)
+  f.selectBtn = K.Action(p, L["Select all"], function() return { title = L["Select all"],
+    text = L["Selects the whole report. Then Ctrl+C copies it, and you paste it where you report the problem."] } end,
+    selectAll, { width = 90, ground = GROUND })
   f.selectBtn:SetPoint("BOTTOMLEFT", PAD + LEFT_W + GAP, 10)
-  Wd.RichTip(f.selectBtn, function() return { title = L["Select all"],
-    text = L["Selects the whole report. Then Ctrl+C copies it, and you paste it where you report the problem."] } end)
-  f.hint = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.hint = text("body", "faint")
   f.hint:SetPoint("LEFT", f.selectBtn, "RIGHT", 8, 0)
   f.hint:SetText(L["Ctrl+C copies."])
-  f.size = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.size = text("body", "faint")
   f.size:SetPoint("BOTTOMRIGHT", -PAD, 14)
-  f.short = p:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.short = text("body", "caution")
   f.short:SetPoint("RIGHT", f.size, "LEFT", -12, 0)
   f.short:SetText(L["Shortened to fit"])
-  f.short:SetTextColor(AMBER[1], AMBER[2], AMBER[3])
   f.short:Hide()
 
   f:SetScript("OnSizeChanged", function(self) edit:SetWidth(textWidth(self)) end)
@@ -335,7 +356,7 @@ end
 --- Show one face of the tab: "quests" (the playtest quests) or the report.
 function showFace(which)
   local f = content
-  if not f then return end
+  if not (f and f.opts) then return end
   face = which == "quests" and ns.QuestLog and not ns.IsDormant("quests") and "quests" or "report"
   if face == "quests" then
     f.noteBox:ClearFocus()                               -- (keeps the note: the box's focus-lost handler)
@@ -355,6 +376,7 @@ ns.Windows.Register(ID, {
   build = build,
   onShow = function(f)
     shows = shows + 1
+    if not f.opts then return end                        -- (the kit's file not read yet: Wd.NeedsRestart says so)
     f.opts = defaults(pending)
     pending = nil
     f.noteBox:SetText(note)
@@ -363,6 +385,7 @@ ns.Windows.Register(ID, {
     wanted = nil
   end,
   onHide = function(f)
+    if not f.opts then return end
     f.noteBox:ClearFocus()           -- (keeps the note: the box's focus-lost handler)
     f.edit:ClearFocus()
   end,

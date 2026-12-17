@@ -412,6 +412,21 @@ function W.Tip(frame, textFn)
   frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
+--- A tab drawn with the Sword Coast kit (UI/Kit.lua) on a client that has not read the TOC again: the game reads
+--- the list of an addon's files only when it starts, so after an update applied while it runs a /reload loads the
+--- changed files and not the new one. The tab says so instead of raising an error. Returns the line.
+function W.NeedsRestart(content)
+  if content.needsRestart then return content.needsRestart end
+  local fs = content:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  fs:SetPoint("TOPLEFT", 16, -16)
+  fs:SetPoint("TOPRIGHT", -16, -16)
+  fs:SetJustifyH("LEFT")
+  fs:SetText(ns.L["Hard Counters was updated while the game was running. Quit the game fully and start it again to "
+    .. "finish: a /reload loads the changed files, not the new ones this tab needs."])
+  content.needsRestart = fs
+  return fs
+end
+
 --- A slim vertical scroll bar for a pooled list (no scroll template: they differ between clients). Plain Slider.
 --- onScroll(offset) runs when the player drags it; bar:SetRange(maxOffset) and bar:SetOffset(n) never call it.
 --- Hidden while there is nothing to scroll. Read the offset from the callback, never from GetValue.

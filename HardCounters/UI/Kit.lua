@@ -739,6 +739,7 @@ function K.Action(parent, label, tip, onClick, opts)
     self.label:SetText(text or "")
     if not (opts and opts.width) then fitWidth(self, 20, 60) end
   end
+  function b:GetText() return self.kitLabel end
   b:SetUsable(true)
   b:SetText(label)
   b:SetScript("OnMouseDown", function(self) if self:IsEnabled() then self.label:SetPoint("CENTER", self, "CENTER", 0, -1) end end)
@@ -759,7 +760,7 @@ function K.Toggle(parent, tip, onClick, opts)
   b.kitKind = "toggle"
   b.fill:SetColorTexture(0, 0, 0, 0)
   paintEdges(b.edges, G.rule[1], G.rule[2], G.rule[3], 1)
-  showEdges(b.edges, not readOnly)
+  showEdges(b.edges, not (readOnly or (opts and opts.bare)))    -- (bare: a tick box in a column of them)
   b.mark = b:CreateTexture(nil, "ARTWORK")
   b.mark:SetPoint("LEFT", b, "LEFT", 7, 0)
   sized(b.mark, 8, 8)
@@ -781,8 +782,13 @@ function K.Toggle(parent, tip, onClick, opts)
     self.label:SetText(word or "")
     self.mark:SetColorTexture(rgba(G, on == "warn" and "caution" or "text"))
     self.hole:SetShown(not on)
-    self.label:SetTextColor(rgba(G, on and "text" or "faint"))
+    -- (opts.steady: a tick box, whose label says what it is and reads the same on or off)
+    self.label:SetTextColor(rgba(G, (on or (opts and opts.steady)) and "text" or "faint"))
   end
+  function b:GetText() return self.kitLabel end
+  --- As a tick box (opts.steady): the label stays, the mark is the tick.
+  function b:SetChecked(on) self:SetState(self.kitLabel, on and true or false) end
+  function b:GetChecked() return self.kitOn and true or false end
   b:SetState("", false)
   if readOnly then
     b.wash:SetColorTexture(0, 0, 0, 0)
@@ -820,6 +826,7 @@ function K.MenuButton(parent, label, tip, onClick, opts)
     self.kitLabel = text
     self.label:SetText(text or "")
   end
+  function b:GetText() return self.kitLabel end
   b:SetText(label)
   if onClick then b:SetScript("OnClick", onClick) end
   needsTip(b, tip, "menu button")
@@ -890,6 +897,7 @@ function K.Link(parent, label, tip, onClick, opts)
   b.rule:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
   hairH(b.rule)
   b.rule:SetColorTexture(rgba(G, "name"))
+  function b:GetText() return self.kitLabel end
   b.wash = b:CreateTexture(nil, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(G, "hover"))
@@ -898,26 +906,100 @@ function K.Link(parent, label, tip, onClick, opts)
   return b
 end
 
---- A SEARCH BOX: a field with hairlines that turn to the caution colour while typing, a hint in faint, an "x" that
---- empties it. onChange(text). opts = { width, tip, ground }. The edit box is returned; box.clear is the "x".
-function K.Search(parent, hint, onChange, opts)
-  local ground = groundFor(parent, opts)
+-- an edit box in the field's look: its hairlines turn to the caution colour while the cursor is in it; Escape and
+-- Enter leave it. e:OnFocus(gained, lost) adds what a caller wants done at each (the kit's own scripts stay).
+local function field(parent, ground, width)
   local G = GROUNDS[ground]
   local e = CreateFrame("EditBox", nil, parent)
-  e.kitKind, e.kitGround, e.kitLabel = "search", ground, hint
-  e:SetSize(opts and opts.width or 180, M.control)
+  e.kitGround = ground
+  e:SetSize(width or 180, M.control)
   e:SetAutoFocus(false)
-  e:SetMaxLetters(60)
-  e:SetTextInsets(6, 20, 0, 0)
+  e:SetTextInsets(6, 6, 0, 0)
   if rawget(_G, "GameFontHighlightSmall") then e:SetFontObject("GameFontHighlightSmall") end
   local file = e.GetFont and e:GetFont()
   if type(file) == "string" then pcall(e.SetFont, e, file, STYLES.body.size, "") end
+  if e.SetShadowOffset then e:SetShadowOffset(0, 0) end
   e:SetTextColor(G.text[1], G.text[2], G.text[3])
   e.fill = e:CreateTexture(nil, "BACKGROUND")
   e.fill:SetAllPoints()
   e.fill:SetColorTexture(G.field[1], G.field[2], G.field[3], 1)
   e.edges = edges(e, e, "BORDER")
   paintEdges(e.edges, G.rule[1], G.rule[2], G.rule[3], 1)
+  e:SetScript("OnEscapePressed", e.ClearFocus)
+  e:SetScript("OnEnterPressed", e.ClearFocus)
+  e:SetScript("OnEditFocusGained", function(self)
+    paintEdges(self.edges, rgba(G, "caution"))
+    if self.kitGained then self.kitGained(self) end
+  end)
+  e:SetScript("OnEditFocusLost", function(self)
+    paintEdges(self.edges, G.rule[1], G.rule[2], G.rule[3], 1)
+    if self.kitLost then self.kitLost(self) end
+  end)
+  function e:OnFocus(gained, lost) self.kitGained, self.kitLost = gained, lost end
+  return e
+end
+
+--- A TEXT FIELD: one line to type in or to copy from, in the field's look. opts = { width, ground, maxLetters }.
+--- Returns the edit box (set its scripts as you would: OnTextChanged, OnEnterPressed; for focus, field:OnFocus(
+--- gained, lost), which keeps the kit's own). It requires a tooltip like every control.
+function K.Field(parent, tip, opts)
+  local e = field(parent, groundFor(parent, opts), opts and opts.width)
+  e.kitKind = "field"
+  if opts and opts.maxLetters then e:SetMaxLetters(opts.maxLetters) end
+  needsTip(e, tip, "field")
+  return e
+end
+
+--- A SCROLL BAR for a list or a page you scroll yourself: a trough and a thumb in plain colour. onScroll(offset)
+--- runs when the player drags it; bar:SetRange(maxOffset) and bar:SetOffset(n) never call it. Hidden while there is
+--- nothing to scroll. Read the offset from the callback, never from GetValue.
+function K.Scroll(parent, onScroll, opts)
+  local ground = groundFor(parent, opts)
+  local G = GROUNDS[ground]
+  local s = CreateFrame("Slider", nil, parent)
+  s.kitKind, s.kitGround = "scroll", ground
+  s:SetWidth(10)
+  s:SetOrientation("VERTICAL")
+  s:SetValueStep(1)
+  if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+  local track = s:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints()
+  track:SetColorTexture(G.trough[1], G.trough[2], G.trough[3], 1)
+  local thumb = s:CreateTexture(nil, "OVERLAY")
+  thumb:SetSize(10, 36)
+  thumb:SetColorTexture(G.rule[1], G.rule[2], G.rule[3], 1)
+  s:SetThumbTexture(thumb)
+  s.max, s.quiet = 0, false
+  s:SetScript("OnValueChanged", function(self, value)
+    if self.quiet then return end
+    if type(value) == "number" and onScroll then onScroll(floor(value + 0.5)) end
+  end)
+  function s.SetRange(self, maxOffset)
+    self.max = max(0, maxOffset or 0)
+    self.quiet = true
+    self:SetMinMaxValues(0, self.max)
+    self.quiet = false
+    self:SetShown(self.max > 0)
+  end
+  function s.SetOffset(self, n)
+    self.quiet = true
+    self:SetValue(n or 0)
+    self.quiet = false
+  end
+  s:SetRange(0)
+  K.Tip(s, opts and opts.tip or { title = "Scroll", text = "Drag it, or turn the mouse wheel over what it scrolls." })
+  return s
+end
+
+--- A SEARCH BOX: a field with hairlines that turn to the caution colour while typing, a hint in faint, an "x" that
+--- empties it. onChange(text). opts = { width, tip, ground }. The edit box is returned; box.clear is the "x".
+function K.Search(parent, hint, onChange, opts)
+  local ground = groundFor(parent, opts)
+  local G = GROUNDS[ground]
+  local e = field(parent, ground, opts and opts.width or 180)
+  e.kitKind, e.kitLabel = "search", hint
+  e:SetMaxLetters(60)
+  e:SetTextInsets(6, 20, 0, 0)
   e.hint = newText(e, "body", ground)
   e.hint:SetPoint("LEFT", e, "LEFT", 6, 0)
   e.hint:SetText(hint or "Search")
@@ -933,10 +1015,6 @@ function K.Search(parent, hint, onChange, opts)
   K.Tip(clear, { title = "Clear", text = "Empty the search box." })
   clear:Hide()
   e.clear = clear
-  e:SetScript("OnEscapePressed", e.ClearFocus)
-  e:SetScript("OnEnterPressed", e.ClearFocus)
-  e:SetScript("OnEditFocusGained", function(self) paintEdges(self.edges, rgba(G, "caution")) end)
-  e:SetScript("OnEditFocusLost", function(self) paintEdges(self.edges, G.rule[1], G.rule[2], G.rule[3], 1) end)
   e:SetScript("OnTextChanged", function(self)
     local text = self:GetText() or ""
     self.hint:SetShown(text == "")

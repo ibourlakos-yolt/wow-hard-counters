@@ -597,6 +597,12 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | `K.Tabs(parent, labels, onPick[, opts])` | Joined, filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
 | `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»" | Going to another tab |
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
+| `K.Field(parent, tip[, opts])` | One line to type in or copy from, in the field's look; its edge turns to the caution colour while the cursor is in it. Returns the edit box: set `OnTextChanged` and the like as usual; for focus use `field:OnFocus(gained, lost)`, which keeps the kit's own. `opts = { width, maxLetters }` | A name, a note, an address to copy |
+| `K.Scroll(parent, onScroll[, opts])` | A trough and a thumb in plain colour. `onScroll(offset)` when the player drags; `bar:SetRange(max)`, `bar:SetOffset(n)` never call it; hidden with nothing to scroll | A list or a page you scroll yourself |
+
+A toggle can be a **tick box**: `opts = { bare = true, steady = true }` drops the outline and keeps the label in
+ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read better than `SetState`. Actions,
+toggles, menu buttons and links answer `:GetText()` with their label.
 
 **One tooltip grammar** (`K.Tip(frame, spec)`; `spec` a table, or a function of the frame returning one): the
 game's own tooltip, its lines coloured as item and talent tooltips teach players to read them.

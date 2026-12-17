@@ -28,6 +28,10 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   arrow for a submenu, Delete in red.
 - **A menu's first line is its caption, not an item:** it no longer lights up under the mouse. Nor does an item
   that a click can do nothing to.
+- **Problems & Feedback is on parchment:** the address and your note are plain fields, the three ticks are small
+  squares (filled: it is in the report), the report sits in a field of its own with a plain scroll bar, and every
+  control says what it is when you point at it (the ticks had no tooltip before). Packs and Quests there are
+  underlined links: they take you somewhere.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.

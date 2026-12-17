@@ -13,20 +13,29 @@
 -- luacheck: no max line length (prose: one sentence, one string)
 local ADDON, ns = ...
 
-local L, Wd, Q, W = ns.L, ns.Widgets, ns.Quests, ns.wow
+local L, Wd, Q, W, K = ns.L, ns.Widgets, ns.Quests, ns.wow, ns.Kit
 local format, floor, max, min = string.format, math.floor, math.max, math.min
 
 local LEFT_W, TOP_H, ROW_H, HEAD_H, FOOT_H = 236, 34, 20, 26, 62
-local PAPER = { 0.87, 0.79, 0.62 }                 -- parchment, and the ink on it
-local INK, HEAD, WARN, FAINT = "|cff2e1c0a", "|cff5c1a00", "|cff8c0000", "|cff6b5a3e"
+-- (2026-12-18) the whole face is parchment, in the Sword Coast kit's roles (UI/Kit.lua): ink, the name colour for
+-- headings, the bad colour for a warning, faint ink. The codes after "or" are what this page used before the kit.
+local GROUND = "parchment"
+local function code(role, was) return K and K.Code(role, GROUND) or was end
+local function rgb(role, r, g, b)
+  if K then r, g, b = K.Color(role, GROUND) end
+  return { r, g, b }
+end
+local INK, HEAD, WARN, FAINT = code("text", "|cff2e1c0a"), code("name", "|cff5c1a00"), code("bad", "|cff8c0000"),
+  code("faint", "|cff6b5a3e")
 local ICON = {
   available = "Interface\\GossipFrame\\AvailableQuestIcon",
   accepted = "Interface\\GossipFrame\\ActiveQuestIcon",
   done = "Interface\\RaidFrame\\ReadyCheck-Ready",
   soon = "Interface\\GossipFrame\\AvailableQuestIcon",
 }
-local TINT = {                                      -- a row's title, by the quest's state
-  available = { 1, 0.82, 0 }, accepted = { 1, 1, 1 }, done = { 0.55, 0.75, 0.55 }, soon = { 0.5, 0.5, 0.5 },
+local TINT = {                                      -- a row's title, by the quest's state (on paper)
+  available = rgb("name", 0.36, 0.10, 0), accepted = rgb("text", 0.18, 0.11, 0.04), done = rgb("good", 0.10, 0.36, 0.10),
+  soon = rgb("faint", 0.46, 0.38, 0.26),
 }
 local PROOF = {
   report = "Your report shows it: nothing to write.",
@@ -37,7 +46,6 @@ local PROOF = {
 local content, current, said
 local rows = {}
 
-local function font(name, fallback) return rawget(_G, name) and name or fallback end
 local function day(t) return W.date and W.date("%Y-%m-%d", t) or tostring(t) end
 local function head(s) return "\n" .. HEAD .. s .. "|r" end
 
@@ -150,7 +158,8 @@ local function layout()
 end
 
 local function enable(b, on)
-  if b.SetEnabled then b:SetEnabled(on and true or false)
+  if b.SetUsable then b:SetUsable(on and true or false)        -- (a kit plate: faint, no fill, while it can't act)
+  elseif b.SetEnabled then b:SetEnabled(on and true or false)
   elseif on then b:Enable() else b:Disable() end
   b.hcEnabled = on and true or false                    -- (tests)
 end
@@ -210,17 +219,25 @@ local function row(f, i)
   r.icon:SetSize(14, 14)
   r.icon:SetPoint("LEFT", 6, 0)
   r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(r.label, "body", GROUND)
   r.label:SetPoint("LEFT", 24, 0)
   r.label:SetPoint("RIGHT", -4, 0)
   r.label:SetJustifyH("LEFT")
   if r.label.SetWordWrap then r.label:SetWordWrap(false) end
-  r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+  -- a row you click: a wash under the mouse, and the open quest keeps its own
+  r.wash = r:CreateTexture(nil, "HIGHLIGHT")
+  r.wash:SetAllPoints()
+  r.wash:SetColorTexture(K.Color("hover", GROUND))
+  r.sel = r:CreateTexture(nil, "BACKGROUND")
+  r.sel:SetAllPoints()
+  r.sel:SetColorTexture(K.Color("select", GROUND))
+  r.sel:Hide()
   r:SetScript("OnClick", function(self) if self.questId then show(self.questId) end end)
-  Wd.RichTip(r, function(self)
+  K.Tip(r, function(self)
     if not self.questId then return nil end
     local q = Q.Get(self.questId)
     return { title = q and (q.id .. " " .. L[q.title]) or self.questId, text = q and q.who and L[q.who] or nil,
-      click = L["Click to read it."] }
+      click = L["Click to read it."], anchor = "ANCHOR_RIGHT" }
   end)
   rows[i] = r
   return r
@@ -246,9 +263,9 @@ local function fillList(f)
     r.questId = nil
     r.icon:Hide()
     r.label:SetPoint("LEFT", 6, 0)
-    r.label:SetText("|cffffd200" .. text .. "|r")
+    r.label:SetText(HEAD .. text .. "|r")
     r:EnableMouse(false)
-    r:UnlockHighlight()
+    r.sel:Hide()
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -(y + HEAD_H - ROW_H))
     r:Show()
@@ -268,7 +285,7 @@ local function fillList(f)
     r.label:SetTextColor(tint[1], tint[2], tint[3])
     r.label:SetText(title)
     r:EnableMouse(true)
-    if id == current then r:LockHighlight() else r:UnlockHighlight() end
+    r.sel:SetShown(id == current)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:Show()
@@ -333,15 +350,25 @@ function refresh()
 end
 
 local function build(f)
+  if not K then Wd.NeedsRestart(f); return end
   content = f
-  f.title = Wd.Text(f, "GameFontNormalLarge", "TOPLEFT", 8, -8)
+  K.Ground(f, GROUND)
+  local function text(parent, style, role)
+    local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(fs, style, GROUND)
+    fs:SetJustifyH("LEFT")
+    if role then fs:SetTextColor(K.Color(role, GROUND)) end
+    return fs
+  end
+  f.title = text(f, "head")
+  f.title:SetPoint("TOPLEFT", 8, -9)
   f.title:SetText(L["Quest log"])
-  f.back = Wd.Button(f, L["Back to the report"], 150, function() if ns.ShowReportBox then ns.ShowReportBox() end end)
-  f.back:SetHeight(22)
-  f.back:SetPoint("TOPRIGHT", -8, -5)
-  Wd.RichTip(f.back, function() return { title = L["Back to the report"],
-    text = L["The other face of this tab: the report to copy, and where to send it."] } end)
-  f.count = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  f.back = K.Link(f, L["Back to the report"], function() return { title = L["Back to the report"],
+    text = L["The other face of this tab: the report to copy, and where to send it."],
+    click = L["Click: the report."] } end,
+    function() if ns.ShowReportBox then ns.ShowReportBox() end end, { ground = GROUND })
+  f.back:SetPoint("TOPRIGHT", -10, -8)
+  f.count = text(f, "body", "faint")
   f.count:SetPoint("RIGHT", f.back, "LEFT", -12, 0)
   f.count:SetJustifyH("RIGHT")
 
@@ -355,27 +382,20 @@ local function build(f)
   f.list:SetScrollChild(f.listChild)
   f.list:EnableMouseWheel(true)
   f.list:SetScript("OnMouseWheel", function(_, delta) setListScroll((f.listOff or 0) - (delta or 0) * ROW_H * 3) end)
-  f.listBar = Wd.VScroll(f, setListScroll)
+  f.listBar = K.Scroll(f, setListScroll, { ground = GROUND })
   f.listBar:SetPoint("TOPLEFT", f.list, "TOPRIGHT", 2, 0)
   f.listBar:SetPoint("BOTTOMLEFT", f.list, "BOTTOMRIGHT", 2, 0)
 
-  -- right: the parchment
-  f.paper = f:CreateTexture(nil, "BACKGROUND")
+  -- right: the open quest, a field with a hairline round it (the whole face is parchment now: this is its box)
+  f.paper = f:CreateTexture(nil, "BORDER")
   f.paper:SetPoint("TOPLEFT", LEFT_W + 22, -TOP_H)
-  f.paper:SetPoint("BOTTOMRIGHT", -4, 4)
-  f.paper:SetColorTexture(PAPER[1], PAPER[2], PAPER[3], 1)
-  f.edge = f:CreateTexture(nil, "BORDER")                 -- a darker rule along the parchment's top, like a fold
-  f.edge:SetPoint("TOPLEFT", f.paper, "TOPLEFT", 0, 0)
-  f.edge:SetPoint("TOPRIGHT", f.paper, "TOPRIGHT", 0, 0)
-  f.edge:SetHeight(3)
-  f.edge:SetColorTexture(0.45, 0.33, 0.18, 0.9)
-  f.qTitle = f:CreateFontString(nil, "OVERLAY", font("QuestTitleFont", "GameFontNormalLarge"))
+  f.paper:SetPoint("BOTTOMRIGHT", -8, 8)
+  f.paper:SetColorTexture(K.Color("field", GROUND))
+  K.PaintEdges(K.Edges(f, f.paper, "ARTWORK"), K.Color("rule", GROUND))
+  f.qTitle = text(f, "mid")
   f.qTitle:SetPoint("TOPLEFT", f.paper, "TOPLEFT", 16, -14)
-  f.qTitle:SetJustifyH("LEFT")
-  f.qTitle:SetTextColor(0.18, 0.11, 0.04)
-  f.qMeta = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  f.qMeta = text(f, "body", "faint")
   f.qMeta:SetPoint("TOPLEFT", f.qTitle, "BOTTOMLEFT", 0, -4)
-  f.qMeta:SetJustifyH("LEFT")
   f.scroll = CreateFrame("ScrollFrame", nil, f)
   f.scroll:SetPoint("TOPLEFT", f.paper, "TOPLEFT", 12, -62)
   f.scroll:SetPoint("BOTTOMRIGHT", f.paper, "BOTTOMRIGHT", -18, FOOT_H)
@@ -384,36 +404,36 @@ local function build(f)
   f.scroll:SetScrollChild(f.child)
   f.scroll:EnableMouseWheel(true)
   f.scroll:SetScript("OnMouseWheel", function(_, delta) setScroll((f.off or 0) - (delta or 0) * 48) end)
-  f.text = f.child:CreateFontString(nil, "OVERLAY", font("QuestFont", "GameFontHighlight"))
+  f.text = text(f.child, "prose")
   f.text:SetPoint("TOPLEFT", 4, -4)
-  f.text:SetJustifyH("LEFT")
   f.text:SetJustifyV("TOP")
-  f.text:SetSpacing(3)
-  f.text:SetTextColor(0.18, 0.11, 0.04)
-  f.bar = Wd.VScroll(f, setScroll)
+  if f.text.SetWordWrap then f.text:SetWordWrap(true) end
+  f.bar = K.Scroll(f, setScroll, { ground = GROUND })
   f.bar:SetPoint("TOPRIGHT", f.paper, "TOPRIGHT", -3, -62)
   f.bar:SetPoint("BOTTOMRIGHT", f.paper, "BOTTOMRIGHT", -3, FOOT_H)
 
-  -- the parchment's foot: what just happened, and the three buttons
-  f.status = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  -- the field's foot: what just happened, and the three plates
+  f.status = text(f, "body", "faint")
   f.status:SetPoint("BOTTOMLEFT", f.paper, "BOTTOMLEFT", 16, 36)
   f.status:SetPoint("BOTTOMRIGHT", f.paper, "BOTTOMRIGHT", -16, 36)
-  f.status:SetJustifyH("LEFT")
-  f.accept = Wd.Button(f, L["Accept"], 110, onAccept)
-  f.accept:SetHeight(22)
+  -- (its label is Accept or Abandon by the quest's state: its tooltip follows; it said Accept for both before)
+  f.accept = K.Action(f, L["Accept"], function()
+    if current and Q.State(current) == "accepted" then
+      return { title = L["Abandon"], kind = L["Action"],
+        text = L["Drop this quest: your report stops naming it. Nothing you counted is lost, and you can accept it again."] }
+    end
+    return { title = L["Accept"], kind = L["Action"],
+      text = L["Take this quest. From then on your report says which quests it is for, and counts how often each tracker fired since: counts only. Five quests at most; Abandon drops one."] }
+  end, onAccept, { width = 110, ground = GROUND })
   f.accept:SetPoint("BOTTOMLEFT", f.paper, "BOTTOMLEFT", 14, 8)
-  Wd.RichTip(f.accept, function() return { title = L["Accept"],
-    text = L["Take this quest. From then on your report says which quests it is for, and counts how often each tracker fired since: counts only. Five quests at most; Abandon drops one."] } end)
-  f.turnin = Wd.Button(f, L["Turn in"], 110, function() if ns.ShowReportBox then ns.ShowReportBox() end end)
-  f.turnin:SetHeight(22)
+  f.turnin = K.Action(f, L["Turn in"], function() return { title = L["Turn in"], kind = L["Action"],
+    text = L["Back to the report: copy it there and paste it into the site's Diagnostics form. One report carries every quest you have accepted."] } end,
+    function() if ns.ShowReportBox then ns.ShowReportBox() end end, { width = 110, ground = GROUND })
   f.turnin:SetPoint("LEFT", f.accept, "RIGHT", 8, 0)
-  Wd.RichTip(f.turnin, function() return { title = L["Turn in"],
-    text = L["Back to the report: copy it there and paste it into the site's Diagnostics form. One report carries every quest you have accepted."] } end)
-  f.sent = Wd.Button(f, L["I sent it"], 110, onSent)
-  f.sent:SetHeight(22)
+  f.sent = K.Action(f, L["I sent it"], function() return { title = L["I sent it"], kind = L["Action"],
+    text = L["Marks this quest as turned in, on your word: nothing is sent or checked from here. Accept it again any time, a new beta is a good reason."] } end,
+    onSent, { width = 110, ground = GROUND })
   f.sent:SetPoint("LEFT", f.turnin, "RIGHT", 8, 0)
-  Wd.RichTip(f.sent, function() return { title = L["I sent it"],
-    text = L["Marks this quest as turned in, on your word: nothing is sent or checked from here. Accept it again any time, a new beta is a good reason."] } end)
 
   f:SetScript("OnSizeChanged", layout)
   refresh()
