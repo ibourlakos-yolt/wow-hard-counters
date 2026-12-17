@@ -1018,7 +1018,7 @@ local function actions(row)
       end },
     { text = L["Copy as text"], tip = L["Every number of this bookmark as plain text, to paste anywhere."],
       func = function() browser:ShowText(format(L["Bookmark: %s"], recName(rec)), ns.BookmarkText(rec)) end },
-    { text = L["Delete"], tip = L["Removes this bookmark only: your counters, history and boards don't change."],
+    { text = L["Delete"], danger = true, tip = L["Removes this bookmark only: your counters, history and boards don't change."],
       func = function()
         confirm(format(L["Delete the bookmark %s? Your counts don't change."], recName(rec)), function()
           HC:DeleteBookmark(rec.id)                   -- HC_BOOKMARK_DELETED refreshes the tab

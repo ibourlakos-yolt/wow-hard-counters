@@ -471,8 +471,11 @@ pack's title, then **Your presets**. Also `/hc board new <key>`; tiles whose rea
 when a board is made.
 
 **For a pack's own window (0.5.0, check `HC:Supports("packMenus")`).** `HC:ShowMenu(anchor, items)`: Hard Counters'
-popup menu under a frame; `items = { { text, func, disabled, checked, title, tip, sub }, ... }`, the same as its own
-menus. `HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
+popup menu under a frame; `items = { { text, func, disabled, checked, title, danger, tip, sub }, ... }`, the same as
+its own menus (boards, tiles, the minimap button: there is one menu). `title = true` is the menu's caption, not an
+item: gold, ruled, it does not light up and a click does nothing. `checked = true` draws a filled square,
+`checked = false` a hollow one (an unticked item of a list of ticks); leave `checked` out for an ordinary item.
+`danger = true` is for what destroys something (Delete). The menu is always leather (§10). `HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
 board (a menu of boards at `anchor` when there are several; the member menu when the reading takes one and `arg` is
 nil). `HC:ShowTracker(trackerId)`: the Explorer on Trackers, that tracker selected.
 

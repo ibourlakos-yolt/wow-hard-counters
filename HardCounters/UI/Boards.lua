@@ -2390,7 +2390,7 @@ function Boards.BoardMenuItems(board)
     end },
     { text = L["Take off the HUD"], tip = L["It keeps counting. The Hard Counters window (/hc) puts it back."],
       func = function() Boards.TakeOff(board, true) end },
-    { text = L["Delete this board"], func = function()
+    { text = L["Delete this board"], danger = true, func = function()
       confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], board.name), function()
         M.Delete(board.id)
         Boards.RefreshAll()

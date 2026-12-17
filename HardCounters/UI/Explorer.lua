@@ -223,7 +223,7 @@ local function tileActions(row)
       tip = { title = L["Move to board..."], text = L["Another board, or a new one of its own. It keeps its settings."] } },
     { text = L["Copy to board..."], more = true, func = function(btn) copyMenu(btn, e) end,
       tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] },
-    { text = L["Delete tile"], more = true, tip = L["Delete this tile; your counts don't change."], func = function()
+    { text = L["Delete tile"], danger = true, more = true, tip = L["Delete this tile; your counts don't change."], func = function()
       confirm(format(L["Delete the tile %s? Your counts don't change."], label), function()
         local b = e.board
         M.DeleteTile(e.id)

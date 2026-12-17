@@ -651,6 +651,7 @@ function B:RowMenu(row, anchor)
   local items = {}
   for _, a in ipairs(acts) do
     items[#items + 1] = { text = a.text, disabled = a.disabled, checked = a.status and (a.on == true) or nil,
+      danger = a.danger,
       tip = type(a.tip) == "string" and a.tip or nil, sub = a.sub, func = function() a.func(anchor) end }
   end
   ns.Menu.Show(anchor, items)
@@ -820,7 +821,7 @@ function B:DrawActions()
       local items = {}
       for _, a in ipairs(more) do
         items[#items + 1] = { text = a.text, disabled = a.disabled, tip = type(a.tip) == "string" and a.tip or nil,
-          sub = a.sub, func = function() a.func(btn) end }
+          danger = a.danger, sub = a.sub, func = function() a.func(btn) end }
       end
       ns.Menu.Show(btn, items)
     end)

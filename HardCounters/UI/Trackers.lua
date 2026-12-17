@@ -163,7 +163,7 @@ local function historyMenu(anchor, t)
   for _, d in ipairs(ns.HISTORY_DAYS) do item(format(L["Daily, %d days"], d), "daily", d) end
   item(L["Detailed"], "detailed")
   items[#items + 1] = { text = L["Advanced"], sub = advanced }
-  items[#items + 1] = { text = L["Delete history"], sub = {
+  items[#items + 1] = { text = L["Delete history"], danger = true, sub = {
     { text = format(L["All of it (%s)"], kb(HC:TrackerSize(t.id, sizes))), func = function() deleteHistory(t, nil) end },
     { text = format(L["The hourly part (%s)"], kb(partBytes(t, { "hour" }))), func = function() deleteHistory(t, "hourly") end },
     { text = format(L["The daily part (%s)"], kb(partBytes(t, { "day", "week", "resetweek" }))),
@@ -415,7 +415,7 @@ local function actions(row)
   if not row then return {} end
   if row.unloaded then
     local u = row.unloaded
-    return { { text = L["Delete"], tip = L["Delete this data: no addon uses it this session."], func = function()
+    return { { text = L["Delete"], danger = true, tip = L["Delete this data: no addon uses it this session."], func = function()
       confirm(format(L["Delete %s of %s? No addon uses it this session. This can't be undone."], kb(u.bytes), row.name), function()
         local freed = HC:DeleteCounterData(u.id)
         if ns.Print then ns.Print(L["Deleted %s."], kb(freed)) end
@@ -437,7 +437,7 @@ local function actions(row)
         on = t.history ~= "off",
         text = t.history == "off" and L[TIP_LIVE] or L[HISTORY_TIP[t.history] or ""],
         click = L["Click: Keep history or not, how much and how long (Advanced), Delete history."] } }
-    acts[#acts + 1] = { text = L["Delete data"], disabled = (row.bytes or 0) <= 0, func = function() deleteHistory(t, nil) end,
+    acts[#acts + 1] = { text = L["Delete data"], danger = true, disabled = (row.bytes or 0) <= 0, func = function() deleteHistory(t, nil) end,
       more = true, tip = L["Delete everything this tracker has kept on disk."] }
   end
   return acts

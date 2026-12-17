@@ -200,4 +200,46 @@ describe("the Sword Coast kit", function()
       assert.are.same({}, ctx.env.errors)
     end)
   end)
+
+  it("draws every menu the one way: a caption that is no item, a filled or hollow mark, a caret, a danger item", function()
+    UI.with(function(ctx)
+      local Menu = ctx.hc.Menu
+      local anchor = _G.CreateFrame("Button", nil, _G.UIParent)
+      local ran = 0
+      Menu.Show(anchor, {
+        { text = "A tile", title = true },
+        { text = "Do it", func = function() ran = ran + 1 end },
+        { text = "On HUD", checked = true, func = function() end },
+        { text = "Only here", checked = false, func = function() end },
+        { text = "Show as", sub = { { text = "Number" } } },
+        { text = "Not now", disabled = true },
+        { text = "Delete tile", danger = true, func = function() end },
+      })
+      local rows = _G.HardCountersMenu1.rows
+      -- the caption (the user, 2026-12-17: "it shouldn't be highlightable"): ruled, still, and a click does nothing
+      assert.are.same({ false, true }, { rows[1].hl:IsShown(), rows[1].rule:IsShown() })
+      assert.is_false(Menu.Acts({ text = "A tile", title = true }))
+      rows[1]:GetScript("OnClick")(rows[1])
+      assert.is_true(Menu.IsShown())
+      -- an item lights up; a ticked one has the filled mark, an unticked one of a list of ticks the hollow one
+      assert.are.same({ true, false }, { rows[2].hl:IsShown(), rows[2].rule:IsShown() })
+      assert.are.same({ false, false }, { rows[2].check:IsShown(), rows[2].box:IsShown() })
+      assert.are.same({ true, false }, { rows[3].check:IsShown(), rows[3].box:IsShown() })
+      assert.are.same({ false, true }, { rows[4].check:IsShown(), rows[4].box:IsShown() })
+      -- a submenu has the caret and lights up; an item a click does nothing to stays still
+      assert.are.same({ true, true }, { rows[5].arrow:IsShown(), rows[5].hl:IsShown() })
+      assert.are.same({ false, false }, { rows[6].hl:IsShown(), rows[2].arrow:IsShown() })
+      assert.is_true(Menu.Acts({ text = "x", disabled = true, onDisabled = function() end }))
+      assert.is_true(rows[7].hl:IsShown())
+      rows[2]:GetScript("OnClick")(rows[2])
+      assert.are.equal(1, ran)
+      assert.is_false(Menu.IsShown())
+      -- a pack's menu is the same one
+      ctx.HC:ShowMenu(anchor, { { text = "From a pack", title = true }, { text = "Add tile..." } })
+      assert.is_true(Menu.IsShown())
+      assert.are.equal("From a pack", _G.HardCountersMenu1.rows[1].text:GetText())
+      Menu.Hide()
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
 end)

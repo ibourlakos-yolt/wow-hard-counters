@@ -110,7 +110,7 @@ local function cardMenu(anchor, e)
     func = copyTo(nil) }
   items[#items + 1] = { text = L["Copy to board"], sub = copy,
     tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] }
-  items[#items + 1] = { text = L["Delete tile"], func = function()
+  items[#items + 1] = { text = L["Delete tile"], danger = true, func = function()
     confirm(format(L["Delete the tile %s? Your counts don't change."], label), function()
       local b = e.board
       BM.DeleteTile(e.id)

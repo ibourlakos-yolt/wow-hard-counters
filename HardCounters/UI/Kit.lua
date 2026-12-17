@@ -671,6 +671,11 @@ local function control(parent, ground, w)
   b.fill:SetAllPoints()
   b.edges = edges(b, b, "BORDER")
   b.label = newText(b, "body", ground)
+  -- a control's label never has a shadow (the user, 2026-12-17, of the pattern page: "the action button labels
+  -- have a bit of shadowing that especially in leather makes them read a bit blurred"): a dark label on a brass
+  -- plate with a dark shadow under it smears
+  b.label:SetShadowOffset(0, 0)
+  b.label:SetShadowColor(0, 0, 0, 0)
   b.wash = b:CreateTexture(nil, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(b.G, "hover"))
