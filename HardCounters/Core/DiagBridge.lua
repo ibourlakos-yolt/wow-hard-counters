@@ -22,6 +22,9 @@ D.Context = function()
   return { zone = W.zone(), instance = W.instanceType(), combat = W.inCombat(), loading = ns.loadingScreen }
 end
 D.Wow = W
+-- (2026-12-18) how long each tab of the window takes to open: fn(id, buildMs, showMs, frameMs) (UI/Windows.lua;
+-- looked up at the call: UI files load after this one). Nothing is timed until this is called.
+D.OnTabOpened = function(fn) if ns.Windows and ns.Windows.SetTabTimer then ns.Windows.SetTabTimer(fn) end end
 -- (0.4.0) the automatic field notes: Diagnostics runs its probes at some of these moments (fn(moment, note))
 D.OnFieldNote = function(fn) if ns.FieldNotes then ns.FieldNotes.Listen(fn) end end
 D.PreRelease = function() return ns.FieldNotes and ns.FieldNotes.PreRelease() or false end

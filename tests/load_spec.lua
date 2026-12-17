@@ -315,6 +315,52 @@ describe("load smoke test", function()
     end)
   end)
 
+  -- UI-1 (2026-12-18, the user: "when i am switching to parchment based panels there's a noticeable delay"):
+  -- Diagnostics times each tab's opening (its build, its onShow, the longer of the two frames after) and keeps the
+  -- numbers by load, for us to read from the saved file
+  it("times each tab's opening for Diagnostics, by load", function()
+    UI.with(function(ctx)
+      local Win, D = ctx.hc.Windows, ctx.diag
+      local tabs = _G.HardCountersDiagDB.probes.tabs
+      assert.are.equal("ok", tabs.reg)
+      Win.Show("report", true)
+      local sw = Win.Stopwatch()
+      local tick = sw:GetScript("OnUpdate")
+      tick(sw, 0.016)
+      assert.is_nil(tabs.loads)                                       -- one frame is not the answer yet
+      tick(sw, 0.25)
+      assert.is_nil(sw:GetScript("OnUpdate"))                         -- two frames, and it stops
+      local r = tabs.loads[1].by.report
+      assert.are.same({ 1, 250, 250 }, { r.n, r.frame, r.frameMax })
+      assert.is_true(type(r.show) == "number" and type(tabs.loads[1].t) == "number")
+      -- again: counted, the last and the worst kept apart
+      Win.Show("hcdiag:console", true)
+      Win.Show("report", true)
+      tick = sw:GetScript("OnUpdate")
+      tick(sw, 0.016)
+      tick(sw, 0.03)
+      assert.are.same({ 2, 30, 250, 280 }, { r.n, r.frame, r.frameMax, r.frameSum })
+      -- its row among the probes says it, slowest first
+      D.RunProbe("UI-1 tab opening times")
+      local h = _G.HardCountersDiagDB.probes.funcs["UI-1 tab opening times"]
+      assert.are.equal("ok", h[#h].status)
+      assert.truthy(h[#h].detail:find("report n=2", 1, true))
+      -- cleared: the next opening starts this load's record again
+      for _, row in ipairs(D.ProbeList()) do if row.key == "sampler:tabs" then D.ClearProbe(row) end end
+      assert.is_nil(tabs.loads)
+      Win.Show("hcdiag:console", true)
+      tick = sw:GetScript("OnUpdate")
+      tick(sw, 0.01)
+      tick(sw, 0.01)
+      assert.are.equal(1, tabs.loads[1].by["hcdiag:console"].n)
+      -- no listener: nothing is timed
+      Win.SetTabTimer(nil)
+      Win.Show("report", true)
+      assert.is_nil(sw:GetScript("OnUpdate"))
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   -- HC-70 (DESIGN §17.4; note #7 decided 2026-11-23): every probe as a record, and the browser over them
   it("lists every probe by kind with a feature and a status, and browses, runs, copies and clears them", function()
     UI.with(function(ctx)

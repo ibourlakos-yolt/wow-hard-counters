@@ -163,6 +163,36 @@ local function wantVisible(id)
   return (e.host and e.host:IsShown()) and true or false
 end
 
+-- (2026-12-18) How long a tab takes to open, for Diagnostics (the user: "when i am switching to parchment based
+-- panels there's a noticeable delay"; the test client showed 1 to 5 ms of our code, so the game has to say).
+-- build: the tab's first drawing, once per load. show: its onShow. frame: the longer of the two frames after it,
+-- where the game lays text out and draws it: time that is in none of our functions. Nothing is timed, and no frame
+-- is made, unless a listener is set (Diagnostics: HardCounters._diag.OnTabOpened).
+local tabTimer                -- fn(id, buildMs, showMs, frameMs)
+local stopwatch               -- a frame whose OnUpdate runs for the two frames after a tab opens
+local function clock()
+  local f = ns.wow.ms
+  return type(f) == "function" and f() or 0
+end
+
+local function timeOpening(id, e, showMs)
+  local buildMs = e.buildMs or 0
+  e.buildMs = nil
+  stopwatch = stopwatch or CreateFrame("Frame")
+  local frames, worst = 0, 0
+  stopwatch:SetScript("OnUpdate", function(self, dt)
+    frames = frames + 1
+    worst = max(worst, (tonumber(dt) or 0) * 1000)
+    if frames < 2 then return end
+    self:SetScript("OnUpdate", nil)
+    if tabTimer then pcall(tabTimer, id, buildMs, showMs, worst) end
+  end)
+end
+
+--- Diagnostics' listener for tab openings: fn(id, buildMs, showMs, frameMs), or nil to stop timing.
+function Win.SetTabTimer(fn) tabTimer = type(fn) == "function" and fn or nil end
+function Win.Stopwatch() return stopwatch end                       -- (tests)
+
 local function sync(id)
   local e = entries[id]
   if not (e and e.content) then return end
@@ -171,7 +201,9 @@ local function sync(id)
   e.visible = v
   if v then
     e.content:Show()
+    local t0 = tabTimer and clock()
     safe(defs[id].onShow, e.content)
+    if t0 then timeOpening(id, e, clock() - t0) end
   else
     e.content:Hide()
     safe(defs[id].onHide, e.content)
@@ -880,7 +912,9 @@ local function ensureContent(id)
   f:SetAllPoints(body)
   f:Hide()
   e.content, e.body, e.visible = f, body, false
+  local t0 = tabTimer and clock()
   safe(defs[id].build, f)
+  if t0 then e.buildMs = clock() - t0 end
   return f
 end
 

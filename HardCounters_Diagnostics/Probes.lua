@@ -2535,6 +2535,74 @@ local function startAb1(p)
   end
 end
 
+---------------------------------------------------------------------------
+-- UI-1 (2026-12-18, the user: "when i am switching to parchment based panels there's a noticeable delay"): how long
+-- each tab of the Hard Counters window takes to open, in HardCountersDiagDB.probes.tabs.loads: the last five loads,
+-- newest last, each { t = when it began, by = { [tab id] = { n (openings), build (its first drawing, once),
+-- show / showMax / showSum (its onShow: last, worst, total), frame / frameMax / frameSum (the longer of the two
+-- frames after it: where the game lays text out and draws it) } } }, in whole milliseconds. Kept by load so a
+-- change of ours can be told from the load before it. Window ids and numbers only.
+---------------------------------------------------------------------------
+
+local TAB_LOADS = 5
+local tabs                                     -- HardCountersDiagDB.probes.tabs
+local tabLoad                                  -- this load's record, made at the first opening
+
+local function wholeMs(v)
+  v = tonumber(v) or 0
+  if v < 0 then v = 0 end
+  return math.floor(v + 0.5)
+end
+
+local function tabOpened(id, buildMs, showMs, frameMs)
+  if not tabs or type(id) ~= "string" then return end
+  if not tabLoad or tabs.loads == nil then     -- (nil: the sampler was cleared; start this load's record again)
+    tabs.loads = type(tabs.loads) == "table" and tabs.loads or {}
+    tabLoad = { t = W.now(), by = {} }
+    tabs.loads[#tabs.loads + 1] = tabLoad
+    while #tabs.loads > TAB_LOADS do table.remove(tabs.loads, 1) end
+  end
+  local t = tabLoad.by[id]
+  if not t then t = { n = 0, showMax = 0, showSum = 0, frameMax = 0, frameSum = 0 }; tabLoad.by[id] = t end
+  local build, show, frame = wholeMs(buildMs), wholeMs(showMs), wholeMs(frameMs)
+  t.n = t.n + 1
+  if build > 0 then t.build = build end
+  t.show, t.frame = show, frame
+  t.showSum, t.frameSum = t.showSum + show, t.frameSum + frame
+  if show > t.showMax then t.showMax = show end
+  if frame > t.frameMax then t.frameMax = frame end
+  B.Log("info", "Diag", "tab %s opened: build %d ms, onShow %d ms, the slowest frame after %d ms", id, build, show, frame)
+end
+ns.TabOpened = tabOpened                       -- (tests)
+
+local function startTabs(p)
+  p.tabs = type(p.tabs) == "table" and p.tabs or {}
+  tabs = p.tabs
+  tabLoad = nil
+  tabs.v = 1
+  if type(B.OnTabOpened) == "function" then
+    B.OnTabOpened(tabOpened)
+    tabs.reg = "ok"
+  else
+    tabs.reg = "no hook"                       -- (a Hard Counters older than this Diagnostics)
+  end
+end
+
+FUNCS[#FUNCS + 1] = { "UI-1 tab opening times", function()
+  local t = tabs or {}
+  local load = tabLoad
+  if not load then return t.reg == "ok" and "ok" or "missing", format("listening=%s; no tab opened in this load yet", tostring(t.reg)) end
+  local ids, parts = {}, {}
+  for id in pairs(load.by) do ids[#ids + 1] = id end
+  table.sort(ids, function(a, b) return load.by[a].frameMax > load.by[b].frameMax end)
+  for _, id in ipairs(ids) do
+    local r = load.by[id]
+    parts[#parts + 1] = format("%s n=%d build=%s show=%d/%d frame=%d/%d", id, r.n, tostring(r.build or "-"),
+      math.floor(r.showSum / r.n + 0.5), r.showMax, math.floor(r.frameSum / r.n + 0.5), r.frameMax)
+  end
+  return "ok", "ms, mean/worst, slowest first: " .. table.concat(parts, "; ")
+end }
+
 function ns.StartProbes()
   local db = HardCountersDiagDB
   db.probes = type(db.probes) == "table" and db.probes or {}
@@ -2557,6 +2625,8 @@ function ns.StartProbes()
   if not okB then B.Log("warn", "Diag", "boss probes failed to start: %s", tostring(errB)) end
   local okA, errA = pcall(startAb1, p)
   if not okA then B.Log("warn", "Diag", "AB-1 sampler failed to start: %s", tostring(errA)) end
+  local okU, errU = pcall(startTabs, p)
+  if not okU then B.Log("warn", "Diag", "UI-1 tab timer failed to start: %s", tostring(errU)) end
   local f = CreateFrame("Frame")
   for _, ev in ipairs(EVENTS) do
     local ok
@@ -2708,6 +2778,7 @@ local SAMPLERS = {
   { "Boss fights", "bosses", "HC-101" },
   { "CS-15 target tallies", "cs15", "CS-15" },
   { "AB-1 casts", "ab1", "AB-1" },
+  { "Tab opening times", "tabs", "UI-1" },
 }
 local KEEP_ON_CLEAR = { v = true, reg = true, hook = true }
 
