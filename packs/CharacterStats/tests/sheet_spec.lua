@@ -156,6 +156,50 @@ describe("Character Stats: the character sheet's facts (ns.Sheet)", function()
     assert.truthy(S.ProfessionIcon(9001):find("INV_Misc_Book_09", 1, true))
   end)
 
+  it("lists a skill once when the game lists it twice: a parent line and its child, or two lines of one name", function()
+    local env = boot(world)
+    local S = env.pack.Sheet
+    -- (2026-12-17, the user: Alchemy stood twice on the sheet) Forever lists a profession as retail does
+    local lines = {
+      { name = "Professions", isHeader = true },
+      { name = "Alchemy", skillID = 171, rank = 0, maxRank = 0, parentSkillLineID = 0 },
+      { name = "Alchemy", skillID = 2485, rank = 210, maxRank = 225, parentSkillLineID = 171 },
+      { name = "Herbalism", skillID = 2550, rank = 150, maxRank = 225, parentSkillLineID = 182 },   -- the child first
+      { name = "Herbalism", skillID = 182, rank = 0, maxRank = 0 },
+      { name = "Secondary Skills", isHeader = true },
+      { name = "Cooking", skillID = 185, rank = 75, maxRank = 150 },
+      { name = "Cooking", skillID = 9100, rank = 75, maxRank = 150 },                               -- no parent names it
+      { name = "Weapon Skills", isHeader = true },
+      { name = "Swords", skillID = 43, rank = 280, maxRank = 300 },
+      { name = "Two-Handed Swords", skillID = 55, rank = 200, maxRank = 300, parentSkillLineID = 43 },
+      { name = "Languages", isHeader = true },
+      { name = "Language: Common", skillID = 98, rank = 300, maxRank = 300 },
+    }
+    _G.C_SkillInfo = { GetNumSkillLines = function() return #lines end, GetSkillLineInfo = function(i) return lines[i] end }
+    local sk = S.Skills()
+    assert.are.equal(2, sk.profession.n)
+    local a, h = sk.profession[1], sk.profession[2]
+    -- the numbers and the id of the line that has a cap (what a tile reads), the parent's id for the icon
+    assert.are.same({ "Alchemy", 2485, 171, 210, 225 }, { a.name, a.id, a.base, a.rank, a.max })
+    assert.are.same({ "Herbalism", 2550, 182, 150, 225 }, { h.name, h.id, h.base, h.rank, h.max })
+    assert.are.equal(1, sk.secondary.n)
+    assert.are.equal(2, sk.weapon.n)                              -- a weapon skill is never folded into another
+    assert.are.equal("Common", sk.language[1].name)
+    -- a second read gives the same (the maps are emptied each time)
+    sk = S.Skills()
+    assert.are.same({ 2, 1, 1 }, { sk.profession.n, sk.secondary.n, sk.language.n })
+  end)
+
+  it("reads the realm another way when the game's first answer is empty, and has none when all are", function()
+    local env = boot(world)
+    local S = env.pack.Sheet
+    _G.GetRealmName = function() return "" end                    -- (Forever, 2026-12-17: every saved realm is "")
+    assert.is_nil(S.Identity().realm)
+    _G.UnitFullName = function() return "Tester", "Elsewhere" end
+    assert.are.equal("Elsewhere", S.Identity().realm)
+    _G.UnitFullName = nil
+  end)
+
   it("offers a profession's skill as a reading with its cap as the target, picked among professions only", function()
     local env = boot(world)
     local HC, pack = env.HC, env.pack

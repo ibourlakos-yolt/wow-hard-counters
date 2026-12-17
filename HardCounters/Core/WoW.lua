@@ -299,9 +299,11 @@ end
 --- (HC-71) The character's skill lines, in the skill panel's order: { { id = skillLineID, name, group = header name
 --- or nil }, ... }. From C_SkillInfo's visible list (GetNumSkillLines / GetSkillLineInfo, as Character Stats reads
 --- them): lines under a header the player collapsed aren't listed (expanding it would change the player's panel).
---- Empty when the client has no such API. Unprobed as a list on Forever (Character Stats reads lines by id).
+--- Empty when the client has no such API. A line and its child are one line (2026-12-17): Forever lists a profession
+--- as a parent line and a child line of the same name (`parentSkillLineID`); the one with the higher cap is offered.
 function W.skillLines()
   local out = {}
+  local seen, awaited, caps = {}, {}, {}      -- line id -> its line; parent id -> a child's line; line -> its cap
   local S = C_SkillInfo
   if not (type(S) == "table" and type(S.GetNumSkillLines) == "function" and type(S.GetSkillLineInfo) == "function") then
     return out
@@ -316,7 +318,28 @@ function W.skillLines()
       if header then
         group = d.name
       elseif not W.isSecret(d.skillID) and type(d.skillID) == "number" and d.skillID > 0 then
-        out[#out + 1] = { id = d.skillID, name = d.name, group = group }
+        local id = d.skillID
+        local parent = d.parentSkillLineID
+        if W.isSecret(parent) or type(parent) ~= "number" or parent == id then parent = 0 end
+        local cap = d.maxRank
+        if W.isSecret(cap) or type(cap) ~= "number" then cap = 0 end
+        local host = (parent > 0 and seen[parent]) or awaited[id]
+        if host and host.group ~= group then host = nil end
+        if not host then                        -- (or the same name under the same header, should no parent link them)
+          for j = #out, 1, -1 do
+            if out[j].group ~= group then break end
+            if out[j].name == d.name then host = out[j]; break end
+          end
+        end
+        if host then
+          if cap > caps[host] then host.id, caps[host] = id, cap end
+          seen[id] = host
+        else
+          local e = { id = id, name = d.name, group = group }
+          out[#out + 1] = e
+          seen[id], caps[e] = e, cap
+          if parent > 0 then awaited[parent] = e end
+        end
       end
     end
   end

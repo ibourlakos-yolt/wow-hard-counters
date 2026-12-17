@@ -1232,7 +1232,14 @@ function Sheet.Identity()
   who.faction = plainStr(factionName) or plainStr(factionToken)
   local guild, rank = call("GetGuildInfo", "player")
   who.guild, who.guildRank = plainStr(guild), plainStr(rank)
-  who.realm = plainStr((call("GetRealmName")))
+  -- (Forever answers GetRealmName with an empty string: every character's saved realm is "", 2026-12-17) the
+  -- other two ways to ask, then no realm at all (the sheet shows the character's home in that field instead)
+  local realm = plainStr((call("GetRealmName"))) or plainStr((call("GetNormalizedRealmName")))
+  if not realm then
+    local _, full = call("UnitFullName", "player")
+    realm = plainStr(full)
+  end
+  who.realm = realm
   return who
 end
 
@@ -1297,15 +1304,32 @@ end
 -- Skill lines by kind (Stats.lua's SkillKind), in the skill panel's order. Lists are reused: read 1 .. list.n.
 -- A header the player collapsed in the skill panel hides its lines from the game's list, and so from here:
 -- `collapsed` counts them. `ok` is false when the client lists no skills at all.
+--
+-- A line listed twice is one entry (2026-12-17, the user: "my double alchemy profession entry"). Forever's list
+-- has more lines under Professions and Secondary Skills than a character can learn (the probe "CS-8 C_SkillInfo":
+-- Professions (4), Secondary Skills (6)) and every line carries a `parentSkillLineID`: a profession is listed as
+-- retail lists it, a parent line and a child line of the same name. Two lines are one when one names the other as
+-- its parent, or when they have the same name and kind (should the parent id not link them). The entry keeps the
+-- numbers and the id of whichever has the higher cap (the one a tile should read), and `base`, the parent's id
+-- (Classic's: the icon's key).
 ---------------------------------------------------------------------------
 
 local KINDS = { "weapon", "class", "armor", "profession", "secondary", "language", "other" }
 local skills = { collapsed = 0, ok = false }
 for _, kind in ipairs(KINDS) do skills[kind] = { n = 0 } end
 Sheet.SKILL_KINDS = KINDS
+local seenLine, awaited = {}, {}             -- line id -> its entry; parent id -> the entry of a child listed first
+local named = {}                             -- kind -> { name -> its entry }
+for _, kind in ipairs(KINDS) do named[kind] = {} end
 
 function Sheet.Skills()
-  for _, kind in ipairs(KINDS) do skills[kind].n = 0 end
+  for _, kind in ipairs(KINDS) do
+    skills[kind].n = 0
+    local byName = named[kind]
+    for k in pairs(byName) do byName[k] = nil end
+  end
+  for k in pairs(seenLine) do seenLine[k] = nil end
+  for k in pairs(awaited) do awaited[k] = nil end
   skills.collapsed, skills.ok = 0, false
   local C = _G.C_SkillInfo
   if type(C) ~= "table" or type(C.GetNumSkillLines) ~= "function" or type(C.GetSkillLineInfo) ~= "function" then
@@ -1326,13 +1350,31 @@ function Sheet.Skills()
         local id, name = plainNum(d.skillID), plainStr(d.name)
         if id and id > 0 and name then
           local kind = ns.SkillKind(id, d, header)
-          local list = skills[kind] or skills.other
-          local k = list.n + 1
-          list.n = k
-          local e = list[k]
-          if not e then e = {}; list[k] = e end
-          e.id, e.name, e.kind, e.header = id, name, kind, header
-          e.rank, e.max, e.mod = plainNum(d.rank) or 0, plainNum(d.maxRank) or 0, plainNum(d.modifier) or 0
+          local rank, cap, mod = plainNum(d.rank) or 0, plainNum(d.maxRank) or 0, plainNum(d.modifier) or 0
+          local parent = plainNum(d.parentSkillLineID) or 0
+          if parent == id then parent = 0 end
+          if kind == "language" then name = name:gsub("^Language:%s*", "") end   -- ("Language: Common", as Forever names it)
+          local byName = named[kind] or named.other
+          local host = (parent > 0 and seenLine[parent]) or awaited[id]
+          -- (a parent folds its child among trades only: no weapon skill is another's tier)
+          if host and (host.kind ~= kind or not (kind == "profession" or kind == "secondary")) then host = nil end
+          host = host or byName[name]
+          if host then
+            if cap > host.max then host.id, host.rank, host.max, host.mod = id, rank, cap, mod end
+            if awaited[id] == host then host.base = id end      -- (the parent of a child listed before it)
+            seenLine[id] = host
+          else
+            local list = skills[kind] or skills.other
+            local k = list.n + 1
+            list.n = k
+            local e = list[k]
+            if not e then e = {}; list[k] = e end
+            e.id, e.name, e.kind, e.header = id, name, kind, header
+            e.rank, e.max, e.mod = rank, cap, mod
+            e.base = parent > 0 and parent or id
+            seenLine[id], byName[name] = e, e
+            if parent > 0 then awaited[parent] = e end
+          end
         end
       end
     end

@@ -434,6 +434,9 @@ FUNCS[#FUNCS + 1] = { "CS-8 C_SkillInfo", function()
   out[#out + 1] = "n=" .. tostring(n)
   local shape, header, count, defence = nil, nil, 0, "not listed"
   local parts = {}
+  -- (2026-12-17, the character sheet listed a profession twice) how many lines name a listed line as their parent,
+  -- and how many share their name with an earlier line: counts only
+  local ids, parents, lineNames, twice = {}, {}, {}, 0
   local function close() if header then parts[#parts + 1] = format("%s(%d)", header, count) end end
   for i = 1, math.min(tonumber(n) or 0, 80) do
     local r = { pcall(info, i) }
@@ -463,11 +466,20 @@ FUNCS[#FUNCS + 1] = { "CS-8 C_SkillInfo", function()
         else
           count = count + 1
           if name == (G("DEFENSE") or "Defense") then defence = describe(rank) .. "/" .. describe(maxRank) end
+          if lineNames[name] then twice = twice + 1 end
+          lineNames[name] = true
+          local d = type(r[2]) == "table" and r[2] or nil
+          local id, parent = d and d.skillID, d and d.parentSkillLineID
+          if type(id) == "number" and not W.isSecret(id) then ids[id] = true end
+          if type(parent) == "number" and not W.isSecret(parent) and parent > 0 then parents[#parents + 1] = parent end
         end
       end
     end
   end
   close()
+  local linked = 0
+  for _, parent in ipairs(parents) do if ids[parent] then linked = linked + 1 end end
+  out[#out + 1] = format("linked=%d twice=%d", linked, twice)
   out[#out + 1] = "shape=" .. tostring(shape)
   out[#out + 1] = "defence=" .. defence
   out[#out + 1] = table.concat(parts, ",")

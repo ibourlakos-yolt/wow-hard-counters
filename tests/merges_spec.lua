@@ -183,6 +183,27 @@ describe("the skill picker (HC-71)", function()
         param = { dim = "x", filter = function() end } })
     end)
   end)
+
+  it("offers a skill once when the game lists it twice: the line with the higher cap", function()
+    local env = boot(true)
+    local ns = env.ns
+    -- (2026-12-17) Forever lists a profession as a parent line and a child line of the same name
+    local lines = {
+      { name = "Professions", isHeader = true },
+      { name = "Alchemy", skillID = 171, rank = 0, maxRank = 0, parentSkillLineID = 0 },
+      { name = "Alchemy", skillID = 2485, rank = 210, maxRank = 225, parentSkillLineID = 171 },
+      { name = "Herbalism", skillID = 2550, maxRank = 225, parentSkillLineID = 182 },   -- the child first
+      { name = "Herbalism", skillID = 182, maxRank = 0 },
+      { name = "Mining", skillID = 186, maxRank = 150 }, { name = "Mining", skillID = 9100, maxRank = 150 },
+      { name = "Weapon Skills", isHeader = true }, { name = "Mining", skillID = 9200 },  -- another header: its own line
+    }
+    _G.C_SkillInfo = { GetNumSkillLines = function() return #lines end, GetSkillLineInfo = function(i) return lines[i] end }
+    assert.are.same({
+      { id = 2485, name = "Alchemy", group = "Professions" }, { id = 2550, name = "Herbalism", group = "Professions" },
+      { id = 186, name = "Mining", group = "Professions" }, { id = 9200, name = "Mining", group = "Weapon Skills" },
+    }, ns.wow.skillLines())
+    _G.C_SkillInfo = nil
+  end)
 end)
 
 describe("the builtin pack", function()

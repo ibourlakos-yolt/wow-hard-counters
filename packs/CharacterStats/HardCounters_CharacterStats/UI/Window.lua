@@ -1,7 +1,8 @@
 -- The Character Stats window: a character sheet (2026-12-17; the user: "the most awesome character stats pane ...
 -- make it look like a character sheet"), a tab of the shared Hard Counters window; `/hc stats` toggles it.
 -- Laid out as the tabletop sheets are: a banner with who the character is over an experience bar, then three pages
--- of boxed fields on parchment, each box captioned along its bottom edge.
+-- of boxed fields on parchment, each box captioned along its top edge (the user, 2026-12-17: titles run along the
+-- top of their panes), every edge and rule one pixel whatever the window's scale.
 --   I   Abilities & Combat   the five attributes down the left, each with what gear and buffs add in a pill; avoidance,
 --                            resistances (the sheet's saving throws) and regeneration; armor, Defense, speed and hit
 --                            points; the attacks table; melee, ranged and spellcasting; what is worn, and the purse
@@ -47,6 +48,7 @@ local TABS_Y, TAB_H, TAB_W = 90, 22, 152
 local PAGE_Y = 118
 local PAGE_H = H - PAGE_Y - M                -- 454: what a page has without scrolling
 local ROW_H, PAD_T, CAP_H, GAP = 17, 6, 16, 6
+local VALUE_W = 46                           -- the room a row keeps for its value ("123.1", "15.0%"); the label has the rest
 -- page I's four columns: attributes, defences, combat, gear and spells
 local XA, WA, XB, WB, XC, WC, XD, WD = 12, 88, 108, 172, 288, 276, 572, 196
 
@@ -64,6 +66,11 @@ local QUALITY = { [0] = { 0.62, 0.62, 0.62 }, { 1, 1, 1 }, { 0.12, 1, 0 }, { 0, 
 local COIN = { "Interface\\MoneyFrame\\UI-GoldIcon", "Interface\\MoneyFrame\\UI-SilverIcon",
   "Interface\\MoneyFrame\\UI-CopperIcon" }
 local TABS = { "Abilities & Combat", "Proficiencies", "Allies & Deeds" }
+local TAB_TIP = {
+  "Your attributes, defences, attacks, spellcasting and what you wear.",
+  "Weapon skills, professions, class skills, armor and languages.",
+  "Your guild and reputations, experience, home and bags, and what this session counted.",
+}
 local NUMERAL = { "I", "II", "III" }
 
 ---------------------------------------------------------------------------
@@ -276,6 +283,23 @@ local function newText(parent, style)
   return fs
 end
 
+-- One pixel, whatever the window's scale (2026-12-17, the user's first look: "some of the hairlines don't properly
+-- appear"). At the shared window's 1.08 a height of "1" is not a pixel, so an edge came out two pixels thick, or one,
+-- or not at all, by where it fell. The game's PixelUtil sizes a region in whole pixels and places it on a pixel.
+local PU = rawget(_G, "PixelUtil")
+if type(PU) ~= "table" or type(PU.SetSize) ~= "function" or type(PU.SetPoint) ~= "function"
+  or type(PU.SetWidth) ~= "function" or type(PU.SetHeight) ~= "function" then
+  PU = nil
+end
+
+local function hairH(t) if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end end
+local function hairW(t) if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end end
+
+--- Four hairlines again at one pixel each (the scale may have changed since they were made).
+local function snapEdges(t)
+  hairH(t[1]); hairH(t[2]); hairW(t[3]); hairW(t[4])
+end
+
 --- Four hairlines around a region, anchored to it (they follow when it moves).
 local function edges(parent, region, c, layer, alpha)
   local t = {}
@@ -283,10 +307,11 @@ local function edges(parent, region, c, layer, alpha)
     t[i] = parent:CreateTexture(nil, layer or "BORDER")
     t[i]:SetColorTexture(c[1], c[2], c[3], alpha or 1)
   end
-  t[1]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[1]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0); t[1]:SetHeight(1)
-  t[2]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0); t[2]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0); t[2]:SetHeight(1)
-  t[3]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[3]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0); t[3]:SetWidth(1)
-  t[4]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0); t[4]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0); t[4]:SetWidth(1)
+  t[1]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[1]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0)
+  t[2]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0); t[2]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0)
+  t[3]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[3]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0)
+  t[4]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0); t[4]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0)
+  snapEdges(t)
   return t
 end
 
@@ -323,7 +348,13 @@ end
 
 local function at(region, p, x, y)
   region:ClearAllPoints()
-  region:SetPoint("TOPLEFT", p, "TOPLEFT", x, -y)
+  if PU then PU.SetPoint(region, "TOPLEFT", p, "TOPLEFT", x, -y)
+  else region:SetPoint("TOPLEFT", p, "TOPLEFT", x, -y) end
+end
+
+--- A size in whole pixels, one at least each way.
+local function sized(region, w, h)
+  if PU then PU.SetSize(region, w, h, 1, 1) else region:SetSize(w, h) end
 end
 
 for name, st in pairs(STYLE) do
@@ -385,8 +416,8 @@ local function newBox(p)
   b.fill = p:CreateTexture(nil, "BACKGROUND")
   b.edges = edges(p, b.fill, RULE, "BORDER")
   b.caption = newText(p, "cap")
-  b.caption:SetPoint("BOTTOMLEFT", b.fill, "BOTTOMLEFT", 3, 4)
-  b.caption:SetPoint("BOTTOMRIGHT", b.fill, "BOTTOMRIGHT", -3, 4)
+  b.caption:SetPoint("TOPLEFT", b.fill, "TOPLEFT", 3, -4)
+  b.caption:SetPoint("TOPRIGHT", b.fill, "TOPRIGHT", -3, -4)
   b.caption:SetJustifyH("CENTER")
   b.caption:SetTextColor(FAINT[1], FAINT[2], FAINT[3])
   function b:Show()
@@ -402,11 +433,13 @@ local function newBox(p)
   return b
 end
 
---- A boxed field, its caption along the bottom edge as on the tabletop sheets.
+--- A boxed field, its caption along the top edge (the user, 2026-12-17: titles run along the top of their panes,
+--- not the bottom): what a box holds starts CAP_H under its top.
 local function Box(p, x, y, w, h, caption)
   local b = take(p, "box", newBox)
   at(b.fill, p, x, y)
-  b.fill:SetSize(w, h)
+  sized(b.fill, w, h)
+  snapEdges(b.edges)
   setColor(b.fill, FIELD)
   b.caption:SetText(caption or "")
   b:Show()
@@ -415,30 +448,52 @@ end
 
 local function newRule(p) return p:CreateTexture(nil, "ARTWORK") end
 
---- A faint rule under a row (a form's line), or any small block of colour.
-local function Line(p, x, y, w, h, c, alpha)
+--- A faint rule under a row (a form's line), or any small block of colour. `over`: drawn over the others of its
+--- layer (a rule laid on a block).
+local function Line(p, x, y, w, h, c, alpha, over)
   local t = take(p, "rule", newRule)
   at(t, p, x, y)
-  t:SetSize(w, h or 1)
+  sized(t, w, h or 1)
+  t:SetDrawLayer("ARTWORK", over and 1 or 0)
   setColor(t, c or RULE, alpha or (c and 1 or 0.3))
   t:Show()
   return t
 end
 
---- The mark at the head of a row, 8 square: filled, or hollow (four hairlines: nothing overlaps within a layer).
+local function newHollow(p)
+  local h = {}
+  h.outer = p:CreateTexture(nil, "ARTWORK")
+  h.inner = p:CreateTexture(nil, "ARTWORK")
+  h.inner:SetDrawLayer("ARTWORK", 1)
+  -- (the paper shows through a pixel inside the square's edge, whatever the scale)
+  if PU then
+    PU.SetPoint(h.inner, "TOPLEFT", h.outer, "TOPLEFT", 1, -1, 1, 1)
+    PU.SetPoint(h.inner, "BOTTOMRIGHT", h.outer, "BOTTOMRIGHT", -1, 1, 1, 1)
+  else
+    h.inner:SetPoint("TOPLEFT", h.outer, "TOPLEFT", 1, -1)
+    h.inner:SetPoint("BOTTOMRIGHT", h.outer, "BOTTOMRIGHT", -1, 1)
+  end
+  h.inner:SetColorTexture(FIELD[1], FIELD[2], FIELD[3], 1)
+  function h:Show() self.outer:Show(); self.inner:Show() end
+  function h:Hide() self.outer:Hide(); self.inner:Hide() end
+  return h
+end
+
+--- The mark at the head of a row, 8 square: filled, or hollow (a square with the field's colour laid inside it).
 local function Dot(p, x, y, c, filled)
   if filled then Line(p, x, y, 8, 8, c, 1) return end
-  Line(p, x, y, 8, 1, c, 1)
-  Line(p, x, y + 7, 8, 1, c, 1)
-  Line(p, x, y + 1, 1, 6, c, 1)
-  Line(p, x + 7, y + 1, 1, 6, c, 1)
+  local h = take(p, "hollow", newHollow)
+  at(h.outer, p, x, y)
+  sized(h.outer, 8, 8)
+  setColor(h.outer, c)
+  h:Show()
 end
 
 --- A darker lozenge inside a box, ruled above and below: where an attribute's bonus is written.
 local function Pill(p, x, y, w, h)
-  Line(p, x, y, w, 1, RULE, 0.8)
-  Line(p, x, y + 1, w, h - 2, SHADE, 1)
-  Line(p, x, y + h - 1, w, 1, RULE, 0.8)
+  Line(p, x, y, w, h, SHADE, 1)
+  Line(p, x, y, w, 1, RULE, 0.8, true)
+  Line(p, x, y + h - 1, w, 1, RULE, 0.8, true)
 end
 
 local function newBar(p)
@@ -525,6 +580,10 @@ local function V(p, style, x, y, w, h, key, arg, justify)
   if justify == "CENTER" then v:SetPoint("CENTER", b, "CENTER", 0, 0)
   elseif justify == "LEFT" then v:SetPoint("LEFT", b, "LEFT", 2, 0)
   else v:SetPoint("RIGHT", b, "RIGHT", -2, 0) end
+  -- (as wide as its cell: a value too long for it is cut short, it never runs over its neighbour, as a weapon's
+  -- speed ran over its damage on 2026-12-17)
+  v:SetWidth(max(1, w - 4))
+  v:SetJustifyH(justify or "RIGHT")
   b.row = rowFor(stat, arg)
   local on = HC:IsTrackerOn(stat.tracker)
   b.off, b.stale = not on, false
@@ -559,7 +618,7 @@ local function Row(p, x, y, w, r)
     Dot(p, x, y + 4, r.dot, true)
     lx = x + 13
   end
-  T(p, "body", lx, y + 2, w - 58 - (lx - x), r.label)
+  T(p, "body", lx, y + 2, w - VALUE_W - (lx - x), r.label)
   Line(p, x, y + ROW_H - 1, w)
   V(p, "body", x, y, w, ROW_H, r.key, r.arg, "RIGHT")
 end
@@ -578,15 +637,18 @@ local function countRows(rows)
   return n
 end
 
---- A box of rows, the ones this character uses; none: no box. `stretch`: down to the page's foot.
---- Returns the y under it.
+--- The height of a box of n rows: its caption, the rows, a little air under them.
+local function rowsHeight(n) return CAP_H + n * ROW_H + PAD_T end
+
+--- A box of rows, the ones this character uses; none: no box. `stretch`: true, down to the page's foot; a number,
+--- at least that high (two boxes side by side, one height). Returns the y under it.
 local function listBox(p, x, y, w, caption, rows, stretch)
   local n = countRows(rows)
   if n == 0 then return y end
-  local h = PAD_T + n * ROW_H + CAP_H
-  if stretch then h = max(h, PAGE_H - y) end
+  local h = rowsHeight(n)
+  if stretch == true then h = max(h, PAGE_H - y) elseif stretch then h = max(h, stretch) end
   Box(p, x, y, w, h, caption)
-  local ry = y + PAD_T
+  local ry = y + CAP_H
   for _, r in ipairs(rows) do
     if shows(r.key) then
       Row(p, x + 8, ry, w - 16, r)
@@ -596,10 +658,10 @@ local function listBox(p, x, y, w, caption, rows, stretch)
   return y + h + GAP
 end
 
---- A boxed number with its caption under it: armor, hit points.
+--- A boxed number under its caption: armor, hit points.
 local function Emblem(p, x, y, w, h, caption, key, style)
   Box(p, x, y, w, h, caption)
-  V(p, style or "num", x + 2, y + 4, w - 4, h - CAP_H - 6, key, nil, "CENTER")
+  V(p, style or "num", x + 2, y + CAP_H, w - 4, h - CAP_H - 4, key, nil, "CENTER")
 end
 
 ---------------------------------------------------------------------------
@@ -642,6 +704,7 @@ local GEAR = { { key = "ilvl", label = "Item level" }, { key = "durability", lab
 
 local who, skillList                         -- ns.Sheet's identity and skills, as last read
 local proficiencyText = ""                   -- page I's summary of armor proficiencies and languages
+local proficiencyTight = ""                  -- the same without the blank lines, for a box with little room
 
 local function names(list)
   local out = {}
@@ -651,7 +714,11 @@ end
 
 --- The paragraph of page I's last box: what armor the character may wear, what it speaks (page II has the rest).
 local function summarise()
-  if not (skillList and skillList.ok) then proficiencyText = "The game lists no skills for this character."; return end
+  if not (skillList and skillList.ok) then
+    proficiencyText = "The game lists no skills for this character."
+    proficiencyTight = proficiencyText
+    return
+  end
   local parts = {}
   if skillList.armor.n > 0 then parts[#parts + 1] = "Armor: " .. names(skillList.armor) .. "." end
   if skillList.language.n > 0 then parts[#parts + 1] = "Languages: " .. names(skillList.language) .. "." end
@@ -661,6 +728,7 @@ local function summarise()
   if #trades > 0 then parts[#parts + 1] = "Trades: " .. table.concat(trades, ", ") .. "." end
   if #parts == 0 then parts[1] = "Nothing listed: unfold the headers of the game's Skills panel." end
   proficiencyText = table.concat(parts, "\n\n")
+  proficiencyTight = table.concat(parts, "\n")
 end
 
 --- An attribute's box: its name, the number, and in the pill what gear and buffs add to the bare character.
@@ -698,7 +766,7 @@ end
 local function speedEmblem(p, x, y, w, h)
   Box(p, x, y, w, h, "SPEED")
   local pct, stale = S.Speed()
-  local fs = T(p, "num", x, y + 14, w, nil, "CENTER", stale and FAINT or INK)
+  local fs = T(p, "num", x, y + CAP_H + floor((h - CAP_H - 4 - 28) / 2), w, nil, "CENTER", stale and FAINT or INK)
   if pct then fs:SetFormattedText("%d%%", floor(pct + 0.5)) else fs:SetText("-") end
   Hover(p, x, y, w, h, "plain", nil, "Speed",
     "How fast you can run now, against a character on foot (100%): a mount or a run-speed bonus raises it. In combat the game hides it: the last value read.")
@@ -708,27 +776,30 @@ local function attacks(p, x, y, w)
   local weapons = S.Weapons()
   local n = 0
   for _, wp in ipairs(weapons) do if wp.has then n = n + 1 end end
-  local h = PAD_T + 12 + n * 26 + CAP_H
+  local h = CAP_H + 12 + n * 26 + PAD_T
   Box(p, x, y, w, h, "ATTACKS")
+  -- five columns in the 264 inside the box: the weapon (its icon, then its name, cut short when long: the hover
+  -- has it whole), skill, damage, speed ("2.35 s" needs 42: in 34 it ran over the damage), damage per second
   local ix = x + 6
-  T(p, "cap", ix, y + 5, 100, "WEAPON", nil, FAINT)
-  T(p, "cap", ix + 104, y + 5, 34, "SKILL", "RIGHT", FAINT)
-  T(p, "cap", ix + 138, y + 5, 56, "DAMAGE", "RIGHT", FAINT)
-  T(p, "cap", ix + 194, y + 5, 34, "SPEED", "RIGHT", FAINT)
-  T(p, "cap", ix + 228, y + 5, 36, "DPS", "RIGHT", FAINT)
-  local ry = y + PAD_T + 12
+  local hy = y + CAP_H
+  T(p, "cap", ix, hy, 96, "WEAPON", nil, FAINT)
+  T(p, "cap", ix + 96, hy, 30, "SKILL", "RIGHT", FAINT)
+  T(p, "cap", ix + 126, hy, 60, "DAMAGE", "RIGHT", FAINT)
+  T(p, "cap", ix + 186, hy, 42, "SPEED", "RIGHT", FAINT)
+  T(p, "cap", ix + 228, hy, 36, "DPS", "RIGHT", FAINT)
+  local ry = hy + 12
   for _, wp in ipairs(weapons) do
     if wp.has then
       if wp.texture then Icon(p, ix, ry + 3, 20, wp.texture) end
-      T(p, "body", ix + 24, ry + 7, 80, wp.name or wp.label)
-      Hover(p, ix, ry, 104, 26, "slot", wp)
-      V(p, "body", ix + 104, ry, 34, 26, wp.skill, nil, "RIGHT")
+      T(p, "body", ix + 24, ry + 7, 70, wp.name or wp.label)
+      Hover(p, ix, ry, 96, 26, "slot", wp)
+      V(p, "body", ix + 96, ry, 30, 26, wp.skill, nil, "RIGHT")
       if wp.lo ~= wp.shownLo or wp.hi ~= wp.shownHi then
         wp.shownLo, wp.shownHi = wp.lo, wp.hi
         wp.range = wp.lo and format("%d - %d", floor(wp.lo + 0.5), floor(wp.hi + 0.5)) or "-"
       end
-      T(p, "body", ix + 138, ry + 7, 56, wp.range, "RIGHT", wp.stale and FAINT or INK)
-      V(p, "body", ix + 194, ry, 34, 26, wp.speed, nil, "RIGHT")
+      T(p, "body", ix + 126, ry + 7, 58, wp.range, "RIGHT", wp.stale and FAINT or INK)
+      V(p, "body", ix + 186, ry, 42, 26, wp.speed, nil, "RIGHT")
       V(p, "body", ix + 228, ry, 36, 26, wp.dps, nil, "RIGHT")
       Line(p, ix, ry + 25, w - 12)
       ry = ry + 26
@@ -805,15 +876,16 @@ local function equipment(p, x, y, w, stretch)
   local gear = S.Equipment()
   local grid = 4 * SLOT + 3 * SLOT_GAP
   local rows = countRows(GEAR)
-  local h = 8 + grid + 6 + rows * ROW_H + 4 + 18 + CAP_H
+  local top = CAP_H + 2
+  local h = top + grid + 6 + rows * ROW_H + 4 + 18 + PAD_T
   if stretch then h = max(h, PAGE_H - y) end
   Box(p, x, y, w, h, "EQUIPMENT")
   local gx = x + floor((w - (5 * SLOT + 4 * SLOT_GAP)) / 2)
   for i, e in ipairs(gear) do
     local col, row = (i - 1) % 5, floor((i - 1) / 5)
-    Slot(p, gx + col * (SLOT + SLOT_GAP), y + 8 + row * (SLOT + SLOT_GAP), SLOT, e)
+    Slot(p, gx + col * (SLOT + SLOT_GAP), y + top + row * (SLOT + SLOT_GAP), SLOT, e)
   end
-  local ry = y + 8 + grid + 6
+  local ry = y + top + grid + 6
   for _, r in ipairs(GEAR) do
     if shows(r.key) then
       Row(p, x + 8, ry, w - 16, r)
@@ -861,7 +933,7 @@ local function spellcasting(p, x, y, w)
   local minis = 0
   for _, m in ipairs(SPELL_HEAD) do if shows(m.key) then minis = minis + 1 end end
   Box(p, x, y, w, PAGE_H - y, "SPELLCASTING")
-  local ry = y + PAD_T
+  local ry = y + CAP_H
   if minis > 0 then
     local mw = floor((w - 12 - (minis - 1) * 4) / minis)
     local i = 0
@@ -903,18 +975,8 @@ local function drawCombat(p)
 
   local caster = spellRows() > 0
 
-  -- avoidance, resistances, regeneration, and what the character is proficient in
-  local y = 0
-  y = listBox(p, XB, y, WB, "AVOIDANCE", AVOIDANCE)
-  y = listBox(p, XB, y, WB, "RESISTANCES", RESISTANCES)
-  if caster then y = listBox(p, XB, y, WB, "REGENERATION PER 5 SEC", REGENERATION) end
-  if PAGE_H - y >= 60 then
-    Box(p, XB, y, WB, PAGE_H - y, "PROFICIENCIES & LANGUAGES")
-    Para(p, XB + 8, y + 8, WB - 16, PAGE_H - y - 8 - CAP_H - 4, proficiencyText)
-  end
-
   -- armor, Defense, speed; hit points and mana; the attacks; melee and ranged
-  y = 0
+  local y = 0
   local ew = floor((WC - 2 * GAP) / 3)
   Emblem(p, XC, y, ew, 80, "ARMOR", "armor")
   Emblem(p, XC + ew + GAP, y, ew, 80, "DEFENSE", "defense")
@@ -929,12 +991,33 @@ local function drawCombat(p)
   end
   y = y + 72 + GAP
   y = attacks(p, XC, y, WC)
+  -- Regeneration goes under melee where there is room for it (2026-12-17, the user's first look: four melee rows
+  -- sat in a box that ran empty to the page's foot): melee then ends at its rows, regeneration has the width its
+  -- labels need, and the paragraph on the left has the room it was short of. No room (three weapons): as before,
+  -- melee runs to the foot and regeneration stays on the left.
+  local regenRows = caster and countRows(REGENERATION) or 0
+  local meleeH = rowsHeight(max(countRows(MELEE), countRows(RANGED)))
+  local regenUnder = regenRows > 0 and PAGE_H - (y + meleeH + GAP) >= rowsHeight(regenRows)
+  local stretch = true
+  if regenUnder then stretch = meleeH end
   if countRows(RANGED) > 0 then
     local half = floor((WC - GAP) / 2)
-    listBox(p, XC, y, half, "MELEE", MELEE, true)
-    listBox(p, XC + half + GAP, y, WC - half - GAP, "RANGED", RANGED, true)
+    listBox(p, XC, y, half, "MELEE", MELEE, stretch)
+    listBox(p, XC + half + GAP, y, WC - half - GAP, "RANGED", RANGED, stretch)
   else
-    listBox(p, XC, y, WC, "MELEE", MELEE, true)
+    listBox(p, XC, y, WC, "MELEE", MELEE, stretch)
+  end
+  if regenUnder then listBox(p, XC, y + meleeH + GAP, WC, "REGENERATION PER 5 SEC", REGENERATION, true) end
+
+  -- avoidance, resistances, regeneration when it is not under melee, and what the character is proficient in
+  y = 0
+  y = listBox(p, XB, y, WB, "AVOIDANCE", AVOIDANCE)
+  y = listBox(p, XB, y, WB, "RESISTANCES", RESISTANCES)
+  if caster and not regenUnder then y = listBox(p, XB, y, WB, "REGENERATION PER 5 SEC", REGENERATION) end
+  if PAGE_H - y >= 60 then
+    local bh = PAGE_H - y
+    Box(p, XB, y, WB, bh, "PROFICIENCIES & LANGUAGES")
+    Para(p, XB + 8, y + CAP_H + 2, WB - 16, bh - CAP_H - 8, bh >= 150 and proficiencyText or proficiencyTight)
   end
 
   -- what is worn, then spellcasting (a class with no spells: its regeneration instead)
@@ -975,7 +1058,7 @@ end
 local function professionCard(p, x, y, w, e, small)
   local size = small and 22 or 32
   local tx = x + size + 8
-  Icon(p, x, y + 6, size, S.ProfessionIcon(e.id))
+  Icon(p, x, y + 6, size, S.ProfessionIcon(e.base or e.id))
   if small then
     T(p, "body", tx, y + 4, w - size - 8 - 70, e.name)
     Bar(p, tx, y + 20, w - size - 8 - 72, 6, skillFrac(e), skillColor(e))
@@ -993,10 +1076,10 @@ end
 local function nameBox(p, x, y, w, caption, list, cap, stretch)
   local n = min(list.n, cap or list.n)
   if n == 0 then return y end
-  local h = PAD_T + n * ROW_H + CAP_H
+  local h = rowsHeight(n)
   if stretch then h = max(h, PAGE_H - y) end
   Box(p, x, y, w, h, caption)
-  local ry = y + PAD_T
+  local ry = y + CAP_H
   for i = 1, n do
     local e = list[i]
     Dot(p, x + 8, ry + 4, INK, true)
@@ -1019,11 +1102,11 @@ local function drawProficiencies(p)
   -- weapon proficiencies, the whole first column
   Box(p, x1, 0, w1, PAGE_H, "WEAPON PROFICIENCIES")
   if not sk.ok then
-    Para(p, x1 + 8, 10, w1 - 16, 40, "The game lists no skills for this character.", FAINT)
+    Para(p, x1 + 8, CAP_H + 4, w1 - 16, 40, "The game lists no skills for this character.", FAINT)
   elseif sk.weapon.n == 0 then
-    Para(p, x1 + 8, 10, w1 - 16, 40, "No weapon skill listed.", FAINT)
+    Para(p, x1 + 8, CAP_H + 4, w1 - 16, 40, "No weapon skill listed.", FAINT)
   end
-  local ry = PAD_T
+  local ry = CAP_H
   for i = 1, min(sk.weapon.n, 22) do
     skillRow(p, x1 + 8, ry, w1 - 16, sk.weapon[i], "hcstats:skill")
     ry = ry + 19
@@ -1034,8 +1117,8 @@ local function drawProficiencies(p)
   local np = min(sk.profession.n, 3)
   local h = PAD_T + max(np, 1) * 46 + CAP_H
   Box(p, x2, y, w2, h, "PROFESSIONS")
-  if np == 0 then Para(p, x2 + 8, y + 12, w2 - 16, 30, "No profession learned yet.", FAINT) end
-  for i = 1, np do professionCard(p, x2 + 8, y + PAD_T + (i - 1) * 46, w2 - 16, sk.profession[i]) end
+  if np == 0 then Para(p, x2 + 8, y + CAP_H + 4, w2 - 16, 30, "No profession learned yet.", FAINT) end
+  for i = 1, np do professionCard(p, x2 + 8, y + CAP_H + (i - 1) * 46, w2 - 16, sk.profession[i]) end
   y = y + h + GAP
   local nsec = min(sk.secondary.n, 6)
   local classes = min(sk.class.n, 8)
@@ -1043,7 +1126,7 @@ local function drawProficiencies(p)
     h = PAD_T + nsec * 34 + CAP_H
     if classes == 0 then h = max(h, PAGE_H - y) end
     Box(p, x2, y, w2, h, "SECONDARY SKILLS")
-    for i = 1, nsec do professionCard(p, x2 + 8, y + PAD_T + (i - 1) * 34, w2 - 16, sk.secondary[i], true) end
+    for i = 1, nsec do professionCard(p, x2 + 8, y + CAP_H + (i - 1) * 34, w2 - 16, sk.secondary[i], true) end
     y = y + h + GAP
   end
   nameBox(p, x2, y, w2, "CLASS SKILLS", sk.class, 8, true)
@@ -1055,7 +1138,7 @@ local function drawProficiencies(p)
   y = nameBox(p, x3, y, w3, "OTHER SKILLS", sk.other, 8)
   if PAGE_H - y >= 70 then
     Box(p, x3, y, w3, PAGE_H - y, "NOTES")
-    Para(p, x3 + 8, y + 8, w3 - 16, PAGE_H - y - 8 - CAP_H - 4, sk.collapsed > 0 and (NOTES .. FOLDED) or NOTES, FAINT)
+    Para(p, x3 + 8, y + CAP_H + 2, w3 - 16, PAGE_H - y - CAP_H - 8, sk.collapsed > 0 and (NOTES .. FOLDED) or NOTES, FAINT)
   end
 end
 
@@ -1094,16 +1177,17 @@ end
 local function drawAllies(p)
   local reps = S.Reputations()
   local x, w = M, 440
-  local need = PAD_T + 40 + max(reps.n, 2) * 18 + 6 + CAP_H
+  local top = CAP_H + 2                      -- under the box's caption: the guild's own caption, name and rule
+  local need = top + 36 + max(reps.n, 2) * 18 + 6 + PAD_T
   local h = max(PAGE_H, need)
 
   -- the guild, then every faction as the reputation panel lists them
   Box(p, x, 0, w, h, "ALLIES & ORGANIZATIONS")
-  T(p, "cap", x + 8, 7, 80, "GUILD", nil, FAINT)
-  T(p, "head", x + 8, 18, w - 16 - 150, who.guild or "No guild", nil, who.guild and INK or FAINT)
-  T(p, "body", x + w - 158, 21, 150, who.guildRank, "RIGHT", FAINT)
-  Line(p, x + 8, 39, w - 16, 1, RULE, 0.6)
-  local ry = PAD_T + 40
+  T(p, "cap", x + 8, top, 80, "GUILD", nil, FAINT)
+  T(p, "head", x + 8, top + 11, w - 16 - 150, who.guild or "No guild", nil, who.guild and INK or FAINT)
+  T(p, "body", x + w - 158, top + 14, 150, who.guildRank, "RIGHT", FAINT)
+  Line(p, x + 8, top + 32, w - 16, 1, RULE, 0.6)
+  local ry = top + 36
   if not reps.ok then
     Para(p, x + 8, ry, w - 16, 30, "The game lists no reputations for this character.", FAINT)
   elseif reps.n == 0 then
@@ -1127,9 +1211,9 @@ local function drawAllies(p)
   local xp = S.Experience()
   local y = 0
   local rows = xp.capped and 1 or 4
-  local bh = PAD_T + rows * ROW_H + CAP_H
+  local bh = rowsHeight(rows)
   Box(p, rx, y, rw, bh, "EXPERIENCE")
-  local ty = y + PAD_T
+  local ty = y + CAP_H
   PlainRow(p, rx + 8, ty, rw - 16, "Level", who.level and format("%d", who.level) or "-")
   if not xp.capped then
     PlainRow(p, rx + 8, ty + ROW_H, rw - 16, "Experience", numbered("xp", "%s / %s", xp.cur, xp.max))
@@ -1142,9 +1226,9 @@ local function drawAllies(p)
   local home, zone = S.Home(), S.Zone()
   local free, total = S.Bags()
   local money = S.Money()
-  bh = PAD_T + 4 * ROW_H + CAP_H
+  bh = rowsHeight(4)
   Box(p, rx, y, rw, bh, "HEARTH & HOME")
-  ty = y + PAD_T
+  ty = y + CAP_H
   PlainRow(p, rx + 8, ty, rw - 16, "Home", home or "-", "Where your hearthstone takes you.")
   PlainRow(p, rx + 8, ty + ROW_H, rw - 16, "Now in", zone or "-")
   PlainRow(p, rx + 8, ty + 2 * ROW_H, rw - 16, "Room in your bags", free and numbered("bags", "%s of %s free", free, total) or "-")
@@ -1152,8 +1236,8 @@ local function drawAllies(p)
   y = y + bh + GAP
 
   -- what this session counted: Hard Counters' own readings and its other packs', where they are on
-  Box(p, rx, y, rw, max(PAGE_H - y, PAD_T + (#S.DEEDS + 1) * ROW_H + CAP_H), "THIS SESSION")
-  ty = y + PAD_T
+  Box(p, rx, y, rw, max(PAGE_H - y, rowsHeight(#S.DEEDS + 1)), "THIS SESSION")
+  ty = y + CAP_H
   local any = false
   for _, id in ipairs(S.DEEDS) do
     local info = deed(id)
@@ -1217,10 +1301,13 @@ local function buildBanner()
   b.level:SetPoint("CENTER", b.plate, "CENTER", 0, 0)
   b.level:SetJustifyH("CENTER")
 
-  -- the name, over a rule and its caption
+  -- the name: its caption, the name, a rule under it (captions run above what they name: the user, 2026-12-17)
+  b.nameCap = bandText(sheet, "cap", DIM)
+  b.nameCap:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -9)
+  b.nameCap:SetText("CHARACTER NAME")
   b.name = sheet:CreateFontString(nil, "OVERLAY", TITLE_FONT)
   setFace(b.name, "QuestTitleFont", 26)
-  b.name:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -13)
+  b.name:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -21)
   b.name:SetWidth(250)
   b.name:SetJustifyH("LEFT")
   b.name:SetWordWrap(false)
@@ -1228,29 +1315,28 @@ local function buildBanner()
   b.name:SetShadowOffset(1, -1)
   b.name:SetShadowColor(0, 0, 0, 1)
   b.nameRule = sheet:CreateTexture(nil, "ARTWORK")
-  b.nameRule:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -46)
-  b.nameRule:SetSize(250, 1)
+  b.nameRule:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -54)
+  b.nameRule:SetWidth(250)
+  hairH(b.nameRule)
   b.nameRule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
-  b.nameCap = bandText(sheet, "cap", DIM)
-  b.nameCap:SetPoint("TOPLEFT", sheet, "TOPLEFT", 84, -50)
-  b.nameCap:SetText("CHARACTER NAME")
 
-  -- six fields, three across: a value on a rule, its caption under it
+  -- six fields, three across: a caption, its value under it, on a rule
   b.fields = {}
   for i, caption in ipairs(FIELDS) do
     local col, row = (i - 1) % 3, floor((i - 1) / 3)
-    local x, y = 350 + col * 142, 10 + row * 33
+    local x, y = 350 + col * 142, 9 + row * 33
     local f = {}
+    f.cap = bandText(sheet, "cap", DIM)
+    f.cap:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -y)
+    f.cap:SetText(caption)
     f.value = bandText(sheet, "body", { 1, 1, 1 })
-    f.value:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -y)
+    f.value:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 11))
     f.value:SetWidth(134)
     f.rule = sheet:CreateTexture(nil, "ARTWORK")
-    f.rule:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 15))
-    f.rule:SetSize(134, 1)
+    f.rule:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 26))
+    f.rule:SetWidth(134)
+    hairH(f.rule)
     f.rule:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
-    f.cap = bandText(sheet, "cap", DIM)
-    f.cap:SetPoint("TOPLEFT", sheet, "TOPLEFT", x, -(y + 18))
-    f.cap:SetText(caption)
     b.fields[i] = f
   end
 
@@ -1295,7 +1381,14 @@ local function drawBanner()
   f[2].value:SetText(who.race or "-")
   f[3].value:SetText(who.faction or "-")
   f[4].value:SetText(who.guild or "None")
-  f[5].value:SetText(who.realm or "-")
+  -- (Forever gives no realm name: the field then holds where the hearthstone leads)
+  if who.realm then
+    f[5].cap:SetText("REALM")
+    f[5].value:SetText(who.realm)
+  else
+    f[5].cap:SetText("HOME")
+    f[5].value:SetText(S.Home() or "-")
+  end
   local xp = S.Experience()
   if xp.capped then
     f[6].value:SetText("At the level cap")
@@ -1420,6 +1513,13 @@ local function build(f)
     local tab = inkButton(sheet, NUMERAL[i] .. "   " .. label, TAB_W, TAB_H)
     tab:SetPoint("TOPLEFT", sheet, "TOPLEFT", M + (i - 1) * (TAB_W + 4), -TABS_Y)
     tab:SetScript("OnClick", function() ns.ShowPage(i) end)
+    tab:SetScript("OnEnter", function(self)
+      openTip(self, label)
+      tipLine(TAB_TIP[i])
+      tipLine("Click: turn to this page.", 0.5, 0.5, 0.5)
+      GameTooltip:Show()
+    end)
+    tab:SetScript("OnLeave", hideTip)
     tabs[i] = tab
   end
   sheet.turnOn = inkButton(sheet, "Turn on all", 96, TAB_H)
@@ -1442,7 +1542,8 @@ local function build(f)
   sheet.notice:SetTextColor(BAD[1], BAD[2], BAD[3])
   local tabRule = sheet:CreateTexture(nil, "ARTWORK")
   tabRule:SetPoint("TOPLEFT", sheet, "TOPLEFT", M, -(TABS_Y + TAB_H))
-  tabRule:SetSize(W - 2 * M, 1)
+  tabRule:SetWidth(W - 2 * M)
+  hairH(tabRule)
   tabRule:SetColorTexture(RULE[1], RULE[2], RULE[3], 1)
 
   for i = 1, 3 do
@@ -1500,7 +1601,7 @@ if HC.RegisterWindowHelp then
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those fade on the sheet and come back after the fight; most single values keep updating. Stats your class has no use for are left off the sheet.",
     tour = {
-      { title = "The banner", text = "Your name, class and level, race, faction, guild and realm, as the head of a tabletop sheet has them. The bar under the banner is this level's experience; the lighter stretch is how far your rested experience reaches." },
+      { title = "The banner", text = "Your name, class and level, race, faction, guild and realm (your home, where the game names no realm), as the head of a tabletop sheet has them. The bar under the banner is this level's experience; the lighter stretch is how far your rested experience reaches." },
       { title = "Page I: Abilities & Combat", text = "Attributes down the left, each with what gear and buffs add in the pill under it. Then avoidance, resistances and regeneration; armor, Defense, speed and hit points; your weapons with skill, damage, speed and damage per second; spellcasting by school; and everything you wear, with a bar on an item once it is worn down." },
       { title = "Sections", text = "The stats belong to sections: Attributes, Melee, Ranged, Spell, Defense, Resistances, Gear. Each is a tracker; while one is off its numbers read off. {Turn on all} switches on every one at once." },
       { title = "Page II: Proficiencies", text = "{Proficiencies} lists every weapon skill as a bar toward its cap (a filled mark: the weapon you hold), your professions and secondary skills, class skills, the armor you can wear and the languages you speak. Right-click a weapon skill or a profession to put its bar on a board." },

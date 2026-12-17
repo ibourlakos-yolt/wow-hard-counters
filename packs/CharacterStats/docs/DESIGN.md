@@ -509,8 +509,20 @@ mmorpgs. Make look like a character sheet." The window's list of 2026-11-19 (a h
 is replaced by a sheet laid out as the tabletop ones are. `UI/Window.lua` draws it; `ns.Sheet` (the end of `Stats.lua`) reads what is not a
 reading. **Not seen in the game when written:** the fake client measures no text and draws nothing.
 
+- **After the user's first look (2026-12-17, the same day):** the sheet stands; its defects were fixed. Every edge
+  and rule is one pixel at any window scale (`PixelUtil`: at the shared window's 1.08 a height of "1" came out two
+  pixels, one or none). **Captions run along the top of their boxes and above the banner's fields**, not the bottom
+  (the user: titles on the top side of their panes, everywhere). A skill the game lists twice is one entry: Forever
+  lists a profession as a parent line and a child line of the same name (`parentSkillLineID`), which put Alchemy on
+  the sheet twice; the entry keeps the id and numbers of the line with the higher cap, and Hard Counters' skill
+  picker folds the same way. "Language: Common" reads "Common". Forever answers `GetRealmName` with an empty
+  string: the realm is asked two more ways, and with no answer the banner's fifth field is the character's home.
+  The attacks table's columns were re-cut (a weapon's speed ran over its damage) and a value is now as wide as its
+  cell, cut short rather than run over its neighbour. Regeneration sits under Melee where there is room (Melee
+  ended in an almost empty box that ran to the page's foot), which also gives its labels the width they lacked.
+  The page tabs have tooltips.
 - **The shape.** Parchment 780 × 584 (the shared window's body is 802 × 588: no scroll bar, no wider panel), ink
-  text, boxed fields with their caption along the bottom edge, the quest log's display face for headings and big
+  text, boxed fields with their caption along the top edge, the quest log's display face for headings and big
   numbers. A leather banner: portrait with the level on a plate, the name over a rule ("CHARACTER NAME"), six fields
   three across (class and level in the class colour, race, faction, guild, realm, experience), and the experience
   bar along its foot with rested experience as a lighter stretch. Under it three page tabs.
