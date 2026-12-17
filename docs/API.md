@@ -41,6 +41,7 @@ local today = HC:Query({ counter = "mypack:fish", grain = "day" }).total
 | `HC:RegisterPhase(id, label, startUTC)` | Content phases for the `phase` grain. Forever's launch and the Dec 9 unlock are built in. |
 | `HC:RegisterDisplay(id, { title, accepts, create(parent, opts) })` | Display plugins; `HC:CreateDisplay(id, parent, opts)`, `HC:Displays()`. |
 | `HC:RegisterWindow(id, def)`, `HC:RegisterWindowHelp(id, def)`, `HC:RegisterSlash(name, fn, help)` | A pack's windows, their Help page and tour, and `/hc` subcommands; see §9. |
+| `HC:Kit()` → kit | (`HC:Supports("kit")`) What a pack's window is drawn with, so it looks like the rest of Hard Counters: grounds, roles, styles, a page, five controls, one tooltip; see §10. |
 | `HC:CounterMembers(counterId, dim)` → list | (2026-11-25, `HC:Supports("counterMembers")`) The members of a counter's **small** dimension (cap up to 500) this character has counted, a new unsorted list ("other" and "none" left out). Kept in the saved counter total: with or without history, across `/reload` and logins. A big dimension gives only the members a tile watches. Farmer's "Fish in bags" sums the bag counts of every item ever fished. |
 
 **Hard Counters counter fields:** `title`, `category`, `icon`, `formatter` (`"money"`, `"duration"`, `"number"`,
@@ -532,3 +533,103 @@ width makes the panel wider for every tab, a large height makes yours scroll. On
 
 Content rules: anchor to the content frame's edges (it is resized), redo width-dependent layout in its
 `OnSizeChanged`, never show or hide the content frame yourself, and never call `SetParent` on it.
+
+## 10. The Sword Coast kit (a window's look; `HC:Supports("kit")`)
+
+Hard Counters' window has one look, taken from the Character Stats sheet (2026-12-17) and called **Sword Coast**.
+A pack's window is drawn with the kit so it looks like the rest: `local K = HC:Kit()` (the same table every
+time; nothing in it is a saved table or an Ace type). Plain frames and colour, no Blizzard template, no art file.
+Options and Diagnostics keep the older look ("Blizzard") and do not use it.
+
+**Two grounds.** `"parchment"` for a page the player reads or fills in; `"leather"` for a list they search, sort
+and act on. The rule: a tab built on a browser, or one that previews the HUD, is leather; everything else is
+parchment. A component names a **role**, the ground gives the colour:
+
+| Role | Parchment | Leather | For |
+|---|---|---|---|
+| `ground`, `field`, `trough` | paper, a lighter field, a shade | leather, lighter, darker | The body; boxes and input fields; bar troughs and pills |
+| `text`, `faint` | ink, faint ink | bone, dim | Body text and numbers; captions, "off", stale values |
+| `rule` | dark ink brown | brass | Every hairline |
+| `heading`, `name` | ink, oxblood | gold, gold | Headings; a control's name inside prose |
+| `good`, `bad`, `caution` | dark green, dark red, brass | light green, light red, amber | A gain or on; a loss or can't; needs a look, an estimate |
+| `fill`, `full` | ink brown, brass | gold, green | A bar, and a bar that is full |
+| `plate`, `plateText`, `danger`, `dangerText`, `picked`, `pickedText` | | | The action plate, the danger plate, the selected tab |
+| `select`, `hover` | washes | washes | The selected row; a hovered row |
+
+Data colours are not roles and are passed as `{ r, g, b }`: a spell school, an item's quality, a class.
+
+**Two faces, seven styles.** The display face is the quest log's title face, the text face the game's own, both
+taken from the game's font objects (so another language keeps its substitute). `name` 26, `num` 24, `mid` 17,
+`head` 14 are the display face; `prose` 12 (wrapped, air between lines), `body` 11, `cap` 10 (captions, in
+capitals: write them so) are the text face. **A number in a row or a column is `body`; only a boxed number
+standing alone is `num` or `mid`.** No shadow on parchment, the game's shadow on leather.
+
+**Measures** (`K.M`): `margin` 12, `gap` 6, `pad` 8, `cap` 16 (the caption's strip at the top of a box), `row`
+17 (a row you read), `pick` 20 (a row you click), `control` 22. Every edge and rule is one pixel at any scale.
+
+| Call | Notes |
+|---|---|
+| `K.Color(role[, ground])` → r, g, b, a; `K.Code(role[, ground])` → `"\|cff5c1a00"` | A role's colour, and the same as a colour code for a font string (close with `\|r`). An unknown role is the text; no ground is parchment |
+| `K.Face(fontString, style[, ground])`; `K.Style(style)` → size, line height | Give a font string of your own a style |
+| `K.Ground(frame, ground)` → page | Paints the frame's ground and returns its **page**. Call it in your window's `build(content)` |
+| `page:Begin()` ... `page:Finish()` | **Immediate mode.** Each redraw: `Begin`, draw what applies now, `Finish`. What a redraw did not draw is hidden, so a box that does not apply to this character is simply not drawn and the rest closes up. Widgets are pooled: a redraw allocates nothing once warm. Positions are from the page's top left, y downward |
+| `page:Box(x, y, w, h, caption)` | A field with four hairlines, **its caption along the top edge**, centred: what it holds starts `K.M.cap` under its top |
+| `page:Row(x, y, w, label, value[, opts])` | A row you read: label, value at the right, a faint rule under both. `opts = { mark = colour, valueColor, valueWidth }` |
+| `page:Text(style, x, y, w, text[, justify, colour])`, `page:Para(x, y, w, h, text[, colour])`, `page:Caption(x, y, w, text[, justify])` | One line, cut short when too long; a wrapped paragraph in `prose`; tiny capitals in `faint` |
+| `page:Line(x, y, w[, h, colour, alpha, over])` | A rule (no colour: the faint line under a row) or any block of colour |
+| `page:Mark(x, y, colour, on[, inside])`, `page:Pill(x, y, w, h)`, `page:Bar(x, y, w, h, frac[, colour])`, `page:Icon(x, y, size, texture[, whole])` | An 8 px square, filled or hollow (`on == false`); a lozenge for a bonus; a bar in a trough whose fill changes colour when full; an icon |
+| `page:Hover(x, y, w, h, tip[, onClick])` → room | A room that answers the mouse: a tooltip (below) and a click, `onClick(room, button)` |
+| `page:Reading(style, x, y, w, h, readingId[, opts])` → on | **A reading shown the one way**: its value; `off` in faint while its tracker is off, and a click turns it on; the last value, faint, while the game hides it in combat (or the game's own value passed through); `-` for no answer. Hover says what it is; right-click offers **Add tile...** and **Its tracker**. `opts = { arg, scope ("now"), justify, title, tip, changed = function() }` |
+
+**Five controls, told apart by shape.** Each takes a tooltip and **must** have one (a control made without is
+counted in `K.untipped` and logged). `opts.ground` when the parent is not a page.
+
+| Call | Shape | Use it for |
+|---|---|---|
+| `K.Action(parent, label, tip, onClick[, opts])` | A filled plate. `opts.danger`: filled in the bad colour. `:SetText`, `:SetUsable(bool)` | Something that happens once: New board..., Reload now. Delete and Reset are danger plates. "..." after a label means it asks first |
+| `K.Toggle(parent, tip, onClick[, opts])` | An outlined pill with a square mark: filled is on, hollow is off, caution-filled needs a look. `:SetState(word, on)`. `opts.readOnly`: no outline, no click | A state the player switches. The label is the state word, not the action |
+| `K.MenuButton(parent, label, tip, onClick[, opts])` | A field with a caret. `:SetText` | Anything that opens a list (`HC:ShowMenu` in `onClick`). Shows the current choice where there is one |
+| `K.Tabs(parent, labels, onPick[, opts])` | Joined, filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
+| `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»" | Going to another tab |
+| `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
+
+**One tooltip grammar** (`K.Tip(frame, spec)`; `spec` a table, or a function of the frame returning one): the
+game's own tooltip, its lines coloured as item and talent tooltips teach players to read them.
+
+| Field | Line | Colour |
+|---|---|---|
+| `title` | What it is called | White |
+| `kind`, `state`, `on` | "Toggle. Now: on your HUD" | Green when `on`, grey when off, amber for `"warn"` |
+| `text` | What it is, in a sentence | Gold |
+| `rows = { { label, value }, ... }` | Where its number comes from | White, value at the right |
+| `warn` | Can't, off, needs | Red |
+| `caution` | Hidden in combat, an estimate | Amber |
+| `hints = { "Click: ...", "Right-click: ..." }` (or `click`, `right`, `alt`) | What each gesture does, one line each | Green |
+
+**The words for states**, the same in every window: `off` (its tracker is off; a click turns it on), a faint value
+(hidden in combat, or a rate still settling), `-` (no answer), `~` before an estimate, `needs history`,
+`needs <pack>`, `?` (could not be read), and **nothing at all** for what does not apply to this character. An
+empty list says in one sentence what is missing and which control makes one.
+
+```lua
+local K = HC:Supports("kit") and HC:Kit()
+HC:RegisterWindow("mypack:sheet", { title = "My pack", width = 400, height = 200,
+  build = function(content)
+    local page = K.Ground(content, "parchment")
+    local function draw()
+      page:Begin()
+      page:Box(12, 12, 180, K.M.cap + 3 * K.M.row + 6, "FISHING")
+      for i, id in ipairs({ "mypack:caught", "mypack:casts", "mypack:rate" }) do
+        local y = 12 + K.M.cap + (i - 1) * K.M.row
+        page:Text("body", 20, y + 2, 110, HC:GetReading(id).title)
+        page:Line(20, y + K.M.row - 1, 164)
+        page:Reading("body", 20, y, 164, K.M.row, id, { scope = "session", changed = draw })
+      end
+      page:Finish()
+    end
+    content.draw = draw
+  end,
+  onShow = function(content) content.draw() end })
+```
+
+`/hc kit` (not listed) opens the **pattern page**: every part on both grounds at the window's scale.

@@ -1,0 +1,203 @@
+-- The Sword Coast kit (UI/Kit.lua; 2026-12-17, the proposal's step 1): tokens by ground, a page drawn in immediate
+-- mode, the five kinds of control each wanting a tooltip, the one tooltip grammar, the reading cell, the pattern page.
+-- What it looks like is the pattern page's job in game (/hc kit): the fake client draws nothing.
+require("bootstrap")
+local UI = require("ui_boot")
+
+describe("the Sword Coast kit", function()
+  it("is public (HC:Kit, Supports) and has every role on both grounds, the styles and the measures", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      assert.truthy(K)
+      assert.are.equal(K, ctx.HC:Kit())
+      assert.is_true(ctx.HC:Supports("kit"))
+      assert.are.same({ "parchment", "leather" }, K.GROUNDS)
+      for _, ground in ipairs(K.GROUNDS) do
+        for _, role in ipairs(K.ROLES) do
+          local r, g, b, a = K.Color(role, ground)
+          assert.is_true(type(r) == "number" and type(g) == "number" and type(b) == "number" and a > 0, ground .. "." .. role)
+        end
+      end
+      assert.are.same({ 0.18, 0.11, 0.04, 1 }, { K.Color("text", "parchment") })     -- ink
+      assert.are.same({ 0.93, 0.87, 0.73, 1 }, { K.Color("text", "leather") })       -- bone: the paper's field
+      assert.are.same({ K.Color("rule", "leather") }, { K.Color("caution", "parchment") })   -- one brass on both
+      -- an unknown role is the text; an unknown ground is parchment
+      assert.are.same({ K.Color("text", "parchment") }, { K.Color("no such role", "no such ground") })
+      assert.are.equal("|cff5c1a00", K.Code("name", "parchment"))
+      assert.are.same({ 12, 6, 8, 16, 17, 20, 22 },
+        { K.M.margin, K.M.gap, K.M.pad, K.M.cap, K.M.row, K.M.pick, K.M.control })
+      for _, style in ipairs(K.STYLES) do assert.truthy(K.Style(style), style) end
+      assert.are.same({ 10, 11 }, { K.Style("cap") })
+      assert.is_nil(K.Style("nope"))
+    end)
+  end)
+
+  it("draws a page in immediate mode: what a redraw does not take is hidden, the rest reused", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      f:SetSize(400, 300)
+      local p = K.Ground(f, "leather")
+      assert.are.equal("leather", p.ground)
+      assert.are.equal(p, K.Ground(f, "parchment"))          -- the same page, repainted
+      assert.are.same({ "parchment", "parchment" }, { p.ground, f.kitGround })
+      p:Begin()
+      local b1 = p:Box(0, 0, 100, 60, "ONE")
+      local b2 = p:Box(110, 0, 100, 60, "TWO")
+      local t1 = p:Text("head", 8, 20, 80, "a heading")
+      p:Row(8, 20, 84, "Fire", "12", { mark = { 0.8, 0.24, 0.08 } })
+      p:Bar(8, 40, 80, 7, 0.5)
+      local full = p:Bar(8, 50, 80, 7, 3)                     -- past full: full
+      p:Mark(8, 60, "text", false)
+      p:Pill(120, 20, 40, 18)
+      p:Para(8, 70, 200, 40, "prose")
+      p:Caption(8, 110, 100, "CAPTION")
+      p:Icon(8, 130, 16, "Interface\\Icons\\INV_Misc_QuestionMark")
+      local spec = { title = "x" }
+      local h = p:Hover(0, 0, 100, 17, spec)
+      p:Finish()
+      assert.are.equal("ONE", b1.caption:GetText())
+      assert.is_true(b2.fill:IsShown())
+      assert.is_true(full.fill:IsShown())
+      assert.are.equal("ANCHOR_RIGHT", spec.anchor)            -- a row's tooltip opens beside it
+      assert.are.equal(spec, h.kitTip)
+      p:Begin()
+      assert.are.equal(b1, p:Box(0, 0, 100, 60, "ONLY"))
+      p:Finish()
+      assert.are.equal("ONLY", b1.caption:GetText())
+      assert.is_false(b2.fill:IsShown())
+      assert.is_false(t1:IsShown())
+      assert.is_false(h:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("has five kinds of control and a search box; one made without a tooltip is counted", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      local p = K.Ground(f, "leather")
+      local before = K.untipped
+      local clicked, picked = 0, nil
+      local a = K.Action(p, "New board...", { title = "New board..." }, function() clicked = clicked + 1 end)
+      local t = K.Toggle(p, { title = "On HUD" }, function() end)
+      local m = K.MenuButton(p, "Filters", { title = "Filters" }, function() end)
+      local tabs = K.Tabs(p, { "I", "II", "III" }, function(i) picked = i end,
+        { tips = { { title = "I" }, { title = "II" }, { title = "III" } } })
+      local l = K.Link(p, "Packs", { title = "Packs" }, function() end)
+      local typed
+      local s = K.Search(p, "Search", function(text) typed = text end)
+      assert.are.equal(before, K.untipped)
+      assert.are.same({ "action", "toggle", "menu", "tabs", "link", "search" },
+        { a.kitKind, t.kitKind, m.kitKind, tabs.kitKind, l.kitKind, s.kitKind })
+      assert.are.equal("leather", a.kitGround)                 -- the page's ground
+      assert.are.equal("parchment", K.Action(p, "On paper", { title = "x" }, nil, { ground = "parchment" }).kitGround)
+      a:GetScript("OnClick")(a, "LeftButton")
+      assert.are.equal(1, clicked)
+      assert.truthy(a:GetScript("OnEnter"))
+      assert.are.equal("New board...", a.label:GetText())
+      -- a toggle's mark: filled is on, hollow is off, filled again for "needs a look"
+      t:SetState("On HUD", true)
+      assert.are.same({ "On HUD", true, false }, { t.label:GetText(), t.kitOn, t.hole:IsShown() })
+      t:SetState("Only here", false)
+      assert.is_true(t.hole:IsShown())
+      t:SetState("Look", "warn")
+      assert.is_false(t.hole:IsShown())
+      m:SetText("Filters *")
+      assert.are.equal("Filters *", m.label:GetText())
+      assert.are.equal(1, tabs.selected)
+      tabs.buttons[3]:GetScript("OnClick")(tabs.buttons[3], "LeftButton")
+      assert.are.same({ 3, 3 }, { tabs.selected, picked })
+      tabs:Select(2)                                            -- drawn, not announced
+      assert.are.same({ 2, 3 }, { tabs.selected, picked })
+      assert.truthy(l.label:GetText():find("Packs", 1, true))
+      s:SetText("abc")
+      s:GetScript("OnTextChanged")(s)
+      assert.are.equal("abc", typed)
+      assert.is_true(s.clear:IsShown())
+      assert.truthy(s.clear:GetScript("OnEnter"))
+      K.Action(p, "Bare", nil, function() end)
+      assert.are.equal(before + 1, K.untipped)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("writes every tooltip in one grammar: title, what it is and its state, description, pairs, can't, caution, clicks", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local lines = K.TipLines({ title = "Gold", kind = "Reading", state = "Now: counting", on = true, text = "What it is.",
+        rows = { { "From loot", "12g" } }, warn = "Its tracker is off.", caution = "An estimate.",
+        hints = { "Click: one." }, right = "Right-click: two." })
+      local texts = {}
+      for i, l in ipairs(lines) do texts[i] = l.text end
+      assert.are.same({ "Gold", "Reading. Now: counting", "What it is.", "From loot", "Its tracker is off.", "An estimate.",
+        "Click: one.", "Right-click: two." }, texts)
+      assert.are.same({ 1, 1, 1 }, lines[1].c)                 -- an item's name
+      assert.are.same({ 0.1, 1, 0.1 }, lines[2].c)             -- on: an active set bonus
+      assert.are.same({ 1, 0.82, 0 }, lines[3].c)              -- a talent's description
+      assert.are.equal("12g", lines[4].right)
+      assert.are.same({ 1, 0.13, 0.13 }, lines[5].c)           -- an unmet requirement
+      assert.are.same({ 1, 0.75, 0.1 }, lines[6].c)
+      assert.are.same({ 0, 1, 0 }, lines[7].c)                 -- "Use:", "Click to learn"
+      assert.are.same({ 0.5, 0.5, 0.5 }, K.TipLines({ title = "x", state = "Now: off", on = false })[2].c)
+      assert.are.same({ 1, 0.75, 0.1 }, K.TipLines({ title = "x", state = "Now: needs a look", on = "warn" })[2].c)
+      assert.are.same({}, K.TipLines(nil))
+      -- a frame gets its tooltip from a spec or from a function of the frame
+      local f = _G.CreateFrame("Button", nil, _G.UIParent)
+      local asked = 0
+      K.Tip(f, function(self) asked = asked + 1; return { title = self == f and "mine" or "?" } end)
+      f:GetScript("OnEnter")(f)
+      f:GetScript("OnLeave")(f)
+      assert.are.equal(1, asked)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("shows a reading the one way: its value, \"off\" with a click that turns its tracker on", function()
+    UI.with(function(ctx)
+      local K, HC = ctx.hc.Kit, ctx.HC
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      local p = K.Ground(f, "parchment")
+      local r = HC:GetReading("hc:gold")
+      assert.truthy(r and r.tracker)
+      p:Begin()
+      assert.is_true(p:Reading("body", 0, 0, 80, 17, "hc:gold", { scope = "session" }))
+      p:Finish()
+      local cell = p.pool["v:body"][1]
+      assert.are_not.equal("off", cell.value:GetText())
+      assert.is_nil(cell.kitTip(cell).warn)
+      HC:SetTrackerOn(r.tracker, false)
+      local changed = 0
+      p:Begin()
+      assert.is_false(p:Reading("body", 0, 0, 80, 17, "hc:gold", { scope = "session", changed = function() changed = changed + 1 end }))
+      p:Finish()
+      assert.are.equal("off", cell.value:GetText())
+      local tip = cell.kitTip(cell)
+      assert.truthy(tip.warn:find("is off", 1, true))
+      assert.are.equal("Click: switch it on.", tip.click)
+      cell:GetScript("OnClick")(cell, "LeftButton")
+      assert.is_true(HC:IsTrackerOn(r.tracker))
+      assert.are.equal(1, changed)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("opens the pattern page from /hc kit: both grounds, and no control of its own without a tooltip", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local before = K.untipped
+      _G.SlashCmdList.HARDCOUNTERS("kit")
+      local f = _G.HardCountersKitPattern
+      assert.truthy(f)
+      assert.is_true(f:IsShown())
+      assert.are.same({ "parchment", "leather" }, { f.halves[1].page.ground, f.halves[2].page.ground })
+      assert.truthy(f.halves[1].controls.tabs)
+      assert.are.equal(before, K.untipped)
+      -- not a player's command: it is in no list
+      for _, c in ipairs(ctx.hc.SlashList()) do assert.are_not.equal("kit", c.name) end
+      _G.SlashCmdList.HARDCOUNTERS("kit")
+      assert.is_false(f:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+end)

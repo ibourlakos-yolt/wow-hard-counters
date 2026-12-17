@@ -16,6 +16,10 @@ ns.ChangelogData = {
         "|cffffd100Experimental readings stay off|r until you turn them on (Explorer, Readings, Experimental).",
         "For pack authors: RegisterTracker's default is \"on\" when left out. Pass default = \"off\" for a tracker that should wait for the player.",
       } },
+      { title = "One look for the window, begun", items = {
+        "Nothing to see yet. The character sheet's look (parchment and ink, boxed fields, one-pixel lines) is being made the look of the whole window, a tab at a time. This build only adds the parts they will be drawn with.",
+        "For pack authors: HC:Kit() (HC:Supports(\"kit\")) is what a pack's window is drawn with from now on: two grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape, one tooltip grammar. docs/API.md §10, docs/PACKS.md rule 12.",
+      } },
       { title = "Character Stats is a character sheet now", items = {
         "|cffffd100A sheet, not a list.|r The Character Stats tab (/hc stats) is laid out like a tabletop character sheet on parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then three pages of boxed fields.",
         "|cffffd100I Abilities & Combat.|r Your five attributes down the left, each with what gear and buffs add. Avoidance, resistances and regeneration. Armor, Defense, speed and hit points. Your weapons with their skill, damage, speed and damage per second. Melee and ranged. Spellcasting by school, for the classes that cast. Everything you wear, each item in its quality's colour with a bar once it is worn down, and your purse.",

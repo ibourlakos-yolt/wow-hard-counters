@@ -52,6 +52,7 @@ UI\Slash.lua
 UI\Options.lua
 UI\Commands.lua
 UI\Widgets.lua
+UI\Kit.lua
 UI\Windows.lua
 UI\Help.lua
 UI\Menu.lua

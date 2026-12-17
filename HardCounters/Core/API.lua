@@ -46,6 +46,8 @@ function HC:Supports(feature)
   if feature == "bigDimensions" then return (ns.GDB and ns.GDB.API_VERSION or 0) >= 2 end
   -- (HC-87) history by shape: an aggregation set's own `grains`, the reading state "coarser" (LibGranaryDB r6)
   if feature == "setGrains" then return (ns.GDB and ns.GDB.Supports and ns.GDB:Supports("setGrains")) == true end
+  -- the Sword Coast kit, HC:Kit() (UI/Kit.lua; a file added to the TOC is read at the next full start of the game)
+  if feature == "kit" then return ns.Kit ~= nil end
   return FEATURES[feature] == true
 end
 

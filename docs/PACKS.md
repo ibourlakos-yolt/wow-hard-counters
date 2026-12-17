@@ -173,6 +173,14 @@ Statuses below are **desk research only** (🟡 reported, ❓ unverified) until 
     per thing counted: per hour is the tile's calc ("Show as"), not a second reading (HC-51; `per = "activeHour"`
     still works). Boards, tooltips and the Trackers window show it; a reading whose tracker is off reads "off",
     never 0.
+12. **A pack's window is drawn with the kit** (`HC:Kit()`, [API §10](API.md); since 2026-12-17). Parchment for
+    a page the player reads, leather for a list they work in. No Blizzard template inside your tab's body, no
+    colour of your own but data colours (a school, a quality, a class), no font file of your own. A box's
+    caption runs along its top. Tell your controls apart by what they do: an action is a plate, a state the
+    player switches is a toggle, what opens a list is a menu button, pages are tabs, a jump to another tab is a
+    link. **Every control has a tooltip** saying what it is and what a click does. Use the words every window
+    uses for states (`off`, `-`, `~`, a faint value, nothing for what does not apply). A reading goes in a
+    reading cell (`page:Reading`), which brings its states, its tooltip and its right-click menu.
 
 ## 4. Open questions
 
