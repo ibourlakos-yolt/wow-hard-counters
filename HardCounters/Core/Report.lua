@@ -98,9 +98,32 @@ function ns.ReportBody(opts)
   return body
 end
 
-local function wrap(body)
-  local b64, raw = W.encodeReport(body)
-  return ns.REPORT_PREFIX .. "d:" .. U.adler32(raw) .. ":" .. b64 .. ns.REPORT_SUFFIX
+-- the report's length for a given Base64 body: the prefix, "d:", eight hex digits of checksum, ":", the suffix
+local function lengthWith(b64)
+  return #ns.REPORT_PREFIX + 11 + #b64 + #ns.REPORT_SUFFIX
+end
+
+--- Drop the oldest of a list (body.warn, body.field) until the report fits: the fewest that do it, found by
+--- halving, or all of them when even that is not enough. `fits()` encodes the body as it stands. True when it fits.
+local function trimOldest(body, key, fits)
+  local all = body[key]
+  if type(all) ~= "table" or #all == 0 then return false end
+  body.truncated = true
+  local function keepFrom(first)
+    local kept = {}
+    for i = first, #all do kept[#kept + 1] = all[i] end
+    body[key] = kept
+  end
+  keepFrom(#all + 1)
+  if not fits() then return false end
+  local lo, hi = 0, #all                    -- dropping `lo` is too few, dropping `hi` is enough
+  while hi - lo > 1 do
+    local mid = math.floor((lo + hi) / 2)
+    keepFrom(mid + 1)
+    if fits() then hi = mid else lo = mid end
+  end
+  keepFrom(hi + 1)
+  return fits()
 end
 
 -- the next thing to leave an over-size report: oldest warnings, the addon list, the storage report, then the
@@ -126,14 +149,29 @@ local function shed(body)
 end
 
 --- The full report string, trimmed to REPORT_MAX. Returns the string and the body it encodes (for the summary).
+--- (2026-12-18) An over-size report used to lose one warning or one field note at a time, and was encoded and
+--- checksummed whole after each: with Diagnostics loaded that was dozens of encodings at every opening of the
+--- Problems & Feedback tab, 1,051 ms measured in game (UI-1), and once the game stopped it ("script ran too long"
+--- in the checksum's loop). Now: the two lists are cut by halving, the parts after them go one encoding each as
+--- before, and the checksum is taken once, of what is sent. What is kept is the same.
 function ns.BuildReport(opts)
   local body = ns.ReportBody(opts)
-  local str = wrap(body)
-  while #str > ns.REPORT_MAX and shed(body) do
-    body.truncated = true
-    str = wrap(body)
+  local b64, raw = W.encodeReport(body)
+  ns.reportEncodes = 1                                   -- (tests, and Diagnostics' log line)
+  if lengthWith(b64) > ns.REPORT_MAX then
+    local function fits()
+      b64, raw = W.encodeReport(body)
+      ns.reportEncodes = ns.reportEncodes + 1
+      return lengthWith(b64) <= ns.REPORT_MAX
+    end
+    if not (trimOldest(body, "warn", fits) or trimOldest(body, "field", fits)) then
+      while shed(body) do
+        body.truncated = true
+        if fits() then break end
+      end
+    end
   end
-  return str, body
+  return ns.REPORT_PREFIX .. "d:" .. U.adler32(raw) .. ":" .. b64 .. ns.REPORT_SUFFIX, body
 end
 
 local function count(t)

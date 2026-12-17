@@ -24,6 +24,9 @@ ns.ChangelogData = {
         "|cffffd100The character sheet is drawn with the same parts now:|r its page tabs are joined and the open one is filled, Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in green.",
         "For pack authors: HC:Kit() (HC:Supports(\"kit\")) is what a pack's window is drawn with from now on: two grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape, one tooltip grammar. docs/API.md §10, docs/PACKS.md rule 12.",
       } },
+      { title = "Problems & Feedback opens at once", items = {
+        "|cffffd100The tab no longer freezes the game for a second when it opens.|r With Diagnostics loaded the report is longer than fits, and it was being shortened one line at a time, built again whole after each. It could also fail outright with \"script ran too long\" and show no report. It is shortened in a few steps now; what the report keeps is the same.",
+      } },
       { title = "Character Stats is a character sheet now", items = {
         "|cffffd100A sheet, not a list.|r The Character Stats tab (/hc stats) is laid out like a tabletop character sheet on parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then three pages of boxed fields.",
         "|cffffd100I Abilities & Combat.|r Your five attributes down the left, each with what gear and buffs add. Avoidance, resistances and regeneration. Armor, Defense, speed and hit points. Your weapons with their skill, damage, speed and damage per second. Melee and ranged. Spellcasting by school, for the classes that cast. Everything you wear, each item in its quality's colour with a bar once it is worn down, and your purse.",

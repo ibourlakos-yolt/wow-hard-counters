@@ -73,12 +73,32 @@ function U.perHour(amount, seconds)
 end
 
 --- Pure Adler-32 as 8 hex digits (the checksum in !HCReport strings, same as LibGranaryDB's envelopes).
+--- (2026-12-18: eight bytes a call and one remainder per 4,000 bytes instead of two per byte; the sums stay far
+--- under 2^53, where a Lua number stops being exact. The game stopped the old loop once on a long report.)
 function U.adler32(s)
   local a, b = 1, 0
   local byte = string.byte
-  for i = 1, #s do
-    a = (a + byte(s, i)) % 65521
-    b = (b + a) % 65521
+  local n, i = #s, 1
+  while i <= n do
+    local stop = i + 3999
+    if stop > n then stop = n end
+    while i + 7 <= stop do
+      local c1, c2, c3, c4, c5, c6, c7, c8 = byte(s, i, i + 7)
+      a = a + c1; b = b + a
+      a = a + c2; b = b + a
+      a = a + c3; b = b + a
+      a = a + c4; b = b + a
+      a = a + c5; b = b + a
+      a = a + c6; b = b + a
+      a = a + c7; b = b + a
+      a = a + c8; b = b + a
+      i = i + 8
+    end
+    while i <= stop do
+      a = a + byte(s, i); b = b + a
+      i = i + 1
+    end
+    a, b = a % 65521, b % 65521
   end
   return format("%08x", b * 65536 + a)
 end

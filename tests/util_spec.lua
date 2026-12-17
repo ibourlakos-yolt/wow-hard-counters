@@ -34,6 +34,24 @@ describe("Util", function()
   it("computes Adler-32 like zlib", function()
     assert.are.equal("11e60398", U.adler32("Wikipedia"))
     assert.are.equal("00000001", U.adler32(""))
+    -- (2026-12-18) the loop takes eight bytes a call and one remainder per 4,000: the same sum as byte by byte,
+    -- at every length around its block edges and with every byte value
+    local function plain(s)
+      local a, b = 1, 0
+      for i = 1, #s do
+        a = (a + s:byte(i)) % 65521
+        b = (b + a) % 65521
+      end
+      return string.format("%08x", b * 65536 + a)
+    end
+    local bytes = {}
+    for i = 1, 12011 do bytes[i] = string.char((i * 131 + 255) % 256) end
+    local long = table.concat(bytes)
+    for _, n in ipairs({ 1, 7, 8, 9, 15, 16, 17, 3999, 4000, 4001, 4007, 4008, 8000, 12011 }) do
+      local s = long:sub(1, n)
+      assert.are.equal(plain(s), U.adler32(s), "length " .. n)
+    end
+    assert.are.equal(plain(string.rep("\255", 9000)), U.adler32(string.rep("\255", 9000)))
   end)
 
   it("builds anchored chat patterns from client format strings", function()

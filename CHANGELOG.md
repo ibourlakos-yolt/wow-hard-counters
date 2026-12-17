@@ -39,6 +39,12 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape,
   one tooltip grammar. docs/API.md §10, docs/PACKS.md rule 12.
 
+### Problems & Feedback opens at once
+- **The tab no longer freezes the game for a second when it opens.** With Diagnostics loaded the report is longer
+  than fits, and it was being shortened one line at a time, built again whole after each. It could also fail
+  outright with "script ran too long" and show no report. It is shortened in a few steps now; what the report
+  keeps is the same.
+
 ### Character Stats is a character sheet now
 - **A sheet, not a list.** The Character Stats tab (`/hc stats`) is laid out like a tabletop character sheet on
   parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then

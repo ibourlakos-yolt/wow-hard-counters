@@ -190,5 +190,30 @@ describe("tier-1 diagnostics", function()
     assert.is_true(#s <= ns.REPORT_MAX)
     assert.is_true(env.lastReportBody.truncated)
     assert.are.equal("w60", env.lastReportBody.warn[#env.lastReportBody.warn][4])
+    -- (2026-12-18) as many as fit are kept (four of 5,000 under a cap of 24,000), and they are found by halving:
+    -- one encoding per warning dropped took a second in game with Diagnostics loaded, at every opening of the tab
+    assert.are.equal(4, #env.lastReportBody.warn)
+    assert.are.equal("w57", env.lastReportBody.warn[1][4])
+    assert.is_true(ns.reportEncodes <= 10, "encoded " .. tostring(ns.reportEncodes) .. " times")
+  end)
+
+  -- (2026-12-18) the usual case with Diagnostics loaded: its section alone is over the cap, so no number of
+  -- warnings or field notes dropped can help. Both lists go in one step each, then the parts in their order.
+  it("does not encode once per warning when the warnings are not what is too big", function()
+    local env = Env.new():boot()
+    local ns = env.ns
+    for i = 1, 50 do ns.Log("warn", "HC", "w%d", i) end
+    ns.reportSection = function() return { v = 1, funcs = {}, events = {}, strings = {}, samplers = { travel = {} } } end
+    ns.wow.encodeReport = function(t)
+      local n = 100 + #t.warn * 10
+      if type(t.diag) == "table" and t.diag.samplers then n = n + 30000 end
+      return string.rep("x", n), "raw"
+    end
+    local s, body = ns.BuildReport({})
+    assert.is_true(#s <= ns.REPORT_MAX)
+    assert.are.equal(0, #body.warn)
+    assert.is_nil(body.diag.samplers)
+    assert.truthy(body.diag.events)
+    assert.is_true(ns.reportEncodes <= 8, "encoded " .. tostring(ns.reportEncodes) .. " times")
   end)
 end)
