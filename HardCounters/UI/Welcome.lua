@@ -262,7 +262,7 @@ STEPS = {
         "",
         bullet(format(L["%s (top right, or the panel at the end of the list) makes a board: ready-made, empty, or a copy."], gold(L["New board..."]))),
         bullet(format(L["%s on a board's panel adds a number to it: its tracker starts counting, with history."], gold(L["+ Tile"]))),
-        bullet(format(L["The switch at its right says %s (green lamp) or %s (grey): click it to put that board on your screen, or take it off. It counts either way."], gold(L["On HUD"]), gold(L["Only here"]))),
+        bullet(format(L["The switch at its right is a box: ticked it says %s, empty %s. Click it to put that board on your screen, or take it off. It counts either way."], gold(L["On HUD"]), gold(L["Only here"]))),
         bullet(format(L["%s and %s work the board's clock, as on the board itself."], gold(L["Pause"]), gold(L["Reset"]))),
         bullet(L["Click a card for that tile's menu; click a board's name for every action of that board."]))
     end },

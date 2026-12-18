@@ -1424,11 +1424,37 @@ function M.TilesByBoard()
   return groups, loose
 end
 
-function M.MoveTile(board, i, delta)
-  local j = i + delta
+-- (2026-12-18, the user: "off-HUD tiles in on-HUD boards should always come second when we view them in the HC
+-- panel, so moving is always natural to the eye of the player".) A board's tiles are one list, and a tile kept off
+-- the HUD sits in it between the others: "Move up" used to swap a tile with its neighbour in the list, which on
+-- the screen moved nothing when that neighbour was a tile the HUD does not draw. So a tile moves among the tiles
+-- of its own kind (drawn on the HUD, or kept off it): one step is to the next one of its kind, past any of the
+-- other kind in between. The Boards tab shows the HUD's tiles first, then the ones kept off it, each in this
+-- order, so what moves there moves the same way on the screen.
+local function sameKind(a, b) return M.TileOnHud(a) == M.TileOnHud(b) end
+
+--- Where tile i lands when moved by delta (-1: up, 1: down): the index of the next tile of its own kind that way,
+--- or nil when it is already the first (or the last) of them.
+function M.MoveTarget(board, i, delta)
   local t = board.tiles
-  if not t[i] or not t[j] then return false end
-  t[i], t[j] = t[j], t[i]
+  if not t[i] or (delta ~= 1 and delta ~= -1) then return nil end
+  local j = i + delta
+  while t[j] do
+    if sameKind(t[i], t[j]) then return j end
+    j = j + delta
+  end
+  return nil
+end
+
+--- Is tile i already the first ("top") or the last ("bottom") of its kind on the board?
+function M.TileAtEnd(board, i, where) return M.MoveTarget(board, i, where == "top" and -1 or 1) == nil end
+
+function M.MoveTile(board, i, delta)
+  local j = M.MoveTarget(board, i, delta)
+  if not j then return false end
+  local t = board.tiles
+  local tile = table.remove(t, i)
+  table.insert(t, j, tile)
   return true
 end
 
@@ -1442,6 +1468,39 @@ function M.MoveTileTo(board, i, where)
   table.remove(t, i)
   table.insert(t, j, tile)
   return true
+end
+
+--- A board's tiles as the Boards tab shows them: the ones drawn on the HUD first, then the ones kept off it, each
+--- in the board's order. `list`: anything with a tile per entry; onHud(entry) says which kind it is.
+function M.HudFirst(list, onHud)
+  local out, off = {}, {}
+  for _, e in ipairs(list) do
+    if onHud(e) then out[#out + 1] = e else off[#off + 1] = e end
+  end
+  for _, e in ipairs(off) do out[#out + 1] = e end
+  return out
+end
+
+--- (2026-12-18, the user: "we could use moving of boards inside the said panel") A board's place among your boards:
+--- the Boards tab's order, the Explorer's, every menu that lists boards. where: -1 (up), 1 (down), "top", "bottom".
+--- Its place on the screen does not change. Returns true when it moved.
+function M.MoveBoard(board, where)
+  local list = M.Store().list
+  local i
+  for k, b in ipairs(list) do if b == board then i = k end end
+  if not i then return false end
+  local j = where == "top" and 1 or (where == "bottom" and #list or i + (tonumber(where) or 0))
+  if j < 1 or j > #list or j == i then return false end
+  table.remove(list, i)
+  table.insert(list, j, board)
+  return true
+end
+
+--- A board's place among your boards (1: the first) and how many there are.
+function M.BoardPlace(board)
+  local list = M.Store().list
+  for k, b in ipairs(list) do if b == board then return k, #list end end
+  return nil, #list
 end
 
 ---------------------------------------------------------------------------

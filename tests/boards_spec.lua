@@ -914,6 +914,43 @@ describe("the tile collection", function()
     assert.are.same(before, after)
   end)
 
+  -- (2026-12-18, the user: "off-HUD tiles in on-HUD boards should always come second ... so moving is always
+  -- natural to the eye of the player", and "we could use moving of boards inside the said panel")
+  it("moves a tile among the tiles of its own kind, past the ones the HUD does not draw; and a board among the boards", function()
+    local env = boot(beta1())
+    local M = env.M
+    local B = M.Store()
+    local pocket
+    for _, board in ipairs(B.list) do if not pocket and #board.tiles >= 3 then pocket = board end end
+    assert.truthy(pocket)                                          -- (a board with three tiles or more)
+    local t = pocket.tiles
+    for i = #t, 4, -1 do t[i] = nil end                            -- (three of them, for a plain picture)
+    local a, b, c = t[1], t[2], t[3]
+    M.SetTileOnHud(b, false)                                       -- the middle one is kept off the HUD
+    assert.are.equal(3, M.MoveTarget(pocket, 1, 1))                -- down from the first: past it, to the third
+    assert.is_true(M.MoveTile(pocket, 1, 1))
+    assert.are.same({ b, c, a }, { t[1], t[2], t[3] })             -- on the HUD: c then a; b kept its place among its kind
+    assert.is_true(M.TileAtEnd(pocket, 1, "top"))                  -- b is the only one of its kind: nowhere to go
+    assert.is_true(M.TileAtEnd(pocket, 1, "bottom"))
+    assert.is_false(M.MoveTile(pocket, 1, 1))
+    assert.is_true(M.TileAtEnd(pocket, 2, "top"))                  -- c is the first the HUD draws
+    assert.is_false(M.TileAtEnd(pocket, 2, "bottom"))
+    -- the Boards tab's order: the HUD's tiles first, then the ones kept off it
+    local shown = M.HudFirst({ b, c, a }, function(x) return M.TileOnHud(x) end)
+    assert.are.same({ c, a, b }, shown)
+    -- a board's place among the boards
+    local first, second, third = B.list[1], B.list[2], B.list[3]
+    assert.are.same({ 2, 3 }, { M.BoardPlace(second) })
+    assert.is_true(M.MoveBoard(second, -1))
+    assert.are.same({ second, first, third }, { B.list[1], B.list[2], B.list[3] })
+    assert.is_false(M.MoveBoard(second, -1))                       -- already the first
+    assert.is_true(M.MoveBoard(second, "bottom"))
+    assert.are.same({ first, third, second }, { B.list[1], B.list[2], B.list[3] })
+    assert.is_true(M.MoveBoard(second, "top"))
+    assert.is_true(M.MoveBoard(second, 1))
+    assert.are.same({ first, second, third }, { B.list[1], B.list[2], B.list[3] })
+  end)
+
   it("groups the collection by board for the Overview tab, in the boards' order; no tile is without a board (v8)", function()
     local env = boot(beta1())
     local M = env.M

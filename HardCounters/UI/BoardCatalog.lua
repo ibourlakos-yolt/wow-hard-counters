@@ -381,9 +381,32 @@ function ns.BoardMenu(b, anchor, after)
   after = after or function() end
   local items = { { text = b.name, title = true } }
   for _, a in ipairs(boardActions(b)) do
-    items[#items + 1] = { text = a.status and (a.on and GOOD .. a.text .. "|r" or a.text) or a.text,
+    -- (a switch is a box, ticked while on: the menu's own mark, in place of a word in green)
+    local ticked
+    if a.status then ticked = a.on == true end
+    items[#items + 1] = { text = a.text, checked = ticked,
       tip = type(a.tip) == "string" and a.tip or (type(a.tip) == "table" and a.tip.text) or nil,
       disabled = a.disabled, sub = a.sub, func = function() a.func(anchor); after() end }
+  end
+  -- (2026-12-18) its place among your boards: the order of the Boards tab, the Explorer and every list of boards
+  local M = BM()
+  local place, count = M.BoardPlace(b)
+  if place and count > 1 then
+    local function move(where)
+      return function()
+        M.MoveBoard(b, where)
+        if ns.RefreshExplorer then ns.RefreshExplorer() end
+        after()
+      end
+    end
+    items[#items + 1] = { text = L["Move in the list"],
+      tip = L["Its place among your boards, here and in the Explorer. Its place on your screen does not change."],
+      sub = {
+        { text = L["To the top"], disabled = place == 1, func = move("top") },
+        { text = L["Up"], disabled = place == 1, func = move(-1) },
+        { text = L["Down"], disabled = place == count, func = move(1) },
+        { text = L["To the bottom"], disabled = place == count, func = move("bottom") },
+      } }
   end
   ns.Menu.Show(anchor, items)
 end

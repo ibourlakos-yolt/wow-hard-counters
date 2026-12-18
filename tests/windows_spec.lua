@@ -1231,8 +1231,24 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       local dashed
       for _, c in ipairs(ns.BoardsCards) do if c:IsShown() and c.entry.raw == gold then dashed = c end end
       assert.is_true(dashed.dashed)
-      assert.is_true(dashed.dash[1]:IsShown())
+      assert.is_nil(dashed.dash)                               -- (the dashed border went: a faint card that says so)
       assert.truthy(dashed.foot:GetText():find("Only here", 1, true))
+      -- (2026-12-18) in its panel the tiles the HUD draws come first, the ones kept off it after them
+      local order, seenOff = {}, false
+      for _, c in ipairs(ns.BoardsCards) do
+        if c:IsShown() and c.entry.board == pocket then
+          order[#order + 1] = c.dashed
+          if c.dashed then seenOff = true else assert.is_false(seenOff) end
+        end
+      end
+      assert.is_true(seenOff)
+      assert.is_true(order[#order])
+      -- the tab is on leather, its controls of the kinds their jobs ask for
+      local pp = ns.BoardsPanels[1]
+      assert.are.equal("leather", ns.Windows.Content("boards").kitGround)
+      assert.are.same({ "toggle", "action", "action", "menu", "menu" },
+        { pp.hud.kitKind, pp.pause.kitKind, pp.reset.kitKind, pp.add.kitKind, pp.more.kitKind })
+      assert.are.same({ "action", "link", "link" }, { f.new.kitKind, f.foot.ready.kitKind, f.notice.go.kitKind })
       m = menuFor(gold)
       assert.is_false(pick(m, "On HUD").checked)
       pick(m, "On HUD").func()
@@ -1279,7 +1295,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       -- at the window's first appearance): a field, four edges, its hint, above the cards, and it lights up in use
       local sb = f.search
       assert.are.equal(4, #sb.edges)
-      assert.is_table(sb.bg)
+      assert.are.same({ "search", "table" }, { sb.kitKind, type(sb.fill) })      -- (the kit's, since Sword Coast step 11)
       assert.are.equal("Search your tiles or boards", sb.hint:GetText())
       assert.are.equal(206, sb:GetWidth())
       assert.is_true(sb:GetFrameLevel() > ns.BoardsCards[1]:GetFrameLevel())

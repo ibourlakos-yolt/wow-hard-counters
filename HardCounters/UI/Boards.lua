@@ -2187,12 +2187,14 @@ function Boards.TileMenu(anchor, board, i)
   end
   -- (0.5.0-beta2, the user: "for on HUD tiles group move actions in the context menu in a Move... submenu")
   items[#items + 1] = { text = L["Move..."], sub = {
-    { text = L["Move to top"], disabled = i == 1,
+    -- (a tile moves among the tiles of its own kind: past any tile kept off the HUD, which the screen does not draw)
+    { text = L["Move to top"], disabled = M.TileAtEnd(board, i, "top"),
       func = function() M.MoveTileTo(board, i, "top"); Boards.Refresh(board.id, true) end },
-    { text = L["Move up"], disabled = i == 1, func = function() M.MoveTile(board, i, -1); Boards.Refresh(board.id, true) end },
-    { text = L["Move down"], disabled = i == #board.tiles,
+    { text = L["Move up"], disabled = M.TileAtEnd(board, i, "top"),
+      func = function() M.MoveTile(board, i, -1); Boards.Refresh(board.id, true) end },
+    { text = L["Move down"], disabled = M.TileAtEnd(board, i, "bottom"),
       func = function() M.MoveTile(board, i, 1); Boards.Refresh(board.id, true) end },
-    { text = L["Move to bottom"], disabled = i == #board.tiles,
+    { text = L["Move to bottom"], disabled = M.TileAtEnd(board, i, "bottom"),
       func = function() M.MoveTileTo(board, i, "bottom"); Boards.Refresh(board.id, true) end },
     { text = L["Move to"], sub = moveItems(board, i), tip = L["Another board, or a new one of its own. It keeps its settings."] },
   } }
@@ -2259,7 +2261,8 @@ function Boards.AllItems(board)
   items[#items + 1] = { text = L["Reset (from zero)"], func = function() controlAll(board, "reset") end }
   local which = M.BoardSavable(board)
   items[#items + 1] = { text = which == "prev" and L["Bookmark the last period"] or L["Bookmark this"],
-    disabled = not which, tip = L["Keeps what this board's clock counted as a bookmark on the Timeline tab: every counter. Needs 5 active minutes."],
+    disabled = not which, tip = L["Keeps the stretch this board's clock counted as a bookmark on the Timeline tab: every counter, for good. "
+      .. "Needs 5 active minutes."],
     func = function() saveBoard(board) end }
   return items
 end
@@ -2375,7 +2378,8 @@ function Boards.BoardMenuItems(board)
   for _, item in ipairs(Boards.AllItems(board)) do items[#items + 1] = item end
   -- (HC-101 P3) a line on the timeline, now: to pick as From or To later (the board's clock doesn't change)
   items[#items + 1] = { text = L["Draw a line"],
-    tip = L["A line of yours on the timeline, now: pick it later on the Timeline tab. The board's clock doesn't change."],
+    tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
+      .. "as the start or the end of a span. The board's clock doesn't change."],
     func = function() if ns.DrawLine then ns.DrawLine() end end }
   items[#items + 1] = { text = L["Scope"], sub = Boards.ScopeItems(board) }
   for _, item in ipairs({
@@ -2477,7 +2481,9 @@ function Boards.LauncherItems()
     items[#items + 1] = { text = L["Edit every board"], func = function() Boards.SetEditing(true) end }
   end
   -- (HC-101 P3) the timeline from the bar feed and the minimap button
-  items[#items + 1] = { text = L["Draw a line"], tip = L["A line of yours on the timeline, now: pick it later on the Timeline tab."],
+  items[#items + 1] = { text = L["Draw a line"],
+    tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
+      .. "as the start or the end of a span."],
     func = function() if ns.DrawLine then ns.DrawLine() end end }
   items[#items + 1] = { text = L["Timeline tab"], func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end }
   items[#items + 1] = { text = L["Options"], func = function() if ns.OpenOptions then ns.OpenOptions() end end }

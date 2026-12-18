@@ -70,6 +70,17 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - **Lines, new on the left of the Timeline, lists the lines themselves.** Select one, then **From here**, and
   **To here** on a later one: the span shows under Bookmarks with its numbers, ready to keep. **Read from your
   lines** now lists every span of every kind together, newest first (fights keep their own list).
+- **The Boards tab is on dark leather.** A board is a lighter panel; its tiles are cards drawn as the HUD draws
+  them, dark with a gold title. On a panel: **+ Tile** is a field with a small arrow (it opens the list of
+  numbers), **Pause** a button, **Reset** a red one, **On HUD** a box you tick, and the small arrow at the right
+  end is the board's menu (a click on its name still opens it). A tile kept off the HUD is a faint card that says
+  **Only here**.
+- **Tiles move the way you see them.** In a board's panel the tiles on your HUD come first, then the ones kept
+  off it. **Move up** and **Move down** now move a tile among its own kind: before, a tile could "move" past one
+  the HUD does not draw, and nothing changed on screen.
+- **Boards can be put in order:** a board's menu has **Move in the list** (to the top, up, down, to the bottom).
+  It is the order of the Boards tab, the Explorer and every list of boards; a board's place on your screen does
+  not change.
 - **Alt+click on a number opens a note in the new look** (on a board and on a card of the Boards tab): the same
   lines as before, with anything estimated or still settling in amber.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

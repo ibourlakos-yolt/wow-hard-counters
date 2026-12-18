@@ -87,11 +87,18 @@ local STYLES = {
   num = { face = "QuestTitleFont", base = "GameFontNormalLarge", size = 24, h = 28 },
   mid = { face = "QuestTitleFont", base = "GameFontNormalLarge", size = 17, h = 20 },
   head = { face = "QuestTitleFont", base = "GameFontNormalLarge", size = 14, h = 16 },
+  -- (a number shown as the HUD shows it, in a window: a card of the Boards tab. The HUD is the game's text face)
+  value = { face = "GameFontNormal", base = "GameFontHighlightLarge", size = 16, h = 18 },
   prose = { face = "GameFontNormal", base = "GameFontHighlight", size = 12, h = 14, spacing = 3 },
   body = { face = "GameFontNormal", base = "GameFontHighlightSmall", size = 11, h = 13 },
   cap = { face = "GameFontNormal", base = "GameFontHighlightSmall", size = 10, h = 11 },
 }
-K.STYLES = { "name", "num", "mid", "head", "prose", "body", "cap" }
+K.STYLES = { "name", "num", "mid", "head", "value", "prose", "body", "cap" }
+
+-- The one palette of a mix (a number split by its parts: a bar in the HUD, a strip on a card): the parts in
+-- order, then "other". Data colours, the same on every ground.
+K.MIX = { { 1, 0.82, 0 }, { 0.25, 0.65, 1 }, { 0.38, 1, 0.38 }, { 1, 0.45, 0.3 }, { 0.75, 0.5, 1 } }
+K.MIX_OTHER = { 0.55, 0.55, 0.55 }
 
 K.M = { margin = 12, gap = 6, pad = 8, cap = 16, row = 17, pick = 20, control = 22 }
 local M = K.M

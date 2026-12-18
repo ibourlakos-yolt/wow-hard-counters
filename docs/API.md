@@ -564,12 +564,14 @@ ground gives the colour (glass: the leather column in cold grey, with white text
 | `plate`, `plateText`, `danger`, `dangerText`, `picked`, `pickedText` | | | The action plate, the danger plate, the selected tab |
 | `select`, `hover` | washes | washes | The selected row; a hovered row |
 
-Data colours are not roles and are passed as `{ r, g, b }`: a spell school, an item's quality, a class.
+Data colours are not roles and are passed as `{ r, g, b }`: a spell school, an item's quality, a class. The parts
+of a mix have one palette, the HUD's: `K.MIX` (five colours, in order) and `K.MIX_OTHER`.
 
-**Two faces, seven styles.** The display face is the quest log's title face, the text face the game's own, both
+**Two faces, eight styles.** The display face is the quest log's title face, the text face the game's own, both
 taken from the game's font objects (so another language keeps its substitute). `name` 26, `num` 24, `mid` 17,
-`head` 14 are the display face; `prose` 12 (wrapped, air between lines), `body` 11, `cap` 10 (captions, in
-capitals: write them so) are the text face. **A number in a row or a column is `body`; only a boxed number
+`head` 14 are the display face; `value` 16 (a number shown as the HUD shows it: a card of the Boards tab),
+`prose` 12 (wrapped, air between lines), `body` 11, `cap` 10 (captions, in capitals: write them so) are the text
+face. **A number in a row or a column is `body`; only a boxed number
 standing alone is `num` or `mid`.** No shadow on parchment, the game's shadow on leather.
 
 **Measures** (`K.M`): `margin` 12, `gap` 6, `pad` 8, `cap` 16 (the caption's strip at the top of a box), `row`

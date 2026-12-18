@@ -4,17 +4,25 @@
 -- tile count, "+ Tile" (the reading picker, by tracker), Pause or Start and Reset when the board is on its own timer
 -- (0.4.0: the same as on the HUD), and the On HUD / Only here switch (a status pill, not a button: 0.4.0). Its tiles
 -- are cards in the board's order: the tile's label, its number now (a bar or a gauge also as a thin strip toward its
--- target), its period. A tile kept off the HUD (while its board may be on it) has a dashed card.
+-- target), its period. A tile kept off the HUD (while its board may be on it) has a faint card.
 -- Click a card: Edit (the same choices as on a board), On HUD (that tile), Move to board, Delete tile. Click a
 -- board's name: every action of that board (UI/BoardCatalog.lua). New board... (top right) opens the New board dialog.
--- Under the last board a dashed panel says more boards can be made (0.4.0); a player who has chosen no packs is
+-- Under the last board a faint panel says more boards can be made (0.4.0); a player who has chosen no packs is
 -- reminded at the top. Search: a tile's label or its board's name. Cards refresh once a second while the tab is on
 -- screen; the tab is as tall as its cards (the window scrolls it, HC-69). The panels' 1-pixel borders are drawn with
 -- Widgets.Hairline (0.4.0: they vanished while scrolling at small UI scales).
+-- (2026-12-18, Sword Coast step 11, with what the user said at the first look.) On leather, drawn with the kit: a
+-- panel is a lighter field with a one-pixel edge, its controls say what they are by their shape (+ Tile a menu
+-- button, Pause a plate, Reset a danger plate, On HUD a tick box, the board's menu a caret at the right end), and a
+-- card is drawn in the HUD's own colours and its mix palette, since it previews a tile of the HUD. A tile kept off
+-- the HUD is a faint card that says "Only here" (the dashed border went). In a panel the tiles the HUD draws come
+-- first, then the ones kept off it ("off-HUD tiles in on-HUD boards should always come second ... so moving is
+-- always natural to the eye"), and a board's menu moves the board itself up and down this list.
 -- luacheck: no max line length (tips and empty-state prose: one sentence, one string)
 local ADDON, ns = ...
 
-local HC, L, Wd = ns.HC, ns.L, ns.Widgets
+local HC, L, Wd, K = ns.HC, ns.L, ns.Widgets, ns.Kit
+local GROUND, CARD = "leather", "glass"          -- the tab is a list you work in; a card previews a tile of the HUD
 local format, floor, max = string.format, math.floor, math.max
 
 local ID = "boards"
@@ -24,8 +32,7 @@ local MIN_W, MIN_H = 600, 360
 local BOARD_ICON, TAB_ICON = "Interface\\Icons\\INV_Misc_Map_01", "Interface\\Icons\\INV_Misc_Map_01"
 local NOTICE_H, FOOT_H = 30, 76                   -- the packs reminder at the top; the "more boards" panel at the end
 local DISPLAY_CHIP = { bar = "bar", gauge = "gauge", odometer = "odometer", mix = "mix" }
-local MIX_COLORS = { { 1, 0.82, 0 }, { 0.3, 0.8, 0.35 }, { 0.35, 0.6, 1 }, { 0.9, 0.4, 0.3 }, { 0.7, 0.5, 0.9 }, { 0.6, 0.6, 0.6 } }
-local DASH = "Interface\\AddOns\\HardCounters\\Media\\Dash"    -- 8x8, white where x < 5 and y < 5 (tools/draw-dash.py)
+local FAINT = K and K.Code("faint", GROUND) or "|cffc0c0c0"
 local content
 local cards, panels = {}, {}
 --- (tests) the cards built so far.
@@ -127,43 +134,47 @@ local function boardMenu(anchor, board)
 end
 
 ---------------------------------------------------------------------------
--- Drawing
+-- Drawing (2026-12-18, Sword Coast step 11): the tab on leather with the kit's controls; a card is drawn in the
+-- HUD's own colours (the "glass" ground) and in the game's text face, because it previews a tile of the HUD.
 ---------------------------------------------------------------------------
 
---- Four 1-pixel edges around f: solid (r, g, b, a), or dashed with the Dash texture (texture coordinates set by
---- sizeDashes as the frame's size changes).
-local function edges(f, layer, dashed, r, g, b, a)
-  local out = {}
-  for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local t = f:CreateTexture(nil, layer)
-    if dashed then
-      t:SetTexture(DASH, "REPEAT", "REPEAT")
-      if i <= 2 then t:SetHorizTile(true) else t:SetVertTile(true) end
-      t:SetVertexColor(r, g, b, a)
-    else
-      t:SetColorTexture(r, g, b, a)
-    end
-    if i <= 2 then
-      t:SetPoint(side .. "LEFT", f, side .. "LEFT", 0, 0)
-      t:SetPoint(side .. "RIGHT", f, side .. "RIGHT", 0, 0)
-    else
-      t:SetPoint("TOP" .. side, f, "TOP" .. side, 0, 0)
-      t:SetPoint("BOTTOM" .. side, f, "BOTTOM" .. side, 0, 0)
-    end
-    Wd.Hairline(t, i <= 2)
-    out[i] = t
-  end
-  return out
+local function words(parent, style, role, ground)
+  local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(fs, style, ground or GROUND)
+  if role then fs:SetTextColor(K.Color(role, ground or GROUND)) end
+  fs:SetWordWrap(false)
+  return fs
 end
 
-local function sizeDashes(d, w, h)
-  d[1]:SetTexCoord(0, w / 8, 0, 0.5)
-  d[2]:SetTexCoord(0, w / 8, 0, 0.5)
-  d[3]:SetTexCoord(0, 0.5, 0, h / 8)
-  d[4]:SetTexCoord(0, 0.5, 0, h / 8)
+--- A frame filled in a role's colour with a one-pixel edge.
+local function framed(parent, role, edgeRole, edgeAlpha)
+  local p = CreateFrame("Frame", nil, parent)
+  p.bg = p:CreateTexture(nil, "BACKGROUND")
+  p.bg:SetAllPoints()
+  p.bg:SetColorTexture(K.Color(role, GROUND))
+  p.edges = K.Edges(p, p, "BORDER")
+  local r, g, b = K.Color(edgeRole or "rule", GROUND)
+  K.PaintEdges(p.edges, r, g, b, edgeAlpha or 0.7)
+  return p
 end
 
-local function showAll(list, on) for _, t in ipairs(list) do t:SetShown(on) end end
+-- a card's tooltip, in the one grammar: what the tile is, where it is drawn, what a click does
+local function cardTip(self)
+  local e = self.entry
+  if not e then return nil end
+  local BM = M()
+  local r = ns.readings[e.raw.reading]
+  local onHud = e.board.shown and BM.TileOnHud(e.tile)
+  local key = Bo() and Bo().InfoKeyWord()
+  return { title = BM.TileLabel(e.tile, e.board), kind = L["Tile"], on = onHud and true or false,
+    state = onHud and format(L["Now: on your HUD, on the board %s"], e.board.name)
+      or (e.board.shown and L["Now: only here (its board is on your HUD, this tile is kept off it)"]
+        or format(L["Now: only here (the board %s is not on your HUD)"], e.board.name)),
+    text = r and r.description or nil,
+    hints = { L["Click: its menu (edit, on or off the HUD, move, copy, delete)."],
+      key and format(L["%s+click: how this number is made."], key) or nil },
+    anchor = "ANCHOR_RIGHT" }
+end
 
 local function newCard(i)
   local c = CreateFrame("Button", nil, content)
@@ -172,28 +183,25 @@ local function newCard(i)
   c:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   c.bg = c:CreateTexture(nil, "BACKGROUND")
   c.bg:SetAllPoints()
+  c.edges = K.Edges(c, c, "BORDER")
   local hl = c:CreateTexture(nil, "HIGHLIGHT")
   hl:SetAllPoints()
-  hl:SetColorTexture(1, 1, 1, 0.07)
-  c.dash = edges(c, "BORDER", true, 0.6, 0.6, 0.6, 0.9)
-  c.label = c:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  hl:SetColorTexture(K.Color("hover", CARD))
+  c.label = words(c, "body", "heading", CARD)
   c.label:SetPoint("TOPLEFT", 8, -6)
   c.label:SetPoint("TOPRIGHT", -44, -6)
   c.label:SetJustifyH("LEFT")
-  c.label:SetWordWrap(false)
-  c.value = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+  c.value = words(c, "value", "text", CARD)
   c.value:SetPoint("LEFT", 8, 3)
   c.value:SetPoint("RIGHT", -8, 3)
   c.value:SetJustifyH("LEFT")
-  c.value:SetWordWrap(false)
-  c.foot = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  c.foot = words(c, "cap", "faint", CARD)
   c.foot:SetPoint("BOTTOMLEFT", 8, 6)
   c.foot:SetPoint("BOTTOMRIGHT", -8, 6)
   c.foot:SetJustifyH("LEFT")
-  c.foot:SetWordWrap(false)
   -- (0.4.0) the tile's display on the card too: a chip naming it, and for a bar or a gauge a strip toward its
   -- target, for a mix one strip split by its parts (the user: "multiple display modes per tile in the overview layout")
-  c.chip = c:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  c.chip = words(c, "cap", "faint", CARD)
   c.chip:SetPoint("TOPRIGHT", -8, -7)
   c.chip:SetJustifyH("RIGHT")
   c.track = c:CreateTexture(nil, "ARTWORK")
@@ -212,34 +220,19 @@ local function newCard(i)
     local e = self.entry
     if not e then return end
     if button ~= "RightButton" and Bo() and Bo().InfoKeyDown() and ns.Synopsis then
-      if GameTooltip then GameTooltip:Hide() end
+      K.HideTip()
       ns.Synopsis.Show(self, e.tile, e.board, "tip")
       return
     end
     cardMenu(self, e)
   end)
-  c:SetScript("OnEnter", function(self)
-    local e = self.entry
-    if not (e and GameTooltip) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(M().TileLabel(e.tile, e.board), 1, 1, 1)
-    local r = ns.readings[e.raw.reading]
-    if r and r.description then GameTooltip:AddLine(r.description, 0.8, 0.8, 0.8, true) end
-    local onHud = e.board.shown and M().TileOnHud(e.tile)
-    GameTooltip:AddLine(onHud and format(L["On your HUD, on the board %s."], e.board.name)
-      or (e.board.shown and L["Only here: its board is on your HUD, this tile is kept off it."]
-        or format(L["Only here: the board %s is not on your HUD."], e.board.name)), 0.6, 0.8, 0.6, true)
-    GameTooltip:AddLine(L["Click: edit, on or off the HUD, move, delete."], 0.5, 0.5, 0.5, true)
-    local key = Bo() and Bo().InfoKeyWord()
-    if key then GameTooltip:AddLine(format(L["%s+click: how this number is made."], key), 0.5, 0.5, 0.5, true) end
-    GameTooltip:Show()
-  end)
-  c:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  K.Tip(c, cardTip)
   cards[i] = c
   return c
 end
 
---- A heading: an icon, a gold title, a note after it. A Button, so a board's can be clicked.
+--- A heading: an icon, the board's name in the display face, a note after it (where it is, its clock). A Button:
+--- a click is the board's menu (its "..." at the right end of the panel is the same menu, and says so).
 local function newHeading(parent)
   local h = CreateFrame("Button", nil, parent)
   h:SetHeight(HEAD_H)
@@ -247,28 +240,43 @@ local function newHeading(parent)
   h.icon:SetSize(16, 16)
   h.icon:SetPoint("LEFT", 2, 0)
   h.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-  h.text = h:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  h.text = words(h, "head", "heading")
   h.text:SetPoint("LEFT", h.icon, "RIGHT", 6, 0)
   h.text:SetJustifyH("LEFT")
-  h.note = h:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  h.note = words(h, "body")
   h.note:SetPoint("LEFT", h.text, "RIGHT", 10, 0)
   h.note:SetJustifyH("LEFT")
   return h
 end
 
-local HUD_W, ADD_W, CLOCK_W = 84, 56, 54
+local HUD_W, ADD_W, CLOCK_W, MORE_W = 96, 70, 60, 22
 
---- A board's panel: a darker frame with a solid border; on top its heading (click: the board's actions) and, at the
---- right, the tile count, "+ Tile", Pause or Start and Reset (on its own timer), and the HUD switch: a status pill
---- whose lamp and word say where the board is ("On HUD" or "Only here").
+-- every timer action of a board (Stop, Bookmark this ...): a right-click on its Pause or Reset
+local function timerMenu(self)
+  local items = self.board and Bo() and Bo().AllItems(self.board) or nil
+  if items and #items > 0 then ns.Menu.Show(self, items) end
+end
+
+--- A board's panel: a lighter field with a one-pixel edge; on top its heading (click: the board's actions) and, at
+--- the right, the tile count, "+ Tile" (a menu button: it opens the list of numbers), Pause or Start and Reset (on
+--- its own timer; Reset is a danger plate), the HUD switch (a tick box: ticked is on your HUD) and the board's menu.
 local function newPanel(i)
-  local p = CreateFrame("Frame", nil, content)
+  local p = framed(content, "field")
   p:SetFrameLevel(content:GetFrameLevel() + 1)
-  local bg = p:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(0, 0, 0, 0.35)
-  edges(p, "BORDER", false, 0.45, 0.45, 0.5, 0.9)
-  p.hud = Wd.Status(p, HUD_W, function(self)
+  local function above(c) c:SetFrameLevel(p:GetFrameLevel() + 2); return c end
+  p.more = above(K.MenuButton(p, "", function(self) return { title = self.board and self.board.name or "", kind = L["Menu"],
+    text = L["Everything you can do with this board: rename it, its look, when it shows, its place in this list, copy it, delete it."],
+    click = L["Click: the board's menu (a click on its name opens it too)."] } end,
+    function(self) if self.board then boardMenu(self, self.board) end end, { ground = GROUND, width = MORE_W }))
+  p.more:SetPoint("TOPRIGHT", -INSET, -2)
+  p.hud = above(K.Toggle(p, function(self)
+    local b = self.board
+    local on = b and b.shown
+    return { title = L["On your HUD, or only here"], kind = L["Switch"], on = on and true or false,
+      state = on and L["Now: on your HUD (your screen while you play)"] or L["Now: only here, in this window"],
+      text = L["The board counts either way; this only decides whether it is drawn on your screen."],
+      click = on and L["Click: keep it only here."] or L["Click: put it on your HUD."] }
+  end, function(self)
     local b = self.board
     if not b then return end
     b.shown = not b.shown
@@ -278,77 +286,59 @@ local function newPanel(i)
     end
     if ns.RefreshExplorer then ns.RefreshExplorer() end
     refresh()
-  end)
-  p.hud:SetFrameLevel(p:GetFrameLevel() + 2)
-  p.hud:SetPoint("TOPRIGHT", -INSET, -4)
-  Wd.RichTip(p.hud, function(self)
-    local b = self.board
-    local on = b and b.shown
-    return { title = L["On your HUD, or only here"], on = on and true or false,
-      state = on and L["Now: on your HUD (your screen while you play)"] or L["Now: only here, in this window"],
-      text = L["The board counts either way; this only decides whether it is drawn on your screen."],
-      click = on and L["Click: keep it only here."] or L["Click: put it on your HUD."] }
-  end)
-  -- the board's clock, as on the HUD (0.4.0): Pause or Start, and Reset; only while the board is on its own timer
-  p.reset = Wd.Button(p, L["Reset"], CLOCK_W, function(self)
-    if self.board and Bo() then Bo().Control(self.board, "reset"); refresh() end
-  end)
-  p.reset:SetFrameLevel(p:GetFrameLevel() + 2)
-  p.reset:SetPoint("RIGHT", p.hud, "LEFT", -4, 0)
-  Wd.RichTip(p.reset, function() return { title = L["Reset"],
+  end, { ground = GROUND, width = HUD_W }))
+  p.hud:SetPoint("RIGHT", p.more, "LEFT", -4, 0)
+  -- the board's clock, as on the HUD (0.4.0): Pause or Start, and Reset; only while the board is on its own timer.
+  -- A right-click on either: every timer action (Stop, Bookmark this).
+  p.reset = above(K.Action(p, L["Reset"], function() return { title = L["Reset"], kind = L["Action"],
     text = L["The board's clock and its tiles start from zero. Real play since the last start is kept as a bookmark first."],
-    click = L["Click: reset now."] } end)
-  p.pause = Wd.Button(p, L["Pause"], CLOCK_W, function(self)
-    if self.board and Bo() then Bo().ToggleTimer(self.board); refresh() end
-  end)
-  p.pause:SetFrameLevel(p:GetFrameLevel() + 2)
-  p.pause:SetPoint("RIGHT", p.reset, "LEFT", -4, 0)
-  -- (D0) right-click the clock's buttons: every timer action (Stop, Save as stint...)
-  local function timerItems(self) return self.board and Bo() and Bo().AllItems(self.board) or nil end
-  Wd.RightMenu(p.pause, timerItems)
-  Wd.RightMenu(p.reset, timerItems)
-  Wd.RichTip(p.pause, function(self)
+    hints = { L["Click: reset now."], L["Right-click: every action of its clock."] } } end,
+    function(self, button)
+      if button == "RightButton" then return timerMenu(self) end
+      if self.board and Bo() then Bo().Control(self.board, "reset"); refresh() end
+    end, { ground = GROUND, width = CLOCK_W, danger = true }))
+  p.reset:SetPoint("RIGHT", p.hud, "LEFT", -4, 0)
+  p.pause = above(K.Action(p, L["Pause"], function(self)
     local running = self.board and M().BoardState(self.board) == "running"
-    return { title = L["The board's clock"], on = running and true or false,
+    return { title = L["The board's clock"], kind = L["Action"], on = running and true or false,
       state = running and L["Now: running"] or L["Now: paused"],
       text = L["Its tiles count over this clock: pause it for a break, start it again when you are back."],
-      click = running and L["Click: pause."] or L["Click: start."] }
-  end)
-  p.add = Wd.Button(p, L["+ Tile"], ADD_W, function(self)
-    if self.board and Bo() then Bo().AddReadingMenu(self, self.board) end
-  end)
-  p.add:SetFrameLevel(p:GetFrameLevel() + 2)
-  Wd.RichTip(p.add, function() return { title = L["+ Tile"],
+      hints = { running and L["Click: pause."] or L["Click: start."], L["Right-click: every action of its clock."] } }
+  end, function(self, button)
+    if button == "RightButton" then return timerMenu(self) end
+    if self.board and Bo() then Bo().ToggleTimer(self.board); refresh() end
+  end, { ground = GROUND, width = CLOCK_W }))
+  p.pause:SetPoint("RIGHT", p.reset, "LEFT", -4, 0)
+  p.add = above(K.MenuButton(p, L["+ Tile"], function() return { title = L["+ Tile"], kind = L["Menu"],
     text = L["Add a number to this board, picked by tracker. It appears here at once, and on your HUD when the board is there; its tracker starts counting, with history."],
-    click = L["Click: the list of numbers."] } end)
-  p.count = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    click = L["Click: the list of numbers."] } end,
+    function(self) if self.board and Bo() then Bo().AddReadingMenu(self, self.board) end end, { ground = GROUND, width = ADD_W }))
+  p.count = words(p, "body", "faint")
   p.count:SetPoint("RIGHT", p.add, "LEFT", -8, 0)
   p.count:SetJustifyH("RIGHT")
   local h = newHeading(p)
   h:SetFrameLevel(p:GetFrameLevel() + 1)
   h:SetPoint("TOPLEFT", INSET, -2)
-  h:SetPoint("TOPRIGHT", -(INSET + HUD_W + 4 + 2 * (CLOCK_W + 4) + ADD_W + 54), -2)   -- (room for the controls)
+  h:SetPoint("TOPRIGHT", -(INSET + MORE_W + 4 + HUD_W + 4 + 2 * (CLOCK_W + 4) + ADD_W + 60), -2)   -- (room for the controls)
   h.icon:SetTexture(BOARD_ICON)
   h:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   h:SetScript("OnClick", function(self) if self.board then boardMenu(self, self.board) end end)
-  h:SetScript("OnEnter", function(self)
-    if not (self.board and GameTooltip) then return end
-    GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
-    GameTooltip:SetText(self.board.name, 1, 1, 1)
-    GameTooltip:AddLine(L["Click: every action of this board."], 0.5, 0.5, 0.5, true)
-    GameTooltip:Show()
+  K.Tip(h, function(self)
+    local b = self.board
+    if not b then return nil end
+    return { title = b.name, kind = L["Board"], on = b.shown and true or false,
+      state = b.shown and L["Now: on your HUD"] or L["Now: only here"],
+      click = L["Click: every action of this board."], anchor = "ANCHOR_TOPLEFT" }
   end)
-  h:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   p.head = h
-  p.empty = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.empty = words(p, "body", "faint")
   p.empty:SetPoint("TOPLEFT", INSET + 2, -(2 + HEAD_H + 2))
   p.empty:SetText(L["No tiles on this board yet: + Tile adds one."])
   -- the "Unsorted" board's own line (BoardModel v8): where its tiles came from
-  p.info = p:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  p.info = words(p, "body", "faint")
   p.info:SetPoint("TOPLEFT", INSET + 2, -(2 + HEAD_H + 2))
   p.info:SetPoint("TOPRIGHT", -INSET, -(2 + HEAD_H + 2))
   p.info:SetJustifyH("LEFT")
-  p.info:SetWordWrap(false)
   p.info:SetText(L["These tiles were on no board (\"Window only\"). Every tile has a board now: move them, put this board on your HUD, or delete them."])
   panels[i] = p
   return p
@@ -371,8 +361,10 @@ local function fill(c, e, dashed, w)
     if okP and ptext then text = ptext end
   end
   c.value:SetText(text or "-")
-  if settled == false or state == "missing" or type(v) ~= "number" then c.value:SetTextColor(0.6, 0.6, 0.6)
-  else c.value:SetTextColor(1, 1, 1) end
+  -- (a number still settling, a missing one, and a tile the HUD does not draw: faint)
+  local dim = dashed or settled == false or state == "missing" or type(v) ~= "number"
+  c.value:SetTextColor(K.Color(dim and "faint" or "text", CARD))
+  c.label:SetTextColor(K.Color(dashed and "faint" or "heading", CARD))
   c.foot:SetText(dashed and (scopeWord(e.raw) .. "  \194\183 " .. L["Only here"]) or scopeWord(e.raw))
   -- its display: the chip names it; a bar or a gauge with a target draws a strip toward it; a mix one strip in parts
   local disp = BM.TileDisplay(e.tile)
@@ -387,7 +379,8 @@ local function fill(c, e, dashed, w)
   if type(frac) == "number" then
     c.track:Show()
     c.fill:SetWidth(math.max(inner * frac, 1))
-    c.fill:SetColorTexture(disp == "gauge" and 1 or 0.3, disp == "gauge" and 0.75 or 0.8, disp == "gauge" and 0.2 or 0.35, 0.9)
+    local fr, fg, fb = K.Color(frac >= 1 and "full" or "fill", CARD)      -- (the bar rule: the fill changes when full)
+    c.fill:SetColorTexture(fr, fg, fb, 0.9)
     c.fill:SetShown(frac > 0)
   elseif disp == "mix" and ok then
     local okM, parts = pcall(BM.MixParts, e.tile, e.board)
@@ -398,7 +391,7 @@ local function fill(c, e, dashed, w)
       for i, p in ipairs(parts) do
         local t = c.parts[i]
         if not t then t = c:CreateTexture(nil, "OVERLAY"); t:SetHeight(4); c.parts[i] = t end
-        local col = MIX_COLORS[(i - 1) % #MIX_COLORS + 1]
+        local col = p.arg == false and K.MIX_OTHER or K.MIX[i] or K.MIX_OTHER      -- (the HUD's palette)
         t:SetColorTexture(col[1], col[2], col[3], 0.95)
         t:ClearAllPoints()
         t:SetPoint("BOTTOMLEFT", c.track, "BOTTOMLEFT", x, 0)
@@ -414,14 +407,12 @@ local function fill(c, e, dashed, w)
     c.track:Hide()
     c.fill:Hide()
   end
-  -- on the HUD with its board: a filled card; kept off the HUD (the tile's own switch): a faint card, dashed border
-  if dashed then
-    c.bg:SetColorTexture(0.08, 0.08, 0.1, 0.35)
-    sizeDashes(c.dash, w, CARD_H)
-  else
-    c.bg:SetColorTexture(0.1, 0.1, 0.12, 0.9)
-  end
-  showAll(c.dash, dashed)
+  -- on the HUD with its board: a card as dark as a board; kept off the HUD (the tile's own switch): a faint card,
+  -- its words faint too, "Only here" after its period
+  local gr, gg, gb = K.Color("ground", CARD)
+  local er, eg, eb = K.Color(dashed and "faint" or "rule", CARD)
+  c.bg:SetColorTexture(gr, gg, gb, dashed and 0.3 or 0.9)
+  K.PaintEdges(c.edges, er, eg, eb, dashed and 0.3 or 0.6)
   c.dashed = dashed
   c.entry = e
 end
@@ -434,7 +425,7 @@ local function matches(e)
 end
 
 function refresh()
-  if not (content and content:IsShown() and M()) then return end
+  if not (K and content and content:IsShown() and M()) then return end
   local BM = M()
   local w = content:GetWidth()
   if type(w) ~= "number" or w < MIN_W then w = MIN_W end
@@ -474,7 +465,10 @@ function refresh()
   end
 
   for _, g in ipairs(groups) do
-    local b, list = g.board, g.entries
+    local b = g.board
+    -- the tiles the HUD draws first, then the ones kept off it, each in the board's order (what a move does here
+    -- it does on the screen: BoardModel.MoveTile)
+    local list = BM.HudFirst(g.entries, function(e) return BM.TileOnHud(e.tile) end)
     if search ~= "" and not has(b.name) then
       local keep = {}
       for _, e in ipairs(list) do if matches(e) then keep[#keep + 1] = e end end
@@ -485,11 +479,11 @@ function refresh()
       np = np + 1
       local p = panels[np] or newPanel(np)
       local h = p.head
-      h.board, p.hud.board, p.add.board, p.pause.board, p.reset.board = b, b, b, b, b
+      h.board, p.hud.board, p.add.board, p.pause.board, p.reset.board, p.more.board = b, b, b, b, b, b
       h.text:SetText(b.name)
       local status = (ns.BoardStatusText and ns.BoardStatusText(b)) or ""
       local clock = Bo() and Bo().ClockText(b) or ""
-      h.note:SetText(clock ~= "" and (status .. "   |cffc0c0c0" .. clock .. "|r") or status)
+      h.note:SetText(clock ~= "" and (status .. "   " .. FAINT .. clock .. "|r") or status)
       p.hud:SetState(b.shown and L["On HUD"] or L["Only here"], b.shown and true or false)
       -- the clock's buttons, as on the HUD: only while the board is on its own timer (hidden, not greyed)
       local st = BM.BoardState(b)
@@ -519,7 +513,7 @@ function refresh()
   for i = np + 1, #panels do
     local p = panels[i]
     p:Hide()
-    p.head.board, p.hud.board, p.add.board, p.pause.board, p.reset.board = nil, nil, nil, nil, nil
+    p.head.board, p.hud.board, p.add.board, p.pause.board, p.reset.board, p.more.board = nil, nil, nil, nil, nil, nil
   end
   for i = nc + 1, #cards do cards[i]:Hide(); cards[i].entry = nil end
   content.empty:ClearAllPoints()
@@ -532,7 +526,7 @@ function refresh()
     content.empty:SetText("")
   end
   -- (0.4.0, the user: "at the end of the boards listing ... a section that briefly explains that they can add new or
-  -- more boards there"): a dashed panel with the two ways; with no boards yet it is the whole page
+  -- more boards there"): a faint panel with the two ways; with no boards yet it is the whole page
   local foot = content.foot
   foot.title:SetText(#groups == 0 and L["No boards yet: make your first one"] or L["Add another board"])
   foot.text:SetText(#groups == 0
@@ -542,7 +536,6 @@ function refresh()
   foot:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
   foot:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, y)
   foot:SetHeight(FOOT_H)
-  sizeDashes(foot.dash, math.max(w - 2 * PAD, 1), FOOT_H)
   foot:SetShown(search == "")
   if search == "" then y = y - FOOT_H - GROUP_GAP end
   -- the tab is as tall as its cards: the window scrolls it (HC-69)
@@ -554,83 +547,70 @@ function refresh()
 end
 ns.RefreshBoards = refresh
 
---- A dashed panel with a title, a line of text and two buttons (the "more boards" footer).
+--- The panel at the end of the list: more boards can be made, and where the ready-made ones are. A faint edge: it
+--- is not a board.
 local function newFooter(f)
-  local p = CreateFrame("Frame", nil, f)
+  local p = framed(f, "trough", "faint", 0.45)
   p:SetFrameLevel(f:GetFrameLevel() + 1)
-  local bg = p:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(0, 0, 0, 0.18)
-  p.dash = edges(p, "BORDER", true, 0.75, 0.65, 0.3, 0.8)
-  p.title = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  p.title = words(p, "head", "heading")
   p.title:SetPoint("TOPLEFT", 12, -8)
-  p.text = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  p.text:SetPoint("TOPLEFT", 12, -26)
-  p.text:SetPoint("TOPRIGHT", -250, -26)
+  p.text = words(p, "body")
+  p.text:SetWordWrap(true)
+  p.text:SetPoint("TOPLEFT", 12, -28)
+  p.text:SetPoint("TOPRIGHT", -270, -28)
   p.text:SetJustifyH("LEFT")
   p.text:SetJustifyV("TOP")
   p.text:SetHeight(42)
-  p.ready = Wd.Button(p, L["Ready-made boards"], 130, function()
-    if ns.ShowExplorer then ns.ShowExplorer(true, "presets") end
-  end)
-  p.ready:SetPoint("RIGHT", -12, 0)
-  Wd.RichTip(p.ready, function() return { title = L["Ready-made boards"],
+  -- (it goes to another tab: a link)
+  p.ready = K.Link(p, L["Ready-made boards"], function() return { title = L["Ready-made boards"], kind = L["Link"],
     text = L["The Explorer tab lists every ready-made board by activity and class, with its tiles."],
-    click = L["Click: open the list."] } end)
-  p.new = Wd.Button(p, L["New board..."], 104, function() if Bo() then Bo().OpenNewBoard() end end)
-  p.new:SetPoint("RIGHT", p.ready, "LEFT", -6, 0)
-  Wd.RichTip(p.new, function() return { title = L["New board..."],
+    click = L["Click: the Explorer, on Ready-made boards."] } end,
+    function() if ns.ShowExplorer then ns.ShowExplorer(true, "presets") end end, { ground = GROUND })
+  p.ready:SetPoint("RIGHT", -12, 0)
+  p.new = K.Action(p, L["New board..."], function() return { title = L["New board..."], kind = L["Action"],
     text = L["Make a board: ready-made, empty, or a copy. It appears here; you choose whether it also goes on your HUD."],
-    click = L["Click: the New board dialog."] } end)
-  Wd.RightMenu(p, function() return {
-    { text = L["New board..."], func = function() if Bo() then Bo().OpenNewBoard() end end },
-    { text = L["Ready-made boards"], func = function() if ns.ShowExplorer then ns.ShowExplorer(true, "presets") end end },
-  } end)
+    click = L["Click: the New board dialog."] } end,
+    function() if Bo() then Bo().OpenNewBoard() end end, { ground = GROUND, width = 104 })
+  p.new:SetPoint("RIGHT", p.ready, "LEFT", -12, 0)
   return p
 end
 
---- The reminder about packs: a yellow strip with a button to the Packs tab.
+--- The reminder about packs: a strip in the caution colour's shade with a link to the Packs tab.
 local function newNotice(f)
-  local n = CreateFrame("Frame", nil, f)
+  local n = framed(f, "trough", "caution", 0.8)
   n:SetHeight(NOTICE_H)
   n:SetFrameLevel(f:GetFrameLevel() + 1)
-  local bg = n:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(0.35, 0.27, 0.02, 0.45)
-  n.text = n:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  n.text = words(n, "body", "caution")
   n.text:SetPoint("LEFT", 10, 0)
   n.text:SetPoint("RIGHT", -130, 0)
   n.text:SetJustifyH("LEFT")
-  n.go = Wd.Button(n, L["Choose packs"], 110, function() if ns.ShowPacks then ns.ShowPacks(true) end end)
-  n.go:SetPoint("RIGHT", -8, 0)
-  Wd.RichTip(n.go, function() return { title = L["Choose packs"],
-    text = L["The Packs tab: tick the packs you want. They are loaded at the next reload."], click = L["Click: open it."] } end)
-  Wd.RightMenu(n, function() return { { text = L["Choose packs"], func = function() if ns.ShowPacks then ns.ShowPacks(true) end end } } end)
+  n.go = K.Link(n, L["Choose packs"], function() return { title = L["Choose packs"], kind = L["Link"],
+    text = L["The Packs tab: tick the packs you want. They are loaded at the next reload."], click = L["Click: the Packs tab."] } end,
+    function() if ns.ShowPacks then ns.ShowPacks(true) end end, { ground = GROUND })
+  n.go:SetPoint("RIGHT", -10, 0)
   n:Hide()
   return n
 end
 
 local function build(f)
   content = f
-  -- (0.6.0-alpha2) our own box (Widgets.SearchBox): the game's input template drew only its left end here at the
-  -- window's first appearance. Its left edge lines up with the board panels' (PAD).
-  local s = Wd.SearchBox(f, PAD, -6, 206, L["Search your tiles or boards"])
-  f.searchBox = s                                   -- (A3) Ctrl+K finds it
-  s:SetScript("OnTextChanged", function(self)
-    local text = self:GetText() or ""
-    self.hint:SetShown(text == "")
-    search = text:lower()
+  if not K then Wd.NeedsRestart(f); return end
+  K.Ground(f, GROUND)
+  local s = K.Search(f, L["Search your tiles or boards"], function(typed)
+    search = (typed or ""):lower()
     refresh()
-  end)
+  end, { width = 206, ground = GROUND, tip = { title = L["Search"], text = L["Type to narrow the list to the tiles and boards whose name matches."],
+    hints = { L["Ctrl+K: put the cursor here."] } } })
+  s:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -6)
+  s:SetFrameLevel(f:GetFrameLevel() + 5)             -- (over the cards: the tab scrolls under it)
+  f.searchBox = s                                   -- (A3) Ctrl+K finds it
   f.search = s
-  f.new = Wd.Button(f, L["New board..."], 110, function()
-    if Bo() then Bo().OpenNewBoard() end
-  end)
-  f.new:SetPoint("TOPRIGHT", -8, -6)
-  Wd.RichTip(f.new, function() return { title = L["New board..."],
+  f.new = K.Action(f, L["New board..."], function() return { title = L["New board..."], kind = L["Action"],
     text = L["Make a board: ready-made, empty, or a copy. It appears here; you choose whether it also goes on your HUD."],
-    click = L["Click: the New board dialog."] } end)
-  f.empty = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+    click = L["Click: the New board dialog."] } end,
+    function() if Bo() then Bo().OpenNewBoard() end end, { ground = GROUND, width = 110 })
+  f.new:SetPoint("TOPRIGHT", -8, -6)
+  f.empty = words(f, "body", "faint")
   f.empty:SetJustifyH("LEFT")
   f.notice = newNotice(f)
   f.foot = newFooter(f)
@@ -671,16 +651,17 @@ local _ = ns.Help and ns.Help.Register(ID, {
   can = {
     "{New board...} (top right, or the panel at the end): a ready-made board, an empty one, or a copy. It starts here, off your HUD, unless you tick the HUD box.",
     "{+ Tile} on a board's panel: pick a number by tracker; it is added to that board at once, and its tracker starts counting.",
-    "The switch at the right reads {On HUD} (green) or {Only here} (grey): click it to put the whole board on your screen or take it off.",
+    "The switch at the right is a box with {On HUD} (ticked) or {Only here} (empty): click it to put the whole board on your screen or take it off.",
+    "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): rename it, its look, when it shows, {Move in the list} to put your boards in the order you want, copy it, delete it.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",
     "Click a card: {Edit} the tile, switch that one tile {On HUD} or off, {Move to board}, {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
     "Alt+click a card (as on the HUD): how its number is made, in a tooltip any other click closes. Its menu has {How it's made} too.",
   },
-  effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card has a dashed border. A bar or a gauge shows its strip here too.",
+  effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card is faint and says {Only here}. In a panel the tiles on your HUD come first, in the order the board draws them, then the ones kept off it; moving a tile up or down moves it among its own kind, so it moves the same way on your screen. A bar or a gauge shows its strip here too.",
   tour = {
     { title = "Boards are panels, tiles are cards", text = "Each framed panel is one of your boards; the cards in it are its tiles, with their numbers now. After the board's name you read where it is (on your HUD, or only here) and its clock." },
     { title = "Make a board, add tiles", text = "{New board...} at the top right makes a board; so does the panel at the end of the list. On a board's panel, {+ Tile} lists every number you can add, by tracker." },
-    { title = "On your HUD, or only here", text = "The switch at the right of a board's panel says {On HUD} with a green lamp or {Only here} with a grey one. Click it and the board goes on your screen, or comes off it. It counts either way." },
+    { title = "On your HUD, or only here", text = "The switch at the right of a board's panel is a box: ticked it says {On HUD}, empty {Only here}. Click it and the board goes on your screen, or comes off it. It counts either way." },
     { title = "The clock, and one tile at a time", text = "{Pause} and {Reset} beside it work the board's clock. Click a card for that tile's menu: {On HUD} there keeps a single tile off the screen while the rest of its board is shown." },
   },
 })
