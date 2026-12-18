@@ -13,8 +13,11 @@
 -- luacheck: no max line length (tips and help: one sentence, one string)
 local ADDON, ns = ...
 
-local HC, L = ns.HC, ns.L
+local HC, L, K = ns.HC, ns.L, ns.Kit
 local format = string.format
+-- (2026-12-18, Sword Coast step 9) On leather: the browser is asked for its Sword Coast theme, and colours in the
+-- cells are roles (the old literals on a client that has not read Kit.lua yet)
+local FAINT, HEAD = K and K.Code("faint", "leather") or "|cff808080", K and K.Code("heading", "leather") or "|cffffd200"
 
 local ID = "explorer"
 local content, browser, ticker
@@ -74,7 +77,7 @@ local function tileValue(e)
     local okP, _, ptext = pcall(M.Progress, e.tile, e.board)
     if okP and ptext then text = ptext end
   end
-  if settled == false or type(v) ~= "number" then return "|cff909090" .. (text or "-") .. "|r" end
+  if settled == false or type(v) ~= "number" then return FAINT .. (text or "-") .. "|r" end
   return text or "-"
 end
 
@@ -201,7 +204,7 @@ local function tileDetail(row)
           end } or nil }
     end
   end
-  return { title = M.TileLabel(e.tile, e.board) .. "   |cff808080" .. (r and r.tracker and (HC:GetTracker(r.tracker) or {}).title or "") .. "|r",
+  return { title = M.TileLabel(e.tile, e.board) .. "   " .. FAINT .. (r and r.tracker and (HC:GetTracker(r.tracker) or {}).title or "") .. "|r",
     lines = lines, items = items }
 end
 
@@ -210,7 +213,7 @@ local function tileActions(row)
   local label = M.TileLabel(e.tile, e.board)
   local hud = tileOnHud(e)
   return {
-    { text = L["Edit..."], func = function(btn)
+    { text = L["Edit..."], menu = true, func = function(btn)                          -- (menu: it opens a list)
         local edit = Bo().TileSettingsItems(e.tile, e.board, btn)
         if #edit > 0 then ns.Menu.Show(btn, edit) end
       end,
@@ -219,7 +222,7 @@ local function tileActions(row)
     { text = hud.text, status = true, on = hud.on, func = hud.func, tip = hud.tip },
     { text = L["How it's made"], func = function(btn) if ns.Synopsis then ns.Synopsis.Show(btn, e.tile, e.board, "panel") end end,
       tip = { title = L["How it's made"], text = L["What it counts, over when, and how the number is worked out, in a small panel."] } },
-    { text = L["Move to board..."], func = function(btn) moveMenu(btn, e) end,
+    { text = L["Move to board..."], menu = true, func = function(btn) moveMenu(btn, e) end,
       tip = { title = L["Move to board..."], text = L["Another board, or a new one of its own. It keeps its settings."] } },
     { text = L["Copy to board..."], more = true, func = function(btn) copyMenu(btn, e) end,
       tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] },
@@ -284,12 +287,12 @@ end
 
 local function qualityBadge(r)
   -- an experimental reading the player turned on (an off one is in no category: only under Experimental)
-  local x = ns.IsExperimental(r.id) and ("  |cff808080" .. L["(experimental)"] .. "|r") or ""
+  local x = ns.IsExperimental(r.id) and ("  " .. FAINT .. L["(experimental)"] .. "|r") or ""
   local c, share = counterQuality(r)
   if not c then return x end
   local s = x
-  if c.accuracy == "estimate" or share then s = s .. "  |cff808080~|r" end
-  if c.feasibility and c.feasibility.status == "degraded" then s = s .. "  |cff808080" .. L["(degraded)"] .. "|r" end
+  if c.accuracy == "estimate" or share then s = s .. "  " .. FAINT .. "~|r" end
+  if c.feasibility and c.feasibility.status == "degraded" then s = s .. "  " .. FAINT .. L["(degraded)"] .. "|r" end
   return s
 end
 
@@ -328,7 +331,7 @@ local function readingRows(node, search)
       if matches(search, title) or matches(search, r.description) then
         local applies = ns.ReadingApplies(r) ~= false
         out[#out + 1] = { key = "r:" .. rid, reading = r, grey = not applies,
-          cells = { name = title .. qualityBadge(r), tracker = t and (t.title .. (t.on and "" or "  |cff808080" .. L["(off)"] .. "|r")) or "",
+          cells = { name = title .. qualityBadge(r), tracker = t and (t.title .. (t.on and "" or "  " .. FAINT .. L["(off)"] .. "|r")) or "",
             scopes = TC().ScopeChips(r), placed = placed[rid] and tostring(placed[rid]) or "" } }
       end
     end
@@ -341,7 +344,7 @@ local function readingDetail(row)
   local t = r.tracker and HC:GetTracker(r.tracker)
   local lines = {}
   if r.description then lines[#lines + 1] = r.description end
-  if ns.ReadingApplies(r) == false then lines[#lines + 1] = "|cff808080" .. L["Not used by this character."] .. "|r" end
+  if ns.ReadingApplies(r) == false then lines[#lines + 1] = FAINT .. L["Not used by this character."] .. "|r" end
   local items = {
     { text = L["Tracker"], value = t and t.title or L["none"], status = t and {
       text = t.on and L["Counting"] or L["Not counting"], on = t.on,
@@ -389,7 +392,7 @@ local function readingDetail(row)
   items[#items + 1] = { text = format(L["On your boards (%d)"], #on), head = true }
   for _, e in ipairs(on) do items[#items + 1] = { text = BM().TileLabel(e.tile, e.board), value = e.board.name } end
   if #on == 0 then items[#items + 1] = { text = L["(on none yet)"], grey = true } end
-  return { title = TC().ListTitle(r) .. "   |cff808080" .. (t and t.packTitle or "") .. "|r", lines = lines, items = items }
+  return { title = TC().ListTitle(r) .. "   " .. FAINT .. (t and t.packTitle or "") .. "|r", lines = lines, items = items }
 end
 
 local function readingActions(row)
@@ -466,7 +469,7 @@ local function expDetail(row)
   local lines = {}
   if r and r.description then lines[#lines + 1] = r.description end
   -- the reason wraps here (a detail item is one line): the player reads it whole before turning it on
-  lines[#lines + 1] = "|cffffd200" .. L["Why it is experimental"] .. ":|r " .. x.reason
+  lines[#lines + 1] = HEAD .. L["Why it is experimental"] .. ":|r " .. x.reason
   local n = savedTileCount(x.id)
   local items = {
     { text = L["Status"], value = x.kept and L["kept: on your boards"] or nil,
@@ -474,7 +477,7 @@ local function expDetail(row)
     { text = L["Tracker"], value = t and t.title or L["none"] },
     { text = format(L["On your boards (%d)"], n), value = (n > 0 and not x.on) and L["saved, not drawn"] or nil },
   }
-  return { title = (r and TC().ListTitle(r) or x.title) .. "   |cff808080" .. (x.pack or "") .. "|r", lines = lines, items = items }
+  return { title = (r and TC().ListTitle(r) or x.title) .. "   " .. FAINT .. (x.pack or "") .. "|r", lines = lines, items = items }
 end
 
 local function expActions(row)
@@ -565,7 +568,7 @@ end
 
 local function displayActions(row)
   local name = row.cells.name
-  return { { text = format(L["Add a tile as %s..."], name:lower()), func = function(btn) addAs(btn, row.display) end,
+  return { { text = format(L["Add a tile as %s..."], name:lower()), menu = true, func = function(btn) addAs(btn, row.display) end,
     tip = { title = format(L["Add a tile as %s..."], name:lower()), text = L["Pick a board, then a number this display can draw."] } } }
 end
 
@@ -577,9 +580,29 @@ end
 --- per-character contents") heads by kind, each one clickable and folding: Boards (its ready-made ones under it),
 --- Tiles (per board; the displays), Readings (per category), Trackers (per category; Not loaded), then one head per
 --- other character. Captions that only grouped ("My setup", "Add", "What is counted") are gone.
+-- What a kind on the left holds, for its tooltip (a node of the tree said nothing of itself before the kit).
+local NODE_TIP = {
+  boards = "Your boards: whether each is on your HUD, its clock, its tiles.",
+  presets = "Boards made for you to start from, by group. Pick one, then New board from it...",
+  tiles = "Every tile of every board, with its number now.",
+  displays = "The five ways a tile can look: number, bar, gauge, odometer, mix.",
+  readings = "Every number Hard Counters can show, by category. Pick one, then Add tile...",
+  rx = "Numbers we don't trust yet: off until you turn one on, each with why.",
+  trackers = "What is counted: each tracker, on or off, the history it keeps and its size on disk.",
+  unloaded = "Data on disk from packs that are not loaded now, with Delete.",
+}
+local NODE_TIP_BY = { pg = "The ready-made boards of this group.", tb = "The tiles of this board.",
+  rc = "The readings of this category.", tc = "The trackers of this category.", oc = "This character's boards, to copy to this one." }
+
+local function nodeTip(key)
+  key = tostring(key)
+  local s = NODE_TIP[key] or NODE_TIP_BY[key:match("^(%a+):") or ""]
+  return s and L[s] or nil
+end
+
 local function nodes()
   local out = {}
-  local function add(n, lv) n.level = lv; n.indent = nil; out[#out + 1] = n end
+  local function add(n, lv) n.level = lv; n.indent = nil; n.tip = n.tip or nodeTip(n.key); out[#out + 1] = n end
   for _, n in ipairs(BC().BoardNodes()) do add(n, 0) end
   for _, n in ipairs(BC().PresetNodes()) do add(n, (n.indent or 0) + 1) end
   local groups = BM().TilesByBoard()
@@ -680,9 +703,40 @@ local EMPTY = {
   tiles = "No tiles yet: add one from Readings, a board's + Tile, or a ready-made board.",
 }
 
+-- What a row is, for its tooltip (a row of the list had none): its name, what kind of thing it is, one line on it.
+local function rowTip(row)
+  local name = tostring(row.cells and row.cells.name or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  local what, text
+  if row.entry then
+    local r = ns.readings[row.entry.raw.reading]
+    what, text = L["Tile"], r and r.description
+  elseif row.exp then
+    what, text = L["Experimental reading"], row.exp.reason
+  elseif row.reading then
+    what, text = L["Reading"], row.reading.description
+  elseif row.display then
+    what, text = L["Display"], L[DISPLAY_TEXT[row.display]]
+  elseif row.t then
+    what, text = L["Tracker"], row.t.description
+  elseif row.unloaded then
+    what, text = L["Data not loaded"], L["Kept on disk by a pack that is not loaded now."]
+  elseif row.preset then
+    local p = BM().Preset(row.preset)
+    what, text = L["Ready-made board"], p and p.tip and L[p.tip]
+  elseif row.other then
+    what, text = L["Another character's board"], L["Its tiles and rules can be copied to this character."]
+  elseif row.board then
+    what, text = L["Board"], L["Point at it: it shows where it is on your screen (faintly, when it is not on your HUD)."]
+  end
+  return { title = name, kind = what, text = text,
+    hints = { L["Click: its details below, and what you can do with it."], L["Right-click: the same, as a menu."] } }
+end
+
 local function build(f)
   content = f
+  if not K then ns.Widgets.NeedsRestart(f); return end
   browser = ns.Browser.New(f, {
+    theme = "swordcoast", rowTip = rowTip,
     columns = columns, nodes = nodes, rows = rows, detail = detail, actions = actions, footer = footer,
     rowMenu = rowMenu, hover = hover, splitKey = ID,
     -- (0.5.0) the tree folds like the AH's; Boards starts open, every other head folded
@@ -756,11 +810,12 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{Experimental}, under {Readings}: numbers we don't trust yet, off until you turn one on. Each says why; {Turn on...} warns you first, and a tile of one you turn off again stays saved.",
     "{Trackers}: what is counted, with its {Counting} switch, {History...} and its size on disk; {Not loaded} lists data of packs you no longer use.",
     "Drag the bar between the list and the details to give either more room; hover a board's row to see where it is on screen.",
+    "Point at anything: a kind on the left says what it holds, a row what it is, a column's head how to sort by it.",
   },
   effect = "A switch here is the same as on the board itself: what is {On HUD} is drawn on your screen while you play, and a tracker that is off counts nothing. A tile you add switches its tracker on, with daily history.",
   tour = {
     { title = "Kinds on the left", text = "The list on the left is by kind: {Boards}, {Tiles}, {Readings}, {Trackers}, then your other characters. A + opens a kind; click one and the columns change with it.", before = function() ns.ShowExplorer(true, "boards") end },
-    { title = "A row, its details, its actions", text = "Click a row: its details fill the lower half, with switches you can click (green: on), and the buttons at the bottom act on it. Rarer actions are under {More...}; a right-click on the row lists them all." },
+    { title = "A row, its details, its actions", text = "Click a row: its details fill the lower half, with switches you can click (a filled square: on), and the controls at the bottom act on it: a filled button does something, a field with a small arrow opens a list. Rarer actions are under {More...}; a right-click on the row lists them all." },
     { title = "Add something", text = "Under {Readings}, pick a number and {Add tile...}; under {Tiles}, {Displays} adds a tile drawn as a bar or a gauge; under {Boards}, {Ready-made boards} and {New board from it...}.", before = function() ns.ShowExplorer(true, "readings") end },
     { title = "What is counted", text = "Under {Trackers}, each tracker says whether it is {Counting}, what history it keeps and what it takes on disk. Every tracker starts on: click {Counting} to switch off one you don't want (it asks first, and counts nothing after). {History...} chooses how much is kept; placing a tile starts history for you.", before = function() ns.ShowExplorer(true, "trackers") end },
   },

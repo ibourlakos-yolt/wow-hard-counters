@@ -778,7 +778,7 @@ function K.Toggle(parent, tip, onClick, opts)
   end
   b.hole:SetColorTexture(rgba(G, opts and opts.inside or "ground"))
   b.label:SetPoint("LEFT", b.mark, "RIGHT", 6, 0)
-  b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+  if not (opts and opts.fit) then b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0) end
   b.label:SetJustifyH("LEFT")
   function b:SetState(word, on)
     self.kitLabel, self.kitOn = word, on
@@ -788,6 +788,10 @@ function K.Toggle(parent, tip, onClick, opts)
     self.hole:SetShown(not on)
     -- (opts.steady: a tick box, whose label says what it is and reads the same on or off)
     self.label:SetTextColor(rgba(G, (not dead and (on or (opts and opts.steady))) and "text" or "faint"))
+    if opts and opts.fit then                                  -- (as wide as its word: a row of them in a bar)
+      local sw = self.label.GetStringWidth and self.label:GetStringWidth() or 0
+      self:SetWidth(max(60, floor((type(sw) == "number" and sw or 0) + 30.5)))
+    end
   end
   --- A toggle that can't be switched now (a rule that only matters while another is ticked): faint, no click.
   function b:SetUsable(usable)
@@ -842,6 +846,13 @@ function K.MenuButton(parent, label, tip, onClick, opts)
     end
   end
   function b:GetText() return self.kitLabel end
+  --- A menu button with nothing to list now: faint, no click.
+  function b:SetUsable(usable)
+    self:SetEnabled(usable and true or false)
+    local c = usable and G.text or G.faint
+    self.label:SetTextColor(c[1], c[2], c[3])
+    for i = 1, 4 do self.caret[i]:SetColorTexture(c[1], c[2], c[3], 1) end
+  end
   b:SetText(label)
   if onClick then b:SetScript("OnClick", onClick) end
   needsTip(b, tip, "menu button")

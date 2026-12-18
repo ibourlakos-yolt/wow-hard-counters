@@ -197,6 +197,7 @@ local function entries()
     end, tip = #list == 0 and L["The New board dialog: ready-made, empty, or a copy."] or L["The Boards tab: every board with its tiles."] } })
   for _, b in ipairs(list) do
     local status = ns.BoardStatusText and (ns.BoardStatusText(b)) or ""
+    status = status:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")     -- (its colours are the leather tabs': plain ink here)
     row({ label = "  " .. b.name, state = b.shown and L["On HUD"] or L["Only here"], on = b.shown and true or false,
       value = status .. "   " .. (Bo().ClockText(b) or ""),
       switch = function() b.shown = not b.shown; Bo().Refresh(b.id, true); if b.shown then Bo().Flash(b.id) end end,

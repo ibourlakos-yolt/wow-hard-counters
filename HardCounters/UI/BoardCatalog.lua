@@ -13,8 +13,13 @@
 -- every board stays on /hc edit and the minimap button's ctrl-click.
 local ADDON, ns = ...
 
-local HC, L = ns.HC, ns.L
+local HC, L, K = ns.HC, ns.L, ns.Kit
 local format, floor = string.format, math.floor
+-- colours by role on leather, the ground of the Explorer and the Boards tab (the old literals on a client that has
+-- not read Kit.lua yet): a board's status in the good, bad and caution colours, notes in faint
+local function role(name, literal) return K and K.Code(name, "leather") or literal end
+local FAINT, GOOD, BAD = role("faint", "|cff808080"), role("good", "|cff60ff60"), role("bad", "|cffff6060")
+local WARN, HEAD = role("caution", "|cffff9040"), role("heading", "|cffffd200")
 
 local C = {}
 ns.BoardCatalog = C
@@ -30,8 +35,8 @@ end
 local function confirm(text, fn) if Bo() and Bo().Confirm then Bo().Confirm(text, fn) else fn() end end
 local function askText(prompt, current, fn) if Bo() and Bo().AskText then Bo().AskText(prompt, current, fn) end end
 
-local STATUS_COLOR = { shown = "|cff60ff60", faded = "|cff60ff60", off = "|cff808080", offscreen = "|cffff6060",
-  tiny = "|cffff9040" }
+local STATUS_COLOR = { shown = GOOD, faded = GOOD, off = FAINT, offscreen = BAD,
+  tiny = WARN }
 
 local function matches(search, text)
   return search == "" or (type(text) == "string" and text:lower():find(search, 1, true) ~= nil)
@@ -47,7 +52,7 @@ end
 --- A board's status in words, coloured, and why (Boards.Status).
 local function statusText(b)
   local status, why = Bo().Status(b)
-  return (STATUS_COLOR[why] or "|cffffd200") .. status .. "|r", why
+  return (STATUS_COLOR[why] or HEAD) .. status .. "|r", why
 end
 ns.BoardStatusText = statusText
 
@@ -124,7 +129,7 @@ local function otherRows(node, search, out)
       for i, b in ipairs(o.boards) do
         if type(b) == "table" and type(b.name) == "string" and (matches(search, b.name) or matches(search, who)) then
           out[#out + 1] = { key = "o:" .. tostring(o.key) .. ":" .. i, other = { board = b, store = o.store, who = who },
-            cells = { name = b.name, status = "|cff808080" .. who .. "|r", tiles = tostring(#(b.tiles or {})),
+            cells = { name = b.name, status = FAINT .. who .. "|r", tiles = tostring(#(b.tiles or {})),
               clock = b.mini and L["mini"] or "" } }
         end
       end
@@ -141,7 +146,7 @@ function C.Rows(node, search)
       if matches(search, b.name) then
         local status, why = statusText(b)
         out[#out + 1] = { key = b.id, board = b, why = why,
-          cells = { name = b.name .. (b.mini and ("  |cff808080" .. L["mini"] .. "|r") or ""), status = status,
+          cells = { name = b.name .. (b.mini and ("  " .. FAINT .. L["mini"] .. "|r") or ""), status = status,
             tiles = tostring(#b.tiles), clock = (Bo().ClockText(b)) } }
       end
     end
@@ -192,7 +197,7 @@ function C.Detail(row)
     local o = row.other
     local items = { { text = L["Its tiles"], head = true } }
     for _, t in ipairs(o.board.tiles or {}) do items[#items + 1] = { text = rawLabel(t, o.store) } end
-    return { title = o.board.name .. "   |cff808080" .. o.who .. "|r",
+    return { title = o.board.name .. "   " .. FAINT .. o.who .. "|r",
       lines = { L["Another character's board. Copy it to this character to use it here: the copy is yours to change, with its own timer."] },
       items = items }
   end
@@ -224,7 +229,7 @@ function C.Detail(row)
         tip = { title = L["Faded until hovered"], text = L["Yes: at half its opacity until the mouse is over it."], click = L["Click: switch."] } } },
       { text = L["Look"], value = format("%d%% \194\183 %s %d%% \194\183 %s %d%%", floor(M.BoardAlpha(b) * 100 + 0.5),
           L[M.BG_NAME[M.BgKey(b) or ""] or "Custom"], floor(select(4, M.BoardBg(b)) * 100 + 0.5), L["scale"], floor((b.scale or 1) * 100 + 0.5)),
-        button = { text = L["Change"], func = function(btn) ns.Menu.Show(btn, Bo().LookItems(b)) end,
+        button = { text = L["Change"], menu = true, func = function(btn) ns.Menu.Show(btn, Bo().LookItems(b)) end,
           tip = L["Opacity, background, the numbers' colour and scale on your HUD."] } },
       { text = L["Mini mode (one line)"], status = { text = b.mini and L["Mini"] or L["Full"], on = b.mini and true or false,
         func = function() b.mini = not b.mini; Bo().Refresh(b.id, true); refreshAll() end,
@@ -237,7 +242,7 @@ function C.Detail(row)
     local SW = Bo().SIZE_NAME or {}
     for _, t in ipairs(b.tiles) do
       local label = t.kind == "reading" and M.TileLabel(t, b) or ("[" .. (t.text or "") .. "]")
-      if t.kind == "reading" then label = label .. "  |cff808080" .. L[SW[M.TileSize(t)] or ""] .. "|r" end
+      if t.kind == "reading" then label = label .. "  " .. FAINT .. L[SW[M.TileSize(t)] or ""] .. "|r" end
       local value = ""
       if t.kind == "reading" then
         local ok, _, text = pcall(M.TileValue, t, b)
@@ -279,8 +284,8 @@ function C.Detail(row)
   local lines = { row.user and L["One of your presets: a board saved with Save as preset."]
     or L["New board from it makes a board with these tiles, its trackers counting; numbers from a pack you don't have are left out."] }
   if p.tip then lines[#lines + 1] = L[p.tip] end
-  if missing > 0 then lines[#lines + 1] = "|cff808080" .. format(L["%d of them need a pack that is not loaded."], missing) .. "|r" end
-  return { title = p.name .. "   |cff808080" .. (row.cells.status or "") .. "|r", lines = lines, items = items }
+  if missing > 0 then lines[#lines + 1] = FAINT .. format(L["%d of them need a pack that is not loaded."], missing) .. "|r" end
+  return { title = p.name .. "   " .. FAINT .. (row.cells.status or "") .. "|r", lines = lines, items = items }
 end
 
 ---------------------------------------------------------------------------
@@ -291,7 +296,7 @@ local function boardActions(b)
   local M = BM()
   local editing = Bo().IsEditing(b.id)
   local acts = {
-    { text = L["+ Tile"], func = function(btn) Bo().AddReadingMenu(btn, b) end,
+    { text = L["+ Tile"], menu = true, func = function(btn) Bo().AddReadingMenu(btn, b) end,     -- (menu: it opens a list)
       tip = { title = L["+ Tile"], text = L["Add a number to this board, picked by tracker. Its tracker starts counting, with history."],
         click = L["Click: the list of numbers."] } },
   }
@@ -376,7 +381,7 @@ function ns.BoardMenu(b, anchor, after)
   after = after or function() end
   local items = { { text = b.name, title = true } }
   for _, a in ipairs(boardActions(b)) do
-    items[#items + 1] = { text = a.status and (a.on and "|cff60ff60" .. a.text .. "|r" or a.text) or a.text,
+    items[#items + 1] = { text = a.status and (a.on and GOOD .. a.text .. "|r" or a.text) or a.text,
       tip = type(a.tip) == "string" and a.tip or (type(a.tip) == "table" and a.tip.text) or nil,
       disabled = a.disabled, sub = a.sub, func = function() a.func(anchor); after() end }
   end

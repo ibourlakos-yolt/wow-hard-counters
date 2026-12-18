@@ -48,6 +48,12 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   **Account** is a switch at the top right. Income and Spending are two boxes of lines, as tall as they need to
   be; what came in, what went out and the net are boxed numbers under them. A period with nothing in it says so.
   Every line and number says what it is when you point at it (the Ledger had no tooltips).
+- **The Explorer is on dark leather**, the first of the tabs you work in rather than read. The same list, details
+  and buttons, in the new parts: the kinds on the left on a brown field with a drawn + and -, column heads in
+  small capitals, rows a little taller, the selected one washed in gold. Below the details, a filled button
+  does something (Pause, Reset), a field with a small arrow opens a list (+ Tile, History..., More...), and a
+  small square with a word is a switch (On HUD, Counting). Every kind, row and column head now says what it is
+  when you point at it. Diagnostics keeps its old look.
 - **Alt+click on a number opens a parchment note** (on a board and on a card of the Boards tab): the same lines
   as before, with anything estimated or still settling in a darker gold.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

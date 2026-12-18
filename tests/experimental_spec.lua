@@ -199,7 +199,7 @@ describe("experimental readings on boards and in the Explorer", function()
       assert.truthy(node)
       assert.are.equal("Experimental", node.text)
       assert.are.equal(#HC:ExperimentalReadings(), node.count)
-      assert.are.equal("Status", br.list.heads[3].text:GetText())
+      assert.are.equal("STATUS", br.list.heads[3].text:GetText())            -- (a caption: in capitals)
       local row
       for _, r in ipairs(br.rowsData) do if r.key == "x:hcfarm:fishcasts" then row = r end end
       assert.truthy(row)

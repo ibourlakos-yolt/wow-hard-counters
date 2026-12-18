@@ -963,8 +963,8 @@ describe("the Explorer's trackers", function()
       assert.truthy(nodes:find("Trackers", 1, true))
       assert.truthy(nodes:find("Testing", 1, true))
       assert.is_nil(nodes:find("WHAT IS COUNTED", 1, true))   -- (0.5.0) heads by kind, no captions
-      -- the list: Name, On, History, Size
-      assert.are.same({ "Name", "On", "History", "Size" },
+      -- the list: Name, On, History, Size (on leather a column's head is a caption: in capitals)
+      assert.are.same({ "NAME", "ON", "HISTORY", "SIZE" },
         { br.list.heads[1].text:GetText(), br.list.heads[2].text:GetText(), br.list.heads[3].text:GetText(), br.list.heads[4].text:GetText() })
       local gold = rowWith("^Gold")
       assert.truthy(gold)
@@ -1093,7 +1093,7 @@ describe("the Explorer's trackers", function()
       f:SetSize(762, 568)
       local br = ns.ExplorerBrowser
       br:Refresh()
-      assert.are.equal("Board", br.list.heads[2].text:GetText())
+      assert.are.equal("BOARD", br.list.heads[2].text:GetText())
       local row = br.rowsData[1]
       assert.truthy(row and row.entry)                              -- the Pocket board's tiles
       br:Select(row.key)
@@ -1101,7 +1101,7 @@ describe("the Explorer's trackers", function()
       for _, b in ipairs(br.actionBtns) do if b:IsShown() then acts[#acts + 1] = b:GetText() end end
       assert.truthy(table.concat(acts, "|"):find("Edit...", 1, true))
       ns.ShowExplorer(true, "readings")
-      assert.are.equal("Tracker", br.list.heads[2].text:GetText())
+      assert.are.equal("TRACKER", br.list.heads[2].text:GetText())
       assert.is_true(#br.rowsData > 5)
       ns.ShowExplorer(true, "displays")
       assert.are.equal(5, #br.rowsData)

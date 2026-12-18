@@ -9,8 +9,10 @@
 -- appear.
 local ADDON, ns = ...
 
-local HC, L = ns.HC, ns.L
+local HC, L, K = ns.HC, ns.L, ns.Kit
 local format, floor = string.format, math.floor
+-- colours by role on leather, the Explorer's ground (the old literals on a client that has not read Kit.lua yet)
+local FAINT, GOOD = K and K.Code("faint", "leather") or "|cff808080", K and K.Code("good", "leather") or "|cff60ff60"
 
 local sizes, sizeTotal = {}, nil
 
@@ -239,8 +241,8 @@ local function scopeChips(r)
   for _, s in ipairs(r.scopes) do
     -- "·" marks "needs history"; "*" (HC-87) a member's list that is kept less fine than the scope asks
     local gap, finest = ns.ScopeGap(r, s)
-    if gap == "needs history" then parts[#parts + 1] = "|cff707070" .. s .. "\194\183|r"
-    elseif gap then parts[#parts + 1] = "|cff707070" .. s .. "*|r"; coarser = finest
+    if gap == "needs history" then parts[#parts + 1] = FAINT .. s .. "\194\183|r"
+    elseif gap then parts[#parts + 1] = FAINT .. s .. "*|r"; coarser = finest
     else parts[#parts + 1] = s end
   end
   return table.concat(parts, "  "), coarser
@@ -313,7 +315,7 @@ local function nodes()
 end
 
 local function historyCell(t)
-  if liveOnly(t) then return "|cff808080" .. L["live only"] .. "|r" end
+  if liveOnly(t) then return FAINT .. L["live only"] .. "|r" end
   if not t.on and t.needsHistory then return format(L["needs %s"], t.needsHistory) end
   if t.history == "off" then return L["Off"] end
   return presetText(t)
@@ -338,8 +340,8 @@ local function rows(node, search)
       local bytes, frozen = HC:TrackerSize(t.id, sizes)
       out[#out + 1] = { key = t.id, t = t, readings = e.readings, bytes = bytes or 0, grey = not usable(e.readings),
         cells = {
-          name = t.title .. (t.new and ("  |cff60ff60" .. L["New"] .. "|r") or ""),
-          on = t.on and ("|cff60ff60" .. L["on"] .. "|r") or L["off"],
+          name = t.title .. (t.new and ("  " .. GOOD .. L["New"] .. "|r") or ""),
+          on = t.on and (GOOD .. L["on"] .. "|r") or L["off"],
           history = historyCell(t),
           size = liveOnly(t) and "" or ns.TrackerSizeText(bytes, frozen),
         } }
@@ -370,8 +372,8 @@ local function detail(row)
   lines[#lines + 1] = table.concat(state, "  \194\183  ")
   -- (HC-87) what each breakdown keeps, when some keep less than the preset's days
   local keeps = not liveOnly(t) and t.on and keepsText(t)
-  if keeps then lines[#lines + 1] = "|cff808080" .. keeps .. "|r" end
-  if not usable(row.readings) then lines[#lines + 1] = "|cff808080" .. L["Not used by this character."] .. "|r" end
+  if keeps then lines[#lines + 1] = FAINT .. keeps .. "|r" end
+  if not usable(row.readings) then lines[#lines + 1] = FAINT .. L["Not used by this character."] .. "|r" end
   -- (0.5.0, G1) "what does it cost me and what do I get": who uses it
   local BM = ns.BoardModel
   if BM and BM.TilesByBoard then
@@ -383,7 +385,7 @@ local function detail(row)
       if n > 0 then tiles, boards = tiles + n, boards + 1 end
     end
     lines[#lines + 1] = tiles > 0 and format(L["Used by %d tile(s) on %d board(s)."], tiles, boards)
-      or ("|cff808080" .. (t.on and L["No tile uses it. Don't want it counted? Click Counting below to switch it off."]
+      or (FAINT .. (t.on and L["No tile uses it. Don't want it counted? Click Counting below to switch it off."]
         or L["No tile uses it."]) .. "|r")
   end
   -- its readings, the ones this character doesn't use last under a heading of their own (HC-28)
@@ -404,7 +406,7 @@ local function detail(row)
     end
   end
   if #items == 0 then items[1] = { text = L["No numbers to show."], grey = true } end
-  return { title = t.title .. "   |cff808080" .. packOf(t) .. "|r", lines = lines, items = items }
+  return { title = t.title .. "   " .. FAINT .. packOf(t) .. "|r", lines = lines, items = items }
 end
 
 -- (2026-12-17, every tracker starts on) what the switch's tooltip says of a tracker that is counting
@@ -432,7 +434,7 @@ local function actions(row)
         or (t.on and L[TIP_ON] or L["Off, it counts nothing and costs nothing; a tile placed from it switches it back on."]),
       click = t.on and L["Click: switch it off (it asks first)."] or L["Click: switch it on."] } } }
   if not liveOnly(t) then
-    acts[#acts + 1] = { text = L["History..."], func = function(btn) historyMenu(btn, t) end,
+    acts[#acts + 1] = { text = L["History..."], menu = true, func = function(btn) historyMenu(btn, t) end,   -- (it opens a list)
       tip = { title = L["History..."], state = t.history == "off" and L["Now: no history"] or format(L["Now: %s"], presetText(t)),
         on = t.history ~= "off",
         text = t.history == "off" and L[TIP_LIVE] or L[HISTORY_TIP[t.history] or ""],

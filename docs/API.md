@@ -612,7 +612,8 @@ ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read
 `toggle:SetUsable(false)` draws one that can't be switched now (a rule that only matters while another is ticked):
 faint, no click, still saying its state. Actions, toggles, menu buttons and links answer `:GetText()` with their
 label. An action is as wide as its label unless you give `opts.width`; a menu button is `opts.width` wide (110)
-unless `opts.fit` makes it follow its label.
+and a toggle 110 unless `opts.fit` makes it follow its label or its state word. `menuButton:SetUsable(false)` is
+a menu with nothing to list now.
 
 **A dialog**: `K.Dialog(name, opts)` → frame, page: a small window of its own (a New board dialog, a help page).
 The frame around it is the game's panel frame (title bar, close button), the inside is painted with a ground.

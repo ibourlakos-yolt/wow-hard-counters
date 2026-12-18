@@ -261,6 +261,84 @@ describe("the Sword Coast kit", function()
     end, { client = { templates = false } })
   end)
 
+  -- (2026-12-18, step 9) The browser has two themes: the Explorer asks for Sword Coast (leather, the kit's controls,
+  -- a tooltip on every row and node); Diagnostics asks for nothing and keeps the look it had.
+  it("themes the browser: the Explorer on leather with the kit's controls, Diagnostics as it was", function()
+    UI.with(function(ctx)
+      local ns, K = ctx.hc, ctx.hc.Kit
+      local before = K.untipped
+      ns.ShowTrackers(true)
+      local f = ns.Windows.Content("explorer")
+      f:SetSize(762, 568)
+      ns.RefreshTrackers()
+      local br = ns.ExplorerBrowser
+      assert.are.same({ true, "leather", 20 }, { br.sword, f.kitGround, br.rowH })
+      -- the search box, Filters and the scroll bar are the kit's
+      assert.are.same({ "search", "menu", "scroll" }, { br.searchBox.kitKind, br.filterBtn.kitKind, br.list.bar.kitKind })
+      br:SetSearch("gold")
+      assert.are.equal("gold", br.search)
+      br:SetSearch("")
+      -- a kind on the left says what it holds (a node had no tooltip), and its fold mark is drawn
+      local node
+      for _, r in ipairs(br.tree.rows) do if r:IsShown() and r.text:GetText() == "Trackers" then node = r end end
+      assert.truthy(node)
+      local tip = node.kitTip(node)
+      assert.are.equal("Trackers", tip.title)
+      assert.truthy(tip.text:find("What is counted", 1, true))
+      assert.truthy(node.toggle.h and node.toggle.v and node.toggle.kitTip)
+      assert.is_nil(node.art)                                  -- (the Auction House's art is the other theme's)
+      -- a column's head is a caption; a row is 20 high and says what it is when pointed at
+      assert.are.equal("NAME", br.list.heads[1].text:GetText())
+      local row
+      for _, r in ipairs(br.list.rows) do if r:IsShown() and (r.cells[1]:GetText() or ""):find("^Gold") then row = r end end
+      assert.are.equal(20, row:GetHeight())
+      local shown
+      local realShow = K.ShowTip
+      K.ShowTip = function(_, spec) shown = spec end
+      row:GetScript("OnEnter")(row)
+      K.ShowTip = realShow
+      assert.are.same({ "Tracker", "ANCHOR_RIGHT" }, { shown.kind, shown.anchor })
+      assert.truthy(shown.title:find("^Gold"))
+      row:GetScript("OnLeave")(row)
+      -- select it: a toggle for the state you switch, a menu button for what opens a list, More... a menu button
+      row:GetScript("OnClick")(row, "LeftButton")
+      local pill = br.actionPills[1]
+      assert.are.same({ "toggle", "Counting", true }, { pill.kitKind, pill:GetText(), pill.kitOn })
+      assert.are.same({ 1, "menu", "History..." }, { #br.actionBtns, br.actionBtns[1].kitKind, br.actionBtns[1]:GetText() })
+      assert.are.same({ "menu", true }, { br.moreBtn.kitKind, br.moreBtn:IsShown() })
+      assert.truthy(pill.kitTip(pill).title)                   -- the provider's tooltip, in the kit's grammar
+      -- a detail item's button is a plate, 18 high in a row of 20
+      local item
+      for _, it in ipairs(br.detail.items) do if it:IsShown() and it.btn then item = item or it end end
+      assert.are.same({ "action", "Add tile", 18 }, { item.btn.kitKind, item.btn:GetText(), item.btn:GetHeight() })
+      -- a board: Pause is a plate, + Tile a menu button, On HUD a toggle; Delete (under More...) is a danger item
+      ns.ShowExplorer(true, "boards")
+      ns.BoardModel.Create("pocket", { name = "Spare" })
+      ns.RefreshExplorer()
+      br:Select(br.rowsData[1].key)
+      local kinds = {}
+      for _, b in ipairs(br.actionBtns) do kinds[b:GetText()] = b.kitKind end
+      assert.are.same({ "menu", "action" }, { kinds["+ Tile"], kinds["Reset"] })
+      assert.are.equal("toggle", br.actionPills[1].kitKind)
+      assert.are.equal(before, K.untipped)                     -- every control it made has a tooltip
+      -- Diagnostics' browser asks for no theme: the old widgets, the old heights, no leather
+      _G.SlashCmdList.HCDIAG("")
+      local con = ns.Windows.Content("hcdiag:console")
+      con:SetSize(762, 568)
+      con.tabs.Probes:GetScript("OnClick")(con.tabs.Probes)
+      con.probes:SetSize(762, 502)
+      local pb = ctx.diag.ProbesBrowser
+      pb:Refresh()
+      assert.are.same({ false, 18 }, { pb.sword, pb.rowH })
+      assert.is_nil(con.probes.kitGround)
+      assert.is_nil(pb.filterBtn and pb.filterBtn.kitKind)
+      assert.is_nil(pb.list.bar.kitKind)
+      assert.is_table(pb.searchBox.bg)                         -- Widgets.SearchBox
+      assert.truthy(pb.tree.rows[1].art)                       -- the Auction House's category art
+      assert.are.same({}, ctx.env.errors)
+    end, { settings = { global = { tutorialSeen = true } } })
+  end)
+
   it("writes every tooltip in one grammar: title, what it is and its state, description, pairs, can't, caution, clicks", function()
     UI.with(function(ctx)
       local K = ctx.hc.Kit
