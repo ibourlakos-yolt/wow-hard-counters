@@ -8,17 +8,22 @@
 -- set when it opens: closing it early counts), and again from the window's Grand tour button (0.4.0; "Tutorial"
 -- before) and /hc tutorial. A new character on an account that has seen it gets HC-74's chat line.
 -- DIALOG strata, like the New board dialog; Escape closes it. Everything it says at length is in the Guide tab.
+-- (2026-12-18, Sword Coast step 6) The window is a K.Dialog on parchment: the step's title in the display face, its
+-- text a K.Reader (a step is a list of blocks: paragraphs and bullets), Back and Next as plates. The step's own
+-- button is a plate when it does the thing, a menu button when it opens a list (a class with several roles).
 -- luacheck: no max line length (steps of prose: one sentence, one string)
 local ADDON, ns = ...
 
-local L, Wd = ns.L, ns.Widgets
-local format = string.format
+local L, K = ns.L, ns.Kit
+local format, max, min = string.format, math.max, math.min
 
 local Tutorial = {}
 ns.Tutorial = Tutorial
 ns.Welcome = Tutorial                   -- (its name before the tour)
 
-local W, H = 440, 430
+local GROUND = "parchment"             -- (a page you read)
+local W, H, MAX_H = 440, 430, 640
+local TOP, BOTTOM, CHROME = 40, 70, 36 -- inside the paper: above the text and below it; the panel frame's own
 local HOME = { "CENTER", -140, 40 }                    -- left of the starter board (BoardModel.STARTER_POS)
 local CLASS_POS = { "CENTER", -500, 40, "CENTER" }     -- the class board: left of the tour, in sight
 local MAIN = "_main"
@@ -30,9 +35,19 @@ local STEPS
 
 local function BM() return ns.BoardModel end
 local function Bo() return ns.Boards end
-local function gold(s) return "|cffffd200" .. s .. "|r" end
-local function lines(...) return table.concat({ ... }, "\n") end
-local function bullet(s) return "  - " .. s end
+local NAME = K and K.Code("name", GROUND) or "|cffffd200"
+local function gold(s) return NAME .. s .. "|r" end          -- (a control's name: the paper's name colour now)
+-- A step's text as blocks for the reader: a string is a paragraph, "" a little air.
+local function lines(...)
+  local out = {}
+  for i = 1, select("#", ...) do
+    local b = select(i, ...)
+    if b == "" then out[#out + 1] = { kind = "gap", h = 4 }
+    elseif b then out[#out + 1] = b end
+  end
+  return out
+end
+local function bullet(s) return { kind = "item", text = s } end
 
 --- Flash one board (whatever its rules hide), and stop flashing the one before.
 local function light(id)
@@ -108,8 +123,8 @@ function Tutorial.MakeClassBoard(key)
 end
 
 ---------------------------------------------------------------------------
--- The steps: { title, text() -> string, hud (the window out of the way), tab (the window, on this tab),
---   board() -> a board to flash, action() -> { text, func, disabled } or nil }
+-- The steps: { title, text() -> blocks, hud (the window out of the way), tab (the window, on this tab),
+--   board() -> a board to flash, action() -> { text, func, menu (func opens a list on the button) } or nil }
 ---------------------------------------------------------------------------
 
 local PACK_WORDS = {
@@ -211,7 +226,7 @@ STEPS = {
         return { text = format(L["Make my %s board"], M.PRESETS[keys[1]].name), func = function() Tutorial.MakeClassBoard(keys[1]) end }
       end
       -- (0.5.0) several roles: a menu on the button, one entry per role ("Healer", "Tank", ...)
-      return { text = format(L["Make my %s board..."], L[M.ClassWord(M.PlayerClass())]),
+      return { text = format(L["Make my %s board..."], L[M.ClassWord(M.PlayerClass())]), menu = true,
         func = function(button)
           local items = {}
           for _, key in ipairs(keys) do
@@ -310,7 +325,7 @@ STEPS = {
       out[#out + 1] = L["Farmer counts loot, vendor value, reputation and your fishing catch; Character Stats your stats; Traveler distance and speed. A pack with no tab still adds its numbers to the Explorer and its ready-made boards to New board..."]
       out[#out + 1] = ""
       out[#out + 1] = L["Don't want one? Untick it in the Packs tab. Options: the Tab labels choice (icon, title or both)."]
-      return table.concat(out, "\n")
+      return lines(unpack(out))
     end },
 
   { title = L["Guide: all of this, any time"], tab = "guide",
@@ -339,11 +354,12 @@ local function place()
   else f:SetPoint(HOME[1], UIParent, HOME[1], HOME[2], HOME[3]) end
 end
 
-local function setTitle(text)
-  if type(f.SetTitle) == "function" then pcall(f.SetTitle, f, text)
-  elseif type(f.TitleContainer) == "table" and type(f.TitleContainer.TitleText) == "table" then
-    f.TitleContainer.TitleText:SetText(text)
-  elseif f.plainTitle then f.plainTitle:SetText(text) end
+-- as tall as the step's text needs, never shorter than H; past MAX_H the text scrolls
+local function fit()
+  if not (f and f:IsShown()) then return end
+  local th = f.body:Layout()
+  f:SetHeight(max(H, min(MAX_H, th + TOP + BOTTOM + CHROME)))
+  f.body:Layout()
 end
 
 local function render()
@@ -351,89 +367,78 @@ local function render()
   if s.tab then showTab(s.tab) elseif s.hud then hideMain() end
   light(s.board and (s.board() or {}).id or nil)
   f.head:SetText(s.title)
-  f.body:SetText(s.text())
+  f.body:SetBlocks(s.text())
   f.count:SetText(format(L["Step %d of %d"], step, #STEPS))
-  f.back:SetEnabled(step > 1)
+  f.back:SetUsable(step > 1)
   f.next:SetText(step == #STEPS and L["Finish"] or L["Next"])
   local a = s.action and s.action() or nil
-  f.act:SetShown(a ~= nil)
+  f.plate:Hide()
+  f.pick:Hide()
+  f.act = (a and a.menu) and f.pick or f.plate              -- (a list on the button: a menu button, not a plate)
   if a then
     f.act:SetText(a.text)
-    Wd.FitWidth(f.act, 140, 32)
-    f.act:SetEnabled(not a.disabled)
+    f.act:Show()
     f.actFunc = a.func
   end
+  fit()
+  C_Timer.After(0, fit)                                        -- (once the frame has its size)
   place()
   f:Raise()
 end
 
 local function build()
-  local ok
-  ok, f = pcall(CreateFrame, "Frame", "HardCountersTutorial", UIParent, "ButtonFrameTemplate")
-  if not ok or type(f) ~= "table" then
-    f = CreateFrame("Frame", "HardCountersTutorial", UIParent)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
-    f.plainTitle = Wd.Text(f, "GameFontNormal", "TOP", 0, -8)
-    local x = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    x:SetPoint("TOPRIGHT", 2, 2)
-    f.CloseButton = x
-  end
-  f:Hide()
-  f:SetSize(W, H)
-  f:SetFrameStrata("DIALOG")
-  f:SetToplevel(true)
-  f:EnableMouse(true)
-  f:SetMovable(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); self.moved = true end)
-  f:SetClampedToScreen(true)
-  local hide = rawget(_G, "ButtonFrameTemplate_HidePortrait")
-  if type(hide) == "function" then pcall(hide, f) end
-  setTitle(L["Hard Counters: tutorial"])
-  if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
-  tinsert(UISpecialFrames, "HardCountersTutorial")             -- Escape closes it
-  f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  f.head:SetPoint("TOPLEFT", 20, -36)
-  f.head:SetPoint("TOPRIGHT", -20, -36)
+  f = K.Dialog("HardCountersTutorial", { width = W, height = H, ground = GROUND, title = L["Hard Counters: tutorial"] })
+  local p, M = f.inside, K.M
+  f.head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  K.Face(f.head, "mid", GROUND)
+  f.head:SetTextColor(K.Color("heading", GROUND))
+  f.head:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -M.margin)
+  f.head:SetPoint("TOPRIGHT", p, "TOPRIGHT", -M.margin, -M.margin)
   f.head:SetJustifyH("LEFT")
-  f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  f.body:SetPoint("TOPLEFT", 20, -62)
-  f.body:SetPoint("TOPRIGHT", -20, -62)
-  f.body:SetJustifyH("LEFT")
-  f.body:SetJustifyV("TOP")
-  f.body:SetSpacing(2)
-  f.act = Wd.Button(f, "", 160, function(self)
-    if f.actFunc then f.actFunc(self) end                      -- (the button: a step may open a menu on it)
+  f.head:SetWordWrap(false)
+  f.body = K.Reader(p, { ground = GROUND })                   -- (GetText: the step's text, a block a line)
+  f.body:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -TOP)
+  f.body:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -M.margin + 4, BOTTOM)
+  -- the step's own button: a step may do something (a plate) or open a list on it (a menu button)
+  local function act(self)
+    if f.actFunc then f.actFunc(self) end
     render()                                                   -- (the step's text and button follow what it did)
-  end)
-  f.act:SetHeight(24)
-  f.act:SetPoint("BOTTOM", 0, 40)
-  f.count = Wd.Text(f, "GameFontDisableSmall", "BOTTOMLEFT", 18, 15)
-  f.next = Wd.Button(f, L["Next"], 90, function() Tutorial.Go(step + 1) end)
-  f.next:SetPoint("BOTTOMRIGHT", -16, 10)
-  f.back = Wd.Button(f, L["Back"], 80, function() Tutorial.Go(step - 1) end)
-  f.back:SetPoint("RIGHT", f.next, "LEFT", -6, 0)
-  Wd.RichTip(f.next, function() return { title = f.next:GetText(), text = L["The next step of the tutorial (Finish closes it; /hc tutorial starts it again)."] } end)
-  Wd.RichTip(f.back, function() return { title = L["Back"], text = L["The step before."] } end)
-  Wd.RichTip(f.act, function() return { title = f.act:GetText(), text = L["Does what this step describes; the tutorial stays open."] } end)
+  end
+  f.plate = K.Action(p, "", function() return { title = f.plate:GetText(),
+    text = L["Does what this step describes; the tutorial stays open."] } end, act, { ground = GROUND })
+  f.plate:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", M.margin, M.margin + 20)
+  f.pick = K.MenuButton(p, "", function() return { title = f.pick:GetText(), kind = L["Menu"],
+    text = L["Asks which one first, then does what this step describes; the tutorial stays open."],
+    click = L["Click: the list."] } end, act, { ground = GROUND, fit = true })
+  f.pick:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", M.margin, M.margin + 20)
+  f.act = f.plate
+  f.count = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(f.count, "body", GROUND)
+  f.count:SetTextColor(K.Color("faint", GROUND))
+  f.count:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", M.margin + 2, M.margin)
+  f.next = K.Action(p, L["Next"], function() return { title = f.next:GetText(),
+    text = L["The next step of the tutorial (Finish closes it; /hc tutorial starts it again)."] } end,
+    function() Tutorial.Go(step + 1) end, { ground = GROUND, width = 90 })
+  f.next:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -M.margin, M.margin)
+  f.back = K.Action(p, L["Back"], function() return { title = L["Back"], text = L["The step before."] } end,
+    function() Tutorial.Go(step - 1) end, { ground = GROUND, width = 80 })
+  f.back:SetPoint("RIGHT", f.next, "LEFT", -M.gap, 0)
   -- (hidden above before this is set: closing stops the flashing, and never runs at build)
   f:SetScript("OnHide", function() light(nil) end)
 end
-
 --- Show step n (past the last one: the tour ends).
 function Tutorial.Go(n)
+  if not K then return end                                     -- (Kit.lua not read yet: a full restart of the game)
   if not f then build() end
   if n > #STEPS then f:Hide(); return end
-  step = math.max(1, n)
+  step = max(1, n)
   f:Show()
   render()
 end
 
 --- Start the tour (step 1, or n). The window's Grand tour button, /hc tutorial.
 function Tutorial.Show(n)
+  if not K then return nil end                                 -- (not seen, then: it shows after the restart)
   if ns.globalSettings then ns.globalSettings.tutorialSeen = true end
   Tutorial.Go(n or 1)
   return f

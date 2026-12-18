@@ -12,21 +12,25 @@
 --         effect = "one paragraph: how it changes your play",
 --         tour = { { title = "...", text = "...", before = function() ... end }, ... } }   -- at least two steps
 -- Keeping them true (the user: "may need to keep on track with future changes"): a name in braces, {New board...},
--- is the exact text of a button, menu item or tab; it is drawn in gold, and tests/help_spec.lua fails when no Lua
+-- is the exact text of a button, menu item or tab; it is drawn in the name colour (dark red on the paper), and tests/help_spec.lua fails when no Lua
 -- file of the addons has that text as a string any more (a renamed button with its help unchanged) or when a
 -- registered window has no help. Ground rule, as for the tutorial: a change to a tab is checked against its help.
+-- (2026-12-18, Sword Coast step 6) The window is a K.Dialog on parchment: the heading in the display face, the
+-- text a K.Reader, Back / Next / Close and the switch to the other use as plates.
 -- luacheck: no max line length (prose)
 local ADDON, ns = ...
 
-local HC, L, Wd = ns.HC, ns.L, ns.Widgets
-local format = string.format
+local HC, L, K = ns.HC, ns.L, ns.Kit
+local format, max, min = string.format, math.max, math.min
 
 local Help = {}
 ns.Help = Help
 
 local defs = {}
-local W, H = 440, 430
-local TOP, BOTTOM = 62, 76             -- above the text (title, heading) and below it (the buttons)
+local GROUND = "parchment"             -- (a page you read)
+local W, H, MAX_H = 440, 430, 640
+local TOP, BOTTOM = 40, 70             -- inside the paper: above the text (the heading) and below it (the buttons)
+local CHROME = 36                      -- what the panel frame adds above and below the paper
 local f, mode, cur, step = nil, "help", nil, 1
 
 local function str(v) return type(v) == "string" and v ~= "" end
@@ -81,13 +85,12 @@ function Help.Texts(def)
   return out
 end
 
-local function gold(s) return "|cffffd200" .. s .. "|r" end
-
---- A text for the screen: translated, its {names} in gold.
-function Help.Render(text)
-  return (L[text]:gsub("{(.-)}", function(name) return gold(L[name]) end))
+--- A text for the screen: translated, its {names} in a colour. No colour code given: the name colour of the paper
+--- (the Help window's and every parchment tab's); a caller on another ground passes its own (K.Code("name", ground)).
+function Help.Render(text, code)
+  code = code or (K and K.Code("name", GROUND)) or "|cffffd200"
+  return (L[text]:gsub("{(.-)}", function(name) return code .. L[name] .. "|r" end))
 end
-
 local function tabTitle(id)
   local def = ns.Windows and ns.Windows.Def(id)
   return def and def.title or tostring(id)
@@ -97,19 +100,20 @@ end
 -- The window: one frame, two uses (the Help page, the tour's steps)
 ---------------------------------------------------------------------------
 
-local function setTitle(text)
-  if type(f.SetTitle) == "function" then pcall(f.SetTitle, f, text)
-  elseif type(f.TitleContainer) == "table" and type(f.TitleContainer.TitleText) == "table" then
-    f.TitleContainer.TitleText:SetText(text)
-  elseif f.plainTitle then f.plainTitle:SetText(text) end
-end
-
 local function place()
   if f.moved then return end
   f:ClearAllPoints()
   local m = ns.Windows and ns.Windows.Host("_main")
   if m and m:IsShown() then f:SetPoint("TOPRIGHT", m, "TOPLEFT", -6, 0)
   else f:SetPoint("CENTER", UIParent, "CENTER", -140, 40) end
+end
+
+-- as tall as its text needs (a Help page with many bullets), never shorter than H; past MAX_H the text scrolls
+local function fit()
+  if not (f and f:IsShown()) then return end
+  local th = f.body:Layout()
+  f:SetHeight(max(H, min(MAX_H, th + TOP + BOTTOM + CHROME)))
+  f.body:Layout()
 end
 
 local function render()
@@ -122,95 +126,68 @@ local function render()
       local ok, err = pcall(s.before)
       if not ok and ns.Error then ns.Error(err) end
     end
-    setTitle(format(L["Hard Counters: tutorial for %s"], title))
+    f:SetDialogTitle(format(L["Hard Counters: tutorial for %s"], title))
     f.head:SetText(L[s.title])
-    f.body:SetText(Help.Render(s.text))
+    f.body:SetBlocks({ Help.Render(s.text) })
     f.count:SetText(format(L["Step %d of %d"], step, #def.tour))
     f.back:Show()
-    f.back:SetEnabled(step > 1)
+    f.back:SetUsable(step > 1)
     f.next:SetText(step == #def.tour and L["Finish"] or L["Next"])
     f.act:SetText(L["Help for this tab"])
   else
-    setTitle(format(L["Hard Counters: %s help"], title))
+    f:SetDialogTitle(format(L["Hard Counters: %s help"], title))
     f.head:SetText(title)
-    local out = { Help.Render(def.what), "", gold(L["What you can do here"]) }
-    for _, c in ipairs(def.can) do out[#out + 1] = "  - " .. Help.Render(c) end
-    out[#out + 1] = ""
-    out[#out + 1] = gold(L["How it changes your play"])
+    local out = { Help.Render(def.what), { kind = "head", text = L["What you can do here"] } }
+    for _, c in ipairs(def.can) do out[#out + 1] = { kind = "item", text = Help.Render(c) } end
+    out[#out + 1] = { kind = "head", text = L["How it changes your play"] }
     out[#out + 1] = Help.Render(def.effect)
-    f.body:SetText(table.concat(out, "\n"))
+    f.body:SetBlocks(out)
     f.count:SetText("")
     f.back:Hide()
     f.next:SetText(L["Close"])
     f.act:SetText(L["Take this tab's tutorial"])
   end
-  Wd.FitWidth(f.act, 140, 32)
-  -- as tall as its text needs (a Help page with many bullets), never shorter than H
-  local th = f.body.GetStringHeight and f.body:GetStringHeight()
-  f:SetHeight(math.max(H, (type(th) == "number" and th or 0) + TOP + BOTTOM))
+  fit()
+  C_Timer.After(0, fit)                                        -- (once the frame has its size)
   place()
   f:Raise()
 end
 
 local function build()
-  local ok
-  ok, f = pcall(CreateFrame, "Frame", "HardCountersHelp", UIParent, "ButtonFrameTemplate")
-  if not ok or type(f) ~= "table" then
-    f = CreateFrame("Frame", "HardCountersHelp", UIParent)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
-    f.plainTitle = Wd.Text(f, "GameFontNormal", "TOP", 0, -8)
-    local x = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-    x:SetPoint("TOPRIGHT", 2, 2)
-    f.CloseButton = x
-  end
-  f:Hide()
-  f:SetSize(W, H)
-  f:SetFrameStrata("DIALOG")
-  f:SetToplevel(true)
-  f:EnableMouse(true)
-  f:SetMovable(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); self.moved = true end)
-  f:SetClampedToScreen(true)
-  local hide = rawget(_G, "ButtonFrameTemplate_HidePortrait")
-  if type(hide) == "function" then pcall(hide, f) end
-  if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
-  tinsert(UISpecialFrames, "HardCountersHelp")                 -- Escape closes it
-  f.head = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  f.head:SetPoint("TOPLEFT", 20, -36)
-  f.head:SetPoint("TOPRIGHT", -20, -36)
+  f = K.Dialog("HardCountersHelp", { width = W, height = H, ground = GROUND })
+  local p, M = f.inside, K.M
+  f.head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  K.Face(f.head, "mid", GROUND)
+  f.head:SetTextColor(K.Color("heading", GROUND))
+  f.head:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -M.margin)
+  f.head:SetPoint("TOPRIGHT", p, "TOPRIGHT", -M.margin, -M.margin)
   f.head:SetJustifyH("LEFT")
-  f.body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  f.body:SetPoint("TOPLEFT", 20, -TOP)
-  f.body:SetPoint("TOPRIGHT", -20, -TOP)
-  f.body:SetJustifyH("LEFT")
-  f.body:SetJustifyV("TOP")
-  f.body:SetSpacing(2)
+  f.head:SetWordWrap(false)
+  f.body = K.Reader(p, { ground = GROUND })                   -- (GetText: the page's text, a block a line)
+  f.body:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -TOP)
+  f.body:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -M.margin + 4, BOTTOM)
   -- the other use of this window: from the Help page to the tour, from a tour step to the Help page
-  f.act = Wd.Button(f, "", 160, function()
-    if mode == "tour" then Help.Show(cur) else Help.Tour(cur, 1) end
-  end)
-  f.act:SetHeight(24)
-  f.act:SetPoint("BOTTOMLEFT", 16, 36)
-  f.count = Wd.Text(f, "GameFontDisableSmall", "BOTTOMLEFT", 18, 15)
-  f.next = Wd.Button(f, L["Next"], 90, function()
-    if mode == "tour" then Help.Tour(cur, step + 1) else f:Hide() end
-  end)
-  f.next:SetPoint("BOTTOMRIGHT", -16, 10)
-  f.back = Wd.Button(f, L["Back"], 80, function() Help.Tour(cur, step - 1) end)
-  f.back:SetPoint("RIGHT", f.next, "LEFT", -6, 0)
-  Wd.RichTip(f.next, function() return { title = f.next:GetText(), text = mode == "tour" and L["The next step of this tab's tutorial (Finish on the last one)."] or L["Close this page."] } end)
-  Wd.RichTip(f.back, function() return { title = L["Back"], text = L["The step before."] } end)
-  Wd.RichTip(f.act, function() return { title = f.act:GetText(), text = mode == "tour" and L["This tab's help page: what it is, what you can do, how it changes your play."] or L["A few steps through this tab, opening it as it goes."] } end)
+  f.act = K.Action(p, "", function() return { title = f.act:GetText(),
+    text = mode == "tour" and L["This tab's help page: what it is, what you can do, how it changes your play."] or L["A few steps through this tab, opening it as it goes."] } end,
+    function() if mode == "tour" then Help.Show(cur) else Help.Tour(cur, 1) end end, { ground = GROUND })
+  f.act:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", M.margin, M.margin + 20)
+  f.count = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(f.count, "body", GROUND)
+  f.count:SetTextColor(K.Color("faint", GROUND))
+  f.count:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", M.margin + 2, M.margin)
+  f.next = K.Action(p, L["Next"], function() return { title = f.next:GetText(),
+    text = mode == "tour" and L["The next step of this tab's tutorial (Finish on the last one)."] or L["Close this page."] } end,
+    function() if mode == "tour" then Help.Tour(cur, step + 1) else f:Hide() end end, { ground = GROUND, width = 90 })
+  f.next:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -M.margin, M.margin)
+  f.back = K.Action(p, L["Back"], function() return { title = L["Back"], text = L["The step before."] } end,
+    function() Help.Tour(cur, step - 1) end, { ground = GROUND, width = 80 })
+  f.back:SetPoint("RIGHT", f.next, "LEFT", -M.gap, 0)
 end
-
 --- The Help page of a window (nil: the open tab's). Returns the frame, or nil when that window has no help.
 function Help.Show(id)
   id = id or (ns.Windows and ns.Windows.Selected())
   if not defs[id] then return nil end
+  if not K then return nil end                                 -- (Kit.lua not read yet: a full restart of the game)
   if not f then build() end
   mode, cur, step = "help", id, 1
   f:Show()
@@ -224,10 +201,11 @@ function Help.Tour(id, n)
   id = id or (ns.Windows and ns.Windows.Selected())
   local def = defs[id]
   if not def then return nil end
+  if not K then return nil end
   if not f then build() end
   n = n or 1
   if n > #def.tour then f:Hide(); return nil end
-  mode, cur, step = "tour", id, math.max(1, n)
+  mode, cur, step = "tour", id, max(1, n)
   if ns.Windows and not ns.Windows.IsShown(id) then ns.Windows.Show(id, true) end
   f:Show()
   render()

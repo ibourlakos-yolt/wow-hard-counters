@@ -8,46 +8,41 @@
 --
 -- It redraws once a second while shown. Our own frame, not GameTooltip: on the HUD the next unit under the mouse
 -- would write over GameTooltip.
+-- (2026-12-18, Sword Coast step 6; the proposal's D11) A parchment note, on the HUD too: it is a page read for a
+-- few seconds, not a HUD. The paper, a one-pixel edge, the title in the display face, labels in faint ink, what is
+-- estimated or still settling in the caution colour; the panel's close is a small plate.
 local ADDON, ns = ...
 
-local L, Wd = ns.L, ns.Widgets
+local L, K = ns.L, ns.Kit
 local floor, max = math.floor, math.max
 
 local S = {}
 ns.Synopsis = S
 
+local GROUND = "parchment"
 local W, PAD, LABEL_W, LINE_GAP = 340, 10, 92, 3
+local HEAD_H = 16 + 3 + 20 + 8     -- the title, the value under it, the air before the lines
 local TIP_LIFE = 30                -- a tooltip goes by itself after this many seconds
 local f, catcher, ticker, events
 local cur = { tile = nil, board = nil, mode = nil, anchor = nil, since = 0, hud = nil }
 
-local function hairEdges(frame, r, g, b, a)
-  for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
-    local t = frame:CreateTexture(nil, "BORDER")
-    t:SetColorTexture(r, g, b, a)
-    if i <= 2 then
-      t:SetPoint(side .. "LEFT", frame, side .. "LEFT", 0, 0)
-      t:SetPoint(side .. "RIGHT", frame, side .. "RIGHT", 0, 0)
-    else
-      t:SetPoint("TOP" .. side, frame, "TOP" .. side, 0, 0)
-      t:SetPoint("BOTTOM" .. side, frame, "BOTTOM" .. side, 0, 0)
-    end
-    Wd.Hairline(t, i <= 2)
-  end
+local function text(style, role)
+  local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(fs, style, GROUND)
+  fs:SetTextColor(K.Color(role or "text", GROUND))
+  fs:SetJustifyH("LEFT")
+  fs:SetJustifyV("TOP")
+  return fs
 end
 
 local function line(i)
   local ln = f.lines[i]
   if ln then return ln end
   ln = {}
-  ln.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  ln.label = text("body", "faint")
   ln.label:SetWidth(LABEL_W)
-  ln.label:SetJustifyH("LEFT")
-  ln.label:SetJustifyV("TOP")
-  ln.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  ln.text = text("body")
   ln.text:SetWidth(W - 2 * PAD - LABEL_W - 6)
-  ln.text:SetJustifyH("LEFT")
-  ln.text:SetJustifyV("TOP")
   ln.text:SetWordWrap(true)
   f.lines[i] = ln
   return ln
@@ -61,19 +56,18 @@ local function build()
   f:Hide()
   local bg = f:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(0.05, 0.05, 0.07, 0.96)
-  hairEdges(f, 0.6, 0.5, 0.2, 0.9)
-  f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  bg:SetColorTexture(K.Color("ground", GROUND))
+  K.PaintEdges(K.Edges(f, f, "BORDER"), K.Color("rule", GROUND))
+  f.title = text("head", "heading")
   f.title:SetPoint("TOPLEFT", PAD, -PAD)
   f.title:SetPoint("TOPRIGHT", -30, -PAD)
-  f.title:SetJustifyH("LEFT")
   f.title:SetWordWrap(false)
-  f.value = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+  f.value = text("mid")
   f.value:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
-  f.value:SetJustifyH("LEFT")
-  f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
-  f.close:SetPoint("TOPRIGHT", 2, 2)
-  f.close:SetScript("OnClick", function() S.Hide() end)
+  f.close = K.Action(f, "x", { title = L["Close"], text = L["Close this note. A click anywhere else, or Escape, closes it too."] },
+    function() S.Hide() end, { ground = GROUND, width = 20 })
+  f.close:SetHeight(18)
+  f.close:SetPoint("TOPRIGHT", -4, -4)
   f.lines = {}
   -- Escape closes the panel (the tooltip takes no keys)
   if UISpecialFrames then tinsert(UISpecialFrames, "HardCountersSynopsis") end
@@ -85,14 +79,13 @@ local function build()
   end)
   return f
 end
-
 --- Fill the frame from the tile's lines; its height follows them.
 local function draw()
   if not (f and cur.tile) then return end
   local out = ns.BoardModel.Explain(cur.tile, cur.board)
   f.title:SetText(cur.mode == "panel" and (L["How this number is made"] .. ": " .. (out.title or "")) or (out.title or ""))
   f.value:SetText(out.value or "")
-  local y = -PAD - 16 - 20 - 6
+  local y = -PAD - HEAD_H
   for i, l in ipairs(out) do
     local ln = line(i)
     ln.label:ClearAllPoints()
@@ -101,7 +94,7 @@ local function draw()
     ln.text:SetPoint("TOPLEFT", PAD + LABEL_W + 6, y)
     ln.label:SetText(l.label or "")
     ln.text:SetText(l.text or "")
-    if l.warn then ln.text:SetTextColor(1, 0.75, 0.3) else ln.text:SetTextColor(0.9, 0.9, 0.9) end
+    ln.text:SetTextColor(K.Color(l.warn and "caution" or "text", GROUND))
     ln.label:Show(); ln.text:Show()
     local h = ln.text.GetStringHeight and ln.text:GetStringHeight()
     y = y - max(12, type(h) == "number" and h or 12) - LINE_GAP
@@ -124,6 +117,7 @@ end
 --- (Boards.Hover then also closes it when that board goes).
 function S.Show(anchor, tile, board, mode, fromHud)
   if not (tile and tile.kind == "reading") then return end
+  if not K then return end                                     -- (Kit.lua not read yet: a full restart of the game)
   build()
   mode = mode == "tip" and "tip" or "panel"
   cur.tile, cur.board, cur.mode, cur.anchor, cur.since = tile, board, mode, anchor, ns.wow.time()

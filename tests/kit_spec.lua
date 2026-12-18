@@ -210,6 +210,57 @@ describe("the Sword Coast kit", function()
     end)
   end)
 
+  it("has a dialog: the game's panel frame around a painted page; a toggle that can't be switched; a menu button that fits", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local before = K.untipped
+      local d, page = K.Dialog("HardCountersKitSpecDialog", { width = 300, height = 200, title = "A dialog" })
+      assert.are.same({ "dialog", "parchment", false }, { d.kitKind, d.kitGround, d:IsShown() })
+      assert.are.same({ 300, 200, "DIALOG" }, { d:GetWidth(), d:GetHeight(), d:GetFrameStrata() })
+      assert.are.equal(page, d.page)
+      assert.are.equal("parchment", d.inside.kitGround)         -- the paper is painted on the inside frame
+      assert.are.equal(d.Inset, (select(2, d.inside:GetPoint(1))))  -- inside the panel's inset
+      assert.are.equal("A dialog", d.kitTitle)
+      d:SetDialogTitle("Another")
+      assert.are.equal("Another", d.kitTitle)
+      local escapes = false
+      for _, n in ipairs(_G.UISpecialFrames) do if n == "HardCountersKitSpecDialog" then escapes = true end end
+      assert.is_true(escapes)
+      d:Show()
+      d.CloseButton:GetScript("OnClick")(d.CloseButton)        -- the X closes it
+      assert.is_false(d:IsShown())
+      d:GetScript("OnDragStop")(d)
+      assert.is_true(d.moved)
+      -- a toggle that can't be switched now: faint, still saying its state
+      local t = K.Toggle(page, { title = "in combat" }, function() end, { bare = true, steady = true })
+      t:SetState("in combat", true)
+      t:SetUsable(false)
+      assert.are.same({ true, true, false }, { t.kitDead, t:GetChecked(), t.hole:IsShown() })
+      t:SetUsable(true)
+      assert.is_nil(t.kitDead)
+      -- a menu button as wide as its label (one whose label changes)
+      local m = K.MenuButton(page, "Make my Druid board...", { title = "x" }, function() end, { fit = true })
+      assert.are.equal(80, m:GetWidth())                       -- (the fake client: every string is 50 wide)
+      local a = K.Action(page, "A long label that got shorter", { title = "x" }, function() end)
+      a:SetWidth(300)
+      a:SetText("Show it")
+      assert.are.equal(70, a:GetWidth())                       -- the room is given back
+      assert.are.equal(before, K.untipped)
+      assert.are.same({}, ctx.env.errors)
+    end)
+    -- a client without the panel template: a frame of our own, with a title and a close of ours
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local d = K.Dialog("HardCountersKitSpecPlain", { title = "Plain" })
+      assert.are_not.equal("table", type(d.Inset))
+      assert.are.equal("Plain", d.plainTitle:GetText())
+      d:Show()
+      d.close:GetScript("OnClick")(d.close)
+      assert.is_false(d:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end, { client = { templates = false } })
+  end)
+
   it("writes every tooltip in one grammar: title, what it is and its state, description, pairs, can't, caution, clicks", function()
     UI.with(function(ctx)
       local K = ctx.hc.Kit

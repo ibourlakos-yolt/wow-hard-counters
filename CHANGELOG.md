@@ -35,6 +35,12 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - **The Guide and What's new are on parchment:** the Guide's pages are a column of joined tabs down the left, the
   open one filled. Titles and headings are in the quest log's lettering, and the name of a button, a tab or a
   command inside a sentence is in dark red.
+- **Help pages, the tutorial and the New board dialog are on parchment too**, inside the game's own window frame.
+  In the New board dialog each field sits under its caption, Start from is a field with a small arrow, and the
+  four ticks are small squares that say what they do when you point at them. The rules for when a board shows
+  are faint until **Put it on my HUD** is ticked. A long help page scrolls instead of growing past the screen.
+- **Alt+click on a number opens a parchment note** (on a board and on a card of the Boards tab): the same lines
+  as before, with anything estimated or still settling in a darker gold.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.

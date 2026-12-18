@@ -64,18 +64,18 @@ files["HardCounters/UI/Menu.lua"] = { read_globals = { "CreateFrame", "UIParent"
 files["HardCounters/UI/Trackers.lua"] = { read_globals = { "CreateFrame", "GameTooltip" } }
 files["HardCounters/UI/Browser.lua"] = { read_globals = { "CreateFrame", "GameTooltip", "GetCursorPosition", "ChatFontNormal" } }
 files["HardCounters/UI/ReportTab.lua"] = { read_globals = { "CreateFrame", "UIParent", "ChatFontNormal", "GetCursorPosition" } }
-files["HardCounters/UI/Help.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert" } }
+files["HardCounters/UI/Help.lua"] = { read_globals = { "UIParent", "C_Timer" } }
 files["HardCounters/UI/Packs.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/Overview.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/OptionsTab.lua"] = { read_globals = { "C_Timer" } }
 files["HardCounters/UI/Explorer.lua"] = { read_globals = { "C_Timer" } }
 files["HardCounters/UI/BoardCatalog.lua"] = { read_globals = {} }
-files["HardCounters/UI/BoardDialog.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert" } }
+files["HardCounters/UI/BoardDialog.lua"] = { read_globals = { "UIParent" } }
 files["HardCounters/UI/BoardsTab.lua"] = { read_globals = { "CreateFrame", "GameTooltip", "C_Timer" } }
 files["HardCounters/UI/Guide.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/Changelog.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/Quests.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
-files["HardCounters/UI/Welcome.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert", "C_Timer" } }
+files["HardCounters/UI/Welcome.lua"] = { read_globals = { "UIParent", "C_Timer" } }
 files["HardCounters/UI/Boards.lua"] = {
   read_globals = { "CreateFrame", "UIParent", "C_Timer", "UISpecialFrames", "tinsert", "StaticPopup_Show", "YES", "NO", "OKAY",
     "CANCEL", "GetCursorPosition" },

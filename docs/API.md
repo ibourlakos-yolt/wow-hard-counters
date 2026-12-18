@@ -608,8 +608,17 @@ a role or `{ r, g, b }` in place of the kind's own colour. Inside a text, a cont
 `K.Code("name", ground) .. "New board..." .. "|r"`.
 
 A toggle can be a **tick box**: `opts = { bare = true, steady = true }` drops the outline and keeps the label in
-ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read better than `SetState`. Actions,
-toggles, menu buttons and links answer `:GetText()` with their label.
+ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read better than `SetState`.
+`toggle:SetUsable(false)` draws one that can't be switched now (a rule that only matters while another is ticked):
+faint, no click, still saying its state. Actions, toggles, menu buttons and links answer `:GetText()` with their
+label. An action is as wide as its label unless you give `opts.width`; a menu button is `opts.width` wide (110)
+unless `opts.fit` makes it follow its label.
+
+**A dialog**: `K.Dialog(name, opts)` → frame, page: a small window of its own (a New board dialog, a help page).
+The frame around it is the game's panel frame (title bar, close button), the inside is painted with a ground.
+`opts = { width, height, title, ground, strata }`. It starts hidden: place it and `Show` it. The player drags it
+by any part (`frame.moved` is then true); its X and Escape close it. Build in `frame.inside`, or draw on
+`frame.page`; `frame:SetDialogTitle(text)` changes the title.
 
 **One tooltip grammar** (`K.Tip(frame, spec)`; `spec` a table, or a function of the frame returning one): the
 game's own tooltip, its lines coloured as item and talent tooltips teach players to read them.

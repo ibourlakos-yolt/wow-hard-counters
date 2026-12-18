@@ -53,7 +53,8 @@ describe("help and tab tours", function()
       assert.truthy(Help.Check({ can = ok.can, effect = "e", tour = ok.tour }))
       assert.is_false((HC:RegisterWindowHelp("nopack:nowhere", ok)))
       assert.are.same({ "New board...", "+ Tile" }, Help.Names("{New board...} then {+ Tile}"))
-      assert.truthy(Help.Render("{Help} me"):find("|cffffd200Help|r me", 1, true))
+      assert.truthy(Help.Render("{Help} me"):find("|cff5c1a00Help|r me", 1, true))       -- the paper's name colour
+      assert.truthy(Help.Render("{Help} me", "|cffffd200"):find("|cffffd200Help|r me", 1, true))   -- or the caller's
     end, SEEN)
   end)
 
@@ -83,7 +84,7 @@ describe("help and tab tours", function()
       assert.are.same({ "help", "boards", 1 }, { Help.State() })
       assert.truthy(f.body:GetText():find("What you can do here", 1, true))
       assert.truthy(f.body:GetText():find("How it changes your play", 1, true))
-      assert.truthy(f.body:GetText():find("|cffffd200New board...|r", 1, true))
+      assert.truthy(f.body:GetText():find("|cff5c1a00New board...|r", 1, true))
       -- from the Help page into the tour, step by step; Finish closes it
       click(f.act)
       assert.are.same({ "tour", "boards", 1 }, { Help.State() })

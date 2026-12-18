@@ -707,9 +707,11 @@ local function control(parent, ground, w)
   return b
 end
 
+-- as wide as its label needs, never narrower than minW (a label that got shorter gives the room back)
 local function fitWidth(b, pad, minW)
   local w = (b.label.GetStringWidth and b.label:GetStringWidth() or 0) + (pad or 20)
-  if w > (minW or b:GetWidth() or 0) then b:SetWidth(floor(w + 0.5)) end
+  if type(w) ~= "number" then w = 0 end
+  b:SetWidth(max(minW or 0, floor(w + 0.5)))
 end
 
 --- An ACTION: it does one thing. A filled plate; opts.danger for Delete and Reset (filled in the bad colour).
@@ -780,10 +782,17 @@ function K.Toggle(parent, tip, onClick, opts)
   function b:SetState(word, on)
     self.kitLabel, self.kitOn = word, on
     self.label:SetText(word or "")
-    self.mark:SetColorTexture(rgba(G, on == "warn" and "caution" or "text"))
+    local dead = self.kitDead
+    self.mark:SetColorTexture(rgba(G, dead and "faint" or (on == "warn" and "caution" or "text")))
     self.hole:SetShown(not on)
     -- (opts.steady: a tick box, whose label says what it is and reads the same on or off)
-    self.label:SetTextColor(rgba(G, (on or (opts and opts.steady)) and "text" or "faint"))
+    self.label:SetTextColor(rgba(G, (not dead and (on or (opts and opts.steady))) and "text" or "faint"))
+  end
+  --- A toggle that can't be switched now (a rule that only matters while another is ticked): faint, no click.
+  function b:SetUsable(usable)
+    self.kitDead = not usable or nil
+    self:SetEnabled(usable and true or false)
+    self:SetState(self.kitLabel, self.kitOn)
   end
   function b:GetText() return self.kitLabel end
   --- As a tick box (opts.steady): the label stays, the mark is the tick.
@@ -825,6 +834,11 @@ function K.MenuButton(parent, label, tip, onClick, opts)
   function b:SetText(text)
     self.kitLabel = text
     self.label:SetText(text or "")
+    if opts and opts.fit then                                  -- (as wide as its label: a button whose label changes)
+      self.label:ClearAllPoints()
+      self.label:SetPoint("LEFT", self, "LEFT", 7, 0)
+      fitWidth(self, 30, 60)
+    end
   end
   function b:GetText() return self.kitLabel end
   b:SetText(label)
@@ -1182,6 +1196,77 @@ function K.Reader(parent, opts)
   r.scroll:EnableMouseWheel(true)
   r.scroll:SetScript("OnMouseWheel", function(_, delta) r:ScrollTo(r.off - (delta or 0) * 48) end)
   return r
+end
+
+---------------------------------------------------------------------------
+-- A dialog: a small window of its own (the New board dialog, a Help page, the tutorial). The frame around it is
+-- the game's panel frame (title bar, close button: what players know from every Blizzard panel); what is inside
+-- is ours. A client without that template gets a leather frame with a brass edge.
+---------------------------------------------------------------------------
+
+local PANEL_TOP, PANEL_L, PANEL_R, PANEL_B, PANEL_PAD = 24, 4, 6, 4, 4
+
+--- A DIALOG: K.Dialog(name, opts) → frame, page. opts = { width, height, title, ground ("parchment"), strata
+--- ("DIALOG") }. It starts hidden; Show it. The player drags it by any part (frame.moved is then true), its X and
+--- Escape close it (give it a name for Escape). frame.inside is the frame to build in (the paper), frame.page its
+--- page; frame:SetDialogTitle(text) changes the title.
+function K.Dialog(name, opts)
+  opts = opts or {}
+  local ground = groundOf(opts.ground)
+  local ok, f = pcall(CreateFrame, "Frame", name, UIParent, "ButtonFrameTemplate")
+  if not ok or type(f) ~= "table" then f = CreateFrame("Frame", name, UIParent) end
+  local panel = type(f.Inset) == "table"
+  f:Hide()
+  f.kitKind, f.kitGround = "dialog", ground
+  f:SetSize(opts.width or 380, opts.height or 280)
+  f:SetFrameStrata(opts.strata or "DIALOG")
+  f:SetToplevel(true)
+  f:EnableMouse(true)
+  f:SetMovable(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing(); self.moved = true end)
+  f:SetClampedToScreen(true)
+  f.inside = CreateFrame("Frame", nil, f)
+  if panel then
+    local hide = rawget(_G, "ButtonFrameTemplate_HidePortrait")
+    if type(hide) == "function" then pcall(hide, f) end
+    f.Inset:ClearAllPoints()
+    f.Inset:SetPoint("TOPLEFT", f, "TOPLEFT", PANEL_L, -PANEL_TOP)
+    f.Inset:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PANEL_R, PANEL_B)
+    f.inside:SetPoint("TOPLEFT", f.Inset, "TOPLEFT", PANEL_PAD, -PANEL_PAD)
+    f.inside:SetPoint("BOTTOMRIGHT", f.Inset, "BOTTOMRIGHT", -PANEL_PAD, PANEL_PAD)
+    if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
+  else
+    local L = GROUNDS.leather
+    local bg = f:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(L.ground[1], L.ground[2], L.ground[3], 0.97)
+    paintEdges(edges(f, f, "BORDER"), L.rule[1], L.rule[2], L.rule[3], 1)
+    f.plainTitle = newText(f, "body", "leather")
+    f.plainTitle:SetPoint("TOP", f, "TOP", 0, -7)
+    f.plainTitle:SetTextColor(L.heading[1], L.heading[2], L.heading[3])
+    f.close = K.Action(f, "x", { title = "Close", text = "Close this window (Escape does too)." },
+      function() f:Hide() end, { ground = "leather", width = 20 })
+    f.close:SetHeight(18)
+    f.close:SetPoint("TOPRIGHT", f, "TOPRIGHT", -3, -3)
+    f.inside:SetPoint("TOPLEFT", f, "TOPLEFT", PANEL_L, -PANEL_TOP)
+    f.inside:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PANEL_L, PANEL_B)
+  end
+  f.page = K.Ground(f.inside, ground)
+  function f:SetDialogTitle(text)
+    text = text or ""
+    self.kitTitle = text
+    if self.plainTitle then self.plainTitle:SetText(text)
+    elseif type(self.SetTitle) == "function" then pcall(self.SetTitle, self, text)
+    elseif type(self.TitleContainer) == "table" and type(self.TitleContainer.TitleText) == "table" then
+      self.TitleContainer.TitleText:SetText(text)
+    end
+  end
+  if opts.title then f:SetDialogTitle(opts.title) end
+  local special = rawget(_G, "UISpecialFrames")
+  if name and type(special) == "table" then special[#special + 1] = name end      -- Escape closes it
+  return f, f.page
 end
 
 ---------------------------------------------------------------------------

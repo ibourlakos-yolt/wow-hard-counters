@@ -8,10 +8,14 @@
 -- Create with the HUD ticked puts the board at the centre of the screen with one flash, an empty one in edit mode;
 -- unticked, the board is in the Overview and Boards tabs only. Enter creates, Escape cancels. DIALOG strata, above
 -- everything of ours but menus.
+-- (2026-12-18, Sword Coast step 6) A K.Dialog on parchment: each field under its caption, the name a K.Field, Start
+-- from a menu button, the four ticks bare toggles (each with a tooltip: they had none), Create and Cancel plates.
+-- luacheck: no max line length (tooltips: one sentence, one string)
 local ADDON, ns = ...
 
-local L, Wd = ns.L, ns.Widgets
+local L, K = ns.L, ns.Kit
 local format = string.format
+local GROUND = "parchment"              -- (a page you fill in)
 
 local Dialog = {}
 ns.BoardDialog = Dialog
@@ -58,14 +62,14 @@ local function validate()
   local ok, why = BM().CheckName(name)
   if ok then
     f.note:SetText(format(L["/hc board %s will put it on or off your HUD."], trim(name):lower()))
-    f.note:SetTextColor(0.6, 0.6, 0.6)
+    f.note:SetTextColor(K.Color("faint", GROUND))
   else
     local msg = L[WHY[why] or "?"]
     if why == "taken" then msg = format(msg, BM().FreeName(name)) end
     f.note:SetText(msg)
-    f.note:SetTextColor(1, 0.4, 0.4)
+    f.note:SetTextColor(K.Color("bad", GROUND))
   end
-  f.create:SetEnabled(ok)
+  f.create:SetUsable(ok)
   return ok
 end
 
@@ -133,35 +137,34 @@ local function startItems()
   return items
 end
 
---- The rules under "Put it on my HUD" only matter there: greyed while it is off.
+--- The rules under "Put it on my HUD" only matter there: faint, and no click, while it is off.
 local function syncRules()
-  for _, c in ipairs(f.checks) do
-    c:SetEnabled(rules.hud)
-    c.label:SetTextColor(rules.hud and 1 or 0.5, rules.hud and 1 or 0.5, rules.hud and 1 or 0.5)
-  end
+  for _, c in ipairs(f.checks) do c:SetUsable(rules.hud) end
 end
+
+-- what each tick is for (a tick had no tooltip before the kit)
+local TICK_TIP = {
+  hud = "Ticked: the board is on your screen while you play. Not ticked: it is made in this window only (the Boards tab), and its On HUD switch there puts it on screen later.",
+  combat = "Ticked: the board stays on screen in a fight. Not ticked: it hides while you fight.",
+  instance = "Ticked: the board shows in dungeons and raids too. Not ticked: it hides there.",
+  runOnly = "Ticked: the board shows only while a dungeon run is going, from the door to the way out.",
+}
 
 local function check(parent, label, y, key, x)
-  local ok, c = pcall(CreateFrame, "CheckButton", nil, parent, "UICheckButtonTemplate")
-  if not ok or type(c) ~= "table" then
-    c = CreateFrame("CheckButton", nil, parent)
-    c:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-    c:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
-  end
-  c:SetSize(24, 24)
-  c:SetPoint("TOPLEFT", x or 100, y)
-  c.label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  c.label:SetPoint("LEFT", c, "RIGHT", 2, 0)
-  c.label:SetText(label)
+  local c = K.Toggle(parent, function(self) return { title = label, kind = L["Tick"],
+    state = self.kitOn and L["Now: ticked"] or L["Now: not ticked"], on = self.kitOn and true or false, text = L[TICK_TIP[key]],
+    warn = (key ~= "hud" and not rules.hud) and L["Only matters on the HUD: tick Put it on my HUD first."] or nil,
+    click = L["Click: tick or untick it."] } end,
+    function(self)
+      rules[self.key] = not rules[self.key]
+      self:SetChecked(rules[self.key])
+      if self.key == "hud" then syncRules() end
+    end, { width = 338 - (x or 0), ground = GROUND, bare = true, steady = true })
+  c:SetState(label, false)
+  c:SetPoint("TOPLEFT", parent, "TOPLEFT", K.M.margin + (x or 0), -y)
   c.key = key
-  c:SetScript("OnClick", function(self)
-    rules[self.key] = not rules[self.key]
-    self:SetChecked(rules[self.key])
-    if self.key == "hud" then syncRules() end
-  end)
   return c
 end
-
 local function create()
   if not validate() then return nil end
   local name = trim(f.name:GetText())
@@ -183,87 +186,67 @@ end
 Dialog.Create = create
 
 local function build()
-  local ok
-  ok, f = pcall(CreateFrame, "Frame", "HardCountersNewBoard", UIParent, "ButtonFrameTemplate")
-  if not ok or type(f) ~= "table" then
-    f = CreateFrame("Frame", "HardCountersNewBoard", UIParent)
-    local bg = f:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.05, 0.05, 0.07, 0.95)
-  end
-  f:Hide()
-  f:SetSize(380, 280)
+  f = K.Dialog("HardCountersNewBoard", { width = 380, height = 316, ground = GROUND, title = L["New board"] })
   f:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
-  f:SetFrameStrata("DIALOG")
-  f:SetToplevel(true)
-  f:EnableMouse(true)
-  f:SetMovable(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
-  f:SetClampedToScreen(true)
-  local hide = rawget(_G, "ButtonFrameTemplate_HidePortrait")
-  if type(hide) == "function" then pcall(hide, f) end
-  if type(f.SetTitle) == "function" then pcall(f.SetTitle, f, L["New board"])
-  elseif type(f.TitleContainer) == "table" and type(f.TitleContainer.TitleText) == "table" then
-    f.TitleContainer.TitleText:SetText(L["New board"])
-  end
-  if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
-  tinsert(UISpecialFrames, "HardCountersNewBoard")             -- Escape cancels
-
-  local function label(text, y)
-    local s = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    s:SetPoint("TOPLEFT", 20, y)
+  local p, M = f.inside, K.M
+  local W = 338
+  local function caption(text, y)
+    local s = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(s, "cap", GROUND)
+    s:SetTextColor(K.Color("faint", GROUND))
+    s:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -y)
     s:SetText(text)
     return s
   end
-  label(L["Name"], -40)
-  f.name = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  f.name:SetSize(220, 20)
-  f.name:SetPoint("TOPLEFT", 106, -36)
-  f.name:SetAutoFocus(false)
-  f.name:SetMaxLetters(BM().NAME_MAX)
-  f.name:SetScript("OnTextChanged", function(self)
+  caption(L["NAME"], 10)
+  f.name = K.Field(p, function() return { title = L["Name"],
+    text = L["What the board is called: at most 24 letters, and no two boards share a name."],
+    hints = { L["Enter: create the board."], L["Escape: close, nothing is made."] } } end,
+    { width = W, ground = GROUND, maxLetters = BM().NAME_MAX })
+  f.name:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -24)
+  f.name:SetScript("OnTextChanged", function()
     if not f.quiet then nameTouched = true end
     validate()
   end)
   f.name:SetScript("OnEnterPressed", function() create() end)
   f.name:SetScript("OnEscapePressed", function() f:Hide() end)
-  f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  f.note:SetPoint("TOPLEFT", 100, -60)
-  f.note:SetWidth(260)
+  f.note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(f.note, "body", GROUND)
+  f.note:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -50)
+  f.note:SetWidth(W - 4)
   f.note:SetJustifyH("LEFT")
-  label(L["Start from"], -88)
-  -- a dropdown (it was a plain button that didn't look like one: the user, 2026-11-25)
-  f.start = Wd.Dropdown(f, 226, function(self) ns.Menu.Show(self, startItems()) end)
-  f.start:SetPoint("TOPLEFT", 102, -84)
-  Wd.Tip(f.start, function() return L["What the board starts with: a ready-made board, nothing, or a copy of another board."] end)
-  label(L["Where"], -120)
-  f.hud = check(f, L["Put it on my HUD (on screen while I play)"], -116, "hud")
-  Wd.Tip(f.hud, function()
-    return L["Off: the board is made in this window only (the Boards tab). Its On HUD switch there puts it on screen later."]
-  end)
+  caption(L["START FROM"], 74)
+  -- a menu button (it was a plain button that didn't look like one: the user, 2026-11-25)
+  f.start = K.MenuButton(p, "", function() return { title = L["Start from"], kind = L["Menu"],
+    text = L["What the board starts with: a ready-made board, nothing, or a copy of another board."],
+    click = L["Click: the list."] } end,
+    function(self) ns.Menu.Show(self, startItems()) end, { width = W, ground = GROUND })
+  f.start:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -88)
+  caption(L["WHERE"], 122)
+  f.hud = check(p, L["Put it on my HUD (on screen while I play)"], 136, "hud")
   f.checks = {
-    check(f, L["in combat"], -140, "combat", 122),
-    check(f, L["in instances"], -162, "instance", 122),
-    check(f, L["only during a dungeon run"], -184, "runOnly", 122),
+    check(p, L["in combat"], 158, "combat", 20),
+    check(p, L["in instances"], 180, "instance", 20),
+    check(p, L["only during a dungeon run"], 202, "runOnly", 20),
   }
-  f.create = Wd.Button(f, L["Create"], 90, function() create() end)
-  f.create:SetPoint("BOTTOMRIGHT", -16, 14)
-  f.cancel = Wd.Button(f, L["Cancel"], 90, function() f:Hide() end)
-  f.cancel:SetPoint("RIGHT", f.create, "LEFT", -6, 0)
-  Wd.RichTip(f.create, function()
-    return { title = L["Create"], text = L["Make the board as set above. It appears in the Boards tab, and on your HUD if the box is ticked."] }
-  end)
-  Wd.RichTip(f.cancel, function() return { title = L["Cancel"], text = L["Close the dialog; nothing is made."] } end)
+  f.create = K.Action(p, L["Create"], function() return { title = L["Create"],
+    text = L["Make the board as set above. It appears in the Boards tab, and on your HUD if the box is ticked."] } end,
+    function() create() end, { width = 90, ground = GROUND })
+  f.create:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -M.margin, M.margin)
+  f.cancel = K.Action(p, L["Cancel"], function() return { title = L["Cancel"], text = L["Close the dialog; nothing is made."] } end,
+    function() f:Hide() end, { width = 90, ground = GROUND })
+  f.cancel:SetPoint("RIGHT", f.create, "LEFT", -M.gap, 0)
   f:SetScript("OnHide", function() if ns.Menu then ns.Menu.Hide() end end)
 end
-
 --- Open the dialog. opts: { preset = key } or { copy = board, from = its store, who = its character's name } to start
 --- from; nil: the first of Hard Counters' presets. opts.hud: "Put it on my HUD" starts ticked (asked for from a
 --- board on the HUD: its [+] menu). The name starts as the start's name, made free.
 function Dialog.Open(opts)
   opts = opts or {}
+  if not K then                                               -- (Kit.lua not read yet: a full restart of the game)
+    if ns.Print then ns.Print(L["Hard Counters was updated while the game was running: quit the game fully and start it again, then New board... works."]) end
+    return nil
+  end
   if not f then build() end
   nameTouched = false
   rules.combat, rules.instance, rules.runOnly, rules.hud = true, true, false, opts.hud and true or false

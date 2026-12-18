@@ -414,7 +414,7 @@ function refresh()
   content.history:ClearAllPoints()
   content.history:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 2, y)
   content.history:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD - 2, y)
-  content.history:SetText(ns.Help and ns.Help.Render(HISTORY) or L[HISTORY])
+  content.history:SetText(ns.Help and ns.Help.Render(HISTORY, "|cffffd200") or L[HISTORY])   -- (gold: this tab is still on the dark ground)
   local hh = content.history.GetStringHeight and content.history:GetStringHeight()
   y = y - ((type(hh) == "number" and hh > 0) and hh or 48) - 8
   content.toTrackers:ClearAllPoints()

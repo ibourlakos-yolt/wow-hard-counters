@@ -1492,8 +1492,8 @@ describe("the Boards tab and the New board dialog", function()
       f.name:GetScript("OnTextChanged")(f.name)
       for _, it in ipairs(menu) do if it.text == "  Leveling" then it.func() end end
       assert.are.equal("Farm", f.name:GetText())
-      -- Start from is a dropdown: its value on the left, an arrow on the right
-      assert.truthy(f.start.arrow)
+      -- Start from is a menu button: its value on the left, a caret on the right
+      assert.are.same({ "menu", 4 }, { f.start.kitKind, #f.start.caret })
       assert.are.equal("Leveling", f.start:GetText())
       -- not on the HUD unless ticked (v8); its rules are greyed until then
       assert.is_false(D.Rules().hud)
