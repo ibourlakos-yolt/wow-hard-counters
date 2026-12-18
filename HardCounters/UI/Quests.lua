@@ -65,7 +65,8 @@ local function detail(q)
   -- (a retired quest keeps only its number and title in the list: every other field may be missing)
   if q.why then out[#out + 1] = INK .. L[q.why] .. "|r" end
   if retired then
-    out[#out + 1] = INK .. L["This quest has retired: we know enough. Played it already? Turn it in all the same: what it shows still counts, in the Hall of legends."] .. "|r"
+    -- (2026-12-18, the user: "Nothing new added" to the Hall of legends once a quest retires; Your data says so)
+    out[#out + 1] = INK .. L["This quest has retired: we know enough, and a report on it earns nothing new. Everyone who earned points on it is in the Hall of legends."] .. "|r"
   end
   if #(q.steps or {}) > 0 then
     out[#out + 1] = head(L["Objectives"])
