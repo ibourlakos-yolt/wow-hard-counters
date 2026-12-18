@@ -6,9 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting! In game, type `/hc report` (the **Problems & Feedback** tab; older versions call it Report a problem),
-        write a line on what went wrong, then copy the text in the box (click in it, Ctrl+A, Ctrl+C) and paste it
-        below. [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it
+        Thanks for reporting! In game, type `/hc report` (the **Problems & Feedback** tab), write a line on what
+        went wrong, then copy the report (click **Select all** under it, then Ctrl+C) and paste it below. [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it
         holds before you post: everything here is public.
   - type: textarea
     id: what
@@ -43,13 +42,14 @@ body:
     attributes:
       label: Hard Counters version
       description: Filled in by the report checker; otherwise it's in the Overview tab.
-      placeholder: 0.5.0-beta2
+      placeholder: 0.7.0-alpha1
   - type: dropdown
     id: packs
     attributes:
       label: Which part?
       multiple: true
       options:
+        - The window and its tabs (the look, Timeline, Overview...)
         - Boards and readings (Hard Counters)
         - Farmer (Ledger, loot, reputation)
         - Character Stats

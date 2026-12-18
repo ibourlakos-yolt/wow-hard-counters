@@ -121,7 +121,7 @@ async function main() {
   const firsts = firstBy(hall.awards);
   const reports = reportsBy(hall.awards);
   const open = groups(quests, "open", firsts, reports);
-  fill("quests", open.length ? open : [el("p", { class: "note" }, "No open quests right now. Check back after the next beta.")]);
+  fill("quests", open.length ? open : [el("p", { class: "note" }, "No open quests right now. Check back after the next update.")]);
   fill("jump", jumpNav(quests));
   // the game's quest log: said only once a release has it (quests.json "logSince")
   const since = logSince(quests);

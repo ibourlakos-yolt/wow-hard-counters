@@ -189,11 +189,11 @@ export function findReport(text, kind = HC_REPORT) {
     if (other && other[1] === kind.name) {
       throw new ReportError("version", `This is a format ${other[2]} report; this page reads format 1. Tell us on GitHub: the page needs an update.`);
     }
-    throw new ReportError("missing", "There's no Hard Counters report in this text. In game, type /hc report (the Problems & Feedback tab), click in the box, press Ctrl+A then Ctrl+C, and paste here.");
+    throw new ReportError("missing", "There's no Hard Counters report in this text. In game, type /hc report (the Problems & Feedback tab), click Select all under the report, press Ctrl+C, and paste here.");
   }
   const end = text.indexOf(kind.suffix, start);
   if (end < 0) {
-    throw new ReportError("truncated", `The report is cut off: its end (${kind.suffix}) is missing. Copy the whole text again with Ctrl+A, Ctrl+C.`);
+    throw new ReportError("truncated", `The report is cut off: its end (${kind.suffix}) is missing. Copy it again: Select all in the game, then Ctrl+C.`);
   }
   return text.slice(start, end + kind.suffix.length).replace(/\s+/g, "");
 }
@@ -252,7 +252,10 @@ export function summarize(body) {
   const c = body.client || {};
   line(`Versions: Hard Counters ${body.hc}, game client ${c.version} (${c.build}), ${c.locale}`);
   line(`Error and warning counts, and the last ${(body.warn || []).length} warnings`);
-  line(`${count(body.packs)} packs, ${body.counters || 0} counters, ${body.runs?.kept || 0} saved runs (no amounts)`);
+  line(`${count(body.packs)} packs, ${body.counters || 0} counters, ${body.bookmarks?.kept || 0} bookmarks (no amounts)`);
+  if (body.marks && typeof body.marks === "object") {
+    line(`Your timeline: ${body.marks.lines || 0} lines by kind, how long drawing one takes, and what it could not explain (counts, no amounts)`);
+  }
   if (body.granary) line("Storage health (sizes and counts, no values)");
   if (Array.isArray(body.field) && body.field.length > 0) {
     line(`${body.field.length} field notes: moments of play (login, instances, levels, errors) with counts, no values`);
@@ -262,7 +265,7 @@ export function summarize(body) {
     const parts = [`${count(d.funcs)} API checks`];
     if (d.events) parts.push(`${count(d.events)} game events`);
     if (d.strings) parts.push("client strings");
-    if (d.samplers) parts.push("travel and movement counts (zone, map and spell IDs; no positions)");
+    if (d.samplers) parts.push("play counts (travel, casts, combat outcomes: zone, map and spell IDs; no positions, no names)");
     line("Diagnostics: " + parts.join(", "));
   } else if (d) {
     line(String(d));

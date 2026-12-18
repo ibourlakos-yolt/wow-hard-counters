@@ -36,6 +36,15 @@ test("the summary says what the game's Problems & Feedback tab says, and flags t
   assert.ok(plain.includes("No addon list"));
 });
 
+// (0.7) runs became bookmarks, and the timeline has its own line: the game's words (Core/Report.lua ReportSummary)
+test("the summary counts bookmarks and names the timeline", () => {
+  const lines = summarize({ hc: "0.7.0", packs: [{ name: "a" }, { name: "b" }], counters: 3,
+    bookmarks: { kept: 2 }, marks: { lines: 7 } }).map((l) => l.text);
+  assert.ok(lines.includes("2 packs, 3 counters, 2 bookmarks (no amounts)"));
+  assert.ok(lines.includes("Your timeline: 7 lines by kind, how long drawing one takes, and what it could not explain (counts, no amounts)"));
+  assert.ok(summarize({ hc: "0.7.0" }).some((l) => l.text === "0 packs, 0 counters, 0 bookmarks (no amounts)"));
+});
+
 test("a quest turn-in names its quests, in the order they were accepted, with what fired since", async () => {
   const { body } = await decodeReport(await fixture("quest", "txt"));
   assert.deepEqual(body.quests.map((q) => q.id), ["Q-9", "Q-12"]);
