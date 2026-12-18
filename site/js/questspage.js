@@ -54,7 +54,8 @@ function questCard(q, first, reports) {
     foot.append(el("p", { class: "tally" }, tally, first ? " · first to finish: " : null, first ? person(first) : null));
     // the issue's title comes filled in, so the player has none to think up
     const form = `${DIAG_FORM}&title=${encodeURIComponent(`Quest turn-in: ${q.id} ${q.title}`)}`;
-    foot.append(el("a", { class: "button secondary", href: form }, "Turn it in"));
+    // (a link, not a plate: it goes to the form, as a Link goes to another tab in the game)
+    foot.append(el("a", { class: "go", href: form }, "Turn it in"));
   }
   if (foot.children.length) body.append(foot);
   card.append(body);

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pattern page</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" href="img/logo.png">
+  <link rel="stylesheet" href="css/site.css">
+  <style>
+    /* layout for this page only: two grounds side by side, stacked on a phone */
+    .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--gap); }
+    .pair > * { padding: var(--margin); border: var(--hair) solid var(--rule); }
+    .roles { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+    .roles li { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.9rem; }
+    .roles .sw { flex: none; width: 22px; height: 22px; border: var(--hair) solid var(--rule); }
+    .roles code { margin-left: auto; }
+    .words span { font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="site-header leather">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
+      <nav class="site-nav" aria-label="Site">
+        <ul class="tabs">
+          <li><a href="./">Feedback</a></li>
+          <li><a href="report.html">Check a report</a></li>
+          <li><a href="privacy.html">Your data</a></li>
+          <li><a href="pattern.html" aria-current="page">Pattern</a></li>
+        </ul>
+        <a class="go" href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="prose" style="padding-top: 28px">
+      <p class="cap">Not linked from any page, like /hc kit in the game</p>
+      <h1>Pattern page</h1>
+      <p>Every part of the site on both grounds, where a look is judged before a page is moved onto it.
+        <strong>Parchment</strong> for what you read, <strong>leather</strong> for the tool you work in: the window's
+        own rule. Colours are the kit's roles; the faces are the proposed open ones (until their files are in, the
+        fallbacks draw). Press <kbd>Tab</kbd> to walk the focus through the controls.</p>
+    </section>
+
+    <h2>Grounds and roles</h2>
+    <div class="pair">
+      <div class="parchment">
+        <p class="cap">Parchment</p>
+        <ul class="roles">
+          <li><span class="sw" style="background: var(--ground)"></span>ground <code>dec99e</code></li>
+          <li><span class="sw" style="background: var(--field)"></span>field <code>eddeba</code></li>
+          <li><span class="sw" style="background: var(--trough)"></span>trough <code>c2ab7d</code></li>
+          <li><span class="sw" style="background: var(--text)"></span>text <code>2e1c0a</code></li>
+          <li><span class="sw" style="background: var(--faint)"></span>faint <code>655236</code></li>
+          <li><span class="sw" style="background: var(--rule)"></span>rule <code>5c401f</code></li>
+          <li><span class="sw" style="background: var(--heading)"></span>heading <code>2e1c0a</code></li>
+          <li><span class="sw" style="background: var(--name)"></span>name <code>5c1a00</code></li>
+          <li><span class="sw" style="background: var(--good)"></span>good <code>1a5c1a</code></li>
+          <li><span class="sw" style="background: var(--bad)"></span>bad <code>8c140d</code></li>
+          <li><span class="sw" style="background: var(--caution)"></span>caution <code>714e14</code></li>
+          <li><span class="sw" style="background: var(--plate)"></span>plate <code>21140d</code></li>
+          <li><span class="sw" style="background: var(--plate-text)"></span>plate-text <code>ffd100</code></li>
+          <li><span class="sw" style="background: var(--danger)"></span>danger <code>8c140d</code></li>
+          <li><span class="sw" style="background: var(--picked)"></span>picked <code>5c401f</code></li>
+          <li><span class="sw" style="background: var(--picked-text)"></span>picked-text <code>eddeba</code></li>
+        </ul>
+        <p class="words" style="margin-top: 12px"><span style="color: var(--good)">good: a gain, on</span> ·
+          <span style="color: var(--bad)">bad: a loss, can't</span> ·
+          <span style="color: var(--caution)">caution: needs a look</span> ·
+          <span style="color: var(--name)">name: a control's name</span> ·
+          <span style="color: var(--faint)">faint: a caption, a note</span></p>
+      </div>
+      <div class="leather">
+        <p class="cap">Leather</p>
+        <ul class="roles">
+          <li><span class="sw" style="background: var(--ground)"></span>ground <code>21140d</code></li>
+          <li><span class="sw" style="background: var(--field)"></span>field <code>302114</code></li>
+          <li><span class="sw" style="background: var(--trough)"></span>trough <code>140d08</code></li>
+          <li><span class="sw" style="background: var(--text)"></span>text <code>eddeba</code></li>
+          <li><span class="sw" style="background: var(--faint)"></span>faint <code>b89e6b</code></li>
+          <li><span class="sw" style="background: var(--rule)"></span>rule <code>9e701a</code></li>
+          <li><span class="sw" style="background: var(--heading)"></span>heading <code>ffd100</code></li>
+          <li><span class="sw" style="background: var(--name)"></span>name <code>ffd100</code></li>
+          <li><span class="sw" style="background: var(--good)"></span>good <code>61ff61</code></li>
+          <li><span class="sw" style="background: var(--bad)"></span>bad <code>ff6161</code></li>
+          <li><span class="sw" style="background: var(--caution)"></span>caution <code>ffbf1a</code></li>
+          <li><span class="sw" style="background: var(--plate)"></span>plate <code>a77918</code></li>
+          <li><span class="sw" style="background: var(--plate-text)"></span>plate-text <code>21140d</code></li>
+          <li><span class="sw" style="background: var(--danger)"></span>danger <code>8c140d</code></li>
+          <li><span class="sw" style="background: var(--picked)"></span>picked <code>a77918</code></li>
+          <li><span class="sw" style="background: var(--picked-text)"></span>picked-text <code>21140d</code></li>
+        </ul>
+        <p class="words" style="margin-top: 12px"><span style="color: var(--good)">good: a gain, on</span> ·
+          <span style="color: var(--bad)">bad: a loss, can't</span> ·
+          <span style="color: var(--caution)">caution: needs a look</span> ·
+          <span style="color: var(--name)">name: a control's name</span> ·
+          <span style="color: var(--faint)">faint: a caption, a note</span></p>
+      </div>
+    </div>
+
+    <h2>Type</h2>
+    <div class="pair">
+      <div class="parchment">
+        <p class="cap">A caption, above what it names</p>
+        <h1 class="display" style="font-size: 1.9rem">A page's title</h1>
+        <h2 style="margin-top: 0">A section</h2>
+        <h3>A card's name</h3>
+        <p>Prose you read: Hard Counters puts the numbers you care about on your screen. A <strong>name in
+          bold</strong>, a <a href="#">link inside a sentence</a>, and <code>/hc report</code> as code. Copy with
+          <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+        <ul>
+          <li>A list, first item.</li>
+          <li>Second item, with a little more text so it wraps on a phone.</li>
+        </ul>
+        <ol>
+          <li>Numbered steps.</li>
+          <li>Second step.</li>
+        </ol>
+        <pre><code>!HCReport:1!d:4f2a91c0!eJzLSM3JyQcABiwCFQ==!End:HCReport:1!</code></pre>
+        <p class="note">A note: faint, a little smaller.</p>
+      </div>
+      <div class="leather">
+        <p class="cap">A caption, above what it names</p>
+        <h1 class="display" style="font-size: 1.9rem">A page's title</h1>
+        <h2 style="margin-top: 0">A section</h2>
+        <h3>A card's name</h3>
+        <p>Prose you read: Hard Counters puts the numbers you care about on your screen. A <strong>name in
+          bold</strong>, a <a href="#">link inside a sentence</a>, and <code>/hc report</code> as code. Copy with
+          <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+        <ul>
+          <li>A list, first item.</li>
+          <li>Second item, with a little more text so it wraps on a phone.</li>
+        </ul>
+        <ol>
+          <li>Numbered steps.</li>
+          <li>Second step.</li>
+        </ol>
+        <pre><code>!HCReport:1!d:4f2a91c0!eJzLSM3JyQcABiwCFQ==!End:HCReport:1!</code></pre>
+        <p class="note">A note: faint, a little smaller.</p>
+      </div>
+    </div>
+
+    <h2>Controls, by what they do</h2>
+    <div class="pair">
+      <div class="parchment">
+        <p class="cap">Action: a filled plate</p>
+        <div class="row">
+          <button class="button" type="button">Read my report</button>
+          <button class="button danger" type="button">Reset</button>
+          <button class="button" type="button" disabled>Can't now</button>
+        </div>
+        <p class="cap">Link: underlined; standing alone it ends in »</p>
+        <p><a class="go" href="#">Check my report</a> &nbsp; <a class="go" href="#">Bug form</a></p>
+        <p class="cap">Field: a box with a one-pixel edge</p>
+        <label class="note" for="f1">Your report</label>
+        <input id="f1" type="text" placeholder="!HCReport:1!d:...!End:HCReport:1!">
+        <p class="cap" style="margin-top: 14px">Tabs: joined, filled when selected</p>
+        <ul class="tabs"><li><a href="#" aria-current="page">Open quests</a></li><li><a href="#">Points</a></li><li><a href="#">Halls</a></li></ul>
+        <p class="cap" style="margin-top: 14px">A disclosure: a field with a caret</p>
+        <details><summary>After you send it</summary><p>We read every report ourselves, usually within a week.</p></details>
+      </div>
+      <div class="leather">
+        <p class="cap">Action: a filled plate</p>
+        <div class="row">
+          <button class="button" type="button">Read my report</button>
+          <button class="button danger" type="button">Reset</button>
+          <button class="button" type="button" disabled>Can't now</button>
+        </div>
+        <p class="cap">Link: underlined; standing alone it ends in »</p>
+        <p><a class="go" href="#">Check my report</a> &nbsp; <a class="go" href="#">Bug form</a></p>
+        <p class="cap">Field: a box with a one-pixel edge</p>
+        <label class="note" for="f2">Your report</label>
+        <input id="f2" type="text" placeholder="!HCReport:1!d:...!End:HCReport:1!">
+        <p class="cap" style="margin-top: 14px">Tabs: joined, filled when selected</p>
+        <ul class="tabs"><li><a href="#" aria-current="page">Open quests</a></li><li><a href="#">Points</a></li><li><a href="#">Halls</a></li></ul>
+        <p class="cap" style="margin-top: 14px">A disclosure: a field with a caret</p>
+        <details><summary>Everything in it, as it will be read</summary><pre>{ "fmt": 1, "hc": "0.7.0-alpha1" }</pre></details>
+      </div>
+    </div>
+
+    <h2>A page you read: the front page's cards</h2>
+    <div class="cards">
+      <article class="card box">
+        <h3>Something broke</h3>
+        <p class="who">A wrong number, an error, a board that vanished.</p>
+        <ol>
+          <li>In game, open the <strong>Problems &amp; Feedback</strong> tab along the bottom of the window, or type
+            <code>/hc report</code>.</li>
+          <li>Write one line on what went wrong, then click <strong>Select all</strong> under the report, then
+            <kbd>Ctrl</kbd>+<kbd>C</kbd>.</li>
+          <li>Check it here, then open the bug form.</li>
+        </ol>
+        <div class="actions">
+          <a class="go" href="#">Check my report</a>
+          <a class="go" href="#">Bug form</a>
+        </div>
+      </article>
+      <article class="card box">
+        <h3>Tell us how it feels</h3>
+        <p class="who">Played a few sessions? We want the honest version.</p>
+        <p>Eight short questions. Two minutes, and it shapes what we build next.</p>
+        <div class="actions"><a class="go" href="#">Share feedback</a></div>
+      </article>
+      <article class="card box">
+        <p class="cap">A box with a caption</p>
+        <h3>Send diagnostics</h3>
+        <p class="who">For testers we asked to run a check.</p>
+        <p>Play the bit we asked about, then copy the report as above.</p>
+        <div class="actions"><a class="go" href="#">Diagnostics form</a></div>
+      </article>
+    </div>
+    <div class="callout">
+      <p><strong>No GitHub account?</strong> A callout: a box whose edge says what kind. This one: caution.</p>
+    </div>
+
+    <h2>A page you read: a quest's scroll</h2>
+    <div class="cards">
+      <article class="quest box" id="Q-12">
+        <span class="quest-mark" aria-hidden="true">!</span>
+        <div class="quest-body">
+          <p class="quest-id">Q-12 · On the road</p>
+          <h3>Take a flight</h3>
+          <p class="who">Anyone with a flight path to take.</p>
+          <ul class="chips" aria-label="What it takes"><li class="chip">about 5 minutes</li><li class="chip">needs Traveler</li></ul>
+          <p class="stop"><strong>Stop: </strong>don't log out in the air.</p>
+          <p class="label">Objectives</p>
+          <ol><li>Talk to a flight master and fly anywhere.</li><li>Land, then copy the report.</li></ol>
+          <p class="why"><strong>Why it matters: </strong>we can't tell a flight from a ride without it.</p>
+          <p class="proof">Your report shows it</p>
+          <div class="quest-foot">
+            <p class="tally">No report yet: be the first</p>
+            <a class="go" href="#">Turn it in</a>
+          </div>
+        </div>
+      </article>
+      <div>
+        <table class="ruled">
+          <thead><tr><th scope="col">Your report</th><th scope="col">Points</th></tr></thead>
+          <tbody>
+            <tr><td><strong>New insight:</strong> it answers something we didn't know</td><td class="num">3</td></tr>
+            <tr><td><strong>Confirmed:</strong> the same thing on another setup</td><td class="num">1</td></tr>
+            <tr><td><strong>Bug found:</strong> a bug we can make happen again</td><td class="num">5</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <h2>The tool you work in: checking a report</h2>
+    <p class="prose">The page's own words stay on parchment; the tool sits on leather, as a list you work in does in
+      the window.</p>
+    <section class="desk leather">
+      <label for="paste" class="note">Your report (a chat line or a forum post around it is fine)</label>
+      <textarea id="paste" spellcheck="false" placeholder="!HCReport:1!d:…!End:HCReport:1!"></textarea>
+      <div class="row">
+        <button class="button" type="button">Read my report</button>
+        <button class="button secondary" type="button">Clear</button>
+      </div>
+      <div class="callout bad" role="alert"><p>The report is cut off: its end is missing. Copy it again: Select all in the game, then Ctrl+C.</p></div>
+
+      <h2>What this report holds</h2>
+      <blockquote class="quote">“My gold per hour went negative after a mail.”</blockquote>
+      <ul class="holds">
+        <li>Your note on what went wrong</li>
+        <li>Versions: Hard Counters 0.7.0-alpha1, game client 1.15.8 (63112), enUS</li>
+        <li>Error and warning counts, and the last 3 warnings</li>
+        <li>4 packs, 212 counters, 2 bookmarks (no amounts)</li>
+        <li class="private">Your character: Name-Realm</li>
+      </ul>
+      <div class="callout">
+        <p><strong>Your character's name and realm are in this report.</strong> Everything on GitHub is public.</p>
+      </div>
+      <div class="row">
+        <button class="button" type="button">Copy and open the bug form</button>
+        <button class="button secondary" type="button">Copy and open the diagnostics form</button>
+        <button class="button secondary" type="button">Just copy</button>
+      </div>
+      <p class="status" role="status">Copied. Paste it into the form's report box with Ctrl+V.</p>
+      <details><summary>Everything in it, as it will be read</summary><pre>{
+  "fmt": 1,
+  "hc": "0.7.0-alpha1",
+  "bookmarks": { "kept": 2 }
+}</pre></details>
+    </section>
+
+    <h2>Contrast (WCAG AA: 4.5 text, 3 for edges)</h2>
+    <div class="pair">
+      <div class="parchment">
+        <table class="ruled">
+          <thead><tr><th scope="col">Parchment</th><th scope="col">on ground</th><th scope="col">on field</th></tr></thead>
+          <tbody>
+            <tr><td>text, heading</td><td class="num">10.07</td><td class="num">12.25</td></tr>
+            <tr><td>faint</td><td class="num">4.60</td><td class="num">5.60</td></tr>
+            <tr><td>name (links)</td><td class="num">8.08</td><td class="num">9.83</td></tr>
+            <tr><td>good</td><td class="num">5.00</td><td class="num">6.09</td></tr>
+            <tr><td>bad</td><td class="num">5.83</td><td class="num">7.10</td></tr>
+            <tr><td>caution</td><td class="num">4.62</td><td class="num">5.62</td></tr>
+            <tr><td>rule, an edge</td><td class="num">5.87</td><td class="num">7.14</td></tr>
+            <tr><td>plate-text on plate</td><td class="num" colspan="2">12.28 (8.91 hovered)</td></tr>
+            <tr><td>danger-text on danger</td><td class="num" colspan="2">7.10</td></tr>
+            <tr><td>picked-text on picked</td><td class="num" colspan="2">7.14</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="leather">
+        <table class="ruled">
+          <thead><tr><th scope="col">Leather</th><th scope="col">on ground</th><th scope="col">on field</th></tr></thead>
+          <tbody>
+            <tr><td>text</td><td class="num">13.46</td><td class="num">11.64</td></tr>
+            <tr><td>heading, name</td><td class="num">12.28</td><td class="num">10.62</td></tr>
+            <tr><td>faint</td><td class="num">6.96</td><td class="num">6.02</td></tr>
+            <tr><td>good</td><td class="num">13.66</td><td class="num">11.81</td></tr>
+            <tr><td>bad</td><td class="num">6.10</td><td class="num">5.27</td></tr>
+            <tr><td>caution</td><td class="num">10.87</td><td class="num">9.40</td></tr>
+            <tr><td>rule, an edge</td><td class="num">4.09</td><td class="num">3.54</td></tr>
+            <tr><td>plate-text on plate</td><td class="num" colspan="2">4.61 (5.90 hovered)</td></tr>
+            <tr><td>danger-text on danger</td><td class="num" colspan="2">7.10</td></tr>
+            <tr><td>picked-text on picked</td><td class="num" colspan="2">4.61</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer leather">
+    <div class="wrap">
+      <div class="yolt-sign">
+        <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>
+        <span class="yolt-tag">// a Yolt Labs project</span>
+      </div>
+      <p>Hard Counters · MIT license · <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">source</a></p>
+      <p>Designed, directed and play-tested by Yolt Labs, with most of the code and text written with Claude, Anthropic's AI.</p>
+    </div>
+  </footer>
+</body>
+</html>

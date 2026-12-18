@@ -10,24 +10,31 @@
   <script type="module" src="js/report.js"></script>
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header leather">
     <div class="wrap">
       <a class="brand" href="./"><img src="img/logo.png" alt="" width="40" height="40">Hard Counters</a>
       <nav class="site-nav" aria-label="Site">
-        <a href="./">Feedback</a>
-        <a href="quests.html" hidden data-dormant="quests">Quests</a>
-        <a href="report.html" aria-current="page">Check a report</a>
-        <a href="privacy.html">Your data</a>
-        <a href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
+        <ul class="tabs">
+          <li><a href="./">Feedback</a></li>
+          <li hidden data-dormant="quests"><a href="quests.html">Quests</a></li>
+          <li><a href="report.html" aria-current="page">Check a report</a></li>
+          <li><a href="privacy.html">Your data</a></li>
+        </ul>
+        <a class="go" href="https://github.com/ibourlakos-yolt/wow-hard-counters">Source</a>
       </nav>
     </div>
   </header>
 
   <main class="wrap">
-    <h1>Check your report</h1>
-    <p>Paste the text from the game's <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>). This page unpacks it right here in your browser and shows you what it holds, so you know exactly what you're posting.
-      <strong>Nothing is sent anywhere.</strong></p>
+    <div class="page-head prose">
+      <h1>Check your report</h1>
+      <p>Paste the text from the game's <strong>Problems &amp; Feedback</strong> tab (<code>/hc report</code>). This
+        page unpacks it right here in your browser and shows you what it holds, so you know exactly what you're
+        posting. <strong>Nothing is sent anywhere.</strong></p>
+    </div>
 
+    <!-- the tool you work in: leather, as a list you work in is in the game's window -->
+    <div class="desk leather">
     <label for="paste" class="note">Your report (a chat line or a forum post around it is fine)</label>
     <textarea id="paste" spellcheck="false" autocomplete="off"
       placeholder="!HCReport:1!d:…!End:HCReport:1!"></textarea>
@@ -75,9 +82,10 @@
         <pre id="granary"></pre>
       </details>
     </section>
+    </div>
   </main>
 
-  <footer class="site-footer">
+  <footer class="site-footer leather">
     <div class="wrap">
       <div class="yolt-sign">
         <a class="yolt-mark" href="https://yoltlabs.com" aria-label="Yolt Labs"><b>YOLT</b>LABS<span class="cursor" aria-hidden="true">_</span></a>

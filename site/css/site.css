@@ -1,279 +1,398 @@
-/* Hard Counters feedback site: one stylesheet, dark by default with a light theme for light-mode systems. */
-:root {
-  --bg: #15171c;
-  --surface: #1e2129;
-  --surface-2: #262a34;
-  --border: #343946;
-  --text: #e8e6e1;
-  --muted: #a3a29c;
-  --accent: #e6b450;
-  --accent-ink: #1a1306;
-  --link: #f0c66e;
-  --warn-bg: #3a2a12;
-  --warn-border: #8a6420;
-  --bad-bg: #3a1717;
-  --bad-border: #8f3434;
-  --ok: #7fc48a;
-  --radius: 10px;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+/* Hard Counters feedback site: one stylesheet, in the game window's look ("Sword Coast", the kit in
+   HardCounters/UI/Kit.lua). pattern.html (not linked) shows every part on both grounds.
+
+   Two grounds, by the window's rule: parchment for what you read, leather for what you work in. A rule below
+   names a ROLE (var(--text), var(--rule) ...), never a colour; the ground gives the colour. The two sets are the
+   kit's GROUNDS converted from 0-1 to hex, and the only colour literals in this file, with one declared
+   exception: the maker's mark in the footer (data colours, like a class colour in the game).
+
+   Four values differ from the kit, each because the kit's value fails WCAG AA (4.5:1) for text on the web:
+     parchment faint    kit #756142 (3.65 on ground)  ->  #655236 (4.60)
+     parchment caution  kit #9e701a (2.71 on ground)  ->  #714e14 (4.62)
+     leather plate      kit #9e701a (label 4.09)      ->  #a77918 (label 4.61)
+     leather picked     kit #9e701a (label 4.09)      ->  #a77918 (label 4.61)
+   The game has the same four pairs; that is the game's to decide, not this file's. */
+
+/* ---- the grounds ------------------------------------------------------------------------------------------ */
+
+:root, .parchment {
+  --ground: #dec99e;
+  --field: #eddeba;
+  --trough: #c2ab7d;
+  --text: #2e1c0a;
+  --faint: #655236;
+  --rule: #5c401f;
+  --heading: #2e1c0a;
+  --name: #5c1a00;
+  --good: #1a5c1a;
+  --bad: #8c140d;
+  --caution: #714e14;
+  --fill: #5c401f;
+  --full: #9e701a;
+  --plate: #21140d;
+  --plate-text: #ffd100;
+  --plate-hover: rgba(255, 209, 0, 0.14);
+  --danger: #8c140d;
+  --danger-text: #eddeba;
+  --picked: #5c401f;
+  --picked-text: #eddeba;
+  --select: rgba(92, 64, 31, 0.14);
+  --hover: rgba(92, 64, 31, 0.12);
+  --shadow: none;
+  color-scheme: light;
+}
+
+.leather {
+  --ground: #21140d;
+  --field: #302114;
+  --trough: #140d08;
+  --text: #eddeba;
+  --faint: #b89e6b;
+  --rule: #9e701a;
+  --heading: #ffd100;
+  --name: #ffd100;
+  --good: #61ff61;
+  --bad: #ff6161;
+  --caution: #ffbf1a;
+  --fill: #ffd100;
+  --full: #61ff61;
+  --plate: #a77918;
+  --plate-text: #21140d;
+  --plate-hover: rgba(255, 255, 255, 0.16);
+  --danger: #8c140d;
+  --danger-text: #eddeba;
+  --picked: #a77918;
+  --picked-text: #21140d;
+  --select: rgba(255, 209, 0, 0.18);
+  --hover: rgba(255, 255, 255, 0.08);
+  --shadow: 0 1px 0 #000;
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f6f4ef;
-    --surface: #ffffff;
-    --surface-2: #f0ede5;
-    --border: #ddd8cc;
-    --text: #22201c;
-    --muted: #6b675f;
-    --accent: #b07a14;
-    --accent-ink: #ffffff;
-    --link: #8a5d0a;
-    --warn-bg: #fff4dc;
-    --warn-border: #d9a743;
-    --bad-bg: #fde8e8;
-    --bad-border: #d47070;
-    --ok: #2f7a3b;
-    color-scheme: light;
-  }
+.parchment, .leather { background-color: var(--ground); color: var(--text); }
+
+/* ---- faces and measures ----------------------------------------------------------------------------------- */
+/* Display face for titles, text face for the rest (the game: QuestTitleFont, GameFontNormal). Proposed: Cinzel
+   and Alegreya, SIL OFL, self-hosted under fonts/ once agreed. Until the files are in, the fallbacks draw. */
+
+:root {
+  --display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --face: "Alegreya", Georgia, "Times New Roman", serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --margin: 18px;   /* the kit's 12, at the web's scale */
+  --gap: 10px;      /* 6 */
+  --pad: 14px;      /* 8 */
+  --control: 36px;  /* 22 */
+  --hair: 1px;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;   /* the footer sits at the bottom of a short page */
+  font: 17px/1.6 var(--face);
+  background-color: var(--ground);
   color: var(--text);
-  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
-a { color: var(--link); }
-a:hover { text-decoration-thickness: 2px; }
-code, pre, kbd { font-family: var(--mono); font-size: 0.9em; }
+.wrap { max-width: 960px; margin: 0 auto; padding: 0 var(--margin); }
+body > main { flex: 1 0 auto; width: 100%; }
+
+h1, h2, h3, .display {
+  font-family: var(--display);
+  color: var(--heading);
+  text-shadow: var(--shadow);
+  line-height: 1.2;
+  font-weight: 700;
+}
+h1 { font-size: clamp(1.7rem, 4.5vw, 2.3rem); margin: 0 0 12px; }
+h2 { font-size: 1.4rem; margin: 36px 0 12px; }
+h3 { font-size: 1.12rem; margin: 0 0 8px; }
+
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 1.3em; }
+li { margin: 3px 0; }
+strong { font-weight: 700; }
+.leather p, .leather li { text-shadow: var(--shadow); }
+
+/* a caption: tiny capitals, faint, above what it names */
+.cap {
+  font: 700 0.74rem/1.3 var(--face);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin: 0 0 4px;
+}
+.note { color: var(--faint); font-size: 0.94rem; }
+.prose { max-width: 720px; }
+
+code, kbd, pre { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--field); padding: 0 0.25em; border: var(--hair) solid var(--trough); }
+.leather code { border-color: var(--rule); }
 kbd {
-  padding: 0 0.35em;
-  border: 1px solid var(--border);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  background: var(--surface-2);
+  padding: 0 0.4em;
+  background: var(--field);
+  border: var(--hair) solid var(--rule);
+  box-shadow: inset 0 -1px 0 var(--rule);
 }
+pre {
+  margin: 0 0 12px;
+  padding: var(--pad);
+  background: var(--field);
+  border: var(--hair) solid var(--rule);
+  overflow: auto;
+  line-height: 1.45;
+}
+pre code { border: 0; padding: 0; background: none; font-size: 1em; }
 
-.wrap { max-width: 900px; margin: 0 auto; padding: 0 16px; }
+/* ---- controls: told apart by shape ------------------------------------------------------------------------ */
 
-/* header */
-.site-header { border-bottom: 1px solid var(--border); background: var(--surface); }
-.site-header .wrap { display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; font-size: 1.1rem; }
-.brand img { width: 40px; height: 40px; }
-.site-nav { margin-left: auto; display: flex; gap: 16px; flex-wrap: wrap; }
-.site-nav a { color: var(--muted); text-decoration: none; }
-.site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--text); }
+/* Link: goes somewhere. The label in the name colour with a hairline under it; a link standing alone (not in a
+   sentence) ends in a "»", as in the game. */
+a { color: var(--name); text-decoration: underline; text-decoration-thickness: var(--hair); text-underline-offset: 3px; }
+a:hover { background-color: var(--hover); }
+a.go::after { content: "\00a0\00bb"; }
+a.go { font-weight: 700; }
 
-/* hero */
-.hero { display: flex; gap: 24px; align-items: center; padding: 40px 0 24px; }
-.hero img { width: 112px; height: 112px; flex: none; }
-.hero h1 { margin: 0 0 8px; font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.2; }
-.hero p { margin: 0; color: var(--muted); font-size: 1.05rem; }
-
-h2 { font-size: 1.3rem; margin: 32px 0 12px; }
-h3 { font-size: 1.1rem; margin: 0 0 8px; }
-
-/* cards */
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; }
-.card p, .card ol, .card ul { margin: 0 0 12px; }
-.card ol, .card ul { padding-left: 1.2em; }
-.card .actions { margin-top: auto; display: flex; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
-.card .who { color: var(--muted); font-size: 0.9rem; }
-
+/* Action: does one thing. A filled plate: leather with a gold label on paper, brass with a dark label on leather.
+   It never changes fill by state; the label is the act. (.secondary is kept for report.js and draws the same.) */
 .button {
-  display: inline-block;
-  padding: 8px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: inherit;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 4px 16px;
+  border: var(--hair) solid var(--plate);
+  border-radius: 0;
+  background: var(--plate);
+  color: var(--plate-text);
+  font: 700 0.95rem/1.2 var(--face);
   text-decoration: none;
+  text-shadow: none;
   cursor: pointer;
 }
-.button:hover { filter: brightness(1.08); }
-.button.secondary { background: transparent; color: var(--link); }
-.button:disabled { opacity: 0.5; cursor: not-allowed; }
+.button:hover { background-image: linear-gradient(var(--plate-hover), var(--plate-hover)); }
+.button.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-text); }
+.button:disabled { background: none; border-color: var(--faint); color: var(--faint); cursor: not-allowed; }
 
-.note { color: var(--muted); font-size: 0.95rem; }
+/* Field: a box with a one-pixel edge. */
+textarea, input[type="text"], input[type="search"] {
+  width: 100%;
+  padding: 10px var(--pad);
+  border: var(--hair) solid var(--rule);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--text);
+  font: 14px/1.45 var(--mono);
+}
+textarea { min-height: 150px; resize: vertical; overflow-wrap: anywhere; }
+textarea::placeholder, input::placeholder { color: var(--faint); opacity: 1; }
+textarea:focus, input:focus { border-color: var(--name); }
 
-.callout { border: 1px solid var(--warn-border); background: var(--warn-bg); border-radius: var(--radius); padding: 12px 16px; margin: 16px 0; }
-.callout.bad { border-color: var(--bad-border); background: var(--bad-bg); }
+/* Tabs: switch a page. Joined, sitting on a rule, filled when selected. */
+.tabs { display: flex; flex-wrap: wrap; list-style: none; margin: 0; padding: 0; }
+.tabs a {
+  display: block;
+  padding: 5px 14px;
+  margin: 0 -1px -1px 0;
+  border: var(--hair) solid var(--rule);
+  background: var(--field);
+  color: var(--text);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-shadow: var(--shadow);
+}
+.tabs a:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.tabs a[aria-current="page"] { background: var(--picked); color: var(--picked-text); text-shadow: none; }
+
+/* Menu button (a disclosure here): an outlined field, label left, a small caret right drawn as three hairlines. */
+details { margin: 8px 0; border: var(--hair) solid var(--rule); background: var(--field); }
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control);
+  padding: 4px var(--pad);
+  cursor: pointer;
+  font-weight: 700;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 5px;
+  background:
+    linear-gradient(var(--text), var(--text)) 0 0 / 7px 1px no-repeat,
+    linear-gradient(var(--text), var(--text)) 1px 2px / 5px 1px no-repeat,
+    linear-gradient(var(--text), var(--text)) 3px 4px / 1px 1px no-repeat;
+}
+details[open] > summary::after { transform: rotate(180deg); }
+summary:hover { background: var(--hover); }
+details > :not(summary) { margin: 0; border-top: var(--hair) solid var(--rule); }
+details > p { padding: 10px var(--pad); }
+details pre { border: 0; border-top: var(--hair) solid var(--rule); max-height: 420px; font-size: 12.5px; }
+
+/* Keyboard focus: the name colour, two pixels, outside the control, on either ground. */
+:focus-visible { outline: 2px solid var(--name); outline-offset: 2px; }
+textarea:focus-visible, input:focus-visible { outline-offset: 0; }
+
+/* ---- boxes and rows --------------------------------------------------------------------------------------- */
+
+/* A box: a field with four hairlines. Square corners: the game has no rounded box. */
+.box { background: var(--field); border: var(--hair) solid var(--rule); padding: var(--pad) calc(var(--pad) + 4px); }
+.box > .cap:first-child { text-align: center; margin: -4px 0 8px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--gap); }
+.card { display: flex; flex-direction: column; }
+.card .who { color: var(--faint); font-size: 0.94rem; }
+.card .actions { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 4px; }
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+
+/* a mark: a square, filled or hollow */
+.mark { display: inline-block; width: 9px; height: 9px; border: var(--hair) solid currentColor; background: currentColor; vertical-align: 0.05em; }
+.mark.hollow { background: none; }
+
+/* callouts: a box whose edge says what kind */
+.callout { margin: 16px 0; padding: 10px var(--pad); background: var(--field); border: var(--hair) solid var(--caution); border-left-width: 6px; }
+.callout.bad { border-color: var(--bad); }
 .callout p { margin: 0; }
 .callout p + p { margin-top: 8px; }
 
-/* report helper */
-textarea {
-  width: 100%;
-  min-height: 160px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--text);
-  font: 13px/1.4 var(--mono);
-  resize: vertical;
-  overflow-wrap: anywhere;
-}
-textarea:focus, .button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* a ruled table */
+table.ruled { width: 100%; border-collapse: collapse; background: var(--field); border: var(--hair) solid var(--rule); }
+table.ruled th, table.ruled td { text-align: left; padding: 6px 12px; border-bottom: var(--hair) solid var(--trough); vertical-align: top; }
+.leather table.ruled th, .leather table.ruled td { border-bottom-color: var(--rule); }
+table.ruled th { font: 700 0.74rem/1.3 var(--face); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+table.ruled td.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* (no row wash: a wash under faint text drops it below 4.5. Washes sit only under text and name.) */
 
-.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+/* ---- the report tool (leather) ---------------------------------------------------------------------------- */
 
-.result { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin: 16px 0; }
-.result h2 { margin-top: 0; }
-.quote { border-left: 3px solid var(--accent); margin: 0 0 16px; padding: 4px 12px; background: var(--surface-2); border-radius: 0 6px 6px 0; }
+.desk { padding: var(--margin); border: var(--hair) solid var(--rule); }
+.desk label { display: block; }
+.quote { margin: 0 0 16px; padding: 8px var(--pad); background: var(--field); border-top: var(--hair) solid var(--rule); border-bottom: var(--hair) solid var(--rule); font-style: italic; }
 .holds { list-style: none; padding: 0; margin: 0 0 16px; }
-.holds li { padding: 6px 0 6px 26px; border-bottom: 1px solid var(--border); position: relative; }
-.holds li:last-child { border-bottom: none; }
-.holds li::before { content: "✓"; position: absolute; left: 4px; color: var(--ok); }
-.holds li.private::before { content: "!"; color: var(--accent); font-weight: 700; }
-.holds li.private { font-weight: 600; }
+.holds li { margin: 0; padding: 6px 0 6px 22px; border-bottom: var(--hair) solid var(--rule); position: relative; }
+.holds li:last-child { border-bottom: 0; }
+.holds li::before { content: ""; position: absolute; left: 3px; top: 0.85em; width: 9px; height: 9px; background: var(--good); }
+.holds li.private { font-weight: 700; }
+.holds li.private::before { background: var(--caution); }
+.status { min-height: 1.6em; color: var(--good); font-weight: 700; }
 
-details { border: 1px solid var(--border); border-radius: 8px; margin: 8px 0; background: var(--surface-2); }
-summary { cursor: pointer; padding: 8px 12px; font-weight: 600; }
-details pre { margin: 0; padding: 12px; overflow: auto; max-height: 420px; border-top: 1px solid var(--border); font-size: 12.5px; line-height: 1.45; }
+/* ---- a quest: a scroll you read (parchment) --------------------------------------------------------------- */
 
-.status { min-height: 1.6em; color: var(--ok); font-weight: 600; }
-
-/* text pages */
-.prose { max-width: 720px; }
-.prose li { margin: 4px 0; }
-
-/* quests and the Halls (quests.html). A quest reads like an entry in a quest log: a gold "!" marker, the title in
-   a serif, the objectives on warm paper. Drawn in CSS alone: no game art. */
-:root {
-  --paper: #27211a;
-  --paper-edge: #5a4526;
-  --quest-gold: #f2c14e;
-  --rank-blue: #7db6ff;
-  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
-}
-@media (prefers-color-scheme: light) {
-  :root { --paper: #fbf3df; --paper-edge: #d9c08a; --quest-gold: #d79a1e; --rank-blue: #1d5fb8; }
-}
-
+.quest { position: relative; display: flex; gap: 14px; align-items: flex-start; }
 .quest-mark {
+  flex: none;
   display: inline-grid;
   place-items: center;
-  flex: none;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #ffe9a8, var(--quest-gold) 60%, #a86e0c);
-  color: #3a2400;
-  font: 900 22px/1 var(--serif);
-  box-shadow: 0 0 0 2px var(--paper-edge), 0 2px 6px rgba(0, 0, 0, 0.35);
+  width: 30px;
+  height: 30px;
+  background: var(--plate);
+  color: var(--plate-text);
+  font: 700 18px/1 var(--display);
 }
-
-/* the easter egg: the quest log inside the game */
-.egg { display: flex; gap: 14px; align-items: flex-start; background: var(--paper); border: 1px dashed var(--quest-gold); border-radius: var(--radius); padding: 14px 16px; margin: 8px 0; }
-.egg p { margin: 0; }
-.egg p + p { margin-top: 6px; }
-.egg .quest-mark { animation: quest-bob 2.4s ease-in-out infinite; }
-@keyframes quest-bob { 50% { transform: translateY(-3px); } }
-@media (prefers-reduced-motion: reduce) { .egg .quest-mark { animation: none; } }
-
-.jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
-.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); text-decoration: none; font-size: 0.9rem; }
-.pill:hover { border-color: var(--accent); }
-.count { font: 600 0.75rem/1 var(--mono); color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 2px 7px; }
-
-.quest-group { margin: 0 0 28px; scroll-margin-top: 12px; }
-.quest-group .group-title { font-family: var(--serif); font-size: 1.25rem; margin: 22px 0 2px; display: flex; align-items: center; gap: 8px; }
-.quest-group > .note { margin: 0 0 12px; }
-.quest-list { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
-
-.quest { position: relative; display: flex; gap: 14px; align-items: flex-start; background: var(--paper); border: 1px solid var(--paper-edge); border-radius: var(--radius); padding: 18px 18px 14px; scroll-margin-top: 12px; }
-.quest::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; border-radius: var(--radius) var(--radius) 0 0; background: linear-gradient(90deg, var(--quest-gold), transparent 70%); }
-.quest:target { outline: 2px solid var(--accent); outline-offset: 2px; }
-.quest-body { min-width: 0; flex: 1; align-self: stretch; display: flex; flex-direction: column; }
-.quest h3 { font-family: var(--serif); font-size: 1.25rem; margin: 0 0 2px; }
-.quest .quest-id { margin: 0; font-family: var(--mono); font-size: 0.8rem; letter-spacing: 0.04em; color: var(--accent); }
-.quest .who { margin: 0 0 8px; color: var(--muted); font-size: 0.9rem; }
+.quest-body { min-width: 0; flex: 1; display: flex; flex-direction: column; align-self: stretch; }
+.quest .quest-id { margin: 0; font: 700 0.74rem/1.3 var(--face); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.quest h3 { margin: 0 0 2px; }
+.quest .who { margin: 0 0 8px; color: var(--faint); font-size: 0.94rem; }
 .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 10px; }
-.chip { font-size: 0.78rem; padding: 1px 8px; border: 1px solid var(--paper-edge); border-radius: 999px; color: var(--muted); }
-.chip.time { color: var(--text); }
-.quest .label { margin: 4px 0 2px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
-.quest ol { margin: 0 0 10px; padding-left: 1.3em; }
-.quest ol li { margin: 3px 0; }
-.quest .stop { margin: 0 0 8px; border-left: 3px solid var(--bad-border); background: var(--bad-bg); padding: 6px 10px; border-radius: 0 6px 6px 0; }
-.quest .why { margin: 0 0 8px; color: var(--muted); font-size: 0.92rem; }
-.quest .proof { margin: 0 0 8px; font-size: 0.88rem; color: var(--ok); }
-.quest-foot { margin-top: auto; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; border-top: 1px dashed var(--paper-edge); padding-top: 10px; }
-.quest-foot .tally { margin: 0; font-size: 0.85rem; color: var(--muted); }
-.unnamed { font-style: italic; }
-.quest.soon { border-style: dashed; }
-.quest.soon::before { background: none; }
-.quest.soon .quest-mark { background: var(--surface-2); color: var(--muted); box-shadow: 0 0 0 2px var(--border); }
+.chip { margin: 0; font-size: 0.82rem; padding: 0 8px; background: var(--ground); border-top: var(--hair) solid var(--rule); border-bottom: var(--hair) solid var(--rule); }
+.quest .label { margin: 4px 0 2px; font: 700 0.74rem/1.3 var(--face); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+.quest .stop { margin: 0 0 8px; padding: 6px 10px; border: var(--hair) solid var(--bad); border-left-width: 6px; }
+.quest .why { color: var(--faint); font-size: 0.94rem; }
+.quest .proof { font-size: 0.9rem; color: var(--good); font-weight: 700; }
+.quest-foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; border-top: var(--hair) solid var(--rule); padding-top: 10px; }
+.quest-foot .tally { margin: 0; font-size: 0.9rem; color: var(--faint); }
 
-/* ranks, and the two Halls */
-.ranks { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.rank { display: inline-block; font: 700 0.75rem/1 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px; color: var(--muted); }
-.rank-pathfinder { color: var(--ok); border-color: var(--ok); }
-.rank-trailblazer { color: var(--rank-blue); border-color: var(--rank-blue); }
-.rank-chronicler { color: #3a2400; background: var(--quest-gold); border-color: var(--quest-gold); }
-.rules details p { margin: 0; padding: 10px 12px; border-top: 1px solid var(--border); }
-table.hall { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-table.hall th, table.hall td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-table.hall th { color: var(--muted); font-weight: 600; font-size: 0.9rem; background: var(--surface-2); }
-table.hall tbody tr:last-child td { border-bottom: none; }
-table.hall td:nth-child(2) { font-weight: 600; }
-table.points { max-width: 720px; }
-.mentions { padding-left: 1.2em; }
-.mentions li { margin: 4px 0; }
-.callout.turnin { border-color: var(--quest-gold); background: var(--paper); }
-.callout.turnin ul { margin: 8px 0; padding-left: 1.2em; }
+/* ---- header and footer: leather, the window's frame band -------------------------------------------------- */
 
-/* footer: painted in Yolt Labs' colours (yoltlabs.com), a dedication. It stays dark in both themes, a floor under
-   the page; the line on top runs from the page's gold into Yolt's coral and green so the two meet without a seam. */
+.site-header { border-bottom: var(--hair) solid var(--rule); }
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-top: 10px; padding-bottom: 10px; }
+.brand { display: flex; align-items: center; gap: 10px; font: 700 1.2rem/1 var(--display); color: var(--heading); text-shadow: var(--shadow); text-decoration: none; }
+.brand:hover { background: none; }
+.brand img { width: 40px; height: 40px; }
+.site-nav { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+
 .site-footer {
-  --yolt-bg: #050507;
-  --yolt-line: #262642;
-  --yolt-text: #f0f0f5;
-  --yolt-muted: #9a9ab5;
-  --yolt-coral: #e64b3c;
+  /* the maker's mark: Yolt Labs' own colours (yoltlabs.com), data colours, the one exception to the roles */
   --yolt-green: #7dba3e;
+  --yolt-coral: #e64b3c;
   margin-top: 56px;
-  position: relative;
-  background: var(--yolt-bg);
-  color: var(--yolt-muted);
-  font-size: 0.9rem;
-  padding: 28px 0 36px;
-  color-scheme: dark;
+  padding: 26px 0 34px;
+  border-top: var(--hair) solid var(--rule);
+  font-size: 0.94rem;
 }
-.site-footer::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: linear-gradient(90deg, var(--accent) 0%, var(--yolt-coral) 45%, var(--yolt-green) 100%);
-}
-.site-footer p { margin: 4px 0; }
-.site-footer a { color: var(--yolt-text); text-decoration-color: var(--yolt-coral); text-underline-offset: 3px; }
-.site-footer a:hover { color: var(--yolt-coral); }
-.site-footer a:focus-visible { outline-color: var(--yolt-coral); }
-.yolt-sign { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--yolt-line); }
-.yolt-mark { font-family: var(--mono); font-weight: 700; letter-spacing: 0.18em; font-size: 1rem; color: var(--yolt-text); text-decoration: none; }
-.yolt-mark b { color: var(--yolt-green); font-weight: 700; }
+.site-footer p { margin: 4px 0; color: var(--faint); }
+.yolt-sign { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; margin-bottom: 12px; padding-bottom: 12px; border-bottom: var(--hair) solid var(--rule); }
+.yolt-mark { font: 700 1rem/1 var(--mono); letter-spacing: 0.18em; color: var(--text); text-decoration: none; }
+.yolt-mark b { color: var(--yolt-green); }
 .yolt-mark .cursor { color: var(--yolt-coral); animation: yolt-blink 1.1s steps(1) infinite; }
-.site-footer a.yolt-mark { text-decoration: none; }
-.site-footer a.yolt-mark:hover { color: var(--yolt-text); }
-.yolt-tag { font-family: var(--mono); font-size: 0.8rem; color: var(--yolt-muted); }
+.yolt-tag { font: 0.8rem var(--mono); color: var(--faint); }
 @keyframes yolt-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .yolt-mark .cursor { animation: none; } }
+
+/* ---- the pages' own parts --------------------------------------------------------------------------------- */
+
+/* the front page's and the quests page's opening */
+.hero { display: flex; gap: 24px; align-items: center; padding: 36px 0 20px; }
+.hero img { width: 104px; height: 104px; flex: none; }
+.hero p { margin: 0; font-size: 1.05rem; }
+.page-head { padding-top: 32px; }
+
+/* the report tool: the page's words stay on parchment, the tool sits on leather */
+.desk { margin-top: 18px; }
+.desk .result { margin-top: 22px; padding-top: 18px; border-top: var(--hair) solid var(--rule); }
+.desk .result h2 { margin-top: 0; }
+
+/* the quests page (dormant: not published while site/data/quests.json says so) */
+.egg, .quest { background: var(--field); border: var(--hair) solid var(--rule); padding: var(--pad) calc(var(--pad) + 4px); }
+.egg { display: flex; gap: 14px; align-items: flex-start; margin: 8px 0; }
+.egg p { margin: 0; }
+.egg p + p { margin-top: 6px; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.count { display: inline-block; padding: 0 7px; font: 700 0.78rem/1.5 var(--face); color: var(--text); background: var(--trough); border-top: var(--hair) solid var(--rule); border-bottom: var(--hair) solid var(--rule); text-decoration: none; }
+.quest-group { margin: 0 0 28px; scroll-margin-top: 12px; }
+.quest-group .group-title { display: flex; align-items: center; gap: 8px; margin: 22px 0 2px; font-size: 1.2rem; }
+.quest-group > .note { margin: 0 0 12px; }
+.quest-list { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.quest { scroll-margin-top: 12px; }
+.quest:target { outline: 2px solid var(--name); outline-offset: 2px; }
+.quest.soon { border-color: var(--faint); }
+.quest.soon .quest-mark { background: none; color: var(--faint); border: var(--hair) solid var(--faint); }
+.unnamed { font-style: italic; }
+.ranks { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 0; margin: 0 0 8px; }
+.ranks li { margin: 0; }
+.rank { display: inline-block; padding: 1px 8px; font: 700 0.74rem/1.4 var(--face); letter-spacing: 0.1em; text-transform: uppercase; border: var(--hair) solid var(--rule); color: var(--text); }
+.rank-pathfinder { color: var(--good); border-color: var(--good); }
+.rank-trailblazer { color: var(--name); border-color: var(--name); }
+.rank-chronicler { color: var(--plate-text); background: var(--plate); border-color: var(--plate); }
+.rules details p { margin: 0; }
+table.hall { width: 100%; border-collapse: collapse; background: var(--field); border: var(--hair) solid var(--rule); }
+table.hall th, table.hall td { text-align: left; padding: 6px 12px; border-bottom: var(--hair) solid var(--trough); vertical-align: top; }
+table.hall th { font: 700 0.74rem/1.3 var(--face); letter-spacing: 0.1em; text-transform: uppercase; color: var(--faint); }
+table.hall td:nth-child(2) { font-weight: 700; }
+table.points { max-width: 720px; }
+table.points td:nth-child(2) { text-align: right; font-weight: 400; }
+.mentions { padding-left: 1.2em; }
+.callout.turnin ul { margin: 8px 0; padding-left: 1.2em; }
 
 [hidden] { display: none !important; }
 
 @media (max-width: 560px) {
   .hero { flex-direction: column; align-items: flex-start; gap: 12px; padding-top: 24px; }
   .hero img { width: 72px; height: 72px; }
-  .site-nav { margin-left: 0; width: 100%; gap: 14px; }
+  table.hall { font-size: 0.9rem; }
+  table.hall th, table.hall td { padding: 5px 8px; }
+  body { font-size: 16px; }
+  .site-nav { margin-left: 0; width: 100%; }
+  .desk { padding: var(--pad); }
+  .quest-mark { width: 26px; height: 26px; font-size: 16px; }
 }
