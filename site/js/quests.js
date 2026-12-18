@@ -280,7 +280,7 @@ export function fromReport(body, quests) {
     const q = byId.get(id);
     let note = null;
     if (!q) note = "We don't know this quest: check its number on the Quests page.";
-    else if (q.status === "retired") note = "This quest has retired. Send it anyway: what it shows still earns a place in the Hall of legends.";
+    else if (q.status === "retired") note = "This quest has retired: we know enough, and a report on it earns nothing new. Everyone who earned points on it is in the Hall of legends.";
     else if (q.status === "soon") note = "This quest isn't open yet.";
     else if (Number.isInteger(e.rev) && e.rev > 0 && e.rev !== q.rev) note = "This quest's steps changed since your version of Hard Counters: read them again on the Quests page.";
     out.push({ id, title: q ? q.title : "", status: q ? q.status : "unknown", note });
