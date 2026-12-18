@@ -241,6 +241,10 @@ Hard Counters v2 changed what Farmer owns ([`../../../docs/TRACKERS_AND_BOARDS.m
   switching it on turns daily history on for them), **Loot**, **Reputation**. Every source declares `feeds`, so
   with all three off Farmer's loot and reputation listeners are unregistered; its money hints run while Basics
   counts money or XP. The Ledger window shows "The Ledger is off" and a button instead of numbers while it is off.
+  (2026-12-18) The window is drawn with Hard Counters' public kit, `HardCounters:Kit()` (its docs/API.md §10), on
+  parchment: periods as joined tabs, Character / Account a toggle, Income and Spending two boxes as tall as their
+  rows, In / Out / Net boxed numbers, a tooltip on every line and number. On a Hard Counters without the kit the
+  tab says it needs a newer one.
 - **Old data:** `hcfarm:money.in/out/owned` and `hcfarm:xp` are no longer registered; their saved data (only the
   developer's test runs) shows in Hard Counters' Trackers window under "Not loaded", with Delete.
 - **Merges and names (2026-11-24; Hard Counters DESIGN §16.4 "As built (2026-11-24)"; not seen in game).** Ids are

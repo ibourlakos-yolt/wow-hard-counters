@@ -177,6 +177,50 @@ describe("the Overview tab", function()
   end)
 end)
 
+-- (2026-12-18, Sword Coast step 8) A pack's window on the public kit: Farmer's Ledger reaches only HC:Kit().
+describe("Farmer's Ledger", function()
+  it("is drawn with the public kit: periods as tabs, Character / Account a toggle, a tooltip on everything, an off state", function()
+    UI.with(function(ctx)
+      if not ctx.farmer then return end
+      local ns, HC, K = ctx.hc, ctx.HC, ctx.hc.Kit
+      local before = K.untipped
+      HC:ShowWindow("hcfarm:ledger", true)
+      local f = ns.Windows.Content("hcfarm:ledger")
+      f:SetSize(762, 568)
+      ctx.farm.RefreshLedger()
+      assert.are.same({ "parchment", before }, { f.kitGround, K.untipped })      -- every control it made has a tooltip
+      -- the periods: five joined tabs, the open one selected; a click shows another period
+      assert.are.same({ "tabs", 5, 1 }, { f.tabs.kitKind, #f.periodBtns, f.tabs.selected })
+      click(f.periodBtns[3])
+      assert.are.equal(3, f.tabs.selected)
+      -- Character / Account: a toggle whose word is the state
+      assert.are.same({ "toggle", "Character", false }, { f.scopeBtn.kitKind, f.scopeBtn:GetText(), f.scopeBtn.kitOn })
+      click(f.scopeBtn)
+      assert.are.same({ "Account", true }, { f.scopeBtn:GetText(), f.scopeBtn.kitOn })
+      -- the page: Income and Spending, the three totals, Gold; with nothing counted each column says so
+      local caps = {}
+      for _, box in ipairs(f.page.pool.box) do if box:IsShown() then caps[#caps + 1] = box.caption:GetText() end end
+      assert.are.same({ "INCOME", "SPENDING", "IN", "OUT", "NET", "GOLD" }, caps)
+      local said = {}
+      for _, fs in ipairs(f.page.pool["t:body"]) do if fs:IsShown() then said[fs:GetText() or ""] = true end end
+      assert.is_true(said["Nothing came in this month."] and said["Nothing spent this month."])
+      -- every number has a room that answers the mouse (the Ledger had no tooltip at all)
+      local rooms = 0
+      for _, h in ipairs(f.page.pool.hover) do if h:IsShown() and h.kitTip then rooms = rooms + 1 end end
+      assert.are.equal(7, rooms)                               -- in, out, net, and the four of Gold
+      -- off (the player switched its tracker off): one heading, why, and the way back; no tabs
+      HC:SetTrackerOn("hcfarm:ledger", false)
+      ctx.farm.RefreshLedger()
+      assert.are.same({ false, false, true }, { f.tabs:IsShown(), f.scopeBtn:IsShown(), f.onBtn:IsShown() })
+      assert.is_false(f.page.pool.box[1]:IsShown())
+      click(f.onBtn)
+      assert.is_true(HC:IsTrackerOn("hcfarm:ledger"))
+      assert.are.same({ true, false }, { f.tabs:IsShown(), f.onBtn:IsShown() })
+      assert.are.same({}, ctx.env.errors)
+    end, { settings = { global = { tutorialSeen = true } } })   -- (its own settings: it switches a tracker, which is saved)
+  end)
+end)
+
 describe("the Packs tab", function()
   -- (the window tests run Core/WoW.lua's own adapters over the fake client: the game's AddOn list is stubbed here)
   local function addons(ctx, farmerLoaded)

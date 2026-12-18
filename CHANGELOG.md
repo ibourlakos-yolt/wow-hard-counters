@@ -44,6 +44,10 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   switch it there; the others only tell. At the end of a line, an underlined name takes you to another tab and a
   filled button does the thing where you are. In Packs, a pack's tick is a small square, its menu a small arrow
   at the right end of its row, Diagnostics sits in a box of its own, and the way to the Explorer is a link.
+- **Farmer's Ledger is on parchment.** The periods are joined tabs, the open one filled. **Character** /
+  **Account** is a switch at the top right. Income and Spending are two boxes of lines, as tall as they need to
+  be; what came in, what went out and the net are boxed numbers under them. A period with nothing in it says so.
+  Every line and number says what it is when you point at it (the Ledger had no tooltips).
 - **Alt+click on a number opens a parchment note** (on a board and on a card of the Boards tab): the same lines
   as before, with anything estimated or still settling in a darker gold.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

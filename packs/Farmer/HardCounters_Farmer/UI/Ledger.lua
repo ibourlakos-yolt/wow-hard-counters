@@ -1,8 +1,13 @@
 -- The Ledger window (DESIGN §4.1, the "Look" layer): income by source, spending by sink, net, gold owned, gold per
 -- active hour; for today, this week, month, year or lifetime; this character or the account.
--- A Hard Counters window ("hcfarm:ledger"): a tab of the shared Hard Counters window by default, or on its own;
--- Hard Counters gives it the frame, resizing, BlizzMove and the saved size. /hc ledger toggles it.
+-- A Hard Counters window ("hcfarm:ledger"): a tab of the shared Hard Counters window; Hard Counters gives it the
+-- frame, Escape and BlizzMove. /hc ledger toggles it.
 -- Only Hard Counters' public API. Small dimensions (≤ 16 members, open buckets), so plain Query is fine here.
+-- (2026-12-18, Sword Coast step 8) Drawn with the public kit, HardCounters:Kit() (docs/API.md §10), on parchment:
+-- the periods are joined tabs, Character / Account a toggle, Income and Spending two boxes of rows, the three
+-- totals boxed numbers, and everything says what it is when pointed at (the Ledger had no tooltip at all). Each
+-- refresh draws the page again (immediate mode): a box is as tall as its rows, and what a period lacks says so.
+-- luacheck: no max line length (tooltips and help: one sentence, one string)
 local ADDON, ns = ...
 
 local HC = HardCounters
@@ -10,7 +15,10 @@ if not (HC and ns.ID and HC.Supports and HC:Supports("windows")) then return end
 
 local ID = ns.ID
 local WINDOW = "hcfarm:ledger"
-local format, floor, max = string.format, math.floor, math.max
+local TRACKER = "hcfarm:ledger"
+local GROUND = "parchment"                      -- (a page you read)
+local K = HC:Supports("kit") and HC.Kit and HC:Kit() or nil
+local format, floor, max, min = string.format, math.floor, math.max, math.min
 local PERIODS = {
   { key = "day", label = "Today" }, { key = "thisweek", label = "This week" }, { key = "month", label = "This month" },
   { key = "year", label = "This year" }, { key = "lifetime", label = "Lifetime" },
@@ -20,16 +28,26 @@ local LABELS = {
   other = "Other", repair = "Repairs", training = "Training", travel = "Travel", none = "Unknown",
   alts = "Your characters",
 }
+-- what each source or sink is, for its row's tooltip
+local WHAT = {
+  loot = "Coins picked up from what you killed or opened.",
+  quest = "Money a quest paid you.",
+  vendor = "Money from selling to a vendor, or spent buying from one.",
+  mail = "Money that came or went by mail.",
+  ah = "Sales at the auction house, or bids, buyouts and deposits there.",
+  trade = "Money given or received in a trade with another player.",
+  other = "Money that moved with no window open to explain it.",
+  repair = "What repairs cost.",
+  training = "What a trainer charged.",
+  travel = "Flight paths and other fares.",
+  none = "Money that moved before the Ledger could tell why.",
+  alts = "Money mailed between your own characters. It moved; nobody earned or spent it. The account view leaves it out.",
+}
 local INFERRED = { vendor = true, mail = true, ah = true, trade = true, repair = true, training = true, travel = true }
-local ROWS, ROW_H = 10, 16
--- layout (pixels from the top of the content). The period buttons and the Character/Account toggle share one row
--- (FM-13: the toggle floated alone above Spending); the totals follow the last used row (they sat under 10 fixed
--- slots, most of them empty).
-local BTN_Y, HEAD_Y = -6, -32
-local ROWS_Y = -50
-local BTN_W, BTN_STEP, SCOPE_W = 76, 78, 84
-local function totalY(used) return ROWS_Y - math.max(used, 1) * ROW_H - 8 end
-local MIN_W, MIN_H = 12 + #PERIODS * BTN_STEP + 8 + SCOPE_W + 12, -totalY(ROWS) + 100
+local ROWS = 10                                 -- the most rows a column shows
+local TAB_W, SCOPE_W = 84, 110
+local MIN_W, MIN_H = 12 + #PERIODS * TAB_W + 12 + SCOPE_W + 12, 430
+local ROW_OPTS = { valueWidth = 110 }
 
 local win
 local state = { period = 1, account = false }
@@ -53,176 +71,157 @@ local function withoutAlts(rows)
 end
 ns.LedgerWithoutAlts = withoutAlts
 
-local function fill(col, rows)
-  for i = 1, ROWS do
-    local r = rows and rows[i]
-    local line = col[i]
-    if r then
-      local name = LABELS[r.label] or tostring(r.label)
-      if INFERRED[r.label] then name = name .. "*" end
-      line.name:SetText(name)
-      line.value:SetText(HC:FormatMoney(r.value))
-    else
-      line.name:SetText("")
-      line.value:SetText("")
-    end
-  end
+local function periodWord() return PERIODS[state.period].label:lower() end
+
+-- a row's tooltip: what the source is, its amount, and that it is inferred when it is
+local function rowTip(room)
+  local key = room.ledgerKey
+  if not key then return nil end
+  return { title = LABELS[key] or tostring(key), kind = room.ledgerIn and "Income" or "Spending",
+    text = WHAT[key] or "Money the Ledger filed under this name.",
+    rows = { { PERIODS[state.period].label, HC:FormatMoney(room.ledgerValue) } },
+    caution = INFERRED[key] and "Inferred from the window that was open when the money moved (the *)." or nil,
+    anchor = "ANCHOR_RIGHT" }
 end
 
-local TRACKER = "hcfarm:ledger"
+local TOTAL_TIP = {
+  ["in"] = { title = "In", text = "Everything that came in over the period, all sources together." },
+  out = { title = "Out", text = "Everything you spent over the period, all sinks together." },
+  net = { title = "Net", text = "In, less out: what the period left you with." },
+  owned = { title = "Gold owned", text = "What you had at the end of the period (now, for a period still running)." },
+  twa = { title = "Time-weighted", text = "Your gold averaged over the period, each amount weighted by how long you held it." },
+  rate = { title = "Gold per active hour", text = "Gold in for each hour you were at the keyboard in the period: time away does not count." },
+  active = { title = "Active time", text = "How long you were at the keyboard in the period." },
+}
 
 local function refresh()
-  if not (win and win:IsShown()) then return end
-  -- off (the player switched the Ledger off: it starts on since 2026-12-17): one line and a button in place of the numbers (TRACKERS_AND_BOARDS §2.2)
+  if not (win and win:IsShown() and win.page) then return end
+  local p, M = win.page, K.M
+  local w = win:GetWidth()
+  if type(w) ~= "number" or w < MIN_W then w = MIN_W end
+  -- off (the player switched the Ledger off: it starts on since 2026-12-17): what that means, and the way back,
+  -- in place of the numbers (TRACKERS_AND_BOARDS §2.2)
   local on = not HC.IsTrackerOn or HC:IsTrackerOn(TRACKER)
-  win.offPanel:SetShown(not on)
-  if not on then return end
-  local p = PERIODS[state.period]
-  local o = { grain = p.key, entity = state.account and "account" or nil }
+  win.tabs:SetShown(on)
+  win.scopeBtn:SetShown(on)
+  win.onBtn:SetShown(not on)
+  p:Begin()
+  if not on then
+    p:Text("head", M.margin, M.margin, w - 2 * M.margin, "The Ledger is off")
+    p:Para(M.margin, M.margin + 24, min(w - 2 * M.margin, 560), 76,
+      "You switched its tracker off. Turning it on keeps daily history for money in and out (Hard Counters' gold counters), "
+      .. "so the Ledger can show today, this week, month, year and lifetime by source. History starts when you turn it on: "
+      .. "nothing before that can be filled in. About 20 KB a month.")
+    p:Finish()
+    return
+  end
+  local per = PERIODS[state.period]
+  local o = { grain = per.key, entity = state.account and "account" or nil }
   local inc = q("hcfarm:ledger.in", o)
   local out = q("hcfarm:ledger.out", o)
   if state.account then inc, out = withoutAlts(inc), withoutAlts(out) end
-  fill(win.inCol, inc)
-  fill(win.outCol, out)
-  win.used = math.min(ROWS, math.max(inc and #inc or 0, out and #out or 0))
-  ns.PlaceLedgerTotals(win)
-  local tin, tout = inc and inc.total or 0, out and out.total or 0
-  win.inTotal:SetText("In: " .. HC:FormatMoney(tin))
-  win.outTotal:SetText("Out: " .. HC:FormatMoney(tout))
-  local net = tin - tout
-  win.net:SetText(format("Net: %s%s|r", net >= 0 and "|cff60ff60+" or "|cffff6060", HC:FormatMoney(net)))
-  local owned = q({ counter = ID.owned, measure = "last", grain = p.key, entity = o.entity })
-  local twa = q({ counter = ID.owned, measure = "twa", grain = p.key, entity = o.entity })
-  win.owned:SetText(format("Gold owned: %s   (time-weighted %s)", HC:FormatMoney(owned and owned.total),
-    HC:FormatMoney(twa and twa.total)))
-  local ph = q("hcfarm:goldph.today", o)
-  win.rate:SetText(format("Gold per active hour: %s   (active %s)", ph and ph.total and HC:FormatMoney(ph.total) or "-",
-    HC:FormatDuration(ph and ph.activeSeconds or 0)))
-  -- the chosen period looks selected (lit, white text), not disabled (FM-13: it read as greyed out)
-  for i, b in ipairs(win.periodBtns) do
-    local fs = b:GetFontString()
-    if i == state.period then
-      b:LockHighlight()
-      if fs then fs:SetTextColor(1, 1, 1) end
-    else
-      b:UnlockHighlight()
-      if fs then fs:SetTextColor(1, 0.82, 0) end
+  local nIn, nOut = min(ROWS, inc and #inc or 0), min(ROWS, out and #out or 0)
+  win.used = max(nIn, nOut)
+  -- Income on the left half, Spending on the right; both as tall as the longer one, never empty-handed
+  local n = max(1, win.used)
+  local half = floor((w - 2 * M.margin - M.gap) / 2)
+  local y = M.margin + M.control + 10
+  local boxH = M.cap + n * M.row + 6
+  local function column(x, caption, rows, count, isIn)
+    p:Box(x, y, half, boxH, caption:upper())
+    if count == 0 then
+      p:Text("body", x + M.pad, y + M.cap + 2, half - 2 * M.pad,
+        format(isIn and "Nothing came in %s." or "Nothing spent %s.", per.key == "lifetime" and "yet" or periodWord()), "LEFT", "faint")
+      return
+    end
+    for i = 1, count do
+      local r = rows[i]
+      local ry = y + M.cap + (i - 1) * M.row
+      local name = LABELS[r.label] or tostring(r.label)
+      p:Row(x + M.pad, ry, half - 2 * M.pad, INFERRED[r.label] and (name .. "*") or name, HC:FormatMoney(r.value), ROW_OPTS)
+      local room = p:Hover(x + 1, ry, half - 2, M.row, rowTip)
+      room.ledgerKey, room.ledgerValue, room.ledgerIn = r.label, r.value, isIn
     end
   end
-  win.scopeBtn:SetText(state.account and "Account" or "Character")
+  column(M.margin, "Income", inc, nIn, true)
+  column(M.margin + half + M.gap, "Spending", out, nOut, false)
+  y = y + boxH + M.gap
+  -- the three totals: boxed numbers
+  local tin, tout = inc and inc.total or 0, out and out.total or 0
+  local net = tin - tout
+  local third = floor((w - 2 * M.margin - 2 * M.gap) / 3)
+  local function total(i, caption, text, colour, tip)
+    local x = M.margin + (i - 1) * (third + M.gap)
+    p:Box(x, y, third, 56, caption)
+    p:Text("mid", x + 4, y + M.cap + 10, third - 8, text, "CENTER", colour)
+    p:Hover(x + 1, y + 1, third - 2, 54, tip)
+  end
+  total(1, "IN", HC:FormatMoney(tin), nil, TOTAL_TIP["in"])
+  total(2, "OUT", HC:FormatMoney(tout), nil, TOTAL_TIP.out)
+  total(3, "NET", (net >= 0 and "+" or "") .. HC:FormatMoney(net), net >= 0 and "good" or "bad", TOTAL_TIP.net)
+  win.inTotal, win.outTotal, win.net = tin, tout, net
+  y = y + 56 + M.gap
+  -- what you own, and what an hour of play brought
+  local owned = q({ counter = ID.owned, measure = "last", grain = per.key, entity = o.entity })
+  local twa = q({ counter = ID.owned, measure = "twa", grain = per.key, entity = o.entity })
+  local ph = q("hcfarm:goldph.today", o)
+  local full = w - 2 * M.margin
+  local colW = floor((full - 2 * M.pad - 16) / 2)
+  p:Box(M.margin, y, full, M.cap + 2 * M.row + 6, "GOLD")
+  local function cell(col, line, label, value, tip)
+    local x = M.margin + M.pad + col * (colW + 16)
+    local ry = y + M.cap + line * M.row
+    p:Row(x, ry, colW, label, value, ROW_OPTS)
+    p:Hover(x - M.pad + 1, ry, colW + M.pad, M.row, tip)
+  end
+  cell(0, 0, "Gold owned", HC:FormatMoney(owned and owned.total), TOTAL_TIP.owned)
+  cell(0, 1, "Time-weighted", HC:FormatMoney(twa and twa.total), TOTAL_TIP.twa)
+  cell(1, 0, "Gold per active hour", ph and ph.total and HC:FormatMoney(ph.total) or "-", TOTAL_TIP.rate)
+  cell(1, 1, "Active time", HC:FormatDuration(ph and ph.activeSeconds or 0), TOTAL_TIP.active)
+  y = y + M.cap + 2 * M.row + 6 + 6
+  p:Caption(M.margin, y, full, "* INFERRED FROM THE WINDOW THAT WAS OPEN", "RIGHT")
+  p:Finish()
+  win.tabs:Select(state.period)
+  win.scopeBtn:SetState(state.account and "Account" or "Character", state.account)
 end
 ns.RefreshLedger = refresh
 
-local function column(parent)
-  local col = {}
-  for i = 1, ROWS do
-    col[i] = {
-      name = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
-      value = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"),
-    }
-    col[i].name:SetJustifyH("LEFT")
-    col[i].value:SetJustifyH("RIGHT")
-  end
-  return col
-end
-
---- Income on the left half, spending on the right half; both follow the width.
-local function place(f)
-  local half = floor((max(f:GetWidth(), MIN_W) - 24) / 2)
-  local xs = { 12, 12 + half }
-  for c, col in ipairs({ f.inCol, f.outCol }) do
-    local x = xs[c]
-    f.heads[c]:ClearAllPoints()
-    f.heads[c]:SetPoint("TOPLEFT", x, HEAD_Y)
-    for i, line in ipairs(col) do
-      local y = ROWS_Y - (i - 1) * ROW_H
-      line.name:ClearAllPoints()
-      line.name:SetPoint("TOPLEFT", x, y)
-      line.name:SetWidth(half - 112)
-      line.value:ClearAllPoints()
-      line.value:SetPoint("TOPLEFT", x + half - 112, y)
-      line.value:SetWidth(100)
-    end
-  end
-  f.totalsX2 = xs[2]
-  ns.PlaceLedgerTotals(f)
-end
-
---- The totals block sits under the last used row.
-function ns.PlaceLedgerTotals(f)
-  local y = totalY(f.used or ROWS)
-  f.inTotal:ClearAllPoints()
-  f.inTotal:SetPoint("TOPLEFT", 12, y)
-  f.outTotal:ClearAllPoints()
-  f.outTotal:SetPoint("TOPLEFT", f.totalsX2 or 12, y)
-  f.net:ClearAllPoints()
-  f.net:SetPoint("TOPLEFT", 12, y - 22)
-  f.owned:ClearAllPoints()
-  f.owned:SetPoint("TOPLEFT", 12, y - 46)
-  f.rate:ClearAllPoints()
-  f.rate:SetPoint("TOPLEFT", 12, y - 62)
-end
-
 local function build(f)
   win = f
-  f.periodBtns = {}
-  for i, p in ipairs(PERIODS) do
-    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-    b:SetSize(BTN_W, 20)
-    b:SetPoint("TOPLEFT", 12 + (i - 1) * BTN_STEP, BTN_Y)
-    b:SetText(p.label)
-    b:SetScript("OnClick", function() state.period = i; refresh() end)
-    f.periodBtns[i] = b
+  if not K then
+    -- a Hard Counters without the kit (older than this pack, or updated while the game was running): say so
+    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    fs:SetPoint("TOPLEFT", 16, -16)
+    fs:SetPoint("TOPRIGHT", -16, -16)
+    fs:SetJustifyH("LEFT")
+    fs:SetText("The Ledger needs a newer Hard Counters than the one running. If you just updated: quit the game fully "
+      .. "and start it again (a /reload loads the changed files, not the new ones).")
+    return
   end
-  f.scopeBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  f.scopeBtn:SetSize(SCOPE_W, 20)
-  f.scopeBtn:SetPoint("TOPRIGHT", -12, BTN_Y)
-  f.scopeBtn:SetScript("OnClick", function() state.account = not state.account; refresh() end)
-
-  f.heads = {}
-  for c, text in ipairs({ "Income", "Spending" }) do
-    f.heads[c] = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    f.heads[c]:SetText(text)
+  local p, M = K.Ground(f, GROUND), K.M
+  f.page = p
+  local labels, tips = {}, {}
+  for i, per in ipairs(PERIODS) do
+    labels[i] = per.label
+    tips[i] = { title = per.label, kind = "Period", text = "Show the Ledger for this period.",
+      caution = per.key == "thisweek" and "Options, in Hard Counters, says whether a week is Monday to Sunday or from reset to reset." or nil,
+      click = "Click: show it." }
   end
-  f.inCol = column(f)
-  f.outCol = column(f)
-  f.inTotal = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.outTotal = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  f.net = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-  f.owned = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.rate = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  local note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  note:SetPoint("BOTTOMRIGHT", -24, 8)
-  note:SetText("* inferred from open windows")
-  -- the "off" panel covers the numbers while the Ledger tracker is off
-  local off = CreateFrame("Frame", nil, f)
-  off:SetAllPoints(f)
-  off:SetFrameLevel(f:GetFrameLevel() + 10)
-  off:EnableMouse(true)
-  local bg = off:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(0.05, 0.05, 0.07, 1)
-  local line = off:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  line:SetPoint("TOPLEFT", 16, -20)
-  line:SetPoint("RIGHT", off, "RIGHT", -16, 0)
-  line:SetJustifyH("LEFT")
-  line:SetText("The Ledger is off.")
-  local tip = off:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  tip:SetPoint("TOPLEFT", line, "BOTTOMLEFT", 0, -8)
-  tip:SetPoint("RIGHT", off, "RIGHT", -16, 0)
-  tip:SetJustifyH("LEFT")
-  tip:SetText("Turning it on keeps daily history for money in and out (Hard Counters' gold counters), so it can show "
-    .. "today, this week, month, year and lifetime by source. History starts now: nothing before today can be "
-    .. "filled in. About 20 KB a month.")
-  local btn = CreateFrame("Button", nil, off, "UIPanelButtonTemplate")
-  btn:SetSize(120, 22)
-  btn:SetPoint("TOPLEFT", tip, "BOTTOMLEFT", 0, -12)
-  btn:SetText("Turn it on")
-  btn:SetScript("OnClick", function() HC:SetTrackerOn(TRACKER, true); refresh() end)
-  off:Hide()
-  f.offPanel = off
-  place(f)
-  f:SetScript("OnSizeChanged", place)
+  f.tabs = K.Tabs(p, labels, function(i) state.period = i; refresh() end, { width = TAB_W, tips = tips, ground = GROUND })
+  f.tabs:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -M.margin)
+  f.periodBtns = f.tabs.buttons
+  f.scopeBtn = K.Toggle(p, function() return { title = "Whose money", kind = "Toggle",
+    state = state.account and "Now: the whole account" or "Now: this character", on = state.account,
+    text = "This character, or every character of yours together. The account view leaves out money mailed between your own characters.",
+    click = state.account and "Click: this character only." or "Click: the whole account." } end,
+    function() state.account = not state.account; refresh() end, { width = SCOPE_W, ground = GROUND })
+  f.scopeBtn:SetPoint("TOPRIGHT", p, "TOPRIGHT", -M.margin, -M.margin)
+  f.onBtn = K.Action(p, "Turn it on", { title = "Turn it on", text = "Switch the Ledger's tracker back on. It keeps daily history from now.",
+    click = "Click: turn it on." }, function() HC:SetTrackerOn(TRACKER, true); refresh() end, { width = 120, ground = GROUND })
+  f.onBtn:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -(M.margin + 24 + 80))
+  f.onBtn:Hide()
+  f.offPanel = f.onBtn                           -- (its name before the kit: shown while the Ledger is off)
+  f:SetScript("OnSizeChanged", refresh)
 end
 
 if HC.RegisterCallback then
@@ -244,22 +243,21 @@ local function command(msg)
 end
 
 HC:RegisterSlash("ledger", command, "show or hide Farmer's Ledger", "Farmer")
--- luacheck: push no max line length
 
--- This tab's help and tour (Hard Counters' Help and Tab tour buttons): change them with the tab.
+-- This tab's help and tour (Hard Counters' Help button): change them with the tab.
 if HC.RegisterWindowHelp then
   HC:RegisterWindowHelp(WINDOW, {
     what = "The Ledger is your money by where it came from and where it went: loot, quests, vendors, mail, the auction house, repairs, training, travel. It reads the history Farmer's Ledger tracker keeps.",
     can = {
-      "Pick the period with the buttons on top: {Today}, {This week}, {This month}, {This year}, {Lifetime}.",
-      "Switch between {Character} and {Account} (top right) to see one character or all of them together.",
-      "Read {Income} and {Spending} side by side, with the net, the gold you own and gold per active hour under them.",
+      "Pick the period with the tabs on top: {Today}, {This week}, {This month}, {This year}, {Lifetime}. The open one is filled.",
+      "The switch at the top right says {Character} or {Account}: click it to see one character or all of them together.",
+      "Read {Income} and {Spending} side by side, with what came in, what went out and the net boxed under them, then the gold you own and your gold per active hour.",
+      "Point at any line or number: it says what it is. A * marks a source the Ledger inferred from the window that was open.",
     },
-    effect = "The Ledger needs its tracker on with history (it turns history on by itself): it shows days and weeks, which a board without history can't. Money you mail between your own characters is left out of the account view.",
+    effect = "The Ledger needs its tracker on with history (it keeps daily history by itself): it shows days and weeks, which a board without history can't. Money you mail between your own characters is left out of the account view.",
     tour = {
       { title = "Two columns", text = "{Income} on the left, {Spending} on the right, each split by source. Under them: totals in and out, the net, what you own now and your gold per active hour for the period." },
-      { title = "Period and scope", text = "The buttons on top choose the period, from {Today} to {Lifetime}. The button at the top right switches between this {Character} and the whole {Account}." },
+      { title = "Period and scope", text = "The tabs on top choose the period, from {Today} to {Lifetime}. The switch at the top right says this {Character} or the whole {Account}." },
     },
   })
 end
--- luacheck: pop
