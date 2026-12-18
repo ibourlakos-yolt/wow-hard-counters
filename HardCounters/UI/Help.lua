@@ -32,6 +32,7 @@ local W, H, MAX_H = 440, 430, 640
 local TOP, BOTTOM = 40, 70             -- inside the paper: above the text (the heading) and below it (the buttons)
 local CHROME = 36                      -- what the panel frame adds above and below the paper
 local f, mode, cur, step = nil, "help", nil, 1
+local frames = {}                      -- ground -> its window (one is built per ground it was ever asked on)
 
 local function str(v) return type(v) == "string" and v ~= "" end
 
@@ -128,7 +129,7 @@ local function render()
     end
     f:SetDialogTitle(format(L["Hard Counters: tutorial for %s"], title))
     f.head:SetText(L[s.title])
-    f.body:SetBlocks({ Help.Render(s.text) })
+    f.body:SetBlocks({ Help.Render(s.text, f.nameCode) })
     f.count:SetText(format(L["Step %d of %d"], step, #def.tour))
     f.back:Show()
     f.back:SetUsable(step > 1)
@@ -137,10 +138,10 @@ local function render()
   else
     f:SetDialogTitle(format(L["Hard Counters: %s help"], title))
     f.head:SetText(title)
-    local out = { Help.Render(def.what), { kind = "head", text = L["What you can do here"] } }
-    for _, c in ipairs(def.can) do out[#out + 1] = { kind = "item", text = Help.Render(c) } end
+    local out = { Help.Render(def.what, f.nameCode), { kind = "head", text = L["What you can do here"] } }
+    for _, c in ipairs(def.can) do out[#out + 1] = { kind = "item", text = Help.Render(c, f.nameCode) } end
     out[#out + 1] = { kind = "head", text = L["How it changes your play"] }
-    out[#out + 1] = Help.Render(def.effect)
+    out[#out + 1] = Help.Render(def.effect, f.nameCode)
     f.body:SetBlocks(out)
     f.count:SetText("")
     f.back:Hide()
@@ -153,8 +154,13 @@ local function render()
   f:Raise()
 end
 
-local function build()
-  f = K.Dialog("HardCountersHelp", { width = W, height = H, ground = GROUND })
+-- (2026-12-18, the user: "popup panels should probably follow the theme of their parent panels") A Help page is
+-- drawn on the ground of the tab it is about: paper for a page you read, leather for a list you work in and for the
+-- two tabs in the Blizzard theme. A frame is painted once, so there is one per ground, built when first asked for.
+local function build(GROUND)   -- luacheck: ignore 431 (the ground of this window, and its frame, by the names the file uses)
+  local f = K.Dialog(GROUND == "parchment" and "HardCountersHelp" or "HardCountersHelpDark",   -- luacheck: ignore 431
+    { width = W, height = H, ground = GROUND })
+  f.nameCode = K.Code("name", GROUND)
   local p, M = f.inside, K.M
   f.head = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   K.Face(f.head, "mid", GROUND)
@@ -182,13 +188,37 @@ local function build()
   f.back = K.Action(p, L["Back"], function() return { title = L["Back"], text = L["The step before."] } end,
     function() Help.Tour(cur, step - 1) end, { ground = GROUND, width = 80 })
   f.back:SetPoint("RIGHT", f.next, "LEFT", -M.gap, 0)
+  return f
+end
+
+-- the window for a tab: on that tab's ground (paper while the tab is not built yet)
+local function windowFor(id)
+  local ground = ns.Windows and ns.Windows.Ground and ns.Windows.Ground(id) or GROUND
+  if ground ~= "parchment" then ground = "leather" end
+  local w = frames[ground]
+  if not w then w = build(ground); frames[ground] = w end
+  if f and f ~= w then
+    w.moved = f.moved                                          -- (it opens where the other one stood)
+    if f.moved then
+      local l, t = f:GetLeft(), f:GetTop()
+      if type(l) == "number" and type(t) == "number" then
+        w:ClearAllPoints()
+        w:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", l, t)
+      else
+        w.moved = nil
+      end
+    end
+    f:Hide()
+  end
+  f = w
+  return w
 end
 --- The Help page of a window (nil: the open tab's). Returns the frame, or nil when that window has no help.
 function Help.Show(id)
   id = id or (ns.Windows and ns.Windows.Selected())
   if not defs[id] then return nil end
   if not K then return nil end                                 -- (Kit.lua not read yet: a full restart of the game)
-  if not f then build() end
+  windowFor(id)
   mode, cur, step = "help", id, 1
   f:Show()
   render()
@@ -202,11 +232,11 @@ function Help.Tour(id, n)
   local def = defs[id]
   if not def then return nil end
   if not K then return nil end
-  if not f then build() end
   n = n or 1
-  if n > #def.tour then f:Hide(); return nil end
+  if n > #def.tour then if f then f:Hide() end; return nil end
   mode, cur, step = "tour", id, max(1, n)
   if ns.Windows and not ns.Windows.IsShown(id) then ns.Windows.Show(id, true) end
+  windowFor(id)                                                -- (after the tab is open: its ground is known then)
   f:Show()
   render()
   return f

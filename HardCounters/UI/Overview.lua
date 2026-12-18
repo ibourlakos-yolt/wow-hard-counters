@@ -8,8 +8,8 @@
 --                   a pre-release build without Diagnostics
 --   Packs, Trackers, Boards, Timeline, This session, History and storage, Diagnostics: a box each, a line per thing
 --                   (a board each): its state, a value, and one control at the end of the line
--- (2026-12-18, Sword Coast step 7) On parchment, drawn with the kit. A state is a small square and a word: filled is
--- on, hollow is off, filled in the caution colour needs a look. One you can switch (a board's On HUD) has an outline;
+-- (2026-12-18, Sword Coast step 7; the marks since the first look) On parchment, drawn with the kit. A state is a lamp and a word: lit is
+-- on, hollow is off, the caution colour needs a look. One you can switch (a board's On HUD) is a tick box in an outline;
 -- one you can only read has none. The control at the end of a line says what it is by its shape: a plate does
 -- something here (Reload now, Reset position, Draw a line), an underlined name takes you to another tab.
 -- Everything here is also somewhere else: this page only gathers it.
@@ -391,7 +391,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Overview is one page on where everything stands for this character: your packs, the trackers counting, your boards and whether they are on your HUD, the timeline (the dungeon run, your last line, your bookmarks), this session, how much history is kept, and Diagnostics.",
   can = {
     "Read {Needs a look} first: it appears only when something is off, each line with the click that fixes it.",
-    "A small square tells each state: filled is on, hollow is off, filled in brass needs a look. A board's has an outline, because it is also its switch: click it to put that board on your HUD or take it off.",
+    "A small lamp tells each state: lit green is on, hollow is off, brass needs a look. A board's is a box to tick instead, because it is also its switch: click it to put that board on your HUD or take it off.",
     "An underlined name at the end of a line takes you to the tab where that is changed: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}. A filled button does the thing here: {Reload now}, {Reset position}, {Draw a line}.",
   },
   effect = "Nothing here works differently from the other tabs: this page only gathers what they say, so a quick look tells you whether Hard Counters is counting what you expect.",

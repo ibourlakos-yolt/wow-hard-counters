@@ -447,7 +447,7 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 `HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6; 2026-12-11: `"facts"`, `"ticks"`,
 `"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
-survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c)`, `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
+survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c[, coins])` (`coins = true`: the game's coin icons in place of g, s, c, for text the game draws; `HC:Supports("coins")`), `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.
 
 **Board presets (packs, 2026-11-19).** `HC:RegisterBoardPreset(key, def)` (check `HC:Supports("boardPresets")`): `key`
@@ -473,9 +473,10 @@ when a board is made.
 **For a pack's own window (0.5.0, check `HC:Supports("packMenus")`).** `HC:ShowMenu(anchor, items)`: Hard Counters'
 popup menu under a frame; `items = { { text, func, disabled, checked, title, danger, tip, sub }, ... }`, the same as
 its own menus (boards, tiles, the minimap button: there is one menu). `title = true` is the menu's caption, not an
-item: gold, ruled, it does not light up and a click does nothing. `checked = true` draws a filled square,
-`checked = false` a hollow one (an unticked item of a list of ticks); leave `checked` out for an ordinary item.
-`danger = true` is for what destroys something (Delete). The menu is always leather (§10). `HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
+item: gold, ruled, it does not light up and a click does nothing. `checked = true` draws a box with the game's
+tick in it, `checked = false` an empty box (an unticked item of a list of ticks); leave `checked` out for an
+ordinary item. `danger = true` is for what destroys something (Delete). The menu takes the ground of `anchor`
+(§10: paper over a paper tab, leather over a list, glass over a HUD board), leather where it has none. `HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
 board (a menu of boards at `anchor` when there are several; the member menu when the reading takes one and `arg` is
 nil). `HC:ShowTracker(trackerId)`: the Explorer on Trackers, that tracker selected.
 
@@ -544,9 +545,13 @@ A pack's window is drawn with the kit so it looks like the rest: `local K = HC:K
 time; nothing in it is a saved table or an Ace type). Plain frames and colour, no Blizzard template, no art file.
 Options and Diagnostics keep the older look ("Blizzard") and do not use it.
 
-**Two grounds.** `"parchment"` for a page the player reads or fills in; `"leather"` for a list they search, sort
-and act on. The rule: a tab built on a browser, or one that previews the HUD, is leather; everything else is
-parchment. A component names a **role**, the ground gives the colour:
+**Three grounds.** `"parchment"` for a page the player reads or fills in; `"leather"` for a list they search, sort
+and act on; `"glass"` (2026-12-18) for what sits over the game world: the HUD boards and what opens from them, cold
+and near black, white text, seen through where a ground is painted. The rule: a tab built on a browser, or one
+that previews the HUD, is leather; every other tab is parchment; a pack does not draw on glass unless it draws on
+the HUD. **A popup takes the ground of what opened it** (a menu, a dialog, a note): `K.GroundOf(frame)` answers a
+frame's ground, its own or its nearest parent's, nil in the Blizzard theme. A component names a **role**, the
+ground gives the colour (glass: the leather column in cold grey, with white text):
 
 | Role | Parchment | Leather | For |
 |---|---|---|---|
@@ -568,7 +573,11 @@ capitals: write them so) are the text face. **A number in a row or a column is `
 standing alone is `num` or `mid`.** No shadow on parchment, the game's shadow on leather.
 
 **Measures** (`K.M`): `margin` 12, `gap` 6, `pad` 8, `cap` 16 (the caption's strip at the top of a box), `row`
-17 (a row you read), `pick` 20 (a row you click), `control` 22. Every edge and rule is one pixel at any scale.
+17 (a row you read), `pick` 20 (a row you click), `control` 22. Every edge and rule is one pixel at any scale: the
+kit turns the game's pixel snapping off on every texture it makes (with it on, a line on a control that lands
+between two pixels is drawn twice as thick or not at all), and `K.Resnap()` cuts every hairline to one pixel
+again after a scale changed (Hard Counters calls it for its own window; call it if you scale a frame of yours
+after building it).
 
 | Call | Notes |
 |---|---|
@@ -592,9 +601,10 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | Call | Shape | Use it for |
 |---|---|---|
 | `K.Action(parent, label, tip, onClick[, opts])` | A filled plate. `opts.danger`: filled in the bad colour. `:SetText`, `:SetUsable(bool)` | Something that happens once: New board..., Reload now. Delete and Reset are danger plates. "..." after a label means it asks first |
-| `K.Toggle(parent, tip, onClick[, opts])` | An outlined pill with a square mark: filled is on, hollow is off, caution-filled needs a look. `:SetState(word, on)`. `opts.readOnly`: no outline, no click | A state the player switches. The label is the state word, not the action |
+| `K.Toggle(parent, tip, onClick[, opts])` | An outlined pill with a box: the game's tick in it is on, empty is off, the caution colour needs a look. `:SetState(word, on)`. `opts.readOnly`: no outline, no click, and a lamp in place of the box (a small square: lit green is on, hollow is off), so what can be switched has a box to tick and what can only be read has none | A state the player switches. The label is the state word, not the action |
 | `K.MenuButton(parent, label, tip, onClick[, opts])` | A field with a caret. `:SetText` | Anything that opens a list (`HC:ShowMenu` in `onClick`). Shows the current choice where there is one |
-| `K.Tabs(parent, labels, onPick[, opts])` | Joined, filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
+| `K.Tabs(parent, labels, onPick[, opts])` | Joined (side by side, sharing one line), filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
+| `K.Tick(parent[, ground])` → box | The tick box by itself, 11 px: `box:Set(on[, dead])`, `box:SetGround(ground)` | A row of a list of your own that is ticked or not (the menu's rows use it) |
 | `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»". `:SetText` | Going to another tab |
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
 | `K.Field(parent, tip[, opts])` | One line to type in or copy from, in the field's look; its edge turns to the caution colour while the cursor is in it. Returns the edit box: set `OnTextChanged` and the like as usual; for focus use `field:OnFocus(gained, lost)`, which keeps the kit's own. `opts = { width, maxLetters }` | A name, a note, an address to copy |
@@ -617,7 +627,8 @@ a menu with nothing to list now.
 
 **A dialog**: `K.Dialog(name, opts)` → frame, page: a small window of its own (a New board dialog, a help page).
 The frame around it is the game's panel frame (title bar, close button), the inside is painted with a ground.
-`opts = { width, height, title, ground, strata }`. It starts hidden: place it and `Show` it. The player drags it
+`opts = { width, height, title, ground, strata }`; give it the ground of what opens it (`K.GroundOf(opener)`). It
+starts hidden: place it and `Show` it. The player drags it
 by any part (`frame.moved` is then true); its X and Escape close it. Build in `frame.inside`, or draw on
 `frame.page`; `frame:SetDialogTitle(text)` changes the title.
 

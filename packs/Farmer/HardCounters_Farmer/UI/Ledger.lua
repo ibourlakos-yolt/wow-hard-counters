@@ -47,7 +47,11 @@ local INFERRED = { vendor = true, mail = true, ah = true, trade = true, repair =
 local ROWS = 10                                 -- the most rows a column shows
 local TAB_W, SCOPE_W = 84, 110
 local MIN_W, MIN_H = 12 + #PERIODS * TAB_W + 12 + SCOPE_W + 12, 430
-local ROW_OPTS = { valueWidth = 110 }
+local ROW_OPTS = { valueWidth = 124 }
+
+-- an amount with the game's coin icons (the user, 2026-12-18: "could we use copper/silver/gold icons in currency
+-- values?"); a Hard Counters older than the icons answers with the letters
+local function money(copper) return HC:FormatMoney(copper, true) end
 
 local win
 local state = { period = 1, account = false }
@@ -79,7 +83,7 @@ local function rowTip(room)
   if not key then return nil end
   return { title = LABELS[key] or tostring(key), kind = room.ledgerIn and "Income" or "Spending",
     text = WHAT[key] or "Money the Ledger filed under this name.",
-    rows = { { PERIODS[state.period].label, HC:FormatMoney(room.ledgerValue) } },
+    rows = { { PERIODS[state.period].label, money(room.ledgerValue) } },
     caution = INFERRED[key] and "Inferred from the window that was open when the money moved (the *)." or nil,
     anchor = "ANCHOR_RIGHT" }
 end
@@ -138,7 +142,7 @@ local function refresh()
       local r = rows[i]
       local ry = y + M.cap + (i - 1) * M.row
       local name = LABELS[r.label] or tostring(r.label)
-      p:Row(x + M.pad, ry, half - 2 * M.pad, INFERRED[r.label] and (name .. "*") or name, HC:FormatMoney(r.value), ROW_OPTS)
+      p:Row(x + M.pad, ry, half - 2 * M.pad, INFERRED[r.label] and (name .. "*") or name, money(r.value), ROW_OPTS)
       local room = p:Hover(x + 1, ry, half - 2, M.row, rowTip)
       room.ledgerKey, room.ledgerValue, room.ledgerIn = r.label, r.value, isIn
     end
@@ -156,9 +160,9 @@ local function refresh()
     p:Text("mid", x + 4, y + M.cap + 10, third - 8, text, "CENTER", colour)
     p:Hover(x + 1, y + 1, third - 2, 54, tip)
   end
-  total(1, "IN", HC:FormatMoney(tin), nil, TOTAL_TIP["in"])
-  total(2, "OUT", HC:FormatMoney(tout), nil, TOTAL_TIP.out)
-  total(3, "NET", (net >= 0 and "+" or "") .. HC:FormatMoney(net), net >= 0 and "good" or "bad", TOTAL_TIP.net)
+  total(1, "IN", money(tin), nil, TOTAL_TIP["in"])
+  total(2, "OUT", money(tout), nil, TOTAL_TIP.out)
+  total(3, "NET", (net >= 0 and "+" or "") .. money(net), net >= 0 and "good" or "bad", TOTAL_TIP.net)
   win.inTotal, win.outTotal, win.net = tin, tout, net
   y = y + 56 + M.gap
   -- what you own, and what an hour of play brought
@@ -174,9 +178,9 @@ local function refresh()
     p:Row(x, ry, colW, label, value, ROW_OPTS)
     p:Hover(x - M.pad + 1, ry, colW + M.pad, M.row, tip)
   end
-  cell(0, 0, "Gold owned", HC:FormatMoney(owned and owned.total), TOTAL_TIP.owned)
-  cell(0, 1, "Time-weighted", HC:FormatMoney(twa and twa.total), TOTAL_TIP.twa)
-  cell(1, 0, "Gold per active hour", ph and ph.total and HC:FormatMoney(ph.total) or "-", TOTAL_TIP.rate)
+  cell(0, 0, "Gold owned", money(owned and owned.total), TOTAL_TIP.owned)
+  cell(0, 1, "Time-weighted", money(twa and twa.total), TOTAL_TIP.twa)
+  cell(1, 0, "Gold per active hour", ph and ph.total and money(ph.total) or "-", TOTAL_TIP.rate)
   cell(1, 1, "Active time", HC:FormatDuration(ph and ph.activeSeconds or 0), TOTAL_TIP.active)
   y = y + M.cap + 2 * M.row + 6 + 6
   p:Caption(M.margin, y, full, "* INFERRED FROM THE WINDOW THAT WAS OPEN", "RIGHT")

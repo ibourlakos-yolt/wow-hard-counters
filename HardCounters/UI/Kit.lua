@@ -2,7 +2,8 @@
 -- every tab but Options and Diagnostics (those keep UI/Widgets.lua: the "Blizzard" theme). The user: "give the whole
 -- Hard Counters window one look and feel, taken from the character sheet."
 --
---   two grounds     "parchment" for pages you read, "leather" for lists you work in. A component names a ROLE
+--   three grounds   "parchment" for pages you read, "leather" for lists you work in, "glass" for what sits over the
+--                   game world (the HUD boards and what opens from them). A component names a ROLE
 --                   (text, faint, rule, good ...); the ground gives the colour.
 --   two faces       the quest log's display face for headings and boxed numbers, the game's text face for the rest
 --                   (always taken from the game's font objects: a client in another language keeps its own).
@@ -10,7 +11,7 @@
 --                   edge and rule one pixel at any scale (PixelUtil).
 --   a page          K.Ground(frame, ground) paints the ground and returns a page drawn in immediate mode: Begin,
 --                   draw what applies, Finish (what was not drawn is hidden: the rest closes up).
---   five controls   told apart by shape: Action (a filled plate), Toggle (a pill with a square mark: filled is on),
+--   five controls   told apart by shape: Action (a filled plate), Toggle (a pill with a box: ticked is on),
 --                   MenuButton (a field with a caret), Tabs (joined, filled when selected), Link (underlined, ">>").
 --                   Each REQUIRES a tooltip: one made without is counted (K.untipped) and logged.
 --   one tooltip     K.Tip: title white, what it is and its state (green on, grey off), description gold, where the
@@ -59,8 +60,24 @@ local GROUNDS = {
     select = { 1, 0.82, 0, 0.18 }, hover = { 1, 1, 1, 0.08 },
     shadow = true,
   },
+  -- (2026-12-18, the user: "we essentially host a third theme which is the more lightweight theme of the on-hud
+  -- elements ... call it dark glass") what sits over the game world: the HUD boards and what opens from them. Cold
+  -- and near black so the world's colours stay the world's, white text, gold only where something is named or lit;
+  -- seen through (alpha) where a ground is painted. Its values are the ones the boards have had since 0.3.
+  glass = {
+    ground = { 0.04, 0.04, 0.06 }, field = { 0.11, 0.11, 0.14 }, trough = { 0.01, 0.01, 0.02 },
+    text = { 1, 1, 1 }, faint = { 0.70, 0.70, 0.74 }, rule = { 0.45, 0.45, 0.50 },
+    heading = { 1, 0.82, 0 }, name = { 1, 0.82, 0 },
+    good = { 0.38, 1, 0.38 }, bad = { 1, 0.38, 0.38 }, caution = { 1, 0.75, 0.10 },
+    fill = { 1, 0.82, 0 }, full = { 0.38, 1, 0.38 },
+    plate = { 0.25, 0.19, 0.03 }, plateText = { 1, 0.82, 0 },             -- an action: the edit chrome's dark gold
+    danger = { 0.45, 0.07, 0.05 }, dangerText = { 1, 1, 1 },
+    picked = { 1, 0.82, 0 }, pickedText = { 0.04, 0.04, 0.06 },
+    select = { 1, 0.82, 0, 0.18 }, hover = { 1, 1, 1, 0.08 },
+    shadow = true, alpha = 0.92,
+  },
 }
-K.GROUNDS = { "parchment", "leather" }
+K.GROUNDS = { "parchment", "leather", "glass" }
 K.ROLES = { "ground", "field", "trough", "text", "faint", "rule", "heading", "name", "good", "bad", "caution",
   "fill", "full", "plate", "plateText", "danger", "dangerText", "picked", "pickedText", "select", "hover" }
 
@@ -120,8 +137,38 @@ if type(PU) ~= "table" or type(PU.SetSize) ~= "function" or type(PU.SetPoint) ~=
   PU = nil
 end
 
-local function hairH(t) if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end end
-local function hairW(t) if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end end
+-- (2026-12-18, the first look at steps 5 to 9: a toggle with no right edge, tabs with no line between them, a
+-- hollow mark with no top.) A line one pixel thick was still drawn by the game's own snapping, which moves each
+-- edge of a texture to the pixel grid by itself: where a control lands between two pixels the line's two edges
+-- can snap to the same one, and it is gone (or to two apart: twice as thick). The sheet escaped it because a page
+-- places everything on whole pixels; a control anchored by its caller does not. So every texture the kit makes
+-- has that snapping off: the card then lights exactly the pixels whose centre the texture covers, which for one
+-- pixel of thickness is always exactly one row.
+local function unsnap(t)
+  if t.SetSnapToPixelGrid then t:SetSnapToPixelGrid(false) end
+  if t.SetTexelSnappingBias then t:SetTexelSnappingBias(0) end
+  return t
+end
+
+local function solid(parent, layer) return unsnap(parent:CreateTexture(nil, layer)) end
+
+-- every hairline made, so a change of scale can cut them to one pixel again (weak: a line dies with its frame)
+local hairs = setmetatable({}, { __mode = "k" })
+
+local function hairH(t) hairs[t] = "h"; if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end end
+local function hairW(t) hairs[t] = "w"; if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end end
+
+--- Cut every hairline to one pixel again: after the window's scale or the game's UI scale changed (a line keeps
+--- the thickness it was given at the scale it was made in). The window calls it; a pack that scales a frame of
+--- its own after building it does too.
+function K.Resnap()
+  for t, way in pairs(hairs) do
+    if PU then
+      if way == "h" then PU.SetHeight(t, 1, 1) else PU.SetWidth(t, 1, 1) end
+    end
+  end
+end
+
 local function sized(region, w, h) if PU then PU.SetSize(region, w, h, 1, 1) else region:SetSize(w, h) end end
 local function at(region, parent, x, y)
   region:ClearAllPoints()
@@ -134,7 +181,7 @@ local function snapEdges(t) hairH(t[1]); hairH(t[2]); hairW(t[3]); hairW(t[4]) e
 --- Four hairlines around a region, anchored to it.
 local function edges(parent, region, layer)
   local t = {}
-  for i = 1, 4 do t[i] = parent:CreateTexture(nil, layer or "BORDER") end
+  for i = 1, 4 do t[i] = solid(parent, layer or "BORDER") end
   t[1]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[1]:SetPoint("TOPRIGHT", region, "TOPRIGHT", 0, 0)
   t[2]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0); t[2]:SetPoint("BOTTOMRIGHT", region, "BOTTOMRIGHT", 0, 0)
   t[3]:SetPoint("TOPLEFT", region, "TOPLEFT", 0, 0); t[3]:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", 0, 0)
@@ -157,7 +204,23 @@ end
 function K.Edges(parent, region, layer) return edges(parent, region, layer) end
 function K.PaintEdges(t, r, g, b, a) paintEdges(t, r, g, b, a) end
 function K.Hairline(texture, horizontal)
+  unsnap(texture)
   if horizontal == false then hairW(texture) else hairH(texture) end
+end
+
+--- The ground something sits on: its own (a control, a page, a frame K.Ground painted, a HUD board), else the
+--- nearest parent's; nil when none of them has one (a frame in the Blizzard theme). What a popup asks of the frame
+--- that opened it: a menu, a dialog or a note takes its opener's ground (the user, 2026-12-18: "popup panels should
+--- probably follow the theme of their parent panels").
+function K.GroundOf(frame)
+  for _ = 1, 16 do
+    if type(frame) ~= "table" then return nil end
+    local g = rawget(frame, "kitGround") or rawget(frame, "ground")
+    if type(g) == "string" and GROUNDS[g] then return g end
+    if type(frame.GetParent) ~= "function" then return nil end
+    frame = frame:GetParent()
+  end
+  return nil
 end
 
 ---------------------------------------------------------------------------
@@ -378,7 +441,7 @@ end
 
 local function newBox(p)
   local b = {}
-  b.fill = p:CreateTexture(nil, "BACKGROUND")
+  b.fill = solid(p, "BACKGROUND")
   b.edges = edges(p, b.fill, "BORDER")
   b.caption = newText(p, "cap", p.ground)
   b.caption:SetPoint("TOPLEFT", b.fill, "TOPLEFT", 3, -4)
@@ -413,7 +476,7 @@ function Page:Box(x, y, w, h, caption)
   return b
 end
 
-local function newRule(p) return p:CreateTexture(nil, "ARTWORK") end
+local function newRule(p) return solid(p, "ARTWORK") end
 
 --- A rule (w wide, one pixel) or any block of colour. No colour: the ground's rule at 0.3, a form's line under a
 --- row. `over`: drawn over the others of its layer.
@@ -430,8 +493,8 @@ end
 
 local function newHollow(p)
   local h = {}
-  h.outer = p:CreateTexture(nil, "ARTWORK")
-  h.inner = p:CreateTexture(nil, "ARTWORK")
+  h.outer = solid(p, "ARTWORK")
+  h.inner = solid(p, "ARTWORK")
   h.inner:SetDrawLayer("ARTWORK", 1)
   if PU then
     PU.SetPoint(h.inner, "TOPLEFT", h.outer, "TOPLEFT", 1, -1, 1, 1)
@@ -467,8 +530,8 @@ end
 
 local function newBar(p)
   local b = {}
-  b.trough = p:CreateTexture(nil, "ARTWORK")
-  b.fill = p:CreateTexture(nil, "OVERLAY")
+  b.trough = solid(p, "ARTWORK")
+  b.fill = solid(p, "OVERLAY")
   b.fill:SetPoint("TOPLEFT", b.trough, "TOPLEFT", 0, 0)
   b.fill:SetPoint("BOTTOMLEFT", b.trough, "BOTTOMLEFT", 0, 0)
   function b:Show() self.trough:Show() end
@@ -498,7 +561,7 @@ function Page:Bar(x, y, w, h, frac, c)
   return b
 end
 
-local function newIcon(p) return p:CreateTexture(nil, "ARTWORK") end
+local function newIcon(p) return solid(p, "ARTWORK") end
 
 --- An icon, without its own worn border unless `whole`.
 function Page:Icon(x, y, size, texture, whole)
@@ -517,7 +580,7 @@ end
 
 local function newHover(p)
   local b = CreateFrame("Button", nil, p)
-  b.wash = b:CreateTexture(nil, "HIGHLIGHT")
+  b.wash = solid(b, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnEnter", tipEnter)
@@ -595,7 +658,7 @@ for name in pairs(STYLES) do
   cellMakers[name] = function(p)
     local b = CreateFrame("Button", nil, p)
     b.value = newText(b, name, p.ground)
-    b.wash = b:CreateTexture(nil, "HIGHLIGHT")
+    b.wash = solid(b, "HIGHLIGHT")
     b.wash:SetAllPoints()
     b.kitReading = {}
     b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -663,10 +726,10 @@ function K.Ground(frame, ground)
   ground = groundOf(ground)
   local G = GROUNDS[ground]
   if not frame.kitPaper then
-    frame.kitPaper = frame:CreateTexture(nil, "BACKGROUND")
+    frame.kitPaper = solid(frame, "BACKGROUND")
     frame.kitPaper:SetAllPoints()
   end
-  frame.kitPaper:SetColorTexture(G.ground[1], G.ground[2], G.ground[3], 1)
+  frame.kitPaper:SetColorTexture(G.ground[1], G.ground[2], G.ground[3], G.alpha or 1)
   local page = frame.kitPage
   if not page then
     page = CreateFrame("Frame", nil, frame)
@@ -692,7 +755,7 @@ local function control(parent, ground, w)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w or 90, M.control)
   b.kitGround, b.G = ground, GROUNDS[ground]
-  b.fill = b:CreateTexture(nil, "BACKGROUND")
+  b.fill = solid(b, "BACKGROUND")
   b.fill:SetAllPoints()
   b.edges = edges(b, b, "BORDER")
   b.label = newText(b, "body", ground)
@@ -701,7 +764,7 @@ local function control(parent, ground, w)
   -- plate with a dark shadow under it smears
   b.label:SetShadowOffset(0, 0)
   b.label:SetShadowColor(0, 0, 0, 0)
-  b.wash = b:CreateTexture(nil, "HIGHLIGHT")
+  b.wash = solid(b, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(b.G, "hover"))
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -752,9 +815,58 @@ function K.Action(parent, label, tip, onClick, opts)
   return b
 end
 
---- A TOGGLE: it holds a state. An outlined pill with a square mark at its left: filled is on, hollow is off,
---- caution-filled is "needs a look"; the label is the state word. opts.readOnly: the same mark and word with no
---- outline and no click. Methods: SetState(word, on) with on = true, false or "warn".
+-- the game's own tick (every client has it: the options panel's check boxes), drawn in a role's colour
+local TICK_ART = "Interface\\Buttons\\UI-CheckBox-Check"
+
+local Tick = {}
+
+--- Tick it (true), empty it (false), or fill it in the caution colour ("warn": it needs a look). `dead`: faint,
+--- for one that can't be switched now.
+function Tick:Set(on, dead)
+  local G = self.G
+  self.kitOn = on
+  local edge = dead and G.faint or G.rule
+  paintEdges(self.edges, edge[1], edge[2], edge[3], dead and 0.6 or 1)
+  if on == "warn" then self.fill:SetColorTexture(rgba(G, "caution"))
+  else self.fill:SetColorTexture(G.field[1], G.field[2], G.field[3], 1) end
+  self.tick:SetShown(on == true)
+  local c = dead and G.faint or (G.shadow and G.heading or G.text)     -- (gold on a dark ground, ink on paper)
+  self.tick:SetVertexColor(c[1], c[2], c[3], 1)
+end
+
+--- Move it to another ground (a menu's row: the menu takes the ground of what opened it).
+function Tick:SetGround(ground)
+  self.kitGround, self.G = groundOf(ground), GROUNDS[groundOf(ground)]
+  self:Set(self.kitOn, false)
+end
+
+--- A TICK BOX's mark by itself (a menu's row, a row of a list of your own): an outlined box, empty while off, the
+--- game's tick in it while on. The user, 2026-12-18, of the square that was filled for on and hollow for off: "a
+--- bit difficult to say which menu item is toggled on or off; we probably need a better symbol": a tick says on
+--- without the other state beside it to compare with. Returns the box (11 square): Place it, box:Set(on[, dead]).
+function K.Tick(parent, ground)
+  ground = groundOf(ground or K.GroundOf(parent))
+  local f = CreateFrame("Frame", nil, parent)
+  f.kitKind, f.kitGround, f.G = "tick", ground, GROUNDS[ground]
+  sized(f, 11, 11)
+  f.fill = solid(f, "BACKGROUND")
+  f.fill:SetAllPoints()
+  f.edges = edges(f, f, "BORDER")
+  f.tick = f:CreateTexture(nil, "OVERLAY")
+  f.tick:SetTexture(TICK_ART)
+  if f.tick.SetDesaturated then f.tick:SetDesaturated(true) end   -- (the art is gold: grey takes any role's colour)
+  f.tick:SetSize(17, 17)                                         -- (a tick overhangs its box, as the game's does)
+  f.tick:SetPoint("CENTER", f, "CENTER", 1, 1)
+  for name, fn in pairs(Tick) do f[name] = fn end
+  f:Set(false)
+  return f
+end
+
+--- A TOGGLE: it holds a state. An outlined pill with a tick box at its left: ticked is on, empty is off,
+--- caution-filled is "needs a look"; the label is the state word. opts.readOnly: a state that only tells, with no
+--- outline and no click, and a lamp for a mark (a small square: lit green is on, hollow is off): what you can
+--- switch has a box to tick, what you can only read has none. Methods: SetState(word, on) with on = true, false
+--- or "warn".
 function K.Toggle(parent, tip, onClick, opts)
   local ground = groundFor(parent, opts)
   local b = control(parent, ground, opts and opts.width or 110)
@@ -764,19 +876,25 @@ function K.Toggle(parent, tip, onClick, opts)
   b.fill:SetColorTexture(0, 0, 0, 0)
   paintEdges(b.edges, G.rule[1], G.rule[2], G.rule[3], 1)
   showEdges(b.edges, not (readOnly or (opts and opts.bare)))    -- (bare: a tick box in a column of them)
-  b.mark = b:CreateTexture(nil, "ARTWORK")
-  b.mark:SetPoint("LEFT", b, "LEFT", 7, 0)
-  sized(b.mark, 8, 8)
-  b.hole = b:CreateTexture(nil, "ARTWORK")
-  b.hole:SetDrawLayer("ARTWORK", 1)
-  if PU then
-    PU.SetPoint(b.hole, "TOPLEFT", b.mark, "TOPLEFT", 1, -1, 1, 1)
-    PU.SetPoint(b.hole, "BOTTOMRIGHT", b.mark, "BOTTOMRIGHT", -1, 1, 1, 1)
+  if readOnly then
+    b.mark = solid(b, "ARTWORK")
+    b.mark:SetPoint("LEFT", b, "LEFT", 7, 0)
+    sized(b.mark, 8, 8)
+    b.hole = solid(b, "ARTWORK")
+    b.hole:SetDrawLayer("ARTWORK", 1)
+    if PU then
+      PU.SetPoint(b.hole, "TOPLEFT", b.mark, "TOPLEFT", 1, -1, 1, 1)
+      PU.SetPoint(b.hole, "BOTTOMRIGHT", b.mark, "BOTTOMRIGHT", -1, 1, 1, 1)
+    else
+      b.hole:SetPoint("TOPLEFT", b.mark, "TOPLEFT", 1, -1)
+      b.hole:SetPoint("BOTTOMRIGHT", b.mark, "BOTTOMRIGHT", -1, 1)
+    end
+    b.hole:SetColorTexture(rgba(G, opts and opts.inside or "ground"))
   else
-    b.hole:SetPoint("TOPLEFT", b.mark, "TOPLEFT", 1, -1)
-    b.hole:SetPoint("BOTTOMRIGHT", b.mark, "BOTTOMRIGHT", -1, 1)
+    b.box = K.Tick(b, ground)
+    b.box:SetPoint("LEFT", b, "LEFT", 6, 0)
+    b.mark = b.box
   end
-  b.hole:SetColorTexture(rgba(G, opts and opts.inside or "ground"))
   b.label:SetPoint("LEFT", b.mark, "RIGHT", 6, 0)
   if not (opts and opts.fit) then b.label:SetPoint("RIGHT", b, "RIGHT", -6, 0) end
   b.label:SetJustifyH("LEFT")
@@ -784,13 +902,17 @@ function K.Toggle(parent, tip, onClick, opts)
     self.kitLabel, self.kitOn = word, on
     self.label:SetText(word or "")
     local dead = self.kitDead
-    self.mark:SetColorTexture(rgba(G, dead and "faint" or (on == "warn" and "caution" or "text")))
-    self.hole:SetShown(not on)
+    if self.box then
+      self.box:Set(on, dead)
+    else
+      self.mark:SetColorTexture(rgba(G, dead and "faint" or (on == "warn" and "caution" or (on and "good" or "faint"))))
+      self.hole:SetShown(not on)
+    end
     -- (opts.steady: a tick box, whose label says what it is and reads the same on or off)
     self.label:SetTextColor(rgba(G, (not dead and (on or (opts and opts.steady))) and "text" or "faint"))
     if opts and opts.fit then                                  -- (as wide as its word: a row of them in a bar)
       local sw = self.label.GetStringWidth and self.label:GetStringWidth() or 0
-      self:SetWidth(max(60, floor((type(sw) == "number" and sw or 0) + 30.5)))
+      self:SetWidth(max(60, floor((type(sw) == "number" and sw or 0) + 33.5)))
     end
   end
   --- A toggle that can't be switched now (a rule that only matters while another is ticked): faint, no click.
@@ -828,7 +950,7 @@ function K.MenuButton(parent, label, tip, onClick, opts)
   -- the caret: four hairlines, each shorter than the one above (the game's fonts have no arrow)
   b.caret = {}
   for i = 1, 4 do
-    local t = b:CreateTexture(nil, "ARTWORK")
+    local t = solid(b, "ARTWORK")
     -- (each sits under the last: a pixel apart at any scale)
     if i == 1 then t:SetPoint("TOP", b, "RIGHT", -10, 2) else t:SetPoint("TOP", b.caret[i - 1], "BOTTOM", 0, 0) end
     t:SetWidth(9 - 2 * i)
@@ -874,12 +996,17 @@ function K.Tabs(parent, labels, onPick, opts)
     local b = control(row, ground, w)
     b.kitKind, b.kitLabel = "tab", label
     paintEdges(b.edges, G.rule[1], G.rule[2], G.rule[3], 1)
+    -- neighbours share one line: each tab after the first leaves out the edge it has in common with the one
+    -- before, and they sit side by side with no overlap (an overlap of "1" is a pixel only at a scale of 1: at
+    -- the window's 1.2 it drew some of the lines twice and lost others)
     if vertical then
-      b:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(i - 1) * (M.control - 1))
+      b:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(i - 1) * M.control)
       b.label:SetPoint("LEFT", b, "LEFT", 8, 0)
+      if i > 1 then b.edges[1]:Hide() end
     else
-      b:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * (w - 1), 0)      -- (a pixel's overlap: neighbours share an edge)
+      b:SetPoint("TOPLEFT", row, "TOPLEFT", (i - 1) * w, 0)
       b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
+      if i > 1 then b.edges[3]:Hide() end
     end
     b.label:SetText(label)
     b:SetScript("OnClick", function()
@@ -918,7 +1045,7 @@ function K.Link(parent, label, tip, onClick, opts)
   b.label:SetTextColor(rgba(G, "name"))
   local w = (b.label.GetStringWidth and b.label:GetStringWidth() or 0)
   b:SetSize(max(20, floor(w + 0.5)), M.row)
-  b.rule = b:CreateTexture(nil, "ARTWORK")
+  b.rule = solid(b, "ARTWORK")
   b.rule:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 1)
   b.rule:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 1)
   hairH(b.rule)
@@ -931,7 +1058,7 @@ function K.Link(parent, label, tip, onClick, opts)
     local sw = self.label.GetStringWidth and self.label:GetStringWidth() or 0
     self:SetWidth(max(20, floor((type(sw) == "number" and sw or 0) + 0.5)))
   end
-  b.wash = b:CreateTexture(nil, "HIGHLIGHT")
+  b.wash = solid(b, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(G, "hover"))
   if onClick then b:SetScript("OnClick", onClick) end
@@ -953,7 +1080,7 @@ local function field(parent, ground, width)
   if type(file) == "string" then pcall(e.SetFont, e, file, STYLES.body.size, "") end
   if e.SetShadowOffset then e:SetShadowOffset(0, 0) end
   e:SetTextColor(G.text[1], G.text[2], G.text[3])
-  e.fill = e:CreateTexture(nil, "BACKGROUND")
+  e.fill = solid(e, "BACKGROUND")
   e.fill:SetAllPoints()
   e.fill:SetColorTexture(G.field[1], G.field[2], G.field[3], 1)
   e.edges = edges(e, e, "BORDER")
@@ -995,10 +1122,10 @@ function K.Scroll(parent, onScroll, opts)
   s:SetOrientation("VERTICAL")
   s:SetValueStep(1)
   if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
-  local track = s:CreateTexture(nil, "BACKGROUND")
+  local track = solid(s, "BACKGROUND")
   track:SetAllPoints()
   track:SetColorTexture(G.trough[1], G.trough[2], G.trough[3], 1)
-  local thumb = s:CreateTexture(nil, "OVERLAY")
+  local thumb = solid(s, "OVERLAY")
   thumb:SetSize(10, 36)
   thumb:SetColorTexture(G.rule[1], G.rule[2], G.rule[3], 1)
   s:SetThumbTexture(thumb)
@@ -1164,7 +1291,7 @@ function Reader:SetBlocks(blocks)
         dots = dots + 1
         local d = self.dots[dots]
         if not d then
-          d = self.child:CreateTexture(nil, "ARTWORK")
+          d = solid(self.child, "ARTWORK")
           sized(d, 3, 3)
           self.dots[dots] = d
         end
@@ -1258,7 +1385,7 @@ function K.Dialog(name, opts)
     if type(f.CloseButton) == "table" then f.CloseButton:SetScript("OnClick", function() f:Hide() end) end
   else
     local L = GROUNDS.leather
-    local bg = f:CreateTexture(nil, "BACKGROUND")
+    local bg = solid(f, "BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(L.ground[1], L.ground[2], L.ground[3], 0.97)
     paintEdges(edges(f, f, "BORDER"), L.rule[1], L.rule[2], L.rule[3], 1)
@@ -1310,16 +1437,16 @@ local function patternControls(frame, x0, ground)
   c.dead = put(K.Action(frame, "Not now", { title = "Disabled", kind = "Action", text = "Faint, no fill: it can't be used now." }, nil, opts), 212, 312)
   c.dead:SetUsable(false)
   c.on = put(K.Toggle(frame, { title = "Toggle", kind = "Toggle", state = "Now: on your HUD", on = true,
-    text = "A pill with a square mark: filled is on.", hints = { "Click: keep it only here." } }, nil, opts), 12, 340)
+    text = "A pill with a box: ticked is on.", hints = { "Click: keep it only here." } }, nil, opts), 12, 340)
   c.on:SetState("On HUD", true)
   c.off = put(K.Toggle(frame, { title = "Toggle", kind = "Toggle", state = "Now: only here", on = false,
-    text = "Hollow is off.", hints = { "Click: put it on your HUD." } }, nil, opts), 128, 340)
+    text = "An empty box is off.", hints = { "Click: put it on your HUD." } }, nil, opts), 128, 340)
   c.off:SetState("Only here", false)
   c.warn = put(K.Toggle(frame, { title = "Toggle", kind = "Toggle", state = "Now: needs a look", on = "warn",
-    text = "Filled in the caution colour: it needs a look." }, nil, opts), 244, 340)
+    text = "The box in the caution colour: it needs a look." }, nil, opts), 244, 340)
   c.warn:SetState("Look", "warn")
   c.read = put(K.Toggle(frame, { title = "A state, read only", kind = "State", state = "Now: counting", on = true,
-    text = "The same mark and word with no outline: nothing to click." }, nil, { ground = ground, readOnly = true }), 12, 368)
+    text = "A lamp and a word with no outline: nothing to click. Lit green is on." }, nil, { ground = ground, readOnly = true }), 12, 368)
   c.read:SetState("Counting", true)
   c.menu = put(K.MenuButton(frame, "Filters", { title = "Menu button", kind = "Menu", text = "A field with a caret: it opens a list.",
     hints = { "Click: the list." } }, function(self)
@@ -1404,7 +1531,7 @@ function K.Pattern(show)
     f:SetScript("OnDragStart", f.StartMoving)
     f:SetScript("OnDragStop", f.StopMovingOrSizing)
     f:SetClampedToScreen(true)
-    local back = f:CreateTexture(nil, "BACKGROUND")
+    local back = solid(f, "BACKGROUND")
     back:SetAllPoints()
     back:SetColorTexture(0, 0, 0, 0.9)
     f.halves = {}

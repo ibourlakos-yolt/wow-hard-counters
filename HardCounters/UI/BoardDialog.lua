@@ -10,12 +10,16 @@
 -- everything of ours but menus.
 -- (2026-12-18, Sword Coast step 6) A K.Dialog on parchment: each field under its caption, the name a K.Field, Start
 -- from a menu button, the four ticks bare toggles (each with a tooltip: they had none), Create and Cancel plates.
+-- (2026-12-18, the first look) On leather, not paper: it opens over the Boards tab, a list you work in, and a
+-- popup takes the ground of what it opens over ("popup panels should probably follow the theme of their parent
+-- panels"). And Start from comes first, Name second ("start from should come before name"): you say what the board
+-- is, and the name follows from it until you type one of your own.
 -- luacheck: no max line length (tooltips: one sentence, one string)
 local ADDON, ns = ...
 
 local L, K = ns.L, ns.Kit
 local format = string.format
-local GROUND = "parchment"              -- (a page you fill in)
+local GROUND = "leather"                -- (it opens over the Boards tab)
 
 local Dialog = {}
 ns.BoardDialog = Dialog
@@ -198,12 +202,12 @@ local function build()
     s:SetText(text)
     return s
   end
-  caption(L["NAME"], 10)
+  caption(L["NAME"], 58)
   f.name = K.Field(p, function() return { title = L["Name"],
     text = L["What the board is called: at most 24 letters, and no two boards share a name."],
     hints = { L["Enter: create the board."], L["Escape: close, nothing is made."] } } end,
     { width = W, ground = GROUND, maxLetters = BM().NAME_MAX })
-  f.name:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -24)
+  f.name:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -72)
   f.name:SetScript("OnTextChanged", function()
     if not f.quiet then nameTouched = true end
     validate()
@@ -212,16 +216,16 @@ local function build()
   f.name:SetScript("OnEscapePressed", function() f:Hide() end)
   f.note = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   K.Face(f.note, "body", GROUND)
-  f.note:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -50)
+  f.note:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -98)
   f.note:SetWidth(W - 4)
   f.note:SetJustifyH("LEFT")
-  caption(L["START FROM"], 74)
+  caption(L["START FROM"], 10)
   -- a menu button (it was a plain button that didn't look like one: the user, 2026-11-25)
   f.start = K.MenuButton(p, "", function() return { title = L["Start from"], kind = L["Menu"],
-    text = L["What the board starts with: a ready-made board, nothing, or a copy of another board."],
+    text = L["What the board starts with: a ready-made board, nothing, or a copy of another board. The name below follows your pick until you type one."],
     click = L["Click: the list."] } end,
     function(self) ns.Menu.Show(self, startItems()) end, { width = W, ground = GROUND })
-  f.start:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -88)
+  f.start:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin, -24)
   caption(L["WHERE"], 122)
   f.hud = check(p, L["Put it on my HUD (on screen while I play)"], 136, "hud")
   f.checks = {

@@ -6,19 +6,24 @@
 --   ns.Menu.Show(anchorFrame, { { text = "Scope", sub = { ... } }, { text = "Remove", func = fn },
 --     { text = "today (needs history)", disabled = true }, { text = "Run", checked = true, func = fn } })
 --
--- Its look is Sword Coast's (2026-12-17; UI/Kit.lua): always leather, whatever it opens over (a menu belongs to no
--- tab), a brass hairline around it, rows 20 high, a filled square for a tick and a hollow one for an item that is
--- unticked (`checked = false`), a small drawn caret for a submenu (the game's fonts have no arrow), a destructive
--- item (`danger = true`) in the bad colour. Its caption (`title = true`) is not an item: gold, a rule under it,
--- and it does not light up under the mouse (the user, 2026-12-17: "an inert entry that acts as its caption; it
--- shouldn't be highlightable"). Nor does a disabled item that a click does nothing to.
+-- Its look is Sword Coast's (2026-12-17; UI/Kit.lua): a hairline around it, rows 20 high, a small drawn caret for
+-- a submenu (the game's fonts have no arrow), a destructive item (`danger = true`) in the bad colour. Its caption
+-- (`title = true`) is not an item: in the heading's colour, a rule under it, and it does not light up under the
+-- mouse (the user, 2026-12-17: "an inert entry that acts as its caption; it shouldn't be highlightable"). Nor does
+-- a disabled item that a click does nothing to.
+-- (2026-12-18, the first look) Two things changed. Its ground is the ground of what opened it (K.GroundOf: paper
+-- over a paper tab, leather over a list, dark glass over a HUD board; leather where the opener has none): "popup
+-- panels should probably follow the theme of their parent panels". And an item that is ticked or not (`checked`)
+-- shows a box: the game's tick in it for true, empty for false. A filled square against a hollow one could not be
+-- told apart without both in view: "a bit difficult to say which menu item is toggled on or off".
 local ADDON, ns = ...
 
 local Menu = {}
 ns.Menu = Menu
 
 local K = ns.Kit                                    -- (nil only on a client that has not read the TOC again)
-local GROUND = "leather"
+local DEFAULT_GROUND = "leather"
+local ground = DEFAULT_GROUND                       -- the open menu's
 local ROW_H, PAD, MIN_W = K and K.M.pick or 20, 6, 140
 local levels = {}          -- [1] = the menu, [2] = an open submenu
 local catcher              -- full-screen click catcher behind the menu
@@ -27,15 +32,22 @@ local catcher              -- full-screen click catcher behind the menu
 local FALLBACK = { ground = { 0.06, 0.06, 0.08 }, rule = { 0.45, 0.45, 0.5 }, text = { 1, 1, 1 }, faint = { 0.5, 0.5, 0.5 },
   heading = { 1, 0.82, 0 }, bad = { 1, 0.38, 0.38 }, hover = { 1, 1, 1, 0.12 } }
 local function color(role)
-  if K then return K.Color(role, GROUND) end
+  if K then return K.Color(role, ground) end
   local c = FALLBACK[role] or FALLBACK.text
   return c[1], c[2], c[3], c[4] or 1
 end
 
 local PU = rawget(_G, "PixelUtil")
 if type(PU) ~= "table" or type(PU.SetWidth) ~= "function" or type(PU.SetHeight) ~= "function" then PU = nil end
-local function hairH(t) if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end end
-local function hairW(t) if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end end
+-- (through the kit where it is loaded: its lines have the game's pixel snapping off and can't vanish)
+local function hairH(t)
+  if K then return K.Hairline(t) end
+  if PU then PU.SetHeight(t, 1, 1) else t:SetHeight(1) end
+end
+local function hairW(t)
+  if K then return K.Hairline(t, false) end
+  if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end
+end
 
 local function hideFrom(level)
   for i = #levels, level, -1 do
@@ -48,6 +60,8 @@ end
 
 function Menu.Hide() hideFrom(1) end
 function Menu.IsShown() return levels[1] ~= nil and levels[1]:IsShown() end
+--- The ground of the menu that is open (or was last): "leather", "parchment" or "glass".
+function Menu.Ground() return ground end
 
 local pool = {}
 local function frameFor(level)
@@ -58,17 +72,11 @@ local function frameFor(level)
   f:SetFrameLevel(10 + level * 5)
   f:EnableMouse(true)
   f:SetClampedToScreen(true)
-  local bg = f:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  local r, g, b = color("ground")
-  bg:SetColorTexture(r, g, b, 0.97)
-  -- a brass hairline around it: over the game world a dark menu with no edge has no outline at all
+  f.bg = f:CreateTexture(nil, "BACKGROUND")
+  f.bg:SetAllPoints()
+  -- a hairline around it: over the game world a dark menu with no edge has no outline at all
   f.edges = {}
-  for i = 1, 4 do
-    local t = f:CreateTexture(nil, "BORDER")
-    t:SetColorTexture(color("rule"))
-    f.edges[i] = t
-  end
+  for i = 1, 4 do f.edges[i] = f:CreateTexture(nil, "BORDER") end
   f.edges[1]:SetPoint("TOPLEFT"); f.edges[1]:SetPoint("TOPRIGHT"); hairH(f.edges[1])
   f.edges[2]:SetPoint("BOTTOMLEFT"); f.edges[2]:SetPoint("BOTTOMRIGHT"); hairH(f.edges[2])
   f.edges[3]:SetPoint("TOPLEFT"); f.edges[3]:SetPoint("BOTTOMLEFT"); hairW(f.edges[3])
@@ -90,40 +98,43 @@ local function row(f, i)
   b:SetPoint("TOPRIGHT", -PAD, -PAD - (i - 1) * ROW_H)
   b.hl = b:CreateTexture(nil, "HIGHLIGHT")
   b.hl:SetAllPoints()
-  b.hl:SetColorTexture(color("hover"))
   b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  if K then K.Face(b.text, "body", GROUND) end
-  b.text:SetPoint("LEFT", 16, 0)
+  b.text:SetPoint("LEFT", 18, 0)
   b.text:SetPoint("RIGHT", -12, 0)
   b.text:SetJustifyH("LEFT")
   if b.text.SetWordWrap then b.text:SetWordWrap(false) end
-  -- the mark: a filled square for a ticked item, a hollow one for an unticked item of a list of ticks
-  b.check = b:CreateTexture(nil, "OVERLAY")
-  b.check:SetSize(8, 8)
-  b.check:SetPoint("LEFT", 2, 0)
-  b.check:SetColorTexture(color("text"))
-  b.box = CreateFrame("Frame", nil, b)
-  b.box:SetSize(8, 8)
-  b.box:SetPoint("LEFT", 2, 0)
-  for n = 1, 4 do
-    local t = b.box:CreateTexture(nil, "OVERLAY")
-    t:SetColorTexture(color("faint"))
-    if n == 1 then t:SetPoint("TOPLEFT"); t:SetPoint("TOPRIGHT"); hairH(t)
-    elseif n == 2 then t:SetPoint("BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT"); hairH(t)
-    elseif n == 3 then t:SetPoint("TOPLEFT"); t:SetPoint("BOTTOMLEFT"); hairW(t)
-    else t:SetPoint("TOPRIGHT"); t:SetPoint("BOTTOMRIGHT"); hairW(t) end
+  if K then
+    -- the mark of an item that is ticked or not: a box, the game's tick in it while on
+    b.tick = K.Tick(b, ground)
+    b.tick:SetPoint("LEFT", 1, 0)
+  else
+    b.check = b:CreateTexture(nil, "OVERLAY")
+    b.check:SetSize(8, 8)
+    b.check:SetPoint("LEFT", 2, 0)
+    b.box = CreateFrame("Frame", nil, b)
+    b.box:SetSize(8, 8)
+    b.box:SetPoint("LEFT", 2, 0)
+    for n = 1, 4 do
+      local t = b.box:CreateTexture(nil, "OVERLAY")
+      t:SetColorTexture(color("faint"))
+      if n == 1 then t:SetPoint("TOPLEFT"); t:SetPoint("TOPRIGHT"); hairH(t)
+      elseif n == 2 then t:SetPoint("BOTTOMLEFT"); t:SetPoint("BOTTOMRIGHT"); hairH(t)
+      elseif n == 3 then t:SetPoint("TOPLEFT"); t:SetPoint("BOTTOMLEFT"); hairW(t)
+      else t:SetPoint("TOPRIGHT"); t:SetPoint("BOTTOMRIGHT"); hairW(t) end
+    end
   end
   -- the submenu caret: four hairlines side by side, each shorter than the last (the game's fonts have no arrow)
   b.arrow = CreateFrame("Frame", nil, b)
   b.arrow:SetSize(4, 7)
   b.arrow:SetPoint("RIGHT", -2, 0)
+  b.arrow.lines = {}
   local last
   for n = 1, 4 do
     local t = b.arrow:CreateTexture(nil, "OVERLAY")
-    t:SetColorTexture(color("text"))
     if last then t:SetPoint("LEFT", last, "RIGHT", 0, 0) else t:SetPoint("LEFT", b.arrow, "LEFT", 0, 0) end
     t:SetHeight(9 - 2 * n)
     hairW(t)
+    b.arrow.lines[n] = t
     last = t
   end
   -- the rule under a caption
@@ -131,9 +142,31 @@ local function row(f, i)
   b.rule:SetPoint("BOTTOMLEFT", 0, 1)
   b.rule:SetPoint("BOTTOMRIGHT", 0, 1)
   hairH(b.rule)
-  b.rule:SetColorTexture(color("rule"))
   f.rows[i] = b
   return b
+end
+
+-- a menu frame and a row in the open menu's ground (a frame and its rows are reused by the next menu, which may
+-- open over another ground)
+local function paintFrame(f)
+  local r, g, b = color("ground")
+  f.bg:SetColorTexture(r, g, b, 0.97)
+  for i = 1, 4 do f.edges[i]:SetColorTexture(color("rule")) end
+  f.kitGround = K and ground or nil
+end
+
+local function paintRow(b)
+  if b.kitGround == ground then return end
+  b.kitGround = ground
+  b.hl:SetColorTexture(color("hover"))
+  if K then
+    K.Face(b.text, "body", ground)
+    b.tick:SetGround(ground)
+  else
+    b.check:SetColorTexture(color("text"))
+  end
+  for n = 1, 4 do b.arrow.lines[n]:SetColorTexture(color("text")) end
+  b.rule:SetColorTexture(color("rule"))
 end
 
 --- Does a click on this item do something: not a caption, and not a disabled item with nothing to say.
@@ -147,14 +180,22 @@ Menu.Acts = acts
 local show
 local function fill(level, anchor, items, side)
   local f = frameFor(level)
+  paintFrame(f)
   local w = MIN_W
   for i, item in ipairs(items) do
     local b = row(f, i)
+    paintRow(b)
     b.text:SetText(item.text or "")
     local tw = b.text.GetStringWidth and b.text:GetStringWidth() or 0
     if type(tw) == "number" and tw + 40 > w then w = tw + 40 end
-    b.check:SetShown(item.checked and true or false)
-    b.box:SetShown(item.checked == false and not item.title)
+    local ticks = item.checked ~= nil and not item.title
+    if b.tick then
+      b.tick:SetShown(ticks)
+      if ticks then b.tick:Set(item.checked and true or false, item.disabled and true or false) end
+    else
+      b.check:SetShown(item.checked and true or false)
+      b.box:SetShown(item.checked == false and not item.title)
+    end
     b.arrow:SetShown(item.sub ~= nil)
     b.rule:SetShown(item.title and true or false)
     -- only what a click or a hover does something to lights up: a caption and a dead item stay still
@@ -208,14 +249,16 @@ local function fill(level, anchor, items, side)
 end
 show = fill
 
---- Show a menu under `anchor` (a frame). items: { text, func, disabled, onDisabled, checked (true: a filled mark;
---- false: a hollow one), title (the menu's caption: not an item), danger (a destructive item), tip, sub, keepOpen },
---- or a function returning them: then a keepOpen item's click runs it and the menu redraws in place.
+--- Show a menu under `anchor` (a frame). items: { text, func, disabled, onDisabled, checked (true: a ticked box;
+--- false: an empty one), title (the menu's caption: not an item), danger (a destructive item), tip, sub, keepOpen },
+--- or a function returning them: then a keepOpen item's click runs it and the menu redraws in place. The menu
+--- takes the ground of `anchor` (the kit's K.GroundOf), leather where it has none.
 function Menu.Show(anchor, items)
   Menu.Hide()
   Menu.builder = type(items) == "function" and items or nil
   if Menu.builder then items = Menu.builder() end
   if type(items) ~= "table" or #items == 0 then return end
+  ground = K and K.GroundOf(anchor) or DEFAULT_GROUND
   if not catcher then
     catcher = CreateFrame("Button", nil, UIParent)
     catcher:SetAllPoints(UIParent)

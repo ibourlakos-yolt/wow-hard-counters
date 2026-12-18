@@ -16,7 +16,7 @@
 -- character; the version after the title, amber when one of our packs doesn't match Hard Counters; a row menu
 -- (right-click, or its "..."): Turn on or off, Its trackers, Its ready-made boards; Diagnostics last, under Tools.
 -- (2026-12-18, Sword Coast step 7) On parchment, drawn with the kit: a box of packs and a box of tools, a pack's name
--- in the display face, its tick a bare square (filled: wanted on this character), its menu a field with a caret,
+-- in the display face, its tick a bare box (ticked: wanted on this character), its menu a field with a caret,
 -- its state in the paper's good, caution and bad colours; Reload now a plate, the way to the Explorer a link.
 -- luacheck: no max line length (prose)
 local ADDON, ns = ...
@@ -361,7 +361,7 @@ local function newRow(i)
     fs:SetWordWrap(false)
     return fs
   end
-  -- the tick: a bare square (filled: wanted on this character). The game is told at once, so a /reload by hand is
+  -- the tick: a bare box (ticked: wanted on this character). The game is told at once, so a /reload by hand is
   -- enough (the user, 2026-11-25: unticked a pack, /reload, and it was still there: the tick alone must count)
   r.check = K.Toggle(r, tickTip, function(self)
     local p = self.pack
@@ -566,7 +566,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   effect = "A pack you keep adds its readings to + Tile and its ready-made boards to {New board...}; its trackers count from the moment it is loaded, and keep daily history from the first of their tiles you place. A pack you untick is not loaded at all: no memory, no work in the background. Nothing here deletes saved history.",
   tour = {
     { title = "One row per pack", text = "Each row is a pack: its name and version, what it adds, and on the right whether it is on. Hard Counters Basic (gold and experience) is built in and always on. Hover a row for its whole description." },
-    { title = "Tick, then reload", text = "The small square at the left of a row is its tick: filled, you want the pack on this character. Each tick counts at once. If a pack has to be loaded or unloaded, {Reload now} appears: click it, or type /reload later." },
+    { title = "Tick, then reload", text = "The box at the left of a row is its tick: ticked, you want the pack on this character. Each tick counts at once. If a pack has to be loaded or unloaded, {Reload now} appears: click it, or type /reload later." },
     { title = "Then place its tiles", text = "A pack's numbers count as soon as it is loaded. Put one on a board with + Tile, or start from a ready-made board: its tracker then keeps daily history too; {Options} says how long history is kept." },
   },
 })

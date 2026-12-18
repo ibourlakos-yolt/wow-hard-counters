@@ -839,6 +839,81 @@ local function passKeys()
   if pcall(main.SetPropagateKeyboardInput, main, true) then main.keyHeld = nil end
 end
 
+---------------------------------------------------------------------------
+-- (2026-12-18, the user: "when a player moves their character the hc panel should become transparent similar to
+-- what questlog + map does") While your character moves, the window is seen through, as the game's map is; the
+-- pointer over it, or standing still, brings it back. Options, Windows turns it off. The game says when you start
+-- and stop moving with two events; a client without them never fades (the registration is tried, not assumed).
+-- The same watcher notices a change of the window's scale (the Options slider, BlizzMove's Ctrl+wheel, the game's
+-- UI scale) and has the kit cut its hairlines to one pixel again.
+---------------------------------------------------------------------------
+
+local FADE_ALPHA, FADE_S = 0.5, 0.2
+local moving, mover, watcher = false, nil, nil
+
+function Win.FadeOn() return not (ns.settings and ns.settings.fadeMoving == false) end
+
+--- How solid the window should be now: 1, or FADE_ALPHA while the character moves and the pointer is elsewhere.
+function Win.FadeTarget()
+  if not (main and moving and Win.FadeOn()) then return 1 end
+  local over = type(main.IsMouseOver) == "function" and main:IsMouseOver()
+  return over == true and 1 or FADE_ALPHA
+end
+
+--- (tests, and the two events) The character started or stopped moving.
+function Win.SetMoving(on) moving = on and true or false end
+
+local function watchMain()
+  if watcher then return end
+  mover = CreateFrame("Frame")
+  local a = pcall(mover.RegisterEvent, mover, "PLAYER_STARTED_MOVING")
+  local b = pcall(mover.RegisterEvent, mover, "PLAYER_STOPPED_MOVING")
+  Win.fadeEvents = a and b
+  mover:SetScript("OnEvent", function(_, event) moving = event == "PLAYER_STARTED_MOVING" end)
+  watcher = CreateFrame("Frame", nil, main)                 -- (a child: it runs only while the window shows)
+  local acc, lastScale = 0, nil
+  watcher:SetScript("OnUpdate", function(_, dt)
+    dt = type(dt) == "number" and dt or 0
+    local target = Win.FadeTarget()
+    local alpha = main:GetAlpha()
+    if type(alpha) == "number" and alpha ~= target then
+      local step = dt / FADE_S * (1 - FADE_ALPHA)
+      if alpha < target then alpha = min(target, alpha + step) else alpha = max(target, alpha - step) end
+      main:SetAlpha(alpha)
+    end
+    acc = acc + dt
+    if acc >= 0.5 then
+      acc = 0
+      local s = main:GetEffectiveScale()
+      if s ~= lastScale then
+        lastScale = s
+        if ns.Kit then ns.Kit.Resnap() end
+      end
+    end
+  end)
+  main:HookScript("OnShow", function(self)
+    self:SetAlpha(Win.FadeTarget())
+    if ns.Kit then ns.Kit.Resnap() end
+  end)
+end
+
+--- The ground of a tab (nil: the open one): "parchment" or "leather"; a tab in the Blizzard theme (Options,
+--- Diagnostics) answers "leather", the dark one; nil for a tab not built yet. What a window opened from the header
+--- (a Help page) takes, since its opener is the frame's own band and not the tab.
+function Win.Ground(id)
+  id = id or conf(MAIN).selected
+  local e = id and entries[id]
+  local content = e and e.content
+  if not (ns.Kit and content) then return nil end
+  if rawget(content, "kitGround") then return content.kitGround end
+  if type(content.GetChildren) == "function" then          -- (a pack paints a frame of its own inside its tab)
+    for _, child in ipairs({ content:GetChildren() }) do
+      if type(child) == "table" and rawget(child, "kitGround") then return child.kitGround end
+    end
+  end
+  return "leather"
+end
+
 local function ensureMain()
   if main then return main end
   main = newHost(MAIN_NAME, MAIN, {
@@ -872,6 +947,7 @@ local function ensureMain()
   layoutMain()
   refreshTabs()
   hookKeys()
+  watchMain()
   return main
 end
 
@@ -1138,6 +1214,11 @@ ns.AddOptions("windows", function()
       .. "the Explorer, the Timeline, Diagnostics). Not in combat: there it is the game's key."],
     get = function() return ns.Browser and ns.Browser.SearchKeyOn() end,
     set = function(_, v) if v then ns.settings.searchKey = nil else ns.settings.searchKey = false end end }
+  args.fadeMoving = { type = "toggle", order = 87, width = "full", name = L["See through the window while you move"],
+    desc = L["While your character moves, the Hard Counters window fades to half, as the game's map does, so you see "
+      .. "where you are going. The pointer over the window, or standing still, brings it back."],
+    get = function() return Win.FadeOn() end,
+    set = function(_, v) if v then ns.settings.fadeMoving = nil else ns.settings.fadeMoving = false end end }
   args.scale = { type = "range", order = 90, name = L["Scale of the Hard Counters window"], min = 0.5, max = 2, step = 0.05,
     get = function() return (main and main:GetScale()) or conf(MAIN).scale or 1 end,
     set = function(_, v) conf(MAIN).scale = v; if main then main:SetScale(v); layoutMain() end end }

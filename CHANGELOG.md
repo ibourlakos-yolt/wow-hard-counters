@@ -23,45 +23,55 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 ### One look for the window, begun
 - The character sheet's look (parchment and ink, boxed fields, one-pixel lines) is being made the look of the whole
   window, a tab at a time. This build adds the parts they will be drawn with, and the first of them you see:
-- **Menus have the new look, everywhere:** on a board, a tile, the minimap button, a tab, a row of a list. Dark
-  leather with a thin brass edge, a filled square for what is ticked and a hollow one for what is not, a small
-  arrow for a submenu, Delete in red.
+- **Menus have the new look, everywhere:** on a board, a tile, the minimap button, a tab, a row of a list. A thin
+  edge, a box with a tick in it for what is ticked and an empty box for what is not, a small arrow for a submenu,
+  Delete in red.
+- **A window that opens from another takes its look.** A menu, a Help page, the Alt+click note or a box to copy
+  from is on paper over a paper tab, dark leather over a list, and dark and seen through over a board on your
+  screen.
+- **The window is seen through while your character moves**, as the game's map is, so you see where you are
+  going. The pointer over it, or standing still, brings it back. Options, Windows turns it off.
 - **A menu's first line is its caption, not an item:** it no longer lights up under the mouse. Nor does an item
   that a click can do nothing to.
-- **Problems & Feedback is on parchment:** the address and your note are plain fields, the three ticks are small
-  squares (filled: it is in the report), the report sits in a field of its own with a plain scroll bar, and every
+- **Problems & Feedback is on parchment:** the address and your note are plain fields, the three ticks are boxes
+  (ticked: it is in the report), the report sits in a field of its own with a plain scroll bar, and every
   control says what it is when you point at it (the ticks had no tooltip before). Packs and Quests there are
   underlined links: they take you somewhere.
 - **The Guide and What's new are on parchment:** the Guide's pages are a column of joined tabs down the left, the
   open one filled. Titles and headings are in the quest log's lettering, and the name of a button, a tab or a
   command inside a sentence is in dark red.
-- **Help pages, the tutorial and the New board dialog are on parchment too**, inside the game's own window frame.
-  In the New board dialog each field sits under its caption, Start from is a field with a small arrow, and the
-  four ticks are small squares that say what they do when you point at them. The rules for when a board shows
-  are faint until **Put it on my HUD** is ticked. A long help page scrolls instead of growing past the screen.
-- **Overview and Packs are on parchment.** The Overview is a box per subject. A state is a small square and a
-  word: filled is on, hollow is off, filled in brass needs a look. A board's has an outline because you can
-  switch it there; the others only tell. At the end of a line, an underlined name takes you to another tab and a
-  filled button does the thing where you are. In Packs, a pack's tick is a small square, its menu a small arrow
+- **Help pages and the tutorial are on parchment too**, inside the game's own window frame. A long help page
+  scrolls instead of growing past the screen.
+- **The New board dialog asks what the board starts from first, then its name.** The name follows your pick
+  until you type one of your own. Each field sits under its caption, Start from is a field with a small arrow,
+  and the four ticks say what they do when you point at them. The rules for when a board shows are faint until
+  **Put it on my HUD** is ticked.
+- **Overview and Packs are on parchment.** The Overview is a box per subject. A state is a small lamp and a
+  word: lit green is on, hollow is off, brass needs a look. A board's is a box to tick because you can switch
+  it there; the others only tell. At the end of a line, an underlined name takes you to another tab and a
+  filled button does the thing where you are. In Packs, a pack's tick is a box, its menu a small arrow
   at the right end of its row, Diagnostics sits in a box of its own, and the way to the Explorer is a link.
 - **Farmer's Ledger is on parchment.** The periods are joined tabs, the open one filled. **Character** /
   **Account** is a switch at the top right. Income and Spending are two boxes of lines, as tall as they need to
   be; what came in, what went out and the net are boxed numbers under them. A period with nothing in it says so.
-  Every line and number says what it is when you point at it (the Ledger had no tooltips).
+  Every line and number says what it is when you point at it (the Ledger had no tooltips). Amounts show the
+  game's gold, silver and copper coins.
 - **The Explorer is on dark leather**, the first of the tabs you work in rather than read. The same list, details
   and buttons, in the new parts: the kinds on the left on a brown field with a drawn + and -, column heads in
   small capitals, rows a little taller, the selected one washed in gold. Below the details, a filled button
   does something (Pause, Reset), a field with a small arrow opens a list (+ Tile, History..., More...), and a
-  small square with a word is a switch (On HUD, Counting). Every kind, row and column head now says what it is
+  box with a word is a switch (On HUD, Counting): ticked is on. Every kind, row and column head now says what it is
   when you point at it. Diagnostics keeps its old look.
-- **Alt+click on a number opens a parchment note** (on a board and on a card of the Boards tab): the same lines
-  as before, with anything estimated or still settling in a darker gold.
+- **Alt+click on a number opens a note in the new look** (on a board and on a card of the Boards tab): the same
+  lines as before, with anything estimated or still settling in amber.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.
-- For pack authors: `HC:Kit()` (`HC:Supports("kit")`) is what a pack's window is drawn with from now on: two
-  grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape,
-  one tooltip grammar, and a reader for pages of prose (`K.Reader`). docs/API.md §10, docs/PACKS.md rule 12.
+- For pack authors: `HC:Kit()` (`HC:Supports("kit")`) is what a pack's window is drawn with from now on: three
+  grounds (paper, leather, and glass for the HUD), colour roles, text styles, a page drawn in immediate mode, five
+  kinds of control told apart by shape, one tooltip grammar, and a reader for pages of prose (`K.Reader`). A
+  popup takes its opener's ground (`K.GroundOf`). `HC:FormatMoney(copper, true)` answers with coin icons
+  (`HC:Supports("coins")`). docs/API.md §10, docs/PACKS.md rule 12.
 
 ### Problems & Feedback opens at once
 - **The tab no longer freezes the game for a second when it opens.** With Diagnostics loaded the report is longer

@@ -11,6 +11,9 @@
 -- (2026-12-18, Sword Coast step 6; the proposal's D11) A parchment note, on the HUD too: it is a page read for a
 -- few seconds, not a HUD. The paper, a one-pixel edge, the title in the display face, labels in faint ink, what is
 -- estimated or still settling in the caution colour; the panel's close is a small plate.
+-- (2026-12-18, the first look; this takes D11 back) The note is on the ground of what it explains: dark glass over
+-- a HUD board, leather over a card of the Boards tab or a row of the Explorer, paper over a page ("popup panels
+-- should probably follow the theme of their parent panels"). One frame, painted again when the ground changes.
 local ADDON, ns = ...
 
 local L, K = ns.L, ns.Kit
@@ -19,12 +22,14 @@ local floor, max = math.floor, math.max
 local S = {}
 ns.Synopsis = S
 
-local GROUND = "parchment"
+local GROUND = "parchment"          -- the ground of the note now showing (S.Show sets it)
 local W, PAD, LABEL_W, LINE_GAP = 340, 10, 92, 3
 local HEAD_H = 16 + 3 + 20 + 8     -- the title, the value under it, the air before the lines
 local TIP_LIFE = 30                -- a tooltip goes by itself after this many seconds
 local f, catcher, ticker, events
 local cur = { tile = nil, board = nil, mode = nil, anchor = nil, since = 0, hud = nil }
+
+local faces = {}                    -- every string of the note: { fs, style, role }, to paint again on another ground
 
 local function text(style, role)
   local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -32,7 +37,37 @@ local function text(style, role)
   fs:SetTextColor(K.Color(role or "text", GROUND))
   fs:SetJustifyH("LEFT")
   fs:SetJustifyV("TOP")
+  faces[#faces + 1] = { fs, style, role or "text" }
   return fs
+end
+
+-- the note's close button on a ground (a control is made for one ground: one each, when first needed)
+local function closeFor(ground)
+  local c = f.closes[ground]
+  if not c then
+    c = K.Action(f, "x", { title = L["Close"], text = L["Close this note. A click anywhere else, or Escape, closes it too."] },
+      function() S.Hide() end, { ground = ground, width = 20 })
+    c:SetHeight(18)
+    c:SetPoint("TOPRIGHT", -4, -4)
+    f.closes[ground] = c
+  end
+  for g, other in pairs(f.closes) do if g ~= ground then other:Hide() end end
+  f.close = c
+  return c
+end
+
+-- paint the note on GROUND (when it differs from the last one)
+local function paint()
+  if f.kitGround == GROUND then return end
+  f.kitGround = GROUND
+  local r, g, b = K.Color("field", GROUND)
+  f.bg:SetColorTexture(r, g, b, GROUND == "glass" and 0.94 or 1)
+  K.PaintEdges(f.edges, K.Color("rule", GROUND))
+  for _, t in ipairs(faces) do
+    K.Face(t[1], t[2], GROUND)
+    t[1]:SetTextColor(K.Color(t[3], GROUND))
+  end
+  closeFor(GROUND)
 end
 
 local function line(i)
@@ -54,21 +89,18 @@ local function build()
   f:SetSize(W, 120)
   f:SetClampedToScreen(true)
   f:Hide()
-  local bg = f:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(K.Color("ground", GROUND))
-  K.PaintEdges(K.Edges(f, f, "BORDER"), K.Color("rule", GROUND))
+  f.bg = f:CreateTexture(nil, "BACKGROUND")
+  f.bg:SetAllPoints()
+  f.edges = K.Edges(f, f, "BORDER")
+  f.closes = {}
   f.title = text("head", "heading")
   f.title:SetPoint("TOPLEFT", PAD, -PAD)
   f.title:SetPoint("TOPRIGHT", -30, -PAD)
   f.title:SetWordWrap(false)
   f.value = text("mid")
   f.value:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
-  f.close = K.Action(f, "x", { title = L["Close"], text = L["Close this note. A click anywhere else, or Escape, closes it too."] },
-    function() S.Hide() end, { ground = GROUND, width = 20 })
-  f.close:SetHeight(18)
-  f.close:SetPoint("TOPRIGHT", -4, -4)
   f.lines = {}
+  paint()
   -- Escape closes the panel (the tooltip takes no keys)
   if UISpecialFrames then tinsert(UISpecialFrames, "HardCountersSynopsis") end
   f:SetScript("OnHide", function()
@@ -118,7 +150,9 @@ end
 function S.Show(anchor, tile, board, mode, fromHud)
   if not (tile and tile.kind == "reading") then return end
   if not K then return end                                     -- (Kit.lua not read yet: a full restart of the game)
+  GROUND = fromHud and "glass" or K.GroundOf(anchor) or "leather"
   build()
+  paint()
   mode = mode == "tip" and "tip" or "panel"
   cur.tile, cur.board, cur.mode, cur.anchor, cur.since = tile, board, mode, anchor, ns.wow.time()
   cur.hud = fromHud and true or nil

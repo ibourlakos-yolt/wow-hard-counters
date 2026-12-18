@@ -93,8 +93,8 @@ local function build(f)
   f.copy = K.Action(f, L["Copy link"], function() return { title = L["The whole changelog"],
     text = L["Every version of Hard Counters, on the project page. Addons can't open a browser: this shows the address to copy (Ctrl+C) and paste in yours."],
     click = L["Click: show the address."] } end,
-    function()
-      if ns.ShowCopyBox then ns.ShowCopyBox(L["Hard Counters: the whole changelog"], LINK) end
+    function(self)
+      if ns.ShowCopyBox then ns.ShowCopyBox(L["Hard Counters: the whole changelog"], LINK, self) end
     end, { width = 96, ground = GROUND })
   f.copy:SetPoint("LEFT", f.older, "RIGHT", 10, 0)
   f:SetScript("OnSizeChanged", layout)

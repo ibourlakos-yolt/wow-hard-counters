@@ -75,6 +75,7 @@ local MORE_W = 74
 -- 18); a detail item stays 20 high, so the pane holds as many as before, and a control in one is 18 high.
 local GROUND = "leather"
 local SWORD_ITEM_H, SWORD_ITEM_CTL_H = 20, 18
+local SWORD_TREE_W = 196              -- (the first look: 170 cut "Ready-made boards" short at the window's scale)
 
 local function num(v, default) return type(v) == "number" and v or default end
 
@@ -200,6 +201,7 @@ function Browser.New(parent, spec)
   b.detailH = num(saved, DETAIL_H)
   b.rowH = sword and K.M.pick or ROW_H
   b.itemH = sword and SWORD_ITEM_H or ITEM_H
+  b.treeW = sword and SWORD_TREE_W or TREE_W
   if sword then
     K.Ground(parent, GROUND)
     b.C = { grey = { K.Color("faint", GROUND) }, white = { K.Color("text", GROUND) }, gold = { K.Color("heading", GROUND) },
@@ -217,7 +219,7 @@ function Browser.New(parent, spec)
       b.search = (text or ""):lower()
       b.listOff = 0
       b:Refresh()
-    end, { width = TREE_W - 4, ground = GROUND, tip = { title = L["Search"], text = L["Type to narrow the list to what matches."],
+    end, { width = SWORD_TREE_W - 4, ground = GROUND, tip = { title = L["Search"], text = L["Type to narrow the list to what matches."],
       hints = Browser.SearchKeyOn() and { L["Ctrl+K: put the cursor here."] } or nil } })
     s:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -4)
   else
@@ -304,7 +306,7 @@ function Browser.New(parent, spec)
   tree:SetPoint("TOPLEFT", 4, -b.topH)
   if spec.noTree then tree:Hide() end
   tree:SetPoint("BOTTOMLEFT", 4, BAR_H + GAP)
-  tree:SetWidth(TREE_W)
+  tree:SetWidth(b.treeW)
   tree.rows = {}
   tree:EnableMouseWheel(true)
   tree:SetScript("OnMouseWheel", function(_, delta) b.treeOff = b.treeOff - delta; b:DrawTree() end)
@@ -447,7 +449,7 @@ end
 function B:ListWidth()
   local w = num(self.parent:GetWidth(), 600)
   if self.spec.noTree then return max(w - 8, 100) end
-  return max(w - 4 - TREE_W - GAP - 4, 100)
+  return max(w - 4 - self.treeW - GAP - 4, 100)
 end
 
 function B:VisibleRows()
@@ -1093,6 +1095,22 @@ function B:DrawDetail()
       color(r.value, item.grey and C.grey or (item.warn and C.warn or C.white))
       r.text:ClearAllPoints()
       r.text:SetPoint("LEFT", 0, 0)
+      if sword and item.value and item.value ~= "" then
+        -- (the first look, 2026-12-18: a long note ran out of the pane to the left, over the tree) a value has a
+        -- left end too: where its label stops, so a long one is cut short inside its row, and its tooltip has it
+        -- whole. A value with no label takes the row.
+        local label = item.text or ""
+        local lw = 0
+        if label ~= "" then
+          lw = r.text.GetStringWidth and r.text:GetStringWidth() or 0
+          lw = min(max(num(lw, 0) + 12, 90), 260)
+        end
+        r.value:SetPoint("LEFT", r, "LEFT", lw, 0)
+        if type(item.tip) ~= "table" and #item.value > 48 then
+          local whole = type(item.tip) == "string" and item.tip ~= "" and { item.tip, item.value } or item.value
+          self:Tip(r, { title = label ~= "" and label or L["Note"], text = whole }, "ANCHOR_RIGHT")
+        end
+      end
       if item.value and item.value ~= "" then
         r.text:SetPoint("RIGHT", r.value, "LEFT", -8, 0)
       elseif right then

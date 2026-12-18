@@ -18,6 +18,7 @@ local FEATURES = {
   tileSizes5 = true,              -- 0.5.0: tile sizes largeHalf and lineHalf (RegisterBoardPreset)
   boardLook = true,               -- 0.5.0: a preset's valueColor, alpha, bg, bgAlpha; a tile's color
   packMenus = true,               -- 0.5.0: HC:ShowMenu, HC:AddTile, HC:ShowTracker (a pack window's right-click menu)
+  coins = true,                   -- 0.6.0: HC:FormatMoney(copper, true) answers with the game's coin icons
   computeInapplicable = true,     -- CS-15: a compute returning nil, nil, "inapplicable" reads "n/a" for that member
   facts = true,                  -- (HC-85) a stock's time of observation: counter `fact`, HC:ObservedAt
   ticks = true,                   -- (HC-90) reading `ticks`: shown boards redraw it every second
@@ -75,7 +76,13 @@ function HC:ChatPattern(fmt)
 end
 
 function HC:FormatDuration(seconds) return U.duration(seconds) end
-function HC:FormatMoney(copper) return U.money(copper) end
+--- Copper as "12g 34s 56c". `coins` = true: the game's coin icons in place of the letters, for text the game
+--- draws (a window, a tooltip), not for chat or a report (HC:Supports("coins"); an older Hard Counters ignores it
+--- and answers with the letters).
+function HC:FormatMoney(copper, coins)
+  if coins then return U.coins(copper) end
+  return U.money(copper)
+end
 function HC:FormatNumber(n, decimals) return U.number(n, decimals) end
 
 --- The player's zone key as stored in every "zone" dimension, always a number (HC-25): a map ID outdoors, 100000 +

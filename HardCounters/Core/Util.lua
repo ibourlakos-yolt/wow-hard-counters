@@ -66,6 +66,26 @@ function U.money(copper)
   return (neg and "-" or "") .. out
 end
 
+--- Copper with the game's coin icons in place of the letters: "12[gold] 34[silver] 56[copper]" (2026-12-18, the
+--- user, of the Ledger: "could we use copper/silver/gold icons in currency values?"). For text drawn by the game (a
+--- font string, a tooltip): the icons are texture escapes, as tall as the text. Not for chat a player copies, nor a
+--- report. Drops leading zero units, as U.money does.
+local COIN_G, COIN_S, COIN_C = "|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:1:0|t", "|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:1:0|t",
+  "|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:1:0|t"
+function U.coins(copper)
+  if type(copper) ~= "number" then return "-" end
+  local neg = copper < 0
+  copper = floor(abs(copper) + 0.5)
+  local g = floor(copper / 10000)
+  local s = floor((copper - g * 10000) / 100)
+  local c = copper - g * 10000 - s * 100
+  local out
+  if g > 0 then out = format("%s%s %d%s %d%s", U.number(g), COIN_G, s, COIN_S, c, COIN_C)
+  elseif s > 0 then out = format("%d%s %d%s", s, COIN_S, c, COIN_C)
+  else out = format("%d%s", c, COIN_C) end
+  return (neg and "-" or "") .. out
+end
+
 --- Rate per hour from an amount and active seconds; nil when there is too little time to say (under a minute).
 function U.perHour(amount, seconds)
   if type(amount) ~= "number" or type(seconds) ~= "number" or seconds < 60 then return nil end
