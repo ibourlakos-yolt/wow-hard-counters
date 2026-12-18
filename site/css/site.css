@@ -72,11 +72,34 @@
 .parchment, .leather { background-color: var(--ground); color: var(--text); }
 
 /* ---- faces and measures ----------------------------------------------------------------------------------- */
-/* Display face for titles, text face for the rest (the game: QuestTitleFont, GameFontNormal). Proposed: Cinzel
-   and Alegreya, SIL OFL, self-hosted under fonts/ once agreed. Until the files are in, the fallbacks draw. */
+/* Display face for titles, text face for the rest (the game: QuestTitleFont, GameFontNormal; their files are
+   licensed, so not shipped). Cinzel and Alegreya, SIL Open Font License 1.1 (fonts/OFL-*.txt), served from this
+   site: nothing is loaded from anywhere else. Latin subsets, variable weight 400 to 700. */
+
+@font-face {
+  font-family: "Cinzel";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/cinzel.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/alegreya.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Alegreya";
+  font-style: italic;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("../fonts/alegreya-italic.woff2") format("woff2");
+}
 
 :root {
-  --display: "Cinzel", "Trajan Pro", Georgia, serif;
+  --display: "Cinzel", Georgia, serif;
   --face: "Alegreya", Georgia, "Times New Roman", serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
   --margin: 18px;   /* the kit's 12, at the web's scale */
@@ -93,7 +116,7 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;   /* the footer sits at the bottom of a short page */
-  font: 17px/1.6 var(--face);
+  font: 18px/1.6 var(--face);
   background-color: var(--ground);
   color: var(--text);
 }
@@ -391,7 +414,7 @@ table.points td:nth-child(2) { text-align: right; font-weight: 400; }
   .hero img { width: 72px; height: 72px; }
   table.hall { font-size: 0.9rem; }
   table.hall th, table.hall td { padding: 5px 8px; }
-  body { font-size: 16px; }
+  body { font-size: 17px; }
   .site-nav { margin-left: 0; width: 100%; }
   .desk { padding: var(--pad); }
   .quest-mark { width: 26px; height: 26px; font-size: 16px; }
