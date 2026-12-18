@@ -627,16 +627,43 @@ end
 -- The reading cell: a reading shown the one way (what the sheet calls V)
 ---------------------------------------------------------------------------
 
+-- (Sword Coast step 13) the key that explains a number (Options, Boards: Alt by default), as on the HUD and the
+-- Boards tab's cards; its word for the tooltip ("Alt"), nil when the player switched it off
+local function explainKey()
+  local B = ns.Boards
+  if not (B and B.InfoKeyWord and ns.Synopsis and ns.Synopsis.ShowReading) then return nil end
+  return B.InfoKeyWord()
+end
+
+local TIP_PARTS = 4                          -- the amounts a cell's tooltip shows before the value; Alt+click: all
+local PART_PREFIX = { less = "- ", over = "/ " }
+
+-- where the number comes from, as the tooltip's label and value pairs: the first few, then the value itself
+local function partRows(d)
+  local rows = HC.ReadingParts and HC:ReadingParts(d.id, d.scope, d.partOpts) or nil
+  if not rows then return nil end
+  local out, n = {}, #rows
+  for i, p in ipairs(rows) do
+    if i < n and i <= TIP_PARTS then out[#out + 1] = { p.label, (PART_PREFIX[p.kind] or "") .. tostring(p.text or "") } end
+  end
+  if n - 1 > TIP_PARTS then out[#out + 1] = { format("and %d more", n - 1 - TIP_PARTS), "" } end
+  out[#out + 1] = { rows[n].label, tostring(rows[n].text or "") }
+  return out
+end
+
 local function readingTip(self)
   local d = self.kitReading
   if not d then return nil end
   local r = HC.GetReading and HC:GetReading(d.id)
   local spec = { title = d.title or (r and r.title) or d.id, text = d.tip or (r and r.description), anchor = "ANCHOR_RIGHT" }
+  local key = explainKey()
   if self.kitOff then
     spec.warn = format("Its tracker, %s, is off: you switched it off.", tostring(d.trackerTitle or "?"))
     spec.click = "Click: switch it on."
-  elseif self.kitStale then
-    spec.caution = "In combat the game hides this: the value is the last one read."
+  else
+    if self.kitStale then spec.caution = "In combat the game hides this: the value is the last one read." end
+    spec.rows = partRows(d)
+    if key then spec.alt = format("%s+click: how this number is made.", key) end
   end
   if HC.Supports and HC:Supports("packMenus") then spec.right = "Right-click: Add tile..., Its tracker." end
   return spec
@@ -645,6 +672,12 @@ end
 local function readingClick(self, button)
   local d = self.kitReading
   if not d then return end
+  -- the explain key held: the note of how the number is made, with the amounts behind it (a tooltip any click closes)
+  if button ~= "RightButton" and not self.kitOff and explainKey() and ns.Boards.InfoKeyDown() then
+    K.HideTip()
+    ns.Synopsis.ShowReading(self, d.id, { scope = d.scope, arg = d.arg }, "tip")
+    return
+  end
   if button == "RightButton" then
     if not (HC.Supports and HC:Supports("packMenus")) then return end
     HC:ShowMenu(self, {
@@ -679,7 +712,8 @@ end
 
 --- A cell holding a reading: its value now ("off" in faint while its tracker is off, a click turns it on; the last
 --- value, faint, while the game hides it in combat, or the game's own value passed straight through; "-" for no
---- answer). Hover: what it is; right-click: Add tile..., Its tracker.
+--- answer). Hover: what it is, and the first amounts behind it (HC:ReadingParts); the explain key with a click
+--- (Alt, as on the HUD): how the number is made, in the note; right-click: Add tile..., Its tracker.
 --- opts = { arg, scope ("now"), justify ("RIGHT"), title, tip, changed = function() (after a click turned it on) }.
 --- Returns true when its tracker is on.
 function Page:Reading(style, x, y, w, h, id, opts)
@@ -702,6 +736,9 @@ function Page:Reading(style, x, y, w, h, id, opts)
   local tracker = r and r.tracker
   local d = b.kitReading
   d.id, d.arg, d.tracker, d.title, d.tip, d.changed = id, arg, tracker, opts and opts.title, opts and opts.tip, opts and opts.changed
+  d.scope = opts and opts.scope or "now"                -- (the scope the value below is read over)
+  d.partOpts = d.partOpts or {}
+  d.partOpts.arg = arg
   local t = tracker and HC.GetTracker and HC:GetTracker(tracker)
   d.trackerTitle = t and t.title
   local on = not tracker or HC:IsTrackerOn(tracker)

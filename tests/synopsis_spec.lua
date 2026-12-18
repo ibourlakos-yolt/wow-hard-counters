@@ -76,6 +76,67 @@ describe("how a number is made", function()
     end)
   end)
 
+  it("opens with Alt from a reading cell and an Explorer row; a cell's tooltip shows the first amounts (step 13b)", function()
+    UI.with(function(ctx)
+      local ns, HC = ctx.hc, ctx.HC
+      local K, S, M = ns.Kit, ns.Synopsis, ns.BoardModel
+      ns.wow.modifierDown = function(key) return ctx.env.modifier == key end
+      ctx.env:advance(600)
+      HC:Emit("hc:money.in", 5000, "loot", 1429)
+      HC:Emit("hc:money.out", 2000, "repair", 1429)
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      local p = K.Ground(f, "parchment")
+      p:Begin()
+      p:Reading("body", 0, 0, 80, 17, "hc:net", { scope = "session" })
+      p:Finish()
+      local cell = p.pool["v:body"][1]
+      local tip = cell.kitTip(cell)
+      assert.are.equal(3, #tip.rows)                               -- money in, less money out, the value
+      assert.truthy(tip.rows[2][2]:find("^%- "))
+      assert.are.equal(select(2, HC:Reading("hc:net", "session")), tip.rows[3][2])
+      assert.truthy(tip.alt:find("Alt+click", 1, true))
+      -- a plain click does what it did; with Alt held, the note, over the cell's scope
+      cell:GetScript("OnClick")(cell, "LeftButton")
+      assert.is_false(S.IsShown())
+      ctx.env.modifier = "ALT"
+      cell:GetScript("OnClick")(cell, "LeftButton")
+      assert.is_true(S.IsShown("tip"))
+      local tile, board = S.Current()
+      assert.are.equal("hc:net", tile.reading)
+      assert.are.equal("session", tile.scope)
+      assert.is_nil(board)
+      assert.are.equal(3, S.Frame().shownRows)
+      assert.are.equal("parchment", S.Frame().kitGround)
+      S.Hide()
+      -- more amounts than a tooltip holds: the first four, a line for the rest, the value
+      p:Begin()
+      p:Reading("body", 0, 0, 80, 17, "hc:gold", { scope = "session", arg = { "loot", "quest", "vendor", "ah", "mail", "trade" } })
+      p:Finish()
+      for i, k in ipairs({ "quest", "vendor", "ah", "mail", "trade" }) do HC:Emit("hc:money.in", 100 * i, k, 1429) end
+      tip = cell.kitTip(cell)
+      assert.are.equal(6, #tip.rows)
+      assert.are.equal("and 2 more", tip.rows[5][1])
+      -- the Explorer: a reading's row and a tile's row
+      ns.ShowExplorer(true, "readings")
+      local spec = ns.ExplorerBrowser.spec
+      local btn = _G.CreateFrame("Button")
+      btn.kitGround = "leather"
+      assert.is_true(spec.rowAlt({ reading = ns.readings["hc:net"] }, btn, "LeftButton"))
+      assert.are.equal("hc:net", (S.Current()).reading)
+      assert.are.equal("leather", S.Frame().kitGround)
+      local b = M.Create(nil, { name = "Row" })
+      local t = M.AddReading(b, "hc:net", { size = "large" })
+      assert.is_true(spec.rowAlt({ entry = { tile = t, board = b } }, btn, "LeftButton"))
+      assert.are.equal(t, (S.Current()))
+      assert.is_false(spec.rowAlt({ entry = { tile = t, board = b } }, btn, "RightButton"))
+      ctx.env.modifier = nil
+      S.Hide()
+      assert.is_false(spec.rowAlt({ reading = ns.readings["hc:net"] }, btn, "LeftButton"))
+      assert.truthy(spec.rowTip({ reading = ns.readings["hc:net"], cells = { name = "Net gold" } }).hints[3]:find("Alt+click", 1, true))
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   it("opens as a panel from the Boards tab and the Explorer, and as a tooltip on Alt+click on the HUD", function()
     UI.with(function(ctx)
       local ns = ctx.hc

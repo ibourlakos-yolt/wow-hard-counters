@@ -149,6 +149,24 @@ describe("Character Stats, phase 1 (live readings)", function()
     assert.is_nil(sstate)
   end)
 
+  it("says where an attribute comes from: its base and what gear and buffs add (Sword Coast step 13)", function()
+    local env = boot()
+    local HC = env.HC
+    if not HC:Supports("readingParts") then return end
+    local rows = HC:ReadingParts("hcstats:str", "now")
+    assert.are.equal(3, #rows)
+    assert.are.same({ "Base", 45, "base" }, { rows[1].label, rows[1].value, rows[1].kind })
+    assert.are.same({ "Gear and buffs", 5, "part" }, { rows[2].label, rows[2].value, rows[2].kind })
+    assert.are.same({ 50, "total" }, { rows[3].value, rows[3].kind })
+    -- in combat the game hides them: the last parts read, with the last value
+    env.game.combat = true
+    rows = HC:ReadingParts("hcstats:str", "now")
+    assert.are.equal(45, rows[1].value)
+    assert.are.equal(50, rows[3].value)
+    -- a stat with no parts of its own has none
+    assert.is_nil(HC:ReadingParts("hcstats:armor", "now"))
+  end)
+
   it("in combat, single-value stats hand the game's secret to displays (CS-9); sums and bests don't", function()
     local env = boot("HUNTER")
     local HC = env.HC

@@ -266,6 +266,18 @@ function S.Show(anchor, tile, board, mode, fromHud)
   end
 end
 
+--- (Sword Coast step 13) The same note for a reading no tile shows: a cell of a pack's page, a reading in the
+--- Explorer. A tile is made for it that lives only while the note is open (it is on no board).
+--- opts = { scope (its first), arg, who, calc }; mode as S.Show's.
+function S.ShowReading(anchor, id, opts, mode)
+  local r = ns.readings[id]
+  if not r then return end
+  opts = opts or {}
+  local tile = { kind = "reading", reading = id, scope = opts.scope or r.readScope, arg = opts.arg, who = opts.who,
+    calc = opts.calc }
+  S.Show(anchor, tile, nil, mode)
+end
+
 function S.Hide() if f and f:IsShown() then f:Hide() end end
 function S.IsShown(mode) return f ~= nil and f:IsShown() and (mode == nil or cur.mode == mode) end
 function S.Current() return cur.tile, cur.board, cur.mode, cur.hud end

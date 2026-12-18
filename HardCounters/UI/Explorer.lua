@@ -728,15 +728,33 @@ local function rowTip(row)
   elseif row.board then
     what, text = L["Board"], L["Point at it: it shows where it is on your screen (faintly, when it is not on your HUD)."]
   end
+  local key = (row.entry or row.reading) and Bo() and Bo().InfoKeyWord() or nil
   return { title = name, kind = what, text = text,
-    hints = { L["Click: its details below, and what you can do with it."], L["Right-click: the same, as a menu."] } }
+    hints = { L["Click: its details below, and what you can do with it."], L["Right-click: the same, as a menu."],
+      key and format(L["%s+click: how its number is made, with the amounts behind it."], key) or nil } }
+end
+
+-- (Sword Coast step 13) the explain key with a click on a tile or a reading: the note of how its number is made,
+-- as on the HUD and the Boards tab's cards (a reading no tile shows: over its first scope)
+local function rowAlt(row, btn, button)
+  if button == "RightButton" or not (ns.Synopsis and Bo() and Bo().InfoKeyDown()) then return false end
+  if row.entry then
+    K.HideTip()
+    ns.Synopsis.Show(btn, row.entry.tile, row.entry.board, "tip")
+    return true
+  elseif row.reading and row.reading.id then
+    K.HideTip()
+    ns.Synopsis.ShowReading(btn, row.reading.id, nil, "tip")
+    return true
+  end
+  return false
 end
 
 local function build(f)
   content = f
   if not K then ns.Widgets.NeedsRestart(f); return end
   browser = ns.Browser.New(f, {
-    theme = "swordcoast", rowTip = rowTip,
+    theme = "swordcoast", rowTip = rowTip, rowAlt = rowAlt,
     columns = columns, nodes = nodes, rows = rows, detail = detail, actions = actions, footer = footer,
     rowMenu = rowMenu, hover = hover, splitKey = ID,
     -- (0.5.0) the tree folds like the AH's; Boards starts open, every other head folded
@@ -811,6 +829,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{Trackers}: what is counted, with its {Counting} switch, {History...} and its size on disk; {Not loaded} lists data of packs you no longer use.",
     "Drag the bar between the list and the details to give either more room; hover a board's row to see where it is on screen.",
     "Point at anything: a kind on the left says what it holds, a row what it is, a column's head how to sort by it.",
+    "Alt+click a tile or a reading (as on the HUD): how its number is made, with the amounts behind it, in a note any other click closes.",
   },
   effect = "A switch here is the same as on the board itself: what is {On HUD} is drawn on your screen while you play, and a tracker that is off counts nothing. A tile you add switches its tracker on, with daily history.",
   tour = {

@@ -1193,6 +1193,7 @@ if HC.RegisterWindowHelp then
       "Turn the pages with the tabs under the banner: {Abilities & Combat}, {Proficiencies}, {Allies & Deeds}.",
       "{Turn on all} when the sheet says sections are off: their numbers start reading, here and on your boards. A click on one number that reads off turns on its own section.",
       "Hover anything for what it means and where the number comes from; hover an item for the game's own tooltip.",
+      "Alt+click a stat (as on a board): how its number is made, in a note any other click closes. An attribute's shows its base and what gear and buffs add.",
       "Right-click a stat, a weapon skill, a profession or a reputation: {Add tile...} puts it on a board; {Its tracker} shows a stat's section in the Explorer.",
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those fade on the sheet and come back after the fight; most single values keep updating. Stats your class has no use for are left off the sheet.",

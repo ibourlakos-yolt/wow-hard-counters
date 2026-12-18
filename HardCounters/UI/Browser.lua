@@ -997,6 +997,9 @@ function B:DrawList()
         r:SetScript("OnLeave", function(btn) if btn.row then self.spec.hover(btn.row, false) end end)
       end
       r:SetScript("OnClick", function(btn, button)
+        -- (Sword Coast step 13) a click with a key held may mean something else on this row: spec.rowAlt(row,
+        -- btn, button) answers true when it took the click (the Explorer: Alt, how the number is made)
+        if self.spec.rowAlt and self.spec.rowAlt(row, btn, button) then return end
         self.selected = row.key
         self.detailOff = 0
         self:Draw()

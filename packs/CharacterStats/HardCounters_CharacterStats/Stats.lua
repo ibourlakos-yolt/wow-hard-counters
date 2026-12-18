@@ -1017,6 +1017,18 @@ end
 local OPP_PARAM = { dim = "opponent", type = "enum", members = OPP_MEMBERS, optional = true,
   label = function(k) return OPP_LABEL[k] or tostring(k) end, anyLabel = "Current target" }
 
+-- (Sword Coast step 13) where an attribute comes from: its base and what gear and buffs add, the sheet's bonus pill
+-- in amounts (Sheet.Attribute, below: in combat the last parts read, as the value is). Only on a Hard Counters that
+-- asks (HC:Supports("readingParts")); an older one never calls it.
+local ATTR_INDEX = { str = 1, agi = 2, sta = 3, int = 4, spi = 5 }
+local function attrParts(index)
+  return function()
+    local a = ns.Sheet and ns.Sheet.Attribute(index)
+    if not (a and a.base and a.bonus) then return nil end
+    return { { label = "Base", value = a.base, kind = "base" }, { label = "Gear and buffs", value = a.bonus } }
+  end
+end
+
 for i, s in ipairs(ns.STATS) do
   local id = "hcstats:" .. s[1]
   local o = s[8] or {}
@@ -1040,6 +1052,7 @@ for i, s in ipairs(ns.STATS) do
     stale = stale,
     live = LIVE[s[1]],
     experimental = o.experimental,       -- (off until the player turns it on: X_MANA, X_FSR above)
+    parts = ATTR_INDEX[s[1]] and attrParts(ATTR_INDEX[s[1]]) or nil,
     target = o.target or TARGET[s[1]] })
   if o.rows then
     for _, row in ipairs(o.rows) do

@@ -92,6 +92,10 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   as the gold in, less the gold out; Gold/h as the gold, over the active time it took; a tile of several sources
   as each source (the five largest, then the rest in one line); a level's change as where it started and where it
   is; an account's gold as what each of your characters had. The last line is the number itself.
+- **Alt+click works on more numbers:** a stat of the character sheet, and a tile or a reading in the Explorer
+  open the same note. Pointing at a number on the sheet shows its first amounts in the tooltip already.
+- **Character Stats: an attribute says where it comes from.** Alt+click Strength (or any of the five): your own
+  base, then what gear and buffs add. In a fight it shows the last amounts read, as the number does.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.
