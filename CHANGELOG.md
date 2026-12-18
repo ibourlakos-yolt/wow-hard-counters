@@ -62,6 +62,14 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   does something (Pause, Reset), a field with a small arrow opens a list (+ Tile, History..., More...), and a
   box with a word is a switch (On HUD, Counting): ticked is on. Every kind, row and column head now says what it is
   when you point at it. Diagnostics keeps its old look.
+- **The Timeline is on dark leather, and simpler to use.** One **Filters** menu beside the search replaces the two
+  rows of fields; a filter in use shows as a ticked box under the search, and unticking it drops it. **From**,
+  **To** and **Keep...** sit together under KEEP A SPAN (To and Keep... are faint until there is a From), and
+  **Draw a line** under MARK A MOMENT. Their tooltips say the difference: a line is a moment and keeps nothing; a
+  bookmark is the stretch between two lines, kept.
+- **Lines, new on the left of the Timeline, lists the lines themselves.** Select one, then **From here**, and
+  **To here** on a later one: the span shows under Bookmarks with its numbers, ready to keep. **Read from your
+  lines** now lists every span of every kind together, newest first (fights keep their own list).
 - **Alt+click on a number opens a note in the new look** (on a board and on a card of the Boards tab): the same
   lines as before, with anything estimated or still settling in amber.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

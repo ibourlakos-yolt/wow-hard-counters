@@ -768,6 +768,9 @@ local function control(parent, ground, w)
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(b.G, "hover"))
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  -- a control that can't be used now still answers the pointer: its tooltip is where it says why (the game tells a
+  -- disabled button nothing of the mouse unless asked to)
+  if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
   return b
 end
 
@@ -789,6 +792,7 @@ function K.Action(parent, label, tip, onClick, opts)
   b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
   b.wash:SetColorTexture(1, 1, 1, 0.12)
   function b:SetUsable(on)
+    self.kitUsable = on and true or false
     self:SetEnabled(on and true or false)
     if on then
       self.fill:SetColorTexture(rgba(G, fill))
@@ -970,11 +974,13 @@ function K.MenuButton(parent, label, tip, onClick, opts)
   function b:GetText() return self.kitLabel end
   --- A menu button with nothing to list now: faint, no click.
   function b:SetUsable(usable)
+    self.kitUsable = usable and true or false
     self:SetEnabled(usable and true or false)
     local c = usable and G.text or G.faint
     self.label:SetTextColor(c[1], c[2], c[3])
     for i = 1, 4 do self.caret[i]:SetColorTexture(c[1], c[2], c[3], 1) end
   end
+  b.kitUsable = true
   b:SetText(label)
   if onClick then b:SetScript("OnClick", onClick) end
   needsTip(b, tip, "menu button")

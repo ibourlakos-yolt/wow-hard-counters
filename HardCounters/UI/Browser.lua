@@ -47,6 +47,13 @@
 --                 only tells (no outline). Rows of the list are 20 high there, heads are in capitals.
 --   rowTip(row) -> (Sword Coast) a tooltip spec for a row of the list (the kit's grammar); a node's `tip` is the
 --                 text of the tree node's tooltip
+--   (Sword Coast, 2026-12-18, the Timeline) The filter bar is not a bar there: its fields are one Filters menu
+--                 beside the search (a field a line, its choices as a submenu, Clear every filter last), and each
+--                 field that narrows the list shows under the top row as a ticked chip; unticking it calls the
+--                 field's `clear()` (it sets the field back; the browser draws again). A field may carry `tip`.
+--                 A header button may carry `group` (a caption drawn over the buttons that share it, in capitals:
+--                 "KEEP A SPAN"), `space` (more room to the button at its right) and `usable()` (false: faint, no
+--                 click: Keep... before anything is picked).
 local ADDON, ns = ...
 
 local L, Wd, K = ns.L, ns.Widgets, ns.Kit
@@ -75,6 +82,7 @@ local MORE_W = 74
 -- 18); a detail item stays 20 high, so the pane holds as many as before, and a control in one is 18 high.
 local GROUND = "leather"
 local SWORD_ITEM_H, SWORD_ITEM_CTL_H = 20, 18
+local CAP_ROOM, CHIP_H = 12, 20       -- a caption over a header button; a filter's chip
 local SWORD_TREE_W = 196              -- (the first look: 170 cut "Ready-made boards" short at the window's scale)
 
 local function num(v, default) return type(v) == "number" and v or default end
@@ -211,6 +219,14 @@ function Browser.New(parent, spec)
     b.C = { grey = GREY, white = WHITE, gold = GOLD, caption = CAPTION, warn = WHITE }
   end
 
+  -- (Sword Coast) a header button with a caption over it lowers the whole top row by the caption's height
+  local capRoom = 0
+  if sword then
+    for _, h in ipairs(spec.header or {}) do if h.group then capRoom = CAP_ROOM end end
+  end
+  b.topBase = TOP_H + capRoom
+  b.barMenu = sword and spec.filterBar ~= nil            -- (the bar's fields as one Filters menu, and chips)
+
   -- top: search, Filters, the provider's header buttons
   local hint = Browser.SearchKeyOn() and L["Search (Ctrl+K)"] or L["Search"]
   local s
@@ -221,7 +237,7 @@ function Browser.New(parent, spec)
       b:Refresh()
     end, { width = SWORD_TREE_W - 4, ground = GROUND, tip = { title = L["Search"], text = L["Type to narrow the list to what matches."],
       hints = Browser.SearchKeyOn() and { L["Ctrl+K: put the cursor here."] } or nil } })
-    s:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -4)
+    s:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -4 - capRoom)
   else
     -- (0.6.0-alpha2) our own box (Widgets.SearchBox), as on the Boards tab: no input template to mis-stretch
     s = Wd.SearchBox(parent, 6, -5, TREE_W - 4, hint)
@@ -236,8 +252,10 @@ function Browser.New(parent, spec)
   b.searchBox = s
   byParent[parent] = b
 
-  if spec.filters then
-    local function open(self) ns.Menu.Show(self, function() return spec.filters() end) end
+  if spec.filters or b.barMenu then
+    local function open(self)
+      if b.barMenu then ns.Menu.Show(self, b:FilterMenu()) else ns.Menu.Show(self, function() return spec.filters() end) end
+    end
     if sword then
       b.filterBtn = K.MenuButton(parent, L["Filters"], { title = L["Filters"], kind = L["Menu"],
         text = L["Narrow the list: what to show, what to leave out."],
@@ -258,7 +276,8 @@ function Browser.New(parent, spec)
       hb:SetText(h.text)
       hb:SetScript("OnClick", function(self) h.func(self) end)
       hb.hcTip = h.tip
-      if prev then hb:SetPoint("RIGHT", prev, "LEFT", -4, 0) else hb:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -4) end
+      if prev then hb:SetPoint("RIGHT", prev, "LEFT", -4 - (h.space or 0), 0)
+      else hb:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -8, -4 - capRoom) end
     else
       hb = Wd.Button(parent, h.text, h.width or 100, function(self) h.func(self) end)
       if prev then hb:SetPoint("RIGHT", prev, "LEFT", -4, 0) else hb:SetPoint("TOPRIGHT", -8, -5) end
@@ -268,9 +287,31 @@ function Browser.New(parent, spec)
     prev = hb
   end
 
+  -- (Sword Coast) a caption over each group of header buttons: the leftmost of a group is its last (they are
+  -- placed right to left)
+  if sword then
+    b.headerCaps = {}
+    local header = spec.header or {}
+    local i = 1
+    while i <= #header do
+      local g = header[i].group
+      local j = i
+      if g then
+        while header[j + 1] and header[j + 1].group == g do j = j + 1 end
+        local cap = swordText(parent, "cap", "faint")
+        cap:SetPoint("BOTTOMLEFT", b.headerBtns[j], "TOPLEFT", 1, 2)
+        cap:SetText(g)
+        b.headerCaps[#b.headerCaps + 1] = cap
+      end
+      i = j + 1
+    end
+  end
+
   -- (0.5.0, H2) the filter bar: labelled dropdowns in rows of up to four under the search row
-  b.topH = TOP_H
-  if spec.filterBar then
+  b.topH = b.topBase
+  if b.barMenu then
+    b.chips = {}                                   -- (drawn by SyncFilters at each refresh)
+  elseif spec.filterBar then
     b.filterFields = {}
     local x, row = 12, 0
     local roomW = 760
@@ -430,8 +471,71 @@ function B:SetDetailHeight(h, dragging)
   self:Draw()
 end
 
+--- (Sword Coast) The bar's fields as the Filters menu: a field a line with its value, its choices as a submenu.
+function B:FilterMenu()
+  local spec = self.spec
+  local items = { { text = L["Filters"], title = true } }
+  local any = self.search ~= ""
+  for _, fdef in ipairs(spec.filterBar) do
+    if fdef.active and fdef.active() then any = true end
+    items[#items + 1] = { text = (fdef.label or "") .. ": " .. (fdef.text and fdef.text() or ""), sub = fdef.choices(), tip = fdef.tip }
+  end
+  if spec.filterClear then
+    items[#items + 1] = { text = L["Clear every filter"], disabled = not any,
+      tip = L["Every field back to all, and the search emptied."],
+      func = function() spec.filterClear(); self:SetSearch(""); self:Refresh() end }
+  end
+  return items
+end
+
+--- (Sword Coast) The fields that narrow the list now, as ticked chips under the top row (unticking one drops it);
+--- the Filters button counts them; the tree and the list start under the chips when there are any. And the header
+--- buttons that can't be used now go faint.
+function B:SyncFilters()
+  if self.sword then
+    for i, h in ipairs(self.spec.header or {}) do
+      local hb = self.headerBtns[i]
+      if h.usable and hb and hb.SetUsable then hb:SetUsable(h.usable() and true or false) end
+    end
+  end
+  if not self.barMenu then return end
+  local n, prev = 0, nil
+  for _, fdef in ipairs(self.spec.filterBar) do
+    if fdef.active and fdef.active() then
+      n = n + 1
+      local c = self.chips[n]
+      if not c then
+        c = K.Toggle(self.parent, ctlTip, nil, { ground = GROUND, fit = true })
+        c:SetHeight(CHIP_H)
+        self.chips[n] = c
+      end
+      c:SetState((fdef.label or "") .. ": " .. (fdef.text and fdef.text() or ""), true)
+      c.hcTip = { title = fdef.label, kind = L["Filter"], state = L["Now: narrowing the list"], on = true, text = fdef.tip,
+        click = L["Click: drop this filter."] }
+      c:SetScript("OnClick", function()
+        if fdef.clear then fdef.clear() end
+        self:Refresh()
+      end)
+      c:ClearAllPoints()
+      if prev then c:SetPoint("LEFT", prev, "RIGHT", 4, 0) else c:SetPoint("TOPLEFT", self.parent, "TOPLEFT", 6, -self.topBase) end
+      c:Show()
+      prev = c
+    end
+  end
+  for i = n + 1, #self.chips do self.chips[i]:Hide() end
+  self.filterCount = n
+  self.filterBtn:SetText(n > 0 and (L["Filters"] .. " (" .. n .. ")") or L["Filters"])
+  self.topH = self.topBase + (n > 0 and (CHIP_H + 4) or 0)
+end
+
 function B:Layout()
   local list, d, sp = self.list, self.detail, self.splitter
+  if self.barMenu then                           -- (the top grows by a row of chips while a filter is on)
+    local tree = self.tree
+    tree:ClearAllPoints()
+    tree:SetPoint("TOPLEFT", self.parent, "TOPLEFT", 4, -self.topH)
+    tree:SetPoint("BOTTOMLEFT", self.parent, "BOTTOMLEFT", 4, BAR_H + GAP)
+  end
   local dh = self:ClampDetail(self.detailH)
   list:ClearAllPoints()
   if self.spec.noTree then list:SetPoint("TOPLEFT", self.parent, "TOPLEFT", 4, -self.topH)
@@ -1429,6 +1533,7 @@ end
 --- Rebuild the tree and the rows from the provider, keep the node and the selection when they still exist.
 function B:Refresh()
   if not self.parent:IsShown() then return end
+  self:SyncFilters()
   self:Layout()                                -- (the window may have sized the tab since the last draw)
   local spec = self.spec
   self.nodesData = spec.nodes and spec.nodes() or {}
@@ -1479,7 +1584,7 @@ function B:Refresh()
   local keep = false
   for _, r in ipairs(rows) do if r.key == self.selected then keep = true end end
   if not keep then self.selected = nil end
-  if self.filterBtn then
+  if self.filterBtn and not self.barMenu then
     local active = spec.filtersActive and spec.filtersActive()
     self.filterBtn:SetText(active and (L["Filters"] .. " *") or L["Filters"])
   end

@@ -52,11 +52,24 @@ describe("the Timeline tab", function()
       local keys = {}
       for _, n in ipairs(br.nodesData) do keys[#keys + 1] = n.key end
       assert.are.same({ "all", "derived", "k:session", "k:run", "k:boss", "k:fight", "k:level", "k:day", "k:lap",
-        "k:quest", "k:group" }, keys)
-      assert.are.equal(6, #br.filterFields)
+        "k:quest", "k:group", "lines" }, keys)
+      -- (Sword Coast step 10) on leather; the six fields are one Filters menu beside the search, with Lines shown
+      assert.are.equal("leather", Win.Content("timeline").kitGround)
+      assert.is_nil(br.filterFields)
+      assert.are.same({ "menu", "Filters" }, { br.filterBtn.kitKind, br.filterBtn:GetText() })
+      local fm = br:FilterMenu()
+      local fields = {}
+      for i, it in ipairs(fm) do fields[i] = it.text:match("^[^:]+") end
+      assert.are.same({ "Filters", "Who", "Where", "When", "Length", "Made by", "Counted", "Lines shown", "Clear every filter" }, fields)
+      assert.are.same({ true, true }, { fm[1].title, fm[#fm].disabled })
+      assert.truthy(fm[8].text:find("%d+ of %d+ kinds"))
+      -- two captioned groups at the top right; To and Keep... can't be used before there is a From
       local hb = br.headerBtns
       assert.are.same({ "Draw a line", "Keep...", "To", "From: pick a line" },
         { hb[1]:GetText(), hb[2]:GetText(), hb[3]:GetText(), hb[4]:GetText() })
+      assert.are.same({ "action", "action", "menu", "menu" }, { hb[1].kitKind, hb[2].kitKind, hb[3].kitKind, hb[4].kitKind })
+      assert.are.same({ "MARK A MOMENT", "KEEP A SPAN" }, { br.headerCaps[1]:GetText(), br.headerCaps[2]:GetText() })
+      assert.are.same({ true, false, false, true }, { hb[1].kitUsable, hb[2].kitUsable, hb[3].kitUsable, hb[4].kitUsable })
       -- Draw a line, then play a little, a fight among it
       click(hb[1])
       assert.truthy(said[#said]:find("line drawn", 1, true))
@@ -82,6 +95,7 @@ describe("the Timeline tab", function()
       assert.are.equal("pick", br.selected)
       assert.truthy(hb[4]:GetText():find("^From "))
       assert.are.equal("To now", hb[3]:GetText())
+      assert.are.same({ true, true }, { hb[2].kitUsable, hb[3].kitUsable })   -- (there is a From now)
       local info = br.spec.detail(br:SelectedRow())
       local froms
       for _, it in ipairs(info.items) do if it.text == "From" then froms = it.value end end
@@ -120,7 +134,65 @@ describe("the Timeline tab", function()
       br:Refresh()
       assert.are.equal(1, #br.rowsData)
       assert.truthy(br.footer:GetText():find("1 of 2", 1, true))
-      br.clearBtn:GetScript("OnClick")(br.clearBtn)
+      -- a field in use is a ticked chip under the search, and the button counts them; unticking the chip drops it
+      assert.are.equal("Filters (1)", br.filterBtn:GetText())
+      local chip = br.chips[1]
+      assert.are.same({ true, "Made by: Dungeons", true }, { chip:IsShown(), chip:GetText(), chip:GetChecked() })
+      local topWith = br.topH
+      click(chip)
+      assert.are.same({ "any", "Filters", false }, { F.from, br.filterBtn:GetText(), chip:IsShown() })
+      assert.is_true(br.topH < topWith)                        -- (the row of chips is gone: the list starts higher)
+      assert.are.equal(2, #br.rowsData)
+      -- the menu's last item clears them all
+      F.when, F.len = "today", "short"
+      br:Refresh()
+      assert.are.equal("Filters (2)", br.filterBtn:GetText())
+      fm = br:FilterMenu()
+      assert.is_false(fm[#fm].disabled)
+      fm[#fm].func()
+      assert.are.same({ "any", "any", "Filters" }, { F.when, F.len, br.filterBtn:GetText() })
+      assert.are.equal(2, #br.rowsData)
+      -- Lines: the lines themselves, newest first, each with what it is; From here, then To here on a later one
+      br.node = "lines"
+      br:Refresh()
+      assert.is_true(#br.rowsData >= 3)
+      local heads = {}
+      for i, c in ipairs(br:ColumnSpec()) do heads[i] = c.title end
+      assert.are.same({ "When", "Line", "Where", "Kind", "Your span" }, heads)
+      local newest, oldest = br.rowsData[1], br.rowsData[#br.rowsData]
+      assert.is_true(newest.line.t >= oldest.line.t)
+      assert.is_nil(br.spec.actions(newest)[1].disabled)
+      assert.are.same({ "From here", "To here", "Show the span", "Clear the pick" },
+        { br.spec.actions(newest)[1].text, br.spec.actions(newest)[2].text, br.spec.actions(newest)[3].text, br.spec.actions(newest)[4].text })
+      assert.is_true(br.spec.actions(newest)[2].disabled)      -- (no From yet)
+      br.spec.actions(oldest)[1].func()
+      assert.are.equal(oldest.line.i, ns.TimelinePick.from)
+      assert.are.equal("lines", br.node)                       -- (it stays on the lines: To is picked next)
+      local marked
+      for _, row in ipairs(br.rowsData) do if row.line.i == oldest.line.i then marked = row.cells.span end end
+      assert.are.equal("From", marked)
+      assert.is_true(br.spec.actions(oldest)[2].disabled)      -- (a span runs forward: To can't be From itself)
+      local later = br.rowsData[1]
+      assert.is_false(br.spec.actions(later)[2].disabled)
+      br.spec.actions(later)[2].func()
+      assert.are.same({ later.line.i, "all", "pick" }, { ns.TimelinePick.to, br.node, br.selected })
+      assert.truthy(br.spec.detail(br.rowsData[#br.rowsData > 0 and 1 or 1]).title)
+      local lineInfo = br.spec.detail({ line = oldest.line })
+      assert.truthy(lineInfo.lines[1]:find("A line is a moment", 1, true))
+      assert.are.equal("When", lineInfo.items[1].text)
+      ns.TimelineClearPick()
+      assert.is_nil(ns.TimelinePick.from)
+      -- Read from your lines: every kind together (fights apart), newest first
+      br.node = "derived"
+      br:Refresh()
+      local last = math.huge
+      for _, row in ipairs(br.rowsData) do
+        assert.is_true((row.rec.start or 0) <= last)
+        assert.are_not.equal("Fight", row.cells.from)
+        last = row.rec.start or 0
+      end
+      br.node = "all"
+      br:Refresh()
       assert.are.equal(2, #br.rowsData)
       -- a bookmark's actions: Rename..., Copy as text, Delete
       ns.ShowBookmark(kept)

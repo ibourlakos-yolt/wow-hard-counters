@@ -300,9 +300,9 @@ STEPS = {
         L["Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. Nothing to start, nothing to forget running."],
         "",
         bullet(format(L["%s and %s at the top pick any span: its numbers show at once. %s keeps it as a bookmark."], gold(L["From"]), gold(L["To"]), gold(L["Keep..."]))),
-        bullet(L["On the left: your sessions, dungeon runs, boss fights, levels and laps, found by themselves. Click one for its recap."]),
+        bullet(L["On the left: your sessions, dungeon runs, boss fights, levels and laps, found by themselves (click one for its recap), and the lines themselves."]),
         bullet(L["Dungeons bookmark themselves as you leave; a board's menu keeps its clock's stretch (Bookmark this)."]),
-        bullet(format(L["%s marks now, to pick later; %s keeps from your last line to now."], gold("/hc line"), gold("/hc bookmark"))),
+        bullet(format(L["%s marks now (a line: a moment, nothing kept); %s keeps from your last line to now (a bookmark: a stretch, kept)."], gold("/hc line"), gold("/hc bookmark"))),
         bullet(L["Click a bookmark for its details below the list. A big number on a board compares itself with your bookmarks in the same zone."]))
     end },
 

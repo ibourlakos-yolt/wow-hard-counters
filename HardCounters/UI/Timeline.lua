@@ -14,14 +14,29 @@
 --     Counted). Detail at the bottom: its numbers, counts and their top breakdowns, what dropped, the best single
 --     values, the notes it crossed (a build changed, trackers turned off), and the splits of a run kept before 0.6.
 -- /hc timeline opens it (/hc runs and /hc stints still do, unlisted).
+-- (2026-12-18, Sword Coast step 10, on the user's word after the first look: "feel free to re-imagine the timeline
+-- panel look and feel and navigation and filtering approach UX-wise", and "we use the word bookmark and the phrase
+-- 'draw a line'; if they are doing the same thing align them; otherwise we have to be clear about their
+-- difference".) On leather, with the kit, and four things changed in how it is used:
+--   - The six fields in two rows are one Filters menu beside the search; a field that narrows the list shows as a
+--     ticked chip under it, and unticking the chip drops it. Lines shown (which kinds of line the tab offers) is in
+--     the same menu.
+--   - The top right is two captioned groups: KEEP A SPAN (From, To, Keep...; To and Keep... are faint until there
+--     is a From) and MARK A MOMENT (Draw a line). Their tooltips say the difference in one sentence each: a line is
+--     a moment and keeps nothing; a bookmark is the stretch between two lines, kept.
+--   - Lines, a kind on the left, lists the lines themselves (they were only ever seen inside the two pickers'
+--     menus): select one, then From here or To here.
+--   - Read from your lines lists every span of every kind, newest first (it said "pick a kind on the left").
 local ADDON, ns = ...
 
-local HC, L, U, Wd, Win = ns.HC, ns.L, ns.U, ns.Widgets, ns.Windows
+local HC, L, U, Wd, Win, K = ns.HC, ns.L, ns.U, ns.Widgets, ns.Windows, ns.Kit
 local format, date = string.format, ns.wow.date
 local ID = "timeline"
 local DOT = " \194\183 "                    -- a middle dot (Latin-1: the game's default fonts have it)
-local GREY = "|cff808080"
-local PICK = "|cff66ccff"                    -- the picked span's row
+local GROUND = "leather"
+local GREY = K and K.Code("faint", GROUND) or "|cff808080"
+local PICK = K and K.Code("caution", GROUND) or "|cff66ccff"   -- the picked span's row, a span still going: not kept
+local LINES_MAX = 400                        -- lines the Lines list shows at most (newest first)
 local TOP_LOOT = 15                          -- members of a live tally in the detail (the copied text has them all)
 local TOP_BY = 3                             -- members of a breakdown in the detail
 local RECENT = 15                            -- lines a picker lists by themselves; older ones go under their day
@@ -528,22 +543,35 @@ local function kindOf(node)
   return type(node) == "string" and node:match("^k:(.+)$") or nil
 end
 
+-- the kinds the "Read from your lines" list leaves to their own lists: fights are many and bury the rest
+local NOT_MERGED = { fight = true }
+
+local offeredLines            -- (below, with the lines' list)
+
 local function nodes()
   local out = { { key = "all", text = L["Bookmarks"], count = #records(),
-    tip = L["The spans you kept, and the ones kept for you (a dungeon as you leave it). They never expire."] } }
+    tip = L["The spans you kept, and the ones kept for you (a dungeon as you leave it). A bookmark is a stretch of "
+      .. "your timeline with its numbers copied out: it never expires."] } }
   local S = Sp()
   if not S then return out end
-  out[#out + 1] = { key = "derived", text = L["Read from your lines"], level = 0,
-    tip = L["Spans Hard Counters finds on your timeline by itself. Nothing is stored for them: they last as long as "
-      .. "their lines (Options, History), and Keep... makes any one a bookmark."] }
   local ok, counts = pcall(S.Counts)
   counts = ok and counts or {}
+  local merged = 0
+  for _, id in ipairs(S.ORDER) do if not NOT_MERGED[id] then merged = merged + (counts[id] or 0) end end
+  out[#out + 1] = { key = "derived", text = L["Read from your lines"], level = 0, count = merged,
+    tip = L["Spans Hard Counters finds on your timeline by itself, every kind together, newest first (fights have "
+      .. "their own list: there are many). Nothing is stored for them: they last as long as their lines (Options, "
+      .. "History), and Keep... makes any one a bookmark."] }
   for _, id in ipairs(S.ORDER) do
     local def = S.KINDS[id]
     out[#out + 1] = { key = "k:" .. id, text = L[def.plural or def.title], count = counts[id] or 0, level = 1,
       grey = (counts[id] or 0) == 0,                    -- (nothing of this kind on the timeline yet)
       tip = def.tip and L[def.tip] or nil }
   end
+  out[#out + 1] = { key = "lines", text = L["Lines"], level = 0, count = offeredLines(),
+    tip = L["The lines themselves: every moment the timeline marked (a login, a dungeon's door, a level, a death, a "
+      .. "line you drew). A line keeps nothing by itself. Two of them make a span: select one and use From here, "
+      .. "then To here on a later one."] }
   return out
 end
 
@@ -663,11 +691,70 @@ local function derivedRows(kind, search, out, r)
   return out
 end
 
+---------------------------------------------------------------------------
+-- (2026-12-18) The lines themselves, as a list: a line a row, newest first. Which kinds of line it shows is the
+-- pickers' own setting (Lines shown; "Every line, this pick only" widens it too). The When field narrows it.
+---------------------------------------------------------------------------
+
+local function lineGroup(kind) return Mk().GROUP_OF[kind] or "places" end
+
+local function lineZone(m) return type(m.c) == "table" and m.c.z or nil end
+
+local function whenPasses(t)
+  local age = ns.wow.now() - (t or 0)
+  return not ((F.when == "today" and age > DAY) or (F.when == "week" and age > 7 * DAY)
+    or (F.when == "month" and age > 30 * DAY) or (F.when == "older" and age <= 30 * DAY))
+end
+
+function offeredLines()
+  local n = 0
+  for _, m in ipairs(Mk().List()) do if offered(m.k) then n = n + 1 end end
+  return n
+end
+
+local function lineRows(search, out)
+  local list = Mk().List()
+  for k = #list, 1, -1 do
+    if #out >= LINES_MAX then break end
+    local m = list[k]
+    if offered(m.k) and whenPasses(m.t) then
+      local what, where, when = lineWords(m), zoneName(lineZone(m)), date("%Y-%m-%d %H:%M", m.t or 0)
+      if matches(search, what, where, when) then
+        -- where it stands in the span being picked: its start, its end, or inside it
+        local mark = ""
+        if P.from == m.i then mark = L["From"]
+        elseif P.to ~= nil and P.to == m.i then mark = L["To"]
+        elseif P.from and m.i > P.from and (P.to == nil or m.i < P.to) then mark = L["inside"] end
+        local ends = P.from == m.i or (P.to ~= nil and P.to == m.i)
+        out[#out + 1] = { key = "l:" .. m.i, line = m, grey = false, cells = { when = when,
+          what = ends and (PICK .. what .. "|r") or what, where = where, kind = L[GROUP_TITLE[lineGroup(m.k)] or ""], span = mark } }
+      end
+    end
+  end
+  return out
+end
+
 local function rows(node, search)
   local out, r = {}, headline()
   local kind = kindOf(node)
   if kind then return derivedRows(kind, search, out, r) end
-  if node == "derived" then return out end
+  if node == "lines" then return lineRows(search, out) end
+  if node == "derived" then
+    -- every kind together, newest first (each kind's own list is cut at the setting's length; so is this one)
+    local S = Sp()
+    for _, id in ipairs(S and S.ORDER or {}) do
+      if not NOT_MERGED[id] then
+        for _, row in ipairs(derivedRows(id, search, {}, r)) do out[#out + 1] = row end
+      end
+    end
+    table.sort(out, function(a, b)
+      local sa, sb = a.rec.start or 0, b.rec.start or 0
+      if sa ~= sb then return sa > sb end
+      return tostring(a.key) < tostring(b.key)
+    end)
+    for i = #out, ns.Marks.Param("derivedRows") + 1, -1 do out[i] = nil end
+    return out
+  end
   local pick = pickRecord()
   if pick then out[1] = makeRow(pick, r) end                -- the pick first, whatever the fields say
   for _, rec in ipairs(records()) do
@@ -690,7 +777,8 @@ local FROM_TEXT = { any = "Anywhere", boards = "A board", reset = "A board, at i
 local function pick(list, k) for _, e in ipairs(list) do if e[1] == k then return L[e[2]] end end return "" end
 
 local filterBar = {
-  { key = "who", label = L["Who"], width = 130,
+  { key = "who", label = L["Who"], width = 130, clear = function() F.who = "all" end,
+    tip = L["Whose bookmarks: every character's, this one's, or one by name."],
     text = function() return WHO_TEXT[F.who] and L[WHO_TEXT[F.who]] or F.who end,
     active = function() return F.who ~= "all" end,
     choices = function()
@@ -705,7 +793,8 @@ local filterBar = {
       end
       return items
     end },
-  { key = "where", label = L["Where"], width = 150,
+  { key = "where", label = L["Where"], width = 150, clear = function() F.where = nil end,
+    tip = L["The place a bookmark was mostly in."],
     text = function() return F.where and zoneName(F.where) or L["Anywhere"] end,
     active = function() return F.where ~= nil end,
     choices = function()
@@ -723,6 +812,7 @@ local filterBar = {
       return items
     end },
   { key = "when", label = L["When"], width = 120, text = function() return pick(WHEN, F.when) end,
+    clear = function() F.when = "any" end, tip = L["How long ago it started. This one narrows every list of the tab, Lines too."],
     active = function() return F.when ~= "any" end,
     choices = function()
       local items = {}
@@ -730,13 +820,15 @@ local filterBar = {
       return items
     end },
   { key = "len", label = L["Length"], width = 130, text = function() return pick(LEN, F.len) end,
+    clear = function() F.len = "any" end, tip = L["How much active time it holds (time away does not count)."],
     active = function() return F.len ~= "any" end,
     choices = function()
       local items = {}
       for _, e in ipairs(LEN) do items[#items + 1] = { text = L[e[2]], checked = F.len == e[1], func = set("len", e[1]) } end
       return items
     end },
-  { key = "from", label = L["From"], width = 150,
+  { key = "from", label = L["Made by"], width = 150, clear = function() F.from = "any" end,
+    tip = L["What made the bookmark: a board, a dungeon's door, a span you picked."],
     text = function() return type(F.from) == "table" and F.from.board or L[FROM_TEXT[F.from] or ""] end,
     active = function() return F.from ~= "any" end,
     choices = function()
@@ -758,7 +850,8 @@ local filterBar = {
       items[#items + 1] = { text = L["Unknown (before 0.5)"], checked = F.from == "unknown", func = set("from", "unknown") }
       return items
     end },
-  { key = "counted", label = L["Counted"], width = 150,
+  { key = "counted", label = L["Counted"], width = 150, clear = function() F.counted = nil end,
+    tip = L["Only bookmarks in which this was counted (a number other than zero)."],
     text = function()
       local c = F.counted
       if c == nil then return L["Anything"] elseif c == "items" then return L["Has an item list"] end
@@ -788,6 +881,16 @@ local filterBar = {
       items[#items + 1] = { text = L["Has an item list"], checked = F.counted == "items", func = set("counted", "items") }
       return items
     end },
+  -- (not a filter of bookmarks: the setting that says which kinds of line the pickers and the Lines list offer)
+  { key = "lines", label = L["Lines shown"], width = 150,
+    tip = L["Which kinds of line From, To and the Lines list offer. It is a setting (Options, History has the same boxes), not a filter of bookmarks."],
+    text = function()
+      local M, on = Mk(), 0
+      for _, g in ipairs(M.GROUPS) do if M.GroupOn(g.key) then on = on + 1 end end
+      return format(L["%d of %d kinds"], on, #M.GROUPS)
+    end,
+    active = function() return false end,
+    choices = function() return groupItems() end },
 }
 
 local function clearFilters() F.who, F.where, F.when, F.len, F.from, F.counted = "all", nil, "any", "any", "any", nil end
@@ -923,7 +1026,30 @@ local function packItems(rec, items)
   end
 end
 
+--- A line's detail: what it is, when and where, and what was true then (a line saves the zone, your level, your
+--- gold and the group's size).
+local function lineDetail(row)
+  local m = row.line
+  local c = type(m.c) == "table" and m.c or {}
+  local group = lineGroup(m.k)
+  local lines = { L["A line is a moment on your timeline; it keeps nothing by itself. Two lines make a span, and a span you keep is a bookmark."] }
+  if P.from == m.i then lines[#lines + 1] = PICK .. L["Your span starts here. Pick To here on a later line, or leave it: it then runs to now."] .. "|r"
+  elseif P.to ~= nil and P.to == m.i then lines[#lines + 1] = PICK .. L["Your span ends here."] .. "|r" end
+  local items = { { text = L["When"], value = date("%Y-%m-%d %H:%M:%S", m.t or 0) },
+    { text = L["Kind"], value = L[GROUP_TITLE[group] or ""], tip = L[GROUP_TIP[group] or ""] } }
+  if c.z ~= nil then items[#items + 1] = { text = L["Where"], value = zoneName(c.z) } end
+  if type(c.l) == "number" then items[#items + 1] = { text = L["Your level then"], value = tostring(c.l) } end
+  if type(c.g) == "number" then items[#items + 1] = { text = L["Your gold then"], value = U.money(c.g) } end
+  if type(c.n) == "number" and c.n > 1 then items[#items + 1] = { text = L["Group then"], value = format(L["%d players"], c.n) } end
+  if type(m.a) == "number" then
+    items[#items + 1] = { text = L["Active time on the clock"], value = U.duration(m.a),
+      tip = L["Your active time on this character when the line was drawn: a span's active time is the difference between its two lines."] }
+  end
+  return { title = lineWords(m) .. "   " .. GREY .. lineWhen(m.t or 0) .. "|r", lines = lines, items = items }
+end
+
 local function detail(row)
+  if row.line then return lineDetail(row) end
   local rec = row.rec
   local parts = { format(L["Active %s"], U.duration(rec.activeSeconds)), format(L["elapsed %s"], U.duration(rec.elapsed)) }
   if (rec.pausedSeconds or 0) >= 60 then parts[#parts + 1] = format(L["paused %s"], U.duration(rec.pausedSeconds)) end
@@ -978,8 +1104,36 @@ local function confirm(text, fn)
   if ns.Boards and ns.Boards.Confirm then ns.Boards.Confirm(text, fn) else fn() end
 end
 
+--- What you can do with a line: start a span at it, or end the span there (which shows it under Bookmarks).
+local function lineActions(row)
+  local id = row.line.i
+  local after = P.from ~= nil and id > P.from
+  return {
+    { text = L["From here"], tip = { title = L["From here"],
+        text = L["Starts a span at this line. It runs to now until you pick To here on a later line; its numbers "
+          .. "show as the first row under Bookmarks."],
+        click = L["Click: this line is From."] },
+      func = function()
+        P.from = id
+        if P.to and P.to <= id then P.to = nil end
+        refresh()
+      end },
+    { text = L["To here"], disabled = not after,
+      tip = { title = L["To here"], text = L["Ends the span at this line and shows it under Bookmarks, where Keep... makes it a bookmark."],
+        warn = (P.from == nil and L["Pick From first: From here, on an earlier line."])
+          or (not after and L["This line is not after From: a span runs forward in time."]) or nil,
+        click = L["Click: this line is To."] },
+      func = function() setTo(id) end },
+    { text = L["Show the span"], disabled = P.from == nil, more = true,
+      tip = L["The span you are picking, under Bookmarks: its numbers, and Keep..."],
+      func = function() if browser then browser:Select("pick", "all") end end },
+    { text = L["Clear the pick"], disabled = P.from == nil, more = true, tip = L["Forget From and To."], func = clearPick },
+  }
+end
+
 local function actions(row)
   if not row then return {} end
+  if row.line then return lineActions(row) end
   local rec = row.rec
   if rec.derived then
     local sp = rec.derived
@@ -1030,8 +1184,8 @@ end
 local function footer()
   local maxKept = (ns.settings and ns.settings.maxBookmarks) or 500
   local shown = browser and browser.rowsData or {}
-  -- (0.6) on a derived kind: the timeline's own clock (HC:Clock): how much there is to read from
-  if browser and (kindOf(browser.node) or browser.node == "derived") then
+  -- (0.6) on a derived kind, and on the lines: the timeline's own clock (HC:Clock): how much there is to read from
+  if browser and (kindOf(browser.node) or browser.node == "derived" or browser.node == "lines") then
     local c = HC:Clock()
     if not c then return "" end
     local keep = ns.Marks.Keep()
@@ -1054,8 +1208,6 @@ local BTN_TO, BTN_FROM = 3, 4                 -- (1: Draw a line, 2: Keep...)
 function refresh()
   if not (content and content:IsShown() and browser) then return end
   for k in pairs(zoneNames) do zoneNames[k] = nil end
-  local r = headline()
-  browser.spec.columns[6].title = r and r.title or ""       -- the headline may have changed (Options)
   local hb = browser.headerBtns
   if hb[BTN_FROM] then hb[BTN_FROM]:SetText(fromText()) end
   if hb[BTN_TO] then hb[BTN_TO]:SetText(toText()) end
@@ -1063,37 +1215,85 @@ function refresh()
 end
 ns.RefreshTimeline = refresh
 
+-- the columns: a line has its own; a span's last one is the headline reading (Wd.HeadlineId: the player's choice)
+local function columns(node)
+  if node == "lines" then
+    return {
+      { key = "when", title = L["When"], width = 104, sort = function(row) return row.line.t or 0 end },
+      { key = "what", title = L["Line"] },
+      { key = "where", title = L["Where"], width = 130 },
+      { key = "kind", title = L["Kind"], width = 130 },
+      { key = "span", title = L["Your span"], width = 64 },
+    }
+  end
+  local r = headline()
+  return {
+    { key = "when", title = L["When"], width = 104, sort = function(row) return row.rec.start or 0 end },
+    { key = "name", title = L["Name"] },
+    { key = "where", title = L["Where"], width = 120 },
+    { key = "from", title = L["Made by"], width = 90 },
+    { key = "active", title = L["Active"], width = 60, align = "RIGHT",
+      sort = function(row) return row.rec.activeSeconds or 0 end },
+    { key = "head", title = r and r.title or "", width = 104, align = "RIGHT", sort = function(row) return row.headV or -math.huge end },
+  }
+end
+
+-- a row's tooltip: what it is (a bookmark, a span read from the lines, a line), and what a click does
+local function rowTip(row)
+  if row.line then
+    local m = row.line
+    return { title = lineWords(m), kind = L["Line"], state = L["a moment, nothing kept"],
+      rows = { { L["When"], date("%Y-%m-%d %H:%M", m.t or 0) }, { L["Where"], zoneName(lineZone(m)) } },
+      hints = { L["Click: what it is, and From here / To here below."], L["Right-click: the same, as a menu."] } }
+  end
+  local rec = row.rec
+  local kind, state, on = L["Bookmark"], L["kept: it never expires"], true
+  if rec.pick then kind, state, on = L["Your pick"], L["not kept yet"], "warn"
+  elseif rec.derived then
+    kind = fromWord(rec)
+    state, on = rec.derived.open and L["still going"] or L["read from your lines, not kept"], rec.derived.open and "warn" or false
+  end
+  local tipRows = { { L["When"], rangeText(rec) }, { L["Active"], U.duration(rec.activeSeconds) } }
+  if rec.mainZone ~= nil then tipRows[#tipRows + 1] = { L["Where"], zoneName(rec.mainZone) } end
+  return { title = (recName(rec):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), kind = kind, state = state, on = on, rows = tipRows,
+    hints = { L["Click: its recap below, and what you can do with it."], L["Right-click: the same, as a menu."] } }
+end
+
 local function build(f)
   content = f
+  if not K then Wd.NeedsRestart(f); return end
   browser = ns.Browser.New(f, {
-    columns = {
-      { key = "when", title = L["When"], width = 100, sort = function(row) return row.rec.start or 0 end },
-      { key = "name", title = L["Name"] },
-      { key = "where", title = L["Where"], width = 120 },
-      { key = "from", title = L["From"], width = 90 },
-      { key = "active", title = L["Active"], width = 56, align = "RIGHT",
-        sort = function(row) return row.rec.activeSeconds or 0 end },
-      -- the headline reading (Wd.HeadlineId: the player's choice); its title is set at each refresh
-      { key = "head", title = "", width = 84, align = "RIGHT", sort = function(row) return row.headV or -math.huge end },
-    },
+    columns = columns, theme = "swordcoast", rowTip = rowTip,
     nodes = nodes, rows = rows, detail = detail, actions = actions, footer = footer,
     -- (0.6) the tree: Bookmarks, then the kinds read from the lines (it folds like the Explorer's)
     foldKey = ID, splitKey = ID, filterBar = filterBar, filterClear = clearFilters,
+    -- right to left. Two groups, each under its caption: marking a moment, and keeping a span between two of them
     header = {
-      { text = L["Draw a line"], width = 90, func = function() if ns.DrawLine then ns.DrawLine() end end,
-        tip = { title = L["Draw a line"], text = L["A line of yours on the timeline, now. Later, pick it as From (or To) and Keep the span. "
-          .. "/hc line [name] does it from the chat line; /hc bookmark keeps from your last line to now."] } },
-      { text = L["Keep..."], width = 70, func = function() keepPick() end,
-        tip = { title = L["Keep"], text = L["Keeps the span you picked (From, To) as a bookmark: its numbers never expire."] } },
-      { text = L["To"], width = 120, func = function(self) ns.Menu.Show(self, toMenu) end,
-        tip = { title = L["To"], text = L["Where the span ends: a line after From, or now."] } },
-      { text = L["From: pick a line"], width = 150, func = function(self) ns.Menu.Show(self, fromMenu) end,
-        tip = { title = L["From"], text = L["Where the span starts: any line still kept. Its numbers show as the list's first row. "
-          .. "The menu's Lines shown picks which kinds of lines it offers."] } },
+      { text = L["Draw a line"], group = L["MARK A MOMENT"], func = function() if ns.DrawLine then ns.DrawLine() end end,
+        tip = { title = L["Draw a line"], kind = L["Action"],
+          text = { L["Marks this moment on your timeline. A line keeps nothing by itself: it is a place to measure from."],
+            L["Later, pick it as From (or To) and Keep the span between: that makes a bookmark."] },
+          hints = { L["Click: a line, now."], L["/hc line [name] does it from chat; /hc bookmark keeps from your last line to now."] } } },
+      { text = L["Keep..."], group = L["KEEP A SPAN"], space = 14, func = function() keepPick() end,
+        usable = function() return P.from ~= nil end,
+        tip = function() return { title = L["Keep..."], kind = L["Action"],
+          text = L["Makes a bookmark of the span you picked: the stretch from From to To, with its numbers copied "
+            .. "out. A bookmark never expires; lines do (Options, History)."],
+          warn = P.from == nil and L["Nothing is picked yet: pick From first."] or nil,
+          click = L["Click: asks its name, then keeps it."] } end },
+      { text = L["To"], group = L["KEEP A SPAN"], width = 118, menu = true, func = function(self) ns.Menu.Show(self, toMenu) end,
+        usable = function() return P.from ~= nil end,
+        tip = function() return { title = L["To"], kind = L["Menu"], text = L["Where the span ends: a line after From, or now."],
+          warn = P.from == nil and L["Pick From first: the span starts there."] or nil, click = L["Click: the lines after From."] } end },
+      { text = L["From: pick a line"], group = L["KEEP A SPAN"], width = 150, menu = true, func = function(self) ns.Menu.Show(self, fromMenu) end,
+        tip = { title = L["From"], kind = L["Menu"],
+          text = L["Where the span starts: any line still kept. Its numbers then show as the first row under Bookmarks."],
+          hints = { L["Click: your lines, newest first."], L["The Lines list on the left has them all: From here, To here."] } } },
     },
     empty = function(node, search)
       if search ~= "" then return L["Nothing matches the search."] end
-      if node == "derived" then return L["Pick a kind on the left: Sessions, Dungeon runs, Boss fights, Levels, Your laps..."] end
+      if node == "derived" then return L["Nothing read from your lines yet: a session, a dungeon run, a level. They appear as you play."] end
+      if node == "lines" then return L["No line of the kinds shown: Filters, Lines shown has more. Draw a line marks this moment."] end
       local kind = kindOf(node)
       if kind then
         local def = Sp() and Sp().KINDS[kind]
@@ -1101,8 +1301,9 @@ local function build(f)
       end
       return L["No bookmarks yet: leave a dungeon after 5 active minutes, use a board's Bookmark this, or pick From above and Keep."]
     end,
-    noSelection = L["Click a row for its recap: its numbers, what happened inside and how it went. Pick From (and To) "
-      .. "above to see any span of your timeline, then Keep it."],
+    noSelection = L["Click a row for its recap: its numbers, what happened inside and how it went. A line is a moment; "
+      .. "a bookmark is the stretch between two of them, kept. Pick From (and To) above, or in Lines, to see any "
+      .. "span of your timeline, then Keep it."],
   })
   ns.TimelineBrowser = browser
 end
@@ -1178,19 +1379,20 @@ ns.AddSlash("stints", function() Win.Show(ID, nil) end)
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "Your timeline: Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. A bookmark is a span between two lines you kept, with its numbers: how long you were active, the gold, the XP, what dropped. This tab lists the bookmarks on this account, newest first.",
+  what = "Your timeline: Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. A line is a moment: it keeps nothing by itself. A bookmark is the stretch between two lines, kept, with its numbers: how long you were active, the gold, the XP, what dropped. This tab opens on your bookmarks, newest first.",
   can = {
-    "{From} and {To} at the top pick any span of your timeline: its numbers show as the list's first row. {Keep...} makes it a bookmark.",
-    "{Draw a line} marks now, to pick later. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
-    "On the left, under {Read from your lines}: your sessions, dungeon runs, boss fights, fights, levels, days, laps between your own lines, quests and groups, found by themselves. Click one for its recap; {Keep...} makes it a bookmark, {Pick it} puts its two lines in From and To.",
+    "Under {KEEP A SPAN} at the top, {From} and {To} pick any span of your timeline: its numbers show as the first row under {Bookmarks}. {Keep...} makes it a bookmark; it is faint until there is a From.",
+    "{Draw a line}, under {MARK A MOMENT}, marks now: a place to measure from later, nothing more. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
+    "{Lines}, on the left, lists the lines themselves, newest first. Select one: {From here} starts a span at it, {To here} on a later one ends it and shows it.",
+    "{Read from your lines} lists what Hard Counters found by itself, every kind together; under it each kind has its own list: sessions, dungeon runs, boss fights, fights, levels, days, laps between your own lines, quests and groups. Click one for its recap; {Keep...} makes it a bookmark, {Pick it} puts its two lines in From and To.",
     "A recap says how long, your headline number, what happened {Inside} (fights, bosses, deaths, levels, quests), how it went over time (the small bars after Pace) and how it compares with your last ones like it. /hc recap [session, run, boss, fight, level, day, lap] prints the newest in chat.",
     "Click a bookmark: its {Numbers}, {Counts}, what dropped, its {Best} single values and its {Notes} fill the bottom of the tab. {Rename...} it, {Copy as text} to paste it anywhere, or {Delete} it.",
-    "The fields over the list narrow it: {Who}, {Where}, {When}, {Length}, {From} (a board, a dungeon, your spans) and {Counted} (a tracker or one of its numbers); {Clear} puts them back.",
+    "{Filters}, beside the search, narrows the list: who, where, when, how long, what made it (a board, a dungeon, your spans) and what was counted. Each filter in use shows as a ticked box under the search: untick it to drop it. {Lines shown}, in the same menu, picks which kinds of line the tab offers.",
   },
   effect = "Bookmarks are your yardstick: a big per-hour tile on a board compares what you do now with your bookmarks in the same place. Lines expire after a while (Options, History); a bookmark never does. Deleting one only removes that bookmark; your counters and history are untouched.",
   tour = {
-    { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {From} and {To} list them; {Lines shown} in their menus picks which kinds. {Draw a line} adds one of yours." },
-    { title = "Any span, after the fact", text = "Pick {From} (and {To}, or it ends now): the span's numbers show as the first row, without starting anything first. {Keep...} turns it into a bookmark." },
+    { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {Lines} on the left lists them; {Lines shown}, under {Filters}, picks which kinds. {Draw a line} adds one of yours: a moment to measure from." },
+    { title = "Any span, after the fact", text = "Pick {From} (and {To}, or it ends now), at the top or with {From here} in the Lines list: the span's numbers show as the first row under Bookmarks, without starting anything first. {Keep...} turns it into a bookmark." },
     { title = "Read from your lines", text = "Nothing to start or stop: the list on the left reads your sessions, dungeon runs, boss fights, levels and the laps between your own lines straight off the timeline. They last as long as their lines; {Keep...} makes one a bookmark for good." },
     { title = "Bookmarks", text = "A dungeon keeps its own bookmark as you leave it (5 active minutes or more), and a board's menu keeps what its clock counted. Click one and its numbers fill the bottom of the tab; {Copy as text} shows all of it there to paste anywhere." },
   },
