@@ -356,10 +356,16 @@ local function fill(c, e, dashed, w)
   c.label:SetText(BM.TileLabel(e.tile, e.board))
   local ok, v, text, settled, state = pcall(BM.TileValue, e.tile, e.board)
   if not ok then text, settled = "?", false end
-  if ok and BM.NeedsTarget(e.tile) and BM.TileTarget(e.tile) then
-    local okP, _, ptext = pcall(BM.Progress, e.tile, e.board)
-    if okP and ptext then text = ptext end
+  -- (2026-12-18) the progress toward a target is asked once a card, not twice: the tab redraws every card each second
+  local disp = BM.TileDisplay(e.tile)
+  local toward = ok and BM.NeedsTarget(e.tile) and BM.TileTarget(e.tile)
+  local strip = ok and BM.NEEDS_TARGET[disp]
+  local pf, pt
+  if toward or strip then
+    local okP, f, ptext = pcall(BM.Progress, e.tile, e.board)
+    if okP then pf, pt = f, ptext end
   end
+  if toward and pt then text = pt end
   c.value:SetText(text or "-")
   -- (a number still settling, a missing one, and a tile the HUD does not draw: faint)
   local dim = dashed or settled == false or state == "missing" or type(v) ~= "number"
@@ -367,13 +373,8 @@ local function fill(c, e, dashed, w)
   c.label:SetTextColor(K.Color(dashed and "faint" or "heading", CARD))
   c.foot:SetText(dashed and (scopeWord(e.raw) .. "  \194\183 " .. L["Only here"]) or scopeWord(e.raw))
   -- its display: the chip names it; a bar or a gauge with a target draws a strip toward it; a mix one strip in parts
-  local disp = BM.TileDisplay(e.tile)
   c.chip:SetText(disp ~= "number" and L[DISPLAY_CHIP[disp] or disp] or "")
-  local frac
-  if ok and BM.NEEDS_TARGET[disp] then
-    local okP, f = pcall(BM.Progress, e.tile, e.board)
-    if okP then frac = f end
-  end
+  local frac = strip and pf or nil
   local inner = math.max(w - 16, 1)
   for _, t in ipairs(c.parts) do t:Hide() end
   if type(frac) == "number" then
@@ -655,7 +656,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): rename it, its look, when it shows, {Move in the list} to put your boards in the order you want, copy it, delete it.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",
     "Click a card: {Edit} the tile, switch that one tile {On HUD} or off, {Move to board}, {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
-    "Alt+click a card (as on the HUD): how its number is made, in a tooltip any other click closes. Its menu has {How it's made} too.",
+    "Alt+click a card (as on the HUD): how its number is made, with a table of the amounts behind it, in a tooltip any other click closes. Its menu has {How it's made} too.",
   },
   effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card is faint and says {Only here}. In a panel the tiles on your HUD come first, in the order the board draws them, then the ones kept off it; moving a tile up or down moves it among its own kind, so it moves the same way on your screen. A bar or a gauge shows its strip here too.",
   tour = {

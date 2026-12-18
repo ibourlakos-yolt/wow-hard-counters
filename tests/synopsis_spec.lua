@@ -36,6 +36,46 @@ describe("how a number is made", function()
     end)
   end)
 
+  it("draws where the number comes from as a ruled table under its lines (Sword Coast step 13)", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local M, S = ns.BoardModel, ns.Synopsis
+      local b = M.Create(nil, { name = "Parts", shown = true })
+      local t = M.AddReading(b, "hc:net", { calc = "perHour", size = "large" })
+      ctx.env:advance(600)
+      ctx.HC:Emit("hc:money.in", 5000, "loot", 1429)
+      ctx.HC:Emit("hc:money.out", 2000, "repair", 1429)
+      local rows = M.TileParts(t, b)
+      local kinds = {}
+      for i, r in ipairs(rows) do kinds[i] = r.kind end
+      assert.are.same({ "part", "less", "over", "total" }, kinds)
+      assert.are.equal(3000, M.TileParts((M.AddReading(b, "hc:net", { size = "large" })), b)[3].value)
+      -- on the ground of what opened it: the same rows on all three (their colours are roles: unseen here)
+      for _, ground in ipairs({ "glass", "leather", "parchment" }) do
+        local opener = _G.CreateFrame("Button")
+        opener.kitGround = ground
+        S.Show(opener, t, b, "panel")
+        local f = S.Frame()
+        assert.are.equal(ground, f.kitGround)
+        assert.are.equal(4, f.shownRows)
+        assert.is_true(f.caption:IsShown())
+        assert.are.equal("- " .. rows[2].text, f.rows[2].value:GetText())
+        assert.are.equal("/ " .. rows[3].text, f.rows[3].value:GetText())
+        assert.are.equal(rows[4].text, f.rows[4].value:GetText())
+        assert.is_true(f.rows[3].rule:IsShown())                -- (the sum's line, over the total)
+        assert.is_false(f.rows[4].rule:IsShown())
+        S.Hide()
+      end
+      -- a plain total: no table, and the rows a longer note drew are gone
+      local plain = M.AddReading(b, "hc:gold", { size = "large" })
+      S.Show(_G.CreateFrame("Button"), plain, b, "panel")
+      assert.are.equal(0, S.Frame().shownRows)
+      assert.is_false(S.Frame().caption:IsShown())
+      assert.is_false(S.Frame().rows[1].label:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   it("opens as a panel from the Boards tab and the Explorer, and as a tooltip on Alt+click on the HUD", function()
     UI.with(function(ctx)
       local ns = ctx.hc

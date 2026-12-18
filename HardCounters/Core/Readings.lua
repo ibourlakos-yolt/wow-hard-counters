@@ -307,7 +307,9 @@ end
 ---   calcs = { "total", "perHour" } (a computed reading's: which calcs it answers; default { "total" }),
 ---   ticks = true (HC-90: its value moves with the clock alone, a countdown; shown boards redraw it every second),
 ---   value = "member" (HC-89: compute returns a member key, such as "swim", not a number; its text is
----   memberLabel(key); total only, drawn as a number only) }.
+---   memberLabel(key); total only, drawn as a number only),
+---   parts = function(arg, scope) (Sword Coast step 13: where the number comes from, as only the pack knows it:
+---   { { label, value[, text][, kind] }, ... }; HC:ReadingParts) }.
 ---   toward = readingId (HC-96: the reading whose natural target this one moves toward, read over its own first
 ---   scope with the same member: XP gained moves toward XP this level's next level; its toTarget is then
 ---   (that target - that value) / this reading's rate), toTargetTitle, toTargetRecentTitle, changeTitle (the titles
@@ -387,6 +389,8 @@ function HC:RegisterReading(id, def)
   if def.memberLabel ~= nil and type(def.memberLabel) ~= "function" then
     misuse("RegisterReading('%s'): memberLabel must be a function", id)
   end
+  -- (Sword Coast step 13) where the number comes from, as only its pack knows it (an attribute's base and bonus)
+  if def.parts ~= nil and type(def.parts) ~= "function" then misuse("RegisterReading('%s'): parts must be a function", id) end
   -- (HC-90) a value that moves with the clock alone (a countdown: deadline - now): a board showing it redraws every second
   if def.ticks ~= nil and def.ticks ~= true then misuse("RegisterReading('%s'): ticks must be true", id) end
   local param
@@ -500,6 +504,7 @@ function HC:RegisterReading(id, def)
     ticks = def.ticks or nil,         -- (HC-90) moves with the clock: shown boards redraw it every second
     value = def.value == "member" and "member" or nil,   -- (HC-89) its value is a member key; nil: a number
     memberLabel = def.memberLabel,
+    parts = def.parts,                -- (Sword Coast step 13) function(arg, scope): the pack's own rows
     toward = def.toward, toTargetTitle = def.toTargetTitle, toTargetRecentTitle = def.toTargetRecentTitle,
     changeTitle = def.changeTitle,
     experimental = def.experimental,  -- why it is off until the player turns it on (Registry.lua)
@@ -1086,20 +1091,24 @@ end
 --- (HC-96) A stock's change over a scope: its level now minus its level when the scope began. Our windows keep the
 --- level they started at (Win.Total "start"); a calendar period keeps the first level observed in it (storage's
 --- `first`, which every stock keeps: Registry.lua). Returns value, settled, state like readInner.
-local function stockChange(c, scope, w)
+-- (Sword Coast step 13) the two levels themselves, for where the number comes from: start, now, or a state
+local function stockEnds(c, scope, w)
   if CLOCK_SCOPES[scope] then
     local win, st = clockWindow(scope, w)
-    if not win then return nil, true, st end
-    local a, b = ns.Win.Total(win, c.id, "start"), ns.Win.Total(win, c.id, "last")
-    if a == nil or b == nil then return nil, true end
-    return b - a, true
+    if not win then return nil, nil, st end
+    return ns.Win.Total(win, c.id, "start"), ns.Win.Total(win, c.id, "last")
   end
   local grain = ns.ScopeGrain(scope)
-  if not grain then return nil, true end
-  if not servesGrain(c, grain) then return nil, true, "needs history" end
+  if not grain then return nil end
+  if not servesGrain(c, grain) then return nil, nil, "needs history" end
   local first = ns.db:Query({ counter = c.id, measure = "first", grain = grain })
   local last = ns.db:Query({ counter = c.id, measure = "last", grain = grain })
-  local a, b = first and first.total, last and last.total
+  return first and first.total, last and last.total
+end
+
+local function stockChange(c, scope, w)
+  local a, b, st = stockEnds(c, scope, w)
+  if st then return nil, true, st end
   if type(a) ~= "number" or type(b) ~= "number" then return nil, true end
   return b - a, true
 end
@@ -1518,6 +1527,209 @@ function ns.ReadingOver(id, w, arg, who, calc, quality, target)
   local r = ns.readings[id]
   if not r then return nil, "-", true, "unknown" end
   return readAnswer(r, "timer", w, arg, who == "account" and "account" or nil, calc, quality, target)
+end
+
+---------------------------------------------------------------------------
+-- Where a number comes from (2026-12-18, Sword Coast step 13; the proposal's D9): the amounts behind a value, as the
+-- rows of a ruled table. Each row is { label, value, text, kind }: kind "part" (an amount that adds up), "less"
+-- (taken off), "over" (what it is divided by: the active time behind a rate), "base" (where it started, or what it
+-- is held against) and, last, "total" (the value itself, as HC:Reading writes it). Only what is already kept:
+--   a reading's own `parts`          what only its pack knows (an attribute's base and its gear-and-buffs bonus)
+--   a computed reading               its inputs with their values (not its formula)
+--   "A less B"                       both counters
+--   a set of members                 the five largest, then the rest as one row
+--   a rate (per hour)                the amount, then the active time it is over
+--   a level's change                 the level at the start and now
+--   a trend                          the pace now against the average
+--   the account's "now"              what each character last had (the storage periods keep no such split: D9)
+-- nil when there is nothing behind the number but itself, or no value to explain. A fresh list each call.
+---------------------------------------------------------------------------
+
+local PART_KINDS = { part = true, less = true, over = true, base = true, total = true }
+ns.PART_KINDS = PART_KINDS
+ns.PARTS_SHOWN = 5             -- members: the largest few, then "other"
+
+local function partRow(rows, label, value, text, kind)
+  rows[#rows + 1] = { label = label, value = value, text = text, kind = kind or "part" }
+end
+
+-- members largest first: the first PARTS_SHOWN, the rest summed as one row (a single leftover keeps its own row)
+local function addLargest(rows, list, fmt)
+  table.sort(list, function(a, b)
+    if a.value ~= b.value then return a.value > b.value end
+    return tostring(a.label) < tostring(b.label)
+  end)
+  local keep = #list == ns.PARTS_SHOWN + 1 and #list or ns.PARTS_SHOWN
+  local rest, n = 0, 0
+  for i, x in ipairs(list) do
+    if i <= keep then partRow(rows, x.label, x.value, fmt(x.value), "part")
+    else rest, n = rest + x.value, n + 1 end
+  end
+  if n > 0 then partRow(rows, format("%d more", n), rest, fmt(rest), "part") end
+end
+
+-- the account's "now": each known character's last value (as accountLast sums them), by the name it last had
+local function perCharacter(r, dim, arg, set)
+  local list = {}
+  local chars = ns.SV and ns.SV.chars
+  for key, odo in pairs(ns.SV and ns.SV.counterTotals or {}) do
+    local o = type(odo) == "table" and odo[r.counter]
+    local v
+    if type(o) == "table" then
+      local m = dim and o.lb and o.lb[dim]
+      if set then
+        for i = 1, #set do
+          local x = m and m[set[i]]
+          if type(x) == "number" then v = (v or 0) + x end
+        end
+      elseif dim then
+        v = m and m[arg]
+      else
+        v = o.l
+      end
+    end
+    if type(v) == "number" then
+      local c = type(chars) == "table" and chars[key]
+      list[#list + 1] = { label = type(c) == "table" and type(c.name) == "string" and c.name or "a character", value = v }
+    end
+  end
+  return list
+end
+
+local function counterTitle(id)
+  local c = ns.counters[id]
+  return c and c.title or id
+end
+
+local function fillParts(rows, r, scope, w, arg, who, calc, fmt)
+  -- the pack's own rows replace the engine's: it knows best
+  if r.parts then
+    local ok, list = pcall(r.parts, arg, scope)
+    if not ok then
+      ns.Count("readingErrors")
+    elseif type(list) == "table" then
+      for _, p in ipairs(list) do
+        if type(p) == "table" and type(p.label) == "string" then
+          local v = p.value
+          if v ~= nil and (type(v) ~= "number" or ns.wow.isSecret(v)) then v = nil end   -- (a secret: never formatted)
+          local text = type(p.text) == "string" and p.text or (v ~= nil and fmt(v)) or nil
+          if text then partRow(rows, p.label, v, text, PART_KINDS[p.kind] and p.kind ~= "total" and p.kind or "part") end
+        end
+      end
+      return
+    end
+  end
+  if r.compute then
+    for _, input in ipairs(r.inputs or {}) do
+      local x = ns.readings[input]
+      if x then
+        local xa = x.param and arg or nil
+        local xv = readValue(x, scope, scope == "timer" and w or nil, xa, who)
+        partRow(rows, ns.ReadingTitle(x, xa), type(xv) == "number" and xv or nil, ns.FormatReading(x, xv), "part")
+      end
+    end
+    return
+  end
+  if r.best or r.value == "member" then return end
+  local c = r.counter and ns.counters[r.counter]
+  if not c then return end
+  if calc == "change" then
+    local a, b = stockEnds(c, scope, w)
+    if type(a) ~= "number" or type(b) ~= "number" then return end
+    partRow(rows, "At the start", a, fmt(a), "base")
+    partRow(rows, "Now", b, fmt(b), "part")
+    return
+  end
+  if calc == "trend" then
+    local rec = readInner(r, scope, w, arg, "recent")
+    local per = readInner(r, scope, w, arg, "perHour")
+    if type(rec) ~= "number" or type(per) ~= "number" then return end
+    partRow(rows, "Your pace now", rec, ns.FormatReading(r, rec, "recent"), "part")
+    partRow(rows, "On average", per, ns.FormatReading(r, per, "perHour"), "base")
+    return
+  end
+  -- the pace now and a time to a target: the note's sentences say how (a weighted pace has no parts to add)
+  if calc ~= "total" and calc ~= "perHour" then return end
+  local measure = r.measure or (c.kind == "stock" and "last" or "sum")
+  if measure ~= "sum" and measure ~= "count" and measure ~= "last" then return end
+  local p = r.param
+  local dim = p and p.dim
+  if p and arg == nil and (p.optional or (p.multi and not p.defaultSet)) then dim = nil end
+  local set = p and p.multi and ns.ReadingSet(r, arg)
+  if p and p.multi and not set then dim = nil end
+  if who and scope == "now" and not r.minus then
+    local list = perCharacter(r, dim, arg, set)
+    if #list >= 2 then addLargest(rows, list, fmt) end
+    return
+  end
+  local any = false
+  if set and #set > 1 then
+    local list = {}
+    for i = 1, #set do
+      local x = counterValue(r.counter, measure, scope, w, dim, set[i])
+      if type(x) == "number" and r.minus then
+        local m = counterValue(r.minus, measure, scope, w, dim, set[i])
+        x = x - (type(m) == "number" and m or 0)
+      end
+      if type(x) == "number" and x ~= 0 then list[#list + 1] = { label = ns.MemberLabel(r, set[i]), value = x } end
+    end
+    if #list > 1 then addLargest(rows, list, fmt); any = true end
+  elseif r.minus then
+    local a = counterValue(r.counter, measure, scope, w, dim, arg)
+    local b = counterValue(r.minus, measure, scope, w, dim, arg)
+    if type(a) == "number" then
+      b = type(b) == "number" and b or 0
+      partRow(rows, counterTitle(r.counter), a, fmt(a), "part")
+      partRow(rows, counterTitle(r.minus), b, fmt(b), "less")
+      any = true
+    end
+  end
+  if calc == "perHour" then
+    local active
+    if dim == "zone" then active = rawMember(TIME, "sum", scope, w, "zone", arg) else active = raw(TIME, "sum", scope, w) end
+    if type(active) ~= "number" or active <= 0 then return end
+    if not any then
+      local tv = readInner(r, scope, w, arg, "total")
+      if type(tv) ~= "number" then return end
+      partRow(rows, "In all", tv, fmt(tv), "part")
+    end
+    partRow(rows, dim == "zone" and "Active time there" or "Active time", active, U.duration(active), "over")
+  end
+end
+
+--- The rows behind a reading's value (see above), or nil. w: a board's window (scope "timer"). Internal: the
+--- public form is HC:ReadingParts.
+function ns.ReadingParts(id, scope, w, arg, who, calc)
+  local r = ns.readings[id]
+  if not r then return nil end
+  if r.calcMap then
+    local m = r.calcMap[calc or r.calcs[1]]
+    if m then calc, r = m, ns.readings[r.aliasOf] end
+  end
+  calc = calc or ns.DefaultCalc(r)
+  scope = scope or r.readScope
+  who = who == "account" and "account" or nil
+  local v, text, _, state = readAnswer(r, scope, w, arg, who, calc)
+  if v == nil or (state ~= nil and state ~= "stale") then return nil end
+  local rows = {}
+  local fmt = function(x) return ns.FormatValue(r.formatter, x) end
+  local saved = curWho
+  curWho = who
+  local ok = pcall(fillParts, rows, r, scope, w, arg, who, calc, fmt)
+  curWho = saved
+  if not ok then ns.Count("readingErrors"); return nil end
+  if #rows == 0 then return nil end
+  partRow(rows, ns.ReadingTitle(r, arg, calc), v, text, "total")
+  return rows
+end
+
+--- Where a reading's number comes from: rows { label, value, text, kind }, the last the value itself (kind
+--- "total"), or nil when nothing is behind it but itself. opts = { arg, who, calc } as HC:Reading's. A new list each
+--- call: draw it when asked (Alt+click, a tooltip), not every frame.
+function HC:ReadingParts(id, scope, opts)
+  local arg, who, calc
+  if type(opts) == "table" then arg, who, calc = opts.arg, opts.who, opts.calc end
+  return ns.ReadingParts(id, scope, nil, arg, who, calc)
 end
 
 --- The counters a window must watch to serve a reading: a set, or nil for "all of them" (a computed reading that

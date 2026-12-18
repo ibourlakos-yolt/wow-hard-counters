@@ -2441,6 +2441,26 @@ function M.Explain(tile, board, out)
   return out
 end
 
+--- (Sword Coast step 13) Where a tile's number comes from: the rows of ns.ReadingParts over the tile's own window,
+--- member and calc, or for a mix of members with none of those, its parts and what they add up to. nil when there
+--- is nothing to show but the number. A new list each call (the note asks once a second while it is open).
+function M.TileParts(tile, board)
+  if not tile or tile.kind ~= "reading" then return nil end
+  local r = ns.readings[tile.reading]
+  if not r then return nil end
+  local w = M.TileWindow(tile, board)
+  local rows = ns.ReadingParts(tile.reading, w and "timer" or tile.scope, w, tile.arg, tile.who, M.TileCalc(tile))
+  if rows or M.TileDisplay(tile) ~= "mix" then return rows end
+  local parts, total = M.MixParts(tile, board)
+  if not parts or #parts < 2 then return nil end
+  rows = {}
+  for _, p in ipairs(parts) do
+    rows[#rows + 1] = { label = p.label, value = p.v, text = ns.FormatValue(r.formatter, p.v), kind = "part" }
+  end
+  rows[#rows + 1] = { label = ns.L["In all"], value = total, text = ns.FormatValue(r.formatter, total), kind = "total" }
+  return rows
+end
+
 ---------------------------------------------------------------------------
 -- The odometer and the mix (HC-63)
 ---------------------------------------------------------------------------

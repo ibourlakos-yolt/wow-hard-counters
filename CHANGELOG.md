@@ -88,6 +88,10 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   window's dark brown.
 - **Alt+click on a number opens a note in the new look** (on a board and on a card of the Boards tab): the same
   lines as before, with anything estimated or still settling in amber.
+- **The note now says where the number comes from, in amounts.** Under its lines, a small ruled table: Net gold
+  as the gold in, less the gold out; Gold/h as the gold, over the active time it took; a tile of several sources
+  as each source (the five largest, then the rest in one line); a level's change as where it started and where it
+  is; an account's gold as what each of your characters had. The last line is the number itself.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.
@@ -96,6 +100,9 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   kinds of control told apart by shape, one tooltip grammar, and a reader for pages of prose (`K.Reader`). A
   popup takes its opener's ground (`K.GroundOf`). `HC:FormatMoney(copper, true)` answers with coin icons
   (`HC:Supports("coins")`). docs/API.md §10, docs/PACKS.md rule 12.
+- For pack authors: `HC:ReadingParts(id, scope, opts)` gives the amounts behind a reading's value as rows, the
+  last the value itself; a reading's optional `parts = function(arg, scope)` gives what only your pack knows
+  (`HC:Supports("readingParts")`, docs/API.md §5.1).
 
 ### Problems & Feedback opens at once
 - **The tab no longer freezes the game for a second when it opens.** With Diagnostics loaded the report is longer

@@ -36,6 +36,7 @@ local FEATURES = {
                                   -- HC:IsExperimental, HC:ExperimentalReadings, HC:SetExperimentalOn
   derivedSpans = true,            -- (0.6) HC:SpanKinds, Spans, RegisterSpanKind, RegisterLineKind, DrawMark, Clock
   recaps = true,                  -- (0.6) HC:Recap, RegisterRecapSection; a bookmark's census and pace
+  readingParts = true,            -- (Sword Coast step 13) HC:ReadingParts, a reading's own `parts`
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,

@@ -376,6 +376,7 @@ mapped calc. Basics' `hc:ttl` is `hc:xpgained` with `toTarget` this way.
 | `param` | `{ dim = "faction", type = "enum"\|"zone"\|"item"\|"faction"\|"skill", label = function(member) return text end }`: the reading shows **one member** of that dimension, chosen by whoever asks: `HC:Reading(id, scope, arg)`, or the tile's `arg` (DESIGN §16.4). Put `%s` in `title` for the member's label ("%s rep"). `minus` reads the same member; `per = "activeHour"` divides by all active time, or by the time in that zone when `dim = "zone"`. A `compute` gets the argument as its third parameter. v1: sums only. **One member or none (2026-11-24):** `optional = true` (not with `multi`): no member reads the counter's whole total (a `compute` gets `nil`), under the plain title, or `anyTitle` when the plain title isn't it ("Spell damage (best school)"); the picker's first entry is "Any" (`anyLabel`, e.g. "Any item"); the reading is added without a pick and never reads `noarg`. **A fixed list:** `members = { ... }` on a single `enum` (no `multi`): the picker offers those, in that order, instead of the members counted so far (a spell school). **A skill line (HC-71):** `type = "skill"`, the member is the skill line id; the picker lists the character's skill lines under the skill panel's headers (lines under a header the player collapsed aren't listed), and `filter = function(line) return bool end` (`line = { id, name, group }`, skill readings only) narrows it; labels come from the game by id. **A set instead of one member (HC-60):** `multi = true` (an `enum` parameter of a small dimension), with optional `members = { ... }` (the checklist the tile's menu offers, in this order; else the members counted so far), `presets = { { name = "On foot", members = { ... } }, ... }` and `default` (a preset's name or a list; absent: everything). The reading reads the sum of the set: pass it as `HC:Reading(id, scope, { arg = { "walk", "run" } })` (never as a bare third argument: a table there is the options); no set means the default, no default means the counter's whole total. No member is picked before adding it. A `compute` with the same `param` gets the set and passes it to the readings it `get`s (a filtered ratio). Recent and Trend for a set of some members are the sum of each member's rate (HC-95, 2026-12-11; before, they were not offered), except for a set of zones |
 | `ticks` | `true` (HC-90, `HC:Supports("ticks")`, DESIGN §19.3): the value moves with the clock alone (a countdown: `deadline - now`). A shown board with a shown tile of it redraws every second; hidden boards never. For a value that moves only sometimes, `HC:ReadingsChanged()` (below) is still the call |
 | `value`, `memberLabel` | `value = "member"` (HC-89, `HC:Supports("memberValues")`, DESIGN §19.4): the `compute` returns a member key ("swim"), not a number; the text is `memberLabel(key)` (else the key). Total only, drawn as a plain number only, no target; needs `compute`; not with `calcs`, `per`, `target`, `best`, `minus` or `param`. There are no text values: a word is a member of a dimension |
+| `parts` | `function(arg, scope) return { { label = "Base", value = 100, kind = "base" }, { label = "Gear and buffs", value = 25 } } end` (Sword Coast step 13, `HC:Supports("readingParts")`): where the number comes from, as only your pack knows it. `HC:ReadingParts` and the Alt+click note show these rows instead of the engine's, then the value itself. Each row: `label`, and `value` (a number in the reading's units, formatted by its `formatter`) or `text`; `kind` `"part"` (default), `"less"`, `"over"` or `"base"`. A secret `value` is left out; a function that fails gives no rows and counts `readingErrors`. In combat return the last parts you read, as `stale` does for the value |
 | `formatter` | `"money"`, `"duration"`, `"number"`, `"percent"`, `"distance"` (yards: "1,234 yd"), `"speed"` (yards a second: "7.0 yd/s"), `"speedpct"` (a value in yards a second shown as a percentage of the 100% run speed, 7 yd/s, the character sheet's convention: 8.05 reads "115%"; a tile's target is typed as a percentage), `"seconds"` (two decimals: "2.60 s", a weapon's speed), `"decimal"` (one decimal: "45.3", a weapon's DPS, an average item level). For a speed in both forms, register two readings on the same value, the second with `unitOf` (above). Per-hour readings get "/h". Live pass-through formats: `"%.0f yd"` for distance, `"%.1f yd/s"` for speed, `"%.2f s"` for seconds, `"%.1f"` for decimal, none for speedpct (TR-10) |
 | `tracker`, `title`, `description`, `headline`, `order` | `description` is one line shown in tooltips and the Trackers window: say what the number counts |
 
@@ -409,6 +410,26 @@ true), `estimate` with `estimateWhy` (`"counter"`: the counter's `accuracy`; `"w
 `HC:EmitEstimate`) and `estimateShare` (0 to 1, for a window's whole counter), `late` (a member counted only since
 this time), `partial` (an account value some known character is not in), `asOf` (this character's stock read at
 an earlier login: when). Without the option the sixth return is nil and nothing costs more.
+
+**Where a number comes from (Sword Coast step 13, `HC:Supports("readingParts")`):**
+`HC:ReadingParts(id[, scope[, opts]])` → a list of rows `{ label, value, text, kind }`, or nil; `opts = { arg, who,
+calc }` as `HC:Reading`'s. The last row is the value itself (`kind = "total"`, its `text` as `HC:Reading` writes it);
+before it, the amounts behind it, from what is already kept and nothing more:
+
+| The reading | Its rows |
+|---|---|
+| Its own `parts` (above) | The pack's rows, instead of all of the below |
+| A `compute` | Each of its `inputs` with its value over the same scope (`"part"`); not its formula |
+| `minus` | The counter (`"part"`) and the counter taken off (`"less"`), by their titles |
+| A set of members (`param.multi`) | Each member's amount, largest first: five, then the rest as one row ("3 more") |
+| Per hour | The amount (or the rows above), then the active time it is over (`"over"`; in that zone, for a zone member) |
+| `change` | The level at the start (`"base"`) and now |
+| `trend` | The pace now and the average pace (`"base"`) |
+| The account's `now` | What each character last had, by name. The storage periods keep no such split, so they have none |
+
+nil when the value has nothing behind it but itself (a plain counter's total, `recent`, a time to a target), when there
+is no value (any `state` but `"stale"`), or for an unknown id. A new list each call: draw it when asked, not every
+frame. Rows are words for a reader, in English like the rest of the engine's text.
 
 **One member:** small dimensions (declared `cap` up to 500) are kept per member for every active counter, with or
 without history. A big dimension (items) is kept only for members somebody asked for, from the first ask on; the

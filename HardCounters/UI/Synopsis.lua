@@ -24,6 +24,11 @@ ns.Synopsis = S
 
 local GROUND = "parchment"          -- the ground of the note now showing (S.Show sets it)
 local W, PAD, LABEL_W, LINE_GAP = 340, 10, 92, 3
+-- (Sword Coast step 13) where the number comes from, under the lines: a ruled table of amounts (HC:ReadingParts),
+-- a row each, the value at the right; what is taken off reads "- ", what it is divided by "/ "; the last row is the
+-- number itself, under a full rule, in the heading's colour. Every colour a role, so it reads on all three grounds.
+local ROW_H, VALUE_W, CAP_H = 17, 120, 14
+local PREFIX = { less = "- ", over = "/ " }
 local HEAD_H = 16 + 3 + 20 + 8     -- the title, the value under it, the air before the lines
 local TIP_LIFE = 30                -- a tooltip goes by itself after this many seconds
 local f, catcher, ticker, events
@@ -83,6 +88,66 @@ local function line(i)
   return ln
 end
 
+local function tableRow(i)
+  local row = f.rows[i]
+  if row then return row end
+  row = {}
+  row.label = text("body")
+  row.label:SetWidth(W - 2 * PAD - VALUE_W - 6)
+  row.label:SetWordWrap(false)
+  row.value = text("body")
+  row.value:SetWidth(VALUE_W)
+  row.value:SetJustifyH("RIGHT")
+  row.value:SetWordWrap(false)
+  row.rule = f:CreateTexture(nil, "ARTWORK")
+  K.Hairline(row.rule)
+  f.rows[i] = row
+  return row
+end
+
+--- The table under the lines, from y down; returns the y under it. rows: HC:ReadingParts' form, or nil.
+local function drawTable(rows, y)
+  local n = type(rows) == "table" and #rows or 0
+  f.caption:SetShown(n > 0)
+  if n > 0 then
+    y = y - 6
+    f.caption:ClearAllPoints()
+    f.caption:SetPoint("TOPLEFT", PAD, y)
+    f.caption:SetPoint("TOPRIGHT", -PAD, y)
+    f.caption:SetText(L["WHERE IT COMES FROM"])
+    f.caption:SetTextColor(K.Color("faint", GROUND))
+    y = y - CAP_H
+    local rr, rg, rb = K.Color("rule", GROUND)
+    for i, p in ipairs(rows) do
+      local row = tableRow(i)
+      local role = p.kind == "total" and "heading" or (p.kind == "base" and "faint" or "text")
+      row.label:ClearAllPoints()
+      row.label:SetPoint("TOPLEFT", PAD, y - 3)
+      row.value:ClearAllPoints()
+      row.value:SetPoint("TOPRIGHT", -PAD, y - 3)
+      row.label:SetText(p.label or "")
+      row.value:SetText((PREFIX[p.kind] or "") .. (p.text or ""))
+      row.label:SetTextColor(K.Color(role, GROUND))
+      row.value:SetTextColor(K.Color(role, GROUND))
+      -- a faint rule under each row; under the one before the total a full one (the sum's line); none under it
+      local nextTotal = rows[i + 1] and rows[i + 1].kind == "total"
+      row.rule:ClearAllPoints()
+      row.rule:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y - ROW_H + 1)
+      row.rule:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y - ROW_H + 1)
+      row.rule:SetColorTexture(rr, rg, rb, nextTotal and 1 or 0.3)
+      row.rule:SetShown(p.kind ~= "total")
+      row.label:Show(); row.value:Show()
+      y = y - ROW_H
+    end
+  end
+  for i = n + 1, #f.rows do
+    local row = f.rows[i]
+    row.label:Hide(); row.value:Hide(); row.rule:Hide()
+  end
+  f.shownRows = n
+  return y
+end
+
 local function build()
   if f then return f end
   f = CreateFrame("Frame", "HardCountersSynopsis", UIParent)
@@ -100,6 +165,11 @@ local function build()
   f.value = text("mid")
   f.value:SetPoint("TOPLEFT", f.title, "BOTTOMLEFT", 0, -3)
   f.lines = {}
+  f.rows, f.shownRows = {}, 0
+  f.caption = text("cap", "faint")
+  f.caption:SetJustifyH("CENTER")
+  f.caption:SetWordWrap(false)
+  f.caption:Hide()
   paint()
   -- Escape closes the panel (the tooltip takes no keys)
   if UISpecialFrames then tinsert(UISpecialFrames, "HardCountersSynopsis") end
@@ -132,6 +202,7 @@ local function draw()
     y = y - max(12, type(h) == "number" and h or 12) - LINE_GAP
   end
   for i = #out + 1, #f.lines do f.lines[i].label:Hide(); f.lines[i].text:Hide() end
+  y = drawTable(ns.BoardModel.TileParts and ns.BoardModel.TileParts(cur.tile, cur.board) or nil, y)
   f:SetHeight(floor(-y + PAD))
 end
 
