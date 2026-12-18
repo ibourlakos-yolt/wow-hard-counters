@@ -39,14 +39,21 @@
       <li>The note you wrote on what went wrong, if you wrote one.</li>
       <li hidden data-dormant="quests">The <a href="quests.html">playtest quests</a> you accepted in the game's quest log, if any: their numbers,
         when you accepted each, and how often each of Hard Counters' trackers fired since. Counts only.</li>
+      <li>When it was made, and the time of each warning and field note.</li>
       <li>Versions: Hard Counters, its storage library, and the game client (version, build, language).</li>
-      <li>Error and warning counts, and the last warnings with the addon's own message text.</li>
-      <li>How many packs, counters and saved runs you have, with no amounts.</li>
+      <li>Error and warning counts, and up to the last 50 warnings with the addon's own message text.</li>
+      <li>Which packs you have loaded and their versions, and how many counters and bookmarks you have, with no
+        amounts.</li>
+      <li>Your timeline: how many lines of each kind, how long drawing one takes, any timeline settings you
+        changed, and what it could not explain. Counts, no amounts.</li>
       <li>Storage health: sizes and counts, no values.</li>
-      <li>Field notes: moments of play (login, entering an instance, a level, an error) with counts, no values.</li>
-      <li>Your class and your list of installed addons, unless you untick them.</li>
-      <li>With Diagnostics loaded: checks of the game's API (types, counts, statuses and game IDs such as zone or
-        spell numbers).</li>
+      <li>Field notes: moments of play (login, reload, entering or leaving an instance, a level, an error, logout),
+        each with its time, the zone's number and counts. No amounts, no position. A level note also holds the level,
+        an error note the start of Hard Counters' own error message.</li>
+      <li>Your class and the names of the addons you have loaded, unless you untick them.</li>
+      <li>With Diagnostics loaded: its checks of the game's API, the game events it saw, some of the game's own
+        text strings, and play counts (travel, casts, combat outcomes). Types, counts, statuses and game IDs such
+        as zone, map or spell numbers; no positions, no names.</li>
     </ul>
 
     <h2>What it never holds</h2>
