@@ -126,6 +126,57 @@ describe("help and tab tours", function()
   end)
 end)
 
+-- (2026-12-18, Sword Coast step 7) The Overview on parchment: what a control is, by its shape.
+describe("the Overview tab", function()
+  it("is a page of boxes: a state you read has no outline, one you switch has; a link goes to a tab, a plate acts here", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local b = ns.BoardModel.Create(nil, { name = "Spare" })
+      ns.ShowOverview(true)
+      local f = ns.Windows.Content("overview")
+      f:SetSize(762, 568)
+      ns.RefreshSummary()
+      assert.are.equal("parchment", f.kitGround)
+      local rows = ns.OverviewRows
+      local function byLabel(label)
+        for _, r in ipairs(rows) do if r:IsShown() and r.label:GetText() == label then return r end end
+      end
+      -- every line of the page has its row, and every section its box
+      local lines, heads, shown = 0, 0, 0
+      for _, e in ipairs(ns.OverviewEntries()) do if e.head then heads = heads + 1 else lines = lines + 1 end end
+      for _, r in ipairs(rows) do if r:IsShown() then shown = shown + 1 end end
+      assert.are.equal(lines, shown)
+      local boxes = 0
+      for _, box in ipairs(f.page.pool.box) do if box:IsShown() then boxes = boxes + 1 end end
+      assert.are.equal(heads, boxes)
+      -- a caption is in capitals; what needs a look comes first (here: no pack chosen, a test build without Diagnostics)
+      assert.truthy(f.page.pool.box[1].caption:GetText():find("^NEEDS A LOOK %(%d+%)$"))
+      assert.are.equal("PACKS", f.page.pool.box[2].caption:GetText())
+      local look = byLabel("No packs chosen")
+      assert.are.same({ "look", "warn", "Packs" }, { look.state:GetText(), look.state.kitOn, look.link:GetText() })
+      -- a board: its state is a switch (outlined), and a click puts the board on the HUD
+      local br = byLabel("  Spare")
+      assert.are.same({ true, false, "Only here" }, { br.switch:IsShown(), br.state:IsShown(), br.switch:GetText() })
+      click(br.switch)
+      assert.is_true(b.shown)
+      assert.are.equal("On HUD", byLabel("  Spare").switch:GetText())
+      -- a state you can only read: the same mark and word, no outline, a tooltip, no click
+      local sr = byLabel("Active since you logged in")
+      assert.are.same({ true, false }, { sr.state:IsShown(), sr.switch:IsShown() })
+      assert.is_function(sr.state:GetScript("OnEnter"))
+      assert.is_nil(sr.state:GetScript("OnClick"))
+      -- an underlined name goes to another tab; a plate does the thing here
+      local tr = byLabel("Counting")
+      assert.are.same({ true, false, "Explorer" }, { tr.link:IsShown(), tr.btn:IsShown(), tr.link:GetText() })
+      local lr = byLabel("Your last line")
+      assert.are.same({ true, false, "Draw a line" }, { lr.btn:IsShown(), lr.link:IsShown(), lr.btn:GetText() })
+      click(tr.link)
+      assert.is_true(ns.Windows.IsShown("explorer"))
+      assert.are.same({}, ctx.env.errors)
+    end, SEEN)
+  end)
+end)
+
 describe("the Packs tab", function()
   -- (the window tests run Core/WoW.lua's own adapters over the fake client: the game's AddOn list is stubbed here)
   local function addons(ctx, farmerLoaded)

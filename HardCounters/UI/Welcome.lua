@@ -309,7 +309,7 @@ STEPS = {
   { title = L["Overview and Options, along the bottom"], tab = "overview",
     text = function()
       return lines(
-        L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the dungeon run and your bookmarks, how much history is kept. Anything that needs a look is listed first, amber, with the click that fixes it."],
+        L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the dungeon run and your bookmarks, how much history is kept. Anything that needs a look is listed first, with the click that fixes it."],
         "",
         bullet(L["Options (along the bottom too) holds every setting: the window, boards, chat lines, history and storage, profiles. /hc options opens it."]),
         bullet(L["Options, History: how many bookmarks are kept, how long your lines are, how many days, hours and weeks of history, and when your day ends (midnight by default)."]))

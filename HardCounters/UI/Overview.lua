@@ -6,21 +6,25 @@
 --   Needs a look    only what is true now, each with the one click that fixes it: no pack chosen, a pack waiting for a
 --                   reload, tiles whose tracker is off, a board on the HUD but off screen or tiny, storage read-only,
 --                   a pre-release build without Diagnostics
---   Packs, Trackers, Boards, Timeline, This session, History and storage, Diagnostics: a line each (a board each), its
---                   state as a lamp (green: on, grey: off, amber: needs a look), and one action that goes there
--- Read-only lamps are W.Status pills that don't click; the switches that do (a board's On HUD) are the same pills as
--- in the Boards tab. Everything here is also somewhere else: this page only gathers it.
+--   Packs, Trackers, Boards, Timeline, This session, History and storage, Diagnostics: a box each, a line per thing
+--                   (a board each): its state, a value, and one control at the end of the line
+-- (2026-12-18, Sword Coast step 7) On parchment, drawn with the kit. A state is a small square and a word: filled is
+-- on, hollow is off, filled in the caution colour needs a look. One you can switch (a board's On HUD) has an outline;
+-- one you can only read has none. The control at the end of a line says what it is by its shape: a plate does
+-- something here (Reload now, Reset position, Draw a line), an underlined name takes you to another tab.
+-- Everything here is also somewhere else: this page only gathers it.
 -- luacheck: no max line length (prose: one sentence, one string)
 local ADDON, ns = ...
 
-local HC, L, Wd = ns.HC, ns.L, ns.Widgets
+local HC, L, Wd, K = ns.HC, ns.L, ns.Widgets, ns.Kit
 local format, floor, max = string.format, math.floor, math.max
 
 local ID = "overview"
-local ROW_H, HEAD_H, PAD, MIN_W, MIN_H = 22, 26, 10, 600, 360
-local LABEL_W, PILL_W = 170, 120
+local GROUND = "parchment"                       -- (a page you read)
+local ROW_H, MIN_W, MIN_H = 24, 600, 360
+local LABEL_W, STATE_W = 190, 130
 local content, ticker
-local rows, heads = {}, {}
+local rows = {}
 local contentH = MIN_H
 local sizes, sizesAt = nil, 0
 
@@ -28,45 +32,75 @@ local function BM() return ns.BoardModel end
 local function Bo() return ns.Boards end
 
 ---------------------------------------------------------------------------
--- Rows: a label, a lamp with a word, a value, one action
+-- Rows: a label, a state (a square and a word), a value, one control
 ---------------------------------------------------------------------------
 
+local function stateTip(self)
+  local e = self.entry
+  if not e then return nil end
+  if e.tip then return e.tip end
+  return { title = e.label, kind = L["State"], state = format(L["Now: %s"], tostring(e.state)), on = e.on,
+    text = L["It only says how things stand: nothing to click."] }
+end
+
+local function controlTip(self)
+  local a = self.entry and self.entry.action
+  if not a then return nil end
+  return { title = a.text, kind = a.link and L["Link"] or nil, text = a.tip,
+    click = a.link and L["Click: go to that tab."] or nil }
+end
+
+local refresh
+
 local function newRow(i)
-  local r = CreateFrame("Frame", nil, content)
+  local r = CreateFrame("Frame", nil, content.page)           -- (on the page: over the boxes it draws)
   r:SetHeight(ROW_H)
-  r.label = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  r.label:SetPoint("LEFT", 16, 0)
+  local function text(role)
+    local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(fs, "body", GROUND)
+    if role then fs:SetTextColor(K.Color(role, GROUND)) end
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    return fs
+  end
+  r.label = text()
+  r.label:SetPoint("LEFT", r, "LEFT", 0, 0)
   r.label:SetWidth(LABEL_W)
-  r.label:SetJustifyH("LEFT")
-  r.label:SetWordWrap(false)
-  r.pill = Wd.Status(r, PILL_W, nil)
-  r.pill:SetHeight(18)
-  r.pill:SetPoint("LEFT", 16 + LABEL_W + 6, 0)
-  r.value = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  r.value:SetJustifyH("LEFT")
-  r.value:SetWordWrap(false)
-  r.btn = Wd.Button(r, "", 90, nil)
-  r.btn:SetHeight(20)
-  r.btn:SetPoint("RIGHT", -6, 0)
-  -- (D0) right-click anywhere on the row: its one action
+  -- a state you can only read: the mark and the word, no outline; one you can switch has the outline
+  r.state = K.Toggle(r, stateTip, nil, { width = STATE_W, ground = GROUND, readOnly = true, inside = "field" })
+  r.state:SetPoint("LEFT", r, "LEFT", LABEL_W + 6, 0)
+  r.switch = K.Toggle(r, stateTip, function(self)
+    local e = self.entry
+    if e and e.switch then e.switch(); refresh() end
+  end, { width = STATE_W, ground = GROUND, inside = "field" })
+  r.switch:SetPoint("LEFT", r, "LEFT", LABEL_W + 6, 0)
+  r.value = text()
+  local function act(self)
+    local a = self.entry and self.entry.action
+    if a then a.func(); refresh() end
+  end
+  r.btn = K.Action(r, "", controlTip, act, { ground = GROUND })
+  r.btn:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+  r.link = K.Link(r, "", controlTip, act, { ground = GROUND })
+  r.link:SetPoint("RIGHT", r, "RIGHT", -2, 0)
+  r.rule = r:CreateTexture(nil, "ARTWORK")
+  r.rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 0)
+  r.rule:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+  K.Hairline(r.rule)
+  do
+    local cr, cg, cb = K.Color("rule", GROUND)
+    r.rule:SetColorTexture(cr, cg, cb, 0.3)
+  end
+  -- (D0) right-click anywhere on the row: its one control
   Wd.RightMenu(r, function(self)
-    local b = self.btn
-    local click = b:IsShown() and b:GetScript("OnClick")
-    if not click then return nil end
-    return { { text = self.label:GetText() or "", title = true }, { text = b:GetText() or "", func = function() click(b) end } }
+    local a = self.entry and self.entry.action
+    if not a then return nil end
+    return { { text = self.label:GetText() or "", title = true }, { text = a.text or "", func = function() a.func(); refresh() end } }
   end)
   rows[i] = r
   return r
 end
-
-local function newHead(i)
-  local h = content:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  h:SetJustifyH("LEFT")
-  heads[i] = h
-  return h
-end
-
---- The page as a list of entries: { head = text } or { label, state, on, value, action = { text, func, tip }, tip,
+--- The page as a list of entries: { head = text } or { label, state, on, value, action = { text, func, tip, link (it goes to another tab) }, tip,
 --- switch = func (the pill clicks) }.
 local function entries()
   local out = {}
@@ -80,7 +114,7 @@ local function entries()
   local packs = P and P.List() or {}
   if P and not P.Chosen() then
     warn[#warn + 1] = { label = L["No packs chosen"], value = L["only gold and experience are counted"],
-      action = { text = L["Packs"], func = function() ns.ShowPacks(true) end, tip = L["The Packs tab: tick the packs you want."] } }
+      action = { text = L["Packs"], link = true, func = function() ns.ShowPacks(true) end, tip = L["The Packs tab: tick the packs you want."] } }
   end
   for _, p in ipairs(packs) do
     if not p.builtin and not p.missing and p.enabled ~= p.loaded then
@@ -113,12 +147,12 @@ local function entries()
   end
   if ns.db and ns.db:IsReadOnly() then
     warn[#warn + 1] = { label = L["Storage is read-only"], value = L["nothing new is saved this session"],
-      action = { text = L["Report..."], func = function() if ns.ShowReportBox then ns.ShowReportBox() end end, tip = L["The Problems & Feedback tab: a report to paste in a bug report, and where to send it."] } }
+      action = { text = L["Problems & Feedback"], link = true, func = function() if ns.ShowReportBox then ns.ShowReportBox() end end, tip = L["The Problems & Feedback tab: a report to paste in a bug report, and where to send it."] } }
   end
   local F = ns.FieldNotes
   if F and F.PreRelease() and not F.DiagnosticsLoaded() then
     warn[#warn + 1] = { label = L["A test version without Diagnostics"], value = L["reports say less than they could"],
-      action = { text = L["Packs"], func = function() ns.ShowPacks(true) end, tip = L["Tick Diagnostics in the Packs tab: a bug report then carries the game's API checks."] } }
+      action = { text = L["Packs"], link = true, func = function() ns.ShowPacks(true) end, tip = L["Tick Diagnostics in the Packs tab: a bug report then carries the game's API checks."] } }
   end
   if #warn > 0 then
     head(L["Needs a look"] .. format(" (%d)", #warn))
@@ -133,7 +167,7 @@ local function entries()
       on = p.missing and "warn" or on,
       value = (#p.trackers > 0) and format(L["%d of %d trackers counting"], p.on, #p.trackers) or "" })
   end
-  row({ label = L["Choose packs"], value = "", action = { text = L["Packs"], func = function() ns.ShowPacks(true) end, tip = L["The Packs tab: tick the packs you want."] } })
+  row({ label = L["Choose packs"], value = "", action = { text = L["Packs"], link = true, func = function() ns.ShowPacks(true) end, tip = L["The Packs tab: tick the packs you want."] } })
 
   -- trackers
   local ts = HC:Trackers()
@@ -146,7 +180,7 @@ local function entries()
   local bytes = sizes and sizes.total or nil
   row({ label = L["Counting"], state = format("%d / %d", on, #ts), on = on > 0,
     value = format(L["history kept by %d%s"], hist, bytes and format(L[", %s on disk"], ns.FormatKB and ns.FormatKB(bytes) or tostring(bytes)) or ""),
-    action = { text = L["Explorer"], func = function() ns.ShowTrackers(true) end, tip = L["Every tracker in the Explorer: switch one, change its history, see its size."] } })
+    action = { text = L["Explorer"], link = true, func = function() ns.ShowTrackers(true) end, tip = L["Every tracker in the Explorer: switch one, change its history, see its size."] } })
 
   -- boards
   head(L["Boards"])
@@ -158,7 +192,7 @@ local function entries()
   end
   row({ label = format(L["%d boards, %d tiles"], #list, tiles), state = format(L["%d on HUD"], shown), on = shown > 0,
     value = #list == 0 and L["none yet: New board... makes one"] or "",
-    action = { text = #list == 0 and L["New board..."] or L["Boards"], func = function()
+    action = { text = #list == 0 and L["New board..."] or L["Boards"], link = #list > 0, func = function()
       if #list == 0 then Bo().OpenNewBoard() else ns.ShowBoards(true) end
     end, tip = #list == 0 and L["The New board dialog: ready-made, empty, or a copy."] or L["The Boards tab: every board with its tiles."] } })
   for _, b in ipairs(list) do
@@ -166,7 +200,8 @@ local function entries()
     row({ label = "  " .. b.name, state = b.shown and L["On HUD"] or L["Only here"], on = b.shown and true or false,
       value = status .. "   " .. (Bo().ClockText(b) or ""),
       switch = function() b.shown = not b.shown; Bo().Refresh(b.id, true); if b.shown then Bo().Flash(b.id) end end,
-      tip = { title = b.name, state = b.shown and L["Now: on your HUD (your screen while you play)"] or L["Now: only here, in this window"], on = b.shown,
+      tip = { title = b.name, kind = L["Toggle"], state = b.shown and L["Now: on your HUD (your screen while you play)"] or L["Now: only here, in this window"], on = b.shown and true or false,
+        text = L["A board counts either way: this only says whether it is on your screen."],
         click = b.shown and L["Click: keep it only here."] or L["Click: put it on your HUD."] } })
   end
 
@@ -180,7 +215,7 @@ local function entries()
     row({ label = format(going and L["Run: %s"] or L["Last run: %s"], ns.Marks.RunName() or L["run"]),
       state = going and L["running"] or L["over"], on = going, value = ns.U.duration(ns.Win.Active(sw)) })
   else
-    row({ label = L["No dungeon run yet"], state = L["none"], on = false, value = L["a dungeon's door starts one"] })
+    row({ label = L["No dungeon run yet"], state = L["none yet"], on = false, value = L["a dungeon's door starts one"] })
   end
   local drawn = ns.Marks and ns.Marks.LastDrawn()
   row({ label = L["Your last line"], value = drawn and ((drawn.name and (drawn.name .. "  ") or "") .. ns.wow.date("%Y-%m-%d %H:%M", drawn.t))
@@ -199,7 +234,7 @@ local function entries()
         tip = L["What this session has come to so far, in a few chat lines (/hc recap). The Timeline tab has every one."] } })
   end
   row({ label = L["Bookmarks kept"], value = format(L["%d (the newest %d are kept: Options, History)"], sum.kept or 0, limit),
-    action = { text = L["Timeline"], func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end,
+    action = { text = L["Timeline"], link = true, func = function() if ns.ShowTimeline then ns.ShowTimeline(true) end end,
       tip = L["The Timeline tab: your lines and every bookmark, with its numbers."] } })
 
   -- this session
@@ -218,7 +253,7 @@ local function entries()
     ({ ["1y"] = L["one year"], ["2y"] = L["two years"], ["5y"] = L["five years"] })[st.weekKeep or "2y"] or "2y") })
   row({ label = L["The day ends at"], value = dsh == 0 and L["midnight (local time)"] or format("%02d:00", dsh) })
   row({ label = L["\"This week\" means"], value = st.weekGrain == "resetweek" and L["weekly reset to reset"] or L["Monday to Sunday"],
-    action = { text = L["Options"], func = function() ns.OpenOptions() end, tip = L["The Options tab: what is kept and for how long."] } })
+    action = { text = L["Options"], link = true, func = function() ns.OpenOptions() end, tip = L["The Options tab: what is kept and for how long."] } })
 
   -- diagnostics
   head(L["Diagnostics"])
@@ -228,17 +263,17 @@ local function entries()
   local notes = F and F.List() or {}
   row({ label = L["Automatic field notes"], state = (F and F.Enabled()) and L["on"] or L["off"], on = F and F.Enabled() or false,
     value = format(L["%d noted"], #notes),
-    action = { text = L["Report..."], func = function() if ns.ShowReportBox then ns.ShowReportBox() end end,
+    action = { text = L["Problems & Feedback"], link = true, func = function() if ns.ShowReportBox then ns.ShowReportBox() end end,
       tip = L["The Problems & Feedback tab (/hc report): a text to paste in a bug report, and where to send it. It lists what it holds; nothing leaves your computer by itself."] } })
   return out
 end
 
 ---------------------------------------------------------------------------
--- Drawing
+-- Drawing: a box per section (the page, immediate mode), its lines inside (retained rows)
 ---------------------------------------------------------------------------
 
-local function refresh()
-  if not (content and content:IsShown()) then return end
+function refresh()
+  if not (content and content:IsShown() and content.page) then return end
   local now = ns.wow.time()
   if not sizes or now - sizesAt > 10 then                    -- db:Stats() is not free: every ten seconds
     local okS, _, total = pcall(ns.CounterSizes)
@@ -247,56 +282,68 @@ local function refresh()
   content.head:SetText(format(L["Hard Counters %s (%s)  \194\183  %s  \194\183  profile %s"], tostring(HC.VERSION),
     ns.FieldNotes and ns.FieldNotes.Channel() or "?", tostring(ns.charKey or "?"),
     ns.settingsDB and ns.settingsDB.GetCurrentProfile and ns.settingsDB:GetCurrentProfile() or "Default"))
+  local M, page = K.M, content.page
+  local w = content:GetWidth()
+  if type(w) ~= "number" or w < MIN_W then w = MIN_W end
+  local boxW = w - 2 * M.margin
   local list = entries()
-  local y, nr, nh = -34, 0, 0
-  for _, e in ipairs(list) do
+  page:Begin()
+  local y, nr, i = 30, 0, 1
+  while i <= #list do
+    local e = list[i]
     if e.head then
-      nh = nh + 1
-      local h = heads[nh] or newHead(nh)
-      h:ClearAllPoints()
-      h:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y - 6)
-      h:SetText(e.head)
-      h:Show()
-      y = y - HEAD_H
-    else
-      nr = nr + 1
-      local r = rows[nr] or newRow(nr)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
-      r:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, y)
-      r.label:SetText(e.label or "")
-      r.value:ClearAllPoints()
-      if e.state then
-        r.pill:SetState(e.state, e.on)
-        r.pill:SetEnabled(e.switch ~= nil)
-        r.pill:SetScript("OnClick", e.switch and function() e.switch(); refresh() end or nil)
-        if e.tip then Wd.RichTip(r.pill, function() return e.tip end)
-        else r.pill:SetScript("OnEnter", nil); r.pill:SetScript("OnLeave", nil) end
-        r.pill:Show()
-        r.value:SetPoint("LEFT", r.pill, "RIGHT", 8, 0)
-      else
-        r.pill:Hide()
-        r.value:SetPoint("LEFT", r.label, "RIGHT", 6, 0)
-      end
-      r.value:SetPoint("RIGHT", r.btn, "LEFT", -8, 0)
-      r.value:SetText(e.value or "")
-      local a = e.action
-      if a then
-        r.btn:SetText(a.text)
-        Wd.FitWidth(r.btn, 80, 24)
-        r.btn:SetScript("OnClick", function() a.func(); refresh() end)
-        Wd.RichTip(r.btn, function() return { title = a.text, text = a.tip } end)
-        r.btn:Show()
-      else
+      -- the section's lines: up to the next head
+      local n = 0
+      while list[i + 1 + n] and not list[i + 1 + n].head do n = n + 1 end
+      page:Box(M.margin, y, boxW, M.cap + n * ROW_H + 4, e.head:upper())
+      y = y + M.cap
+      for k = 1, n do
+        local x = list[i + k]
+        nr = nr + 1
+        local r = rows[nr] or newRow(nr)
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", content.page, "TOPLEFT", M.margin + M.pad, -y)
+        r:SetWidth(boxW - 2 * M.pad)
+        r.entry = x
+        r.label:SetText(x.label or "")
+        r.rule:SetShown(k < n)
+        r.state:Hide()
+        r.switch:Hide()
+        r.value:ClearAllPoints()
+        if x.state then
+          local s = x.switch and r.switch or r.state
+          s.entry = x
+          s:SetState(x.state, x.on)
+          s:Show()
+          r.value:SetPoint("LEFT", s, "RIGHT", 8, 0)
+        else
+          r.value:SetPoint("LEFT", r.label, "RIGHT", 6, 0)
+        end
         r.btn:Hide()
+        r.link:Hide()
+        local a = x.action
+        local c = a and (a.link and r.link or r.btn) or nil
+        if c then
+          c.entry = x
+          c:SetText(a.text)
+          c:Show()
+          r.value:SetPoint("RIGHT", c, "LEFT", -8, 0)
+        else
+          r.value:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+        end
+        r.value:SetText(x.value or "")
+        r:Show()
+        y = y + ROW_H
       end
-      r:Show()
-      y = y - ROW_H
+      y = y + 4 + M.gap
+      i = i + 1 + n
+    else
+      i = i + 1                                              -- (a line before any head: not drawn)
     end
   end
-  for i = nr + 1, #rows do rows[i]:Hide() end
-  for i = nh + 1, #heads do heads[i]:Hide() end
-  local h = max(MIN_H, floor(-y + PAD))
+  page:Finish()
+  for k = nr + 1, #rows do rows[k]:Hide() end
+  local h = max(MIN_H, floor(y + M.margin - M.gap))
   if h ~= contentH then
     contentH = h
     ns.Windows.Relayout(ID)
@@ -306,13 +353,16 @@ ns.RefreshSummary = refresh
 
 local function build(f)
   content = f
-  f.head = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  f.head:SetPoint("TOPLEFT", PAD + 2, -10)
-  f.head:SetPoint("TOPRIGHT", -PAD, -10)
+  if not K then Wd.NeedsRestart(f); return end
+  f.page = K.Ground(f, GROUND)
+  f.head = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  K.Face(f.head, "body", GROUND)
+  f.head:SetTextColor(K.Color("faint", GROUND))
+  f.head:SetPoint("TOPLEFT", f, "TOPLEFT", K.M.margin + 2, -10)
+  f.head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -K.M.margin, -10)
   f.head:SetJustifyH("LEFT")
   f:SetScript("OnSizeChanged", function() refresh() end)
 end
-
 ns.Windows.Register(ID, {
   title = L["Overview"], icon = "Interface\\Icons\\INV_Misc_Note_01", place = "bottom", bottomOrder = -100,
   about = "Where everything stands for this character: packs, trackers, boards, bookmarks, history, warnings.",
@@ -332,19 +382,20 @@ ns.Windows.Register(ID, {
 
 function ns.ShowOverview(show) ns.Windows.Show(ID, show) end
 ns.OverviewEntries = entries                                     -- (tests)
+ns.OverviewRows = rows
 ns.AddSlash("overview", function() ns.ShowOverview() end, L["the Overview tab: where everything stands, and what needs a look"])
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Overview is one page on where everything stands for this character: your packs, the trackers counting, your boards and whether they are on your HUD, the timeline (the dungeon run, your last line, your bookmarks), this session, how much history is kept, and Diagnostics.",
   can = {
-    "Read {Needs a look} first: it appears only when something is off, each line with the button that fixes it.",
-    "A lamp tells each state: green on, grey off, amber needs a look. A board's lamp is also its switch: click it to put that board on your HUD or take it off.",
-    "Each line has a button to the tab where you change it: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}.",
+    "Read {Needs a look} first: it appears only when something is off, each line with the click that fixes it.",
+    "A small square tells each state: filled is on, hollow is off, filled in brass needs a look. A board's has an outline, because it is also its switch: click it to put that board on your HUD or take it off.",
+    "An underlined name at the end of a line takes you to the tab where that is changed: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}. A filled button does the thing here: {Reload now}, {Reset position}, {Draw a line}.",
   },
   effect = "Nothing here works differently from the other tabs: this page only gathers what they say, so a quick look tells you whether Hard Counters is counting what you expect.",
   tour = {
-    { title = "Needs a look", text = "When something is off (no packs chosen, a board lost off screen, tiles whose tracker is off) it is listed at the top, amber, with the one click that fixes it." },
-    { title = "Everything else, one line each", text = "Packs, trackers, boards, the timeline, this session, history and Diagnostics. The button at the end of a line opens the tab where it is changed." },
+    { title = "Needs a look", text = "When something is off (no packs chosen, a board lost off screen, tiles whose tracker is off) it is listed at the top, with the one click that fixes it." },
+    { title = "Everything else, one line each", text = "Packs, trackers, boards, the timeline, this session, history and Diagnostics. The underlined name at the end of a line opens the tab where it is changed." },
   },
 })

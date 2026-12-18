@@ -15,14 +15,18 @@
 -- a warning before unticking a pack whose readings are on your tiles; "trackers counting"; the ticks are for this
 -- character; the version after the title, amber when one of our packs doesn't match Hard Counters; a row menu
 -- (right-click, or its "..."): Turn on or off, Its trackers, Its ready-made boards; Diagnostics last, under Tools.
+-- (2026-12-18, Sword Coast step 7) On parchment, drawn with the kit: a box of packs and a box of tools, a pack's name
+-- in the display face, its tick a bare square (filled: wanted on this character), its menu a field with a caret,
+-- its state in the paper's good, caution and bad colours; Reload now a plate, the way to the Explorer a link.
 -- luacheck: no max line length (prose)
 local ADDON, ns = ...
 
-local HC, L, Wd = ns.HC, ns.L, ns.Widgets
+local HC, L, Wd, K = ns.HC, ns.L, ns.Widgets, ns.Kit
 local format = string.format
 
 local ID = "packs"
-local ROW_H, TOP_H, PAD, CAPTION_H = 46, 54, 12, 20
+local GROUND = "parchment"                       -- (a page you read and tick)
+local ROW_H = 46
 local MIN_W, MIN_H = 600, 360
 
 -- The packs that come in Hard Counters' own download: their version should be Hard Counters' own
@@ -224,26 +228,30 @@ local function wanted(p)
   return p.enabled and not p.missing
 end
 
+-- a role's colour on this tab's paper, as a code for a font string
+local function code(role) return K and K.Code(role, GROUND) or "" end
+local function plain(s) return (tostring(s or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+
 local function stateText(p)
   -- (0.5.0) "counting", not "on": "3 of 7 on" read as a to-do. (2026-12-17) every tracker starts on: fewer than
   -- all counting means the player switched some off
   if p.builtin then return format(L["Always on \194\183 %d of %d trackers counting"], p.on, #p.trackers) end
   if p.missing then
     if type(p.needs) == "table" and #p.needs > 0 then
-      return "|cffff6060" .. format(L["Can't load: needs %s"], table.concat(p.needs, ", ")) .. "|r"
+      return code("bad") .. format(L["Can't load: needs %s"], table.concat(p.needs, ", ")) .. "|r"
     end
-    return "|cffff6060" .. L["Can't load (something it needs is missing)"] .. "|r"
+    return code("bad") .. L["Can't load (something it needs is missing)"] .. "|r"
   end
   local w = wanted(p)
   if p.loaded and w then
-    if #p.trackers == 0 then return "|cff60ff60" .. L["On"] .. "|r" end
-    return "|cff60ff60" .. L["On"] .. "|r \194\183 " .. format(L["%d of %d trackers counting"], p.on, #p.trackers)
+    if #p.trackers == 0 then return code("good") .. L["On"] .. "|r" end
+    return code("good") .. L["On"] .. "|r \194\183 " .. format(L["%d of %d trackers counting"], p.on, #p.trackers)
   end
-  if p.loaded and not w then return "|cffffd200" .. L["On now; off after a reload"] .. "|r" end
+  if p.loaded and not w then return code("caution") .. L["On now; off after a reload"] .. "|r" end
   if not p.loaded and w then
-    return p.enabled and ("|cffffd200" .. L["On after a reload"] .. "|r") or ("|cffffd200" .. L["Off now; on after a reload"] .. "|r")
+    return code("caution") .. (p.enabled and L["On after a reload"] or L["Off now; on after a reload"]) .. "|r"
   end
-  return "|cff808080" .. L["Off"] .. "|r"
+  return code("faint") .. L["Off"] .. "|r"
 end
 
 --- Does any tick differ from what is loaded? (Then Reload now shows.)
@@ -264,9 +272,9 @@ end
 
 local function titleText(p)
   local s = L[p.title]
-  if p.version then s = s .. "  |cff808080" .. p.version .. "|r" end
+  if p.version then s = s .. "  " .. code("faint") .. p.version .. "|r" end
   local warn = versionWarning(p)
-  if warn then s = s .. "  |cffffb000" .. warn .. "|r" end
+  if warn then s = s .. "  " .. code("caution") .. warn .. "|r" end
   return s
 end
 
@@ -313,114 +321,161 @@ local function rowItems(p)
 end
 Packs.RowItems = rowItems                                     -- (tests)
 
-local function newRow(i)
-  local r = CreateFrame("Frame", nil, content)
-  r:SetHeight(ROW_H)
-  local bg = r:CreateTexture(nil, "BACKGROUND")
-  bg:SetAllPoints()
-  bg:SetColorTexture(0, 0, 0, i % 2 == 0 and 0.18 or 0.32)
-  local ok, c = pcall(CreateFrame, "CheckButton", nil, r, "UICheckButtonTemplate")
-  if not ok or type(c) ~= "table" then
-    c = CreateFrame("CheckButton", nil, r)
-    c:SetNormalTexture("Interface\\Buttons\\UI-CheckBox-Up")
-    c:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
-  end
-  c:SetSize(26, 26)
-  c:SetPoint("LEFT", 6, 0)
-  c:SetScript("OnClick", function(self)
-    local p = self.pack
-    if not p or p.builtin or p.missing then self:SetChecked(p and p.builtin or false); return end
-    -- (the user, 2026-11-25: unticked a pack, /reload, and it was still there: the tick alone must count)
-    -- The game is told at once, so a /reload by hand is enough (0.4.0: the tick is the whole choice).
-    setWanted(p, not wanted(p))
-  end)
-  r.check = c
-  r.more = Wd.Button(r, "...", 26, function(self) if ns.Menu then ns.Menu.Show(self, rowItems(r.pack)) end end)
-  r.more:SetPoint("RIGHT", -6, 0)
-  Wd.RichTip(r.more, function() return { title = L["More..."], text = L["Turn it on or off, its trackers, its ready-made boards."],
-    click = L["Click: the menu. A right-click on the row opens it too."] } end)
-  r.title = r:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  r.title:SetPoint("TOPLEFT", 40, -7)
-  r.title:SetJustifyH("LEFT")
-  r.state = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  r.state:SetPoint("TOPRIGHT", -40, -8)
-  r.state:SetJustifyH("RIGHT")
-  r.notes = r:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  r.notes:SetPoint("TOPLEFT", 40, -25)
-  r.notes:SetPoint("TOPRIGHT", -40, -25)
-  r.notes:SetJustifyH("LEFT")
-  r.notes:SetWordWrap(false)
-  -- (0.5.0) the notes are cropped to one line: the tooltip has them whole, with the state and the version
-  Wd.RichTip(r, function()
-    local p = r.pack
-    if not p then return nil end
-    local text = p.notes and L[p.notes] or ""
-    if p.version then text = text .. (text ~= "" and "\n\n" or "") .. format(L["Version %s"], p.version) end
+-- the tick's tooltip: what it is, how it stands, what a click does
+local function tickTip(self)
+  local p = self.pack
+  if not p then return nil end
+  local w = wanted(p)
+  local tip = { title = L[p.title], kind = L["Tick"], state = w and L["Now: wanted on this character"] or L["Now: not wanted on this character"],
+    on = w and true or false,
+    text = L["Ticked: the game loads this pack for this character. It loads or unloads a pack only at a reload."] }
+  if p.builtin then tip.warn = L["Built in: always on."]
+  elseif p.missing then tip.warn = plain(stateText(p))
+  else tip.click = w and L["Click: untick it (off after a reload)."] or L["Click: tick it (on after a reload)."] end
+  return tip
+end
+
+-- the row's tooltip: the notes are cropped to one line, here they are whole, with the state and the version
+local function rowTip(self)
+  local p = self.pack
+  if not p then return nil end
+  local text = {}
+  if p.notes then text[#text + 1] = L[p.notes] end
+  if p.version then
     local warn = versionWarning(p)
-    if warn then text = text .. "  (" .. warn .. ")" end
-    return { title = L[p.title], state = stateText(p), text = text, click = L["Right-click: its menu."] }
-  end)
+    text[#text + 1] = format(L["Version %s"], p.version) .. (warn and ("  (" .. warn .. ")") or "")
+  end
+  return { title = L[p.title], kind = p.tool and L["Tool"] or L["Pack"], state = plain(stateText(p)),
+    on = (p.loaded and wanted(p)) and true or ((p.missing or wanted(p) ~= p.loaded) and "warn" or false),
+    text = text, right = L["Right-click: its menu."], anchor = "ANCHOR_RIGHT" }
+end
+
+local function newRow(i)
+  local r = CreateFrame("Frame", nil, content.page)           -- (on the page: over the boxes it draws)
+  r:SetHeight(ROW_H)
+  local function text(style, role)
+    local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(fs, style, GROUND)
+    if role then fs:SetTextColor(K.Color(role, GROUND)) end
+    fs:SetJustifyH("LEFT")
+    fs:SetWordWrap(false)
+    return fs
+  end
+  -- the tick: a bare square (filled: wanted on this character). The game is told at once, so a /reload by hand is
+  -- enough (the user, 2026-11-25: unticked a pack, /reload, and it was still there: the tick alone must count)
+  r.check = K.Toggle(r, tickTip, function(self)
+    local p = self.pack
+    if not p or p.builtin or p.missing then return end
+    setWanted(p, not wanted(p))
+  end, { width = 24, ground = GROUND, bare = true, steady = true, inside = "field" })
+  r.check:SetState("", false)
+  r.check:SetPoint("LEFT", r, "LEFT", -4, 0)
+  -- its menu: a field with the caret alone (it opens a list)
+  r.more = K.MenuButton(r, "", function() return { title = L["More..."], kind = L["Menu"],
+    text = L["Turn it on or off, its trackers, its ready-made boards."],
+    click = L["Click: the menu. A right-click on the row opens it too."] } end,
+    function(self) if ns.Menu then ns.Menu.Show(self, rowItems(r.pack)) end end, { width = 26, ground = GROUND })
+  r.more:SetPoint("RIGHT", r, "RIGHT", 0, 0)
+  r.title = text("head", "heading")
+  r.title:SetPoint("TOPLEFT", r, "TOPLEFT", 24, -6)
+  r.state = text("body")
+  r.state:SetPoint("TOPRIGHT", r, "TOPRIGHT", -34, -8)
+  r.state:SetJustifyH("RIGHT")
+  r.notes = text("body", "faint")
+  r.notes:SetPoint("TOPLEFT", r, "TOPLEFT", 24, -26)
+  r.notes:SetPoint("TOPRIGHT", r, "TOPRIGHT", -34, -26)
+  r.rule = r:CreateTexture(nil, "ARTWORK")
+  r.rule:SetPoint("BOTTOMLEFT", r, "BOTTOMLEFT", 0, 0)
+  r.rule:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+  K.Hairline(r.rule)
+  do
+    local cr, cg, cb = K.Color("rule", GROUND)
+    r.rule:SetColorTexture(cr, cg, cb, 0.3)
+  end
+  K.Tip(r, rowTip)
   rightMenu(r, function() return rowItems(r.pack) end)
   rows[i] = r
   return r
 end
 
+--- The tab, drawn again: a box of packs, a box of tools (Diagnostics adds no numbers), then what a reload would do
+--- and the word on history.
 function refresh()
-  if not (content and content:IsShown()) then return end
+  if not (content and content:IsShown() and content.page) then return end
+  local M, page = K.M, content.page
   local list = Packs.List()
-  local y = -TOP_H
-  local captioned = false
-  for i, p in ipairs(list) do
-    if p.tool and not captioned then
-      -- (0.5.0) Diagnostics adds no numbers: last, under a caption of its own
-      captioned = true
-      content.tools:ClearAllPoints()
-      content.tools:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 2, y - 6)
-      y = y - CAPTION_H
-    end
+  local w = content:GetWidth()
+  if type(w) ~= "number" or w < MIN_W then w = MIN_W end
+  local boxW = w - 2 * M.margin
+  local ih = content.intro.GetStringHeight and content.intro:GetStringHeight()
+  local y = 10 + ((type(ih) == "number" and ih > 0) and ih or 34) + 10
+  local nPacks, nTools = 0, 0
+  for _, p in ipairs(list) do if p.tool then nTools = nTools + 1 else nPacks = nPacks + 1 end end
+  local i = 0
+  local function draw(p, last)
+    i = i + 1
     local r = rows[i] or newRow(i)
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
-    r:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD, y)
+    r:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin + M.pad, -y)
+    r:SetWidth(boxW - 2 * M.pad)
     r.pack = p
     r.check.pack = p
+    r.check:SetUsable(not (p.builtin or p.missing))
     r.check:SetChecked(wanted(p))
-    r.check:SetEnabled(not (p.builtin or p.missing))
     r.title:SetText(titleText(p))
     r.notes:SetText(p.notes and L[p.notes] or "")
     r.state:SetText(stateText(p))
+    r.rule:SetShown(not last)
     r:Show()
-    y = y - ROW_H - 2
+    y = y + ROW_H
   end
-  content.tools:SetShown(captioned)
-  for i = #list + 1, #rows do rows[i]:Hide() end
+  local function box(caption, n, tool)
+    local b = page:Box(M.margin, y, boxW, M.cap + n * ROW_H + 2, caption)
+    y = y + M.cap
+    local k = 0
+    for _, p in ipairs(list) do
+      if (p.tool or false) == tool then
+        k = k + 1
+        draw(p, k == n)
+      end
+    end
+    y = y + 2 + M.gap
+    return b
+  end
+  page:Begin()
+  box(L["PACKS"], nPacks, false)
+  content.tools = nTools > 0 and box(L["TOOLS"], nTools, true) or nil
+  page:Finish()
+  for j = i + 1, #rows do rows[j]:Hide() end
+  content.none:ClearAllPoints()
   if #list == 1 then
+    content.none:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin + 2, -y)
     content.none:SetText(L["No packs found beside Hard Counters. They come in the same download: Farmer, Character Stats, Traveler."])
-    y = y - 22
+    y = y + 22
   else
     content.none:SetText("")
   end
   local pending = needsReload(list)
   content.reload:ClearAllPoints()
-  content.reload:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y - 8)
+  content.reload:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin, -(y + 2))
   content.reload:SetShown(pending)
   content.note:ClearAllPoints()
   if pending then content.note:SetPoint("LEFT", content.reload, "RIGHT", 10, 0)
-  else content.note:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 2, y - 13) end
-  content.note:SetPoint("RIGHT", content, "RIGHT", -PAD, 0)
+  else content.note:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin + 2, -(y + 7)) end
+  content.note:SetPoint("RIGHT", page, "RIGHT", -M.margin, 0)
   content.note:SetText(content.message or (pending and L["Your ticks differ from what is loaded: reload to finish."]
     or (Packs.Chosen() and "" or L["Tick the packs you want: the game is told at once."])))
-  y = y - 8 - 24 - 12
+  y = y + 2 + M.control + 12
   content.history:ClearAllPoints()
-  content.history:SetPoint("TOPLEFT", content, "TOPLEFT", PAD + 2, y)
-  content.history:SetPoint("TOPRIGHT", content, "TOPRIGHT", -PAD - 2, y)
-  content.history:SetText(ns.Help and ns.Help.Render(HISTORY, "|cffffd200") or L[HISTORY])   -- (gold: this tab is still on the dark ground)
+  content.history:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin + 2, -y)
+  content.history:SetPoint("TOPRIGHT", page, "TOPRIGHT", -M.margin - 2, -y)
+  content.history:SetText(ns.Help and ns.Help.Render(HISTORY) or L[HISTORY])
   local hh = content.history.GetStringHeight and content.history:GetStringHeight()
-  y = y - ((type(hh) == "number" and hh > 0) and hh or 48) - 8
+  y = y + ((type(hh) == "number" and hh > 0) and hh or 60) + 8
   content.toTrackers:ClearAllPoints()
-  content.toTrackers:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
-  y = y - 24
-  local h = math.max(MIN_H, math.floor(-y + PAD))
+  content.toTrackers:SetPoint("TOPLEFT", page, "TOPLEFT", M.margin + 2, -y)
+  y = y + M.row
+  local h = math.max(MIN_H, math.floor(y + M.margin))
   if h ~= contentH then
     contentH = h
     ns.Windows.Relayout(ID)
@@ -450,33 +505,37 @@ function Packs.Use()
   return res
 end
 
+--- The Packs tab on parchment (Sword Coast step 7).
 local function build(f)
   content = f
-  f.intro = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  f.intro:SetPoint("TOPLEFT", PAD + 2, -8)
-  f.intro:SetPoint("TOPRIGHT", -PAD - 2, -8)
-  f.intro:SetJustifyH("LEFT")
+  if not K then Wd.NeedsRestart(f); return end
+  f.page = K.Ground(f, GROUND)
+  local p, M = f.page, K.M
+  local function text(style, role, wrap)
+    local fs = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    K.Face(fs, style, GROUND)
+    if role then fs:SetTextColor(K.Color(role, GROUND)) end
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("TOP")
+    fs:SetWordWrap(wrap and true or false)
+    return fs
+  end
+  f.intro = text("prose", nil, true)
+  f.intro:SetPoint("TOPLEFT", p, "TOPLEFT", M.margin + 2, -10)
+  f.intro:SetPoint("TOPRIGHT", p, "TOPRIGHT", -M.margin - 2, -10)
   f.intro:SetText(L["Packs add numbers to Hard Counters. Your ticks are for this character. Tick the ones you want; untick the ones you don't: they cost nothing once unloaded."])
-  f.tools = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  f.tools:SetText(L["Tools"])
-  f.tools:Hide()
-  f.none = f:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-  f.none:SetPoint("TOPLEFT", PAD + 2, -(TOP_H + ROW_H + 8))
-  f.none:SetJustifyH("LEFT")
-  f.reload = Wd.Button(f, L["Reload now"], 110, function() ns.wow.reload() end)
-  f.reload:SetHeight(24)
-  Wd.RichTip(f.reload, function() return { title = L["Reload now"],
+  f.none = text("body", "faint")
+  f.reload = K.Action(p, L["Reload now"], function() return { title = L["Reload now"],
     text = L["Reloads the interface (the same as /reload): a few seconds, nothing is lost. The game loads or unloads packs only then."],
-    click = L["Click: reload."] } end)
+    click = L["Click: reload."] } end, function() ns.wow.reload() end, { width = 110, ground = GROUND })
   f.reload:Hide()
-  f.note = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.note:SetJustifyH("LEFT")
-  f.history = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  f.history:SetJustifyH("LEFT")
-  f.history:SetSpacing(2)
-  f.toTrackers = Wd.Button(f, L["Open the Explorer on Trackers"], 200, function() if ns.ShowTrackers then ns.ShowTrackers(true) end end)
-  Wd.RichTip(f.toTrackers, function() return { title = L["Open the Explorer on Trackers"],
-    text = L["Every tracker of every pack: on or off, its history, its size on disk."], click = L["Click: open it."] } end)
+  f.note = text("body")
+  f.history = text("prose", nil, true)
+  -- (it goes to another tab: a link, not a plate)
+  f.toTrackers = K.Link(p, L["Open the Explorer on Trackers"], function() return { title = L["Open the Explorer on Trackers"],
+    kind = L["Link"], text = L["Every tracker of every pack: on or off, its history, its size on disk."],
+    click = L["Click: go to that tab."] } end,
+    function() if ns.ShowTrackers then ns.ShowTrackers(true) end end, { ground = GROUND })
   f:SetScript("OnSizeChanged", function() refresh() end)
 end
 
@@ -501,14 +560,14 @@ local _ = ns.Help and ns.Help.Register(ID, {
   can = {
     "Tick or untick a pack: the game is told at once, and {Reload now} appears, since it loads or unloads a pack only at a reload (typing /reload does the same). Turning off a pack whose numbers are on your tiles asks first.",
     "Read each pack's state on the right: on, off, or waiting for a reload, how many of its trackers are counting, or what it needs when it can't load. Hover a row for its whole description and version.",
-    "Right-click a row, or click its ..., to turn it on or off, see its trackers, or see its ready-made boards.",
-    "{Open the Explorer on Trackers} to see every tracker, switch one off, or change how much history it keeps.",
+    "Right-click a row, or click the small arrow at its right end, to turn it on or off, see its trackers, or see its ready-made boards.",
+    "{Open the Explorer on Trackers}, underlined at the foot, takes you to every tracker: switch one off there, or change how much history it keeps.",
   },
-  effect = "A pack you keep adds its readings to + Tile and its ready-made boards to {New board...}; its trackers start counting, with daily history, the moment you place one of its tiles. A pack you untick is not loaded at all: no memory, no work in the background. Nothing here deletes saved history.",
+  effect = "A pack you keep adds its readings to + Tile and its ready-made boards to {New board...}; its trackers count from the moment it is loaded, and keep daily history from the first of their tiles you place. A pack you untick is not loaded at all: no memory, no work in the background. Nothing here deletes saved history.",
   tour = {
     { title = "One row per pack", text = "Each row is a pack: its name and version, what it adds, and on the right whether it is on. Hard Counters Basic (gold and experience) is built in and always on. Hover a row for its whole description." },
-    { title = "Tick, then reload", text = "Tick the packs you want and untick the others: each tick counts at once, for this character. If a pack has to be loaded or unloaded, {Reload now} appears: click it, or type /reload later." },
-    { title = "Then place its tiles", text = "A pack's numbers count once you place one of its tiles: + Tile on a board, or a ready-made board. Its tracker goes on by itself, with daily history; {Options} says how long history is kept." },
+    { title = "Tick, then reload", text = "The small square at the left of a row is its tick: filled, you want the pack on this character. Each tick counts at once. If a pack has to be loaded or unloaded, {Reload now} appears: click it, or type /reload later." },
+    { title = "Then place its tiles", text = "A pack's numbers count as soon as it is loaded. Put one on a board with + Tile, or start from a ready-made board: its tracker then keeps daily history too; {Options} says how long history is kept." },
   },
 })
 

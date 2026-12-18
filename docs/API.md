@@ -576,7 +576,7 @@ standing alone is `num` or `mid`.** No shadow on parchment, the game's shadow on
 | `K.Face(fontString, style[, ground])`; `K.Style(style)` → size, line height | Give a font string of your own a style |
 | `K.Ground(frame, ground)` → page | Paints the frame's ground and returns its **page**. Call it in your window's `build(content)` |
 | `page:Begin()` ... `page:Finish()` | **Immediate mode.** Each redraw: `Begin`, draw what applies now, `Finish`. What a redraw did not draw is hidden, so a box that does not apply to this character is simply not drawn and the rest closes up. Widgets are pooled: a redraw allocates nothing once warm. Positions are from the page's top left, y downward |
-| `page:Box(x, y, w, h, caption)` | A field with four hairlines, **its caption along the top edge**, centred: what it holds starts `K.M.cap` under its top |
+| `page:Box(x, y, w, h, caption)` → box | A field with four hairlines, **its caption along the top edge**, centred: what it holds starts `K.M.cap` under its top. `box:IsShown()` says whether the last redraw drew it. **A frame of your own that sits in a box is made on the page** (`CreateFrame("Frame", nil, page)`, a control with the page as its parent): the page draws under its children, and a sibling of the page may not |
 | `page:Row(x, y, w, label, value[, opts])` | A row you read: label, value at the right, a faint rule under both. `opts = { mark = colour, valueColor, valueWidth }` |
 | `page:Text(style, x, y, w, text[, justify, colour])`, `page:Para(x, y, w, h, text[, colour])`, `page:Caption(x, y, w, text[, justify])` | One line, cut short when too long; a wrapped paragraph in `prose`; tiny capitals in `faint` |
 | `page:Line(x, y, w[, h, colour, alpha, over])` | A rule (no colour: the faint line under a row) or any block of colour |
@@ -595,7 +595,7 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | `K.Toggle(parent, tip, onClick[, opts])` | An outlined pill with a square mark: filled is on, hollow is off, caution-filled needs a look. `:SetState(word, on)`. `opts.readOnly`: no outline, no click | A state the player switches. The label is the state word, not the action |
 | `K.MenuButton(parent, label, tip, onClick[, opts])` | A field with a caret. `:SetText` | Anything that opens a list (`HC:ShowMenu` in `onClick`). Shows the current choice where there is one |
 | `K.Tabs(parent, labels, onPick[, opts])` | Joined, filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
-| `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»" | Going to another tab |
+| `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»". `:SetText` | Going to another tab |
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
 | `K.Field(parent, tip[, opts])` | One line to type in or copy from, in the field's look; its edge turns to the caution colour while the cursor is in it. Returns the edit box: set `OnTextChanged` and the like as usual; for focus use `field:OnFocus(gained, lost)`, which keeps the kit's own. `opts = { width, maxLetters }` | A name, a note, an address to copy |
 | `K.Scroll(parent, onScroll[, opts])` | A trough and a thumb in plain colour. `onScroll(offset)` when the player drags; `bar:SetRange(max)`, `bar:SetOffset(n)` never call it; hidden with nothing to scroll | A list or a page you scroll yourself |

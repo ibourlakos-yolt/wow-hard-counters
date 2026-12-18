@@ -39,6 +39,11 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   In the New board dialog each field sits under its caption, Start from is a field with a small arrow, and the
   four ticks are small squares that say what they do when you point at them. The rules for when a board shows
   are faint until **Put it on my HUD** is ticked. A long help page scrolls instead of growing past the screen.
+- **Overview and Packs are on parchment.** The Overview is a box per subject. A state is a small square and a
+  word: filled is on, hollow is off, filled in brass needs a look. A board's has an outline because you can
+  switch it there; the others only tell. At the end of a line, an underlined name takes you to another tab and a
+  filled button does the thing where you are. In Packs, a pack's tick is a small square, its menu a small arrow
+  at the right end of its row, Diagnostics sits in a box of its own, and the way to the Explorer is a link.
 - **Alt+click on a number opens a parchment note** (on a board and on a card of the Boards tab): the same lines
   as before, with anything estimated or still settling in a darker gold.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

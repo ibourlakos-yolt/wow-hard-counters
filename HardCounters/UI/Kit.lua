@@ -394,6 +394,7 @@ local function newBox(p)
     showEdges(self.edges, false)
     self.caption:Hide()
   end
+  function b:IsShown() return self.fill:IsShown() and true or false end
   return b
 end
 
@@ -912,6 +913,13 @@ function K.Link(parent, label, tip, onClick, opts)
   hairH(b.rule)
   b.rule:SetColorTexture(rgba(G, "name"))
   function b:GetText() return self.kitLabel end
+  --- A link whose target changes (a row of a list drawn again): its label, and its width with it.
+  function b:SetText(text)
+    self.kitLabel = text
+    self.label:SetText((text or "") .. " \194\187")
+    local sw = self.label.GetStringWidth and self.label:GetStringWidth() or 0
+    self:SetWidth(max(20, floor((type(sw) == "number" and sw or 0) + 0.5)))
+  end
   b.wash = b:CreateTexture(nil, "HIGHLIGHT")
   b.wash:SetAllPoints()
   b.wash:SetColorTexture(rgba(G, "hover"))
