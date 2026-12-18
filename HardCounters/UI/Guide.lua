@@ -195,7 +195,7 @@ local PAGES = {
       head(L["Other things a board can hold"]),
       item(L["Heading: a line of text to group tiles."]),
       head(L["Off the screen"]),
-      item(L["Every tile is on a board, but not every tile has to be on your screen. In the Boards tab, a tile's menu has On HUD: off, it stays on its board in the window, still counting. A whole board can be Only here the same way. On a board on your HUD, a tile's menu has Hide from HUD."]),
+      item(L["Every tile is on a board, but not every tile has to be on your screen. In the Boards tab, a tile's menu has On HUD: off, it stays on its board in the window, still counting. A whole board can be Only here the same way. On a board on your HUD, a tile's menu has Take this tile off the HUD."]),
     })
   end },
 

@@ -588,6 +588,15 @@ describe("boards on screen", function()
       assert.is_false(f.strip:IsShown())                -- a mini board shows its tiles while editing
       B.AddMenu(f.addBtn, b)
       assert.is_true(ctx.hc.Menu.IsShown())
+      -- (Sword Coast step 12) a board is on the kit's third ground, "glass", and says so: what opens from it (its
+      -- menus, the Alt+click note) is on glass too. Its edit chrome is the kit's controls, each with a tooltip.
+      local K = ctx.hc.Kit
+      assert.are.same({ "glass", "glass", "glass" }, { f.kitGround, K.GroundOf(f.addBtn), ctx.hc.Menu.Ground() })
+      assert.are.same({ "action", "menu", "+" }, { f.nameBar.done.kitKind, f.addBtn.kitKind, f.addBtn:GetText() })
+      assert.is_function(f.nameBar:GetScript("OnEnter"))
+      assert.is_function(f.nameBar.done:GetScript("OnEnter"))
+      assert.are.equal("Leather", M.BG_NAME.leather)
+      assert.is_nil(M.BG_NAME.parchment)                -- (white numbers do not read on paper)
       B.AddReading(b, "hc:gold")
       assert.are.equal("hc:gold", b.tiles[#b.tiles].reading)
       assert.are.equal("timer", b.tiles[#b.tiles].scope)   -- the board's timer

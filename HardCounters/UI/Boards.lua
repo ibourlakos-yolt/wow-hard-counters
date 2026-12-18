@@ -16,8 +16,24 @@
 -- windows over the counter totals and open buckets only.
 local ADDON, ns = ...
 
-local HC, L, U, Wd, M = ns.HC, ns.L, ns.U, ns.Widgets, ns.BoardModel
+local HC, L, U, Wd, M, K = ns.HC, ns.L, ns.U, ns.Widgets, ns.BoardModel, ns.Kit
 local format, floor, max = string.format, math.floor, math.max
+
+-- (2026-12-18, Sword Coast step 12; the user: "we essentially host a third theme which is the more lightweight theme
+-- of the on-hud elements, so we need to model it. call it dark glass.") The boards are drawn on the kit's third
+-- ground, "glass": cold and near black, seen through, white numbers, grey labels, gold where something is named or
+-- lit. Its values are the ones the boards have had since 0.3, so nothing moves on screen; what changes is where
+-- they come from (a role, not a number written here), that a board says its ground (kitGround: its menu and its
+-- Alt+click note open on glass too), and that the edit chrome is made of the kit's controls, each with a tooltip.
+-- The boards do not take the paper, the display face, boxes with captions or 17 px rows: over the game world the
+-- game's own face on dark reads first.
+local GLASS = "glass"
+local function role(name, fallback)
+  if K then return { K.Color(name, GLASS) } end
+  return fallback
+end
+local FILL, FULL = role("fill", { 1, 0.82, 0 }), role("full", { 0.38, 1, 0.38 })
+local PLATE = role("plate", { 0.25, 0.19, 0.03 })
 
 local frames = {}           -- board id -> frame
 local editAll = false       -- every board is edited (/hc edit, ctrl-click on the launcher, Options)
@@ -31,10 +47,12 @@ local SPARK_N, SPARK_W, SPARK_H = 10, 6, 12
 local GAUGE_N, GAUGE_R, GAUGE_DOT = 13, 22, 4   -- the gauge: dots on a half circle, left of its text (HC-33)
 local WHEEL_W, WHEEL_H, WHEEL_GAP, ROLL_S = 14, 20, 2, 0.3   -- the odometer's wheels and how long a digit rolls (HC-63)
 -- the mix's colours, part by part (largest first); "other" is grey
-local MIX_RGB = { { 1, 0.82, 0 }, { 0.25, 0.65, 1 }, { 0.38, 1, 0.38 }, { 1, 0.45, 0.3 }, { 0.75, 0.5, 1 } }
-local MIX_OTHER = { 0.55, 0.55, 0.55 }
+-- (the kit's one palette: the Boards tab's cards draw a mix with the same)
+local MIX_RGB = K and K.MIX or { { 1, 0.82, 0 }, { 0.25, 0.65, 1 }, { 0.38, 1, 0.38 }, { 1, 0.45, 0.3 }, { 0.75, 0.5, 1 } }
+local MIX_OTHER = K and K.MIX_OTHER or { 0.55, 0.55, 0.55 }
 
-local DOT_RUN, DOT_PAUSE, DOT_NONE = { 0.38, 1, 0.38 }, { 1, 0.82, 0 }, { 0.5, 0.5, 0.5 }
+-- a board's clock as a dot: running, paused, not running (good, heading, rule)
+local DOT_RUN, DOT_PAUSE, DOT_NONE = role("good", { 0.38, 1, 0.38 }), role("heading", { 1, 0.82, 0 }), role("rule", { 0.5, 0.5, 0.5 })
 local NAMEBAR_H, ADD_H = 18, 20
 
 local Boards = {}
@@ -53,7 +71,7 @@ end
 
 -- (0.5.0, DESIGN §17.16 B2) one colour family for every size: gold is structure (the board's name, headings, the Big
 -- edge), grey says what a tile is (every label), white (or the tile's colour, B5) says how much. States win.
-local C_LABEL = { 0.70, 0.70, 0.74 }
+local C_LABEL = role("faint", { 0.70, 0.70, 0.74 })
 local function labelColor(fs) fs:SetTextColor(C_LABEL[1], C_LABEL[2], C_LABEL[3]) end
 
 local function valueColor(fs, settled, stateWord, tile, board)
@@ -92,7 +110,7 @@ local function fitValue(fs, room, last)
 end
 
 -- trend (HC-53): green up, red down, white inside the dead band (neutral)
-local TREND_RGB = { up = { 0.38, 1, 0.38 }, down = { 1, 0.38, 0.38 }, flat = { 1, 1, 1 } }
+local TREND_RGB = { up = role("good", { 0.38, 1, 0.38 }), down = role("bad", { 1, 0.38, 0.38 }), flat = role("text", { 1, 1, 1 }) }
 -- arrows are textures: the game's default fonts have no arrow glyphs (unverified on Forever: checklist part R)
 local ARROW = { up = "Interface\\Buttons\\Arrow-Up-Up", down = "Interface\\Buttons\\Arrow-Down-Up" }
 
@@ -343,7 +361,7 @@ local function buildRow(f, row, y)
       local bar = w.spark:CreateTexture(nil, "ARTWORK")
       bar:SetWidth(SPARK_W - 1)
       bar:SetPoint("BOTTOMLEFT", (k - 1) * SPARK_W, 0)
-      bar:SetColorTexture(1, 0.82, 0, 0.7)
+      bar:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.7)
       bar:SetHeight(1)
       w.bars[k] = bar
     end
@@ -361,7 +379,7 @@ local function buildRow(f, row, y)
     edge:SetPoint("TOPLEFT", 4, -2)
     edge:SetPoint("BOTTOMLEFT", 4, 2)
     edge:SetWidth(2)
-    edge:SetColorTexture(1, 0.82, 0, 0.8)
+    edge:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.8)
   elseif row.kind == "bar" then
     -- a row over a track: the value toward the target (the reading's own, or the tile's)
     w.label = text(w, "GameFontHighlightSmall")
@@ -379,7 +397,7 @@ local function buildRow(f, row, y)
     w.fill:SetPoint("BOTTOMLEFT", 10, 3)
     w.fill:SetHeight(6)
     w.fill:SetWidth(1)
-    w.fill:SetColorTexture(1, 0.82, 0, 0.85)
+    w.fill:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.85)
   elseif row.kind == "gauge" then
     -- a half dial of dots toward the target, the title and value beside it (HC-33). Plain squares, no rotation, no art
     -- (the needle of HC-12's speedometer needs art: parked)
@@ -475,7 +493,7 @@ local function buildRow(f, row, y)
         cell.value = text(w, "GameFontNormalHuge")
         cell.edge = w:CreateTexture(nil, "BORDER")
         cell.edge:SetWidth(2)
-        cell.edge:SetColorTexture(1, 0.82, 0, 0.8)
+        cell.edge:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.8)
       elseif foot == "rowHalf" then
         cell.label = text(w, "GameFontHighlightSmall")
         cell.value = text(w, "GameFontHighlight", "RIGHT")
@@ -867,7 +885,7 @@ local function drawRow(w, board)
       w.value:SetText(ptext)
       local full = (w.GetWidth and w:GetWidth() or 0) - 20
       w.fill:SetWidth(max(1, floor(max(0, full) * frac + 0.5)))
-      if done then w.fill:SetColorTexture(0.38, 1, 0.38, 0.9) else w.fill:SetColorTexture(1, 0.82, 0, 0.85) end
+      if done then w.fill:SetColorTexture(FULL[1], FULL[2], FULL[3], 0.9) else w.fill:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.85) end
       w.fill:Show()
     else
       w.fill:Hide()                                   -- no target now (a reading's own went away): no empty bar
@@ -895,8 +913,8 @@ local function drawRow(w, board)
     for k = 1, GAUGE_N do
       local dot = w.dots[k]
       if k > lit then dot:SetColorTexture(1, 1, 1, 0.12)
-      elseif done then dot:SetColorTexture(0.38, 1, 0.38, 0.9)
-      else dot:SetColorTexture(1, 0.82, 0, 0.85) end
+      elseif done then dot:SetColorTexture(FULL[1], FULL[2], FULL[3], 0.9)
+      else dot:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.85) end
     end
   elseif row.kind == "odometer" then
     drawOdometer(w, board, i)
@@ -911,7 +929,7 @@ local function drawRow(w, board)
   end
 end
 
-local STRIP_LABEL = "|cffa8a8a8"
+local STRIP_LABEL = K and K.Code("faint", GLASS) or "|cffa8a8a8"
 
 --- The strip's text and the state its dot shows (only on the board's timer: the dot pauses nothing else, HC-55).
 local function stripText(board)
@@ -990,7 +1008,9 @@ local function newFullFrame(name, board)
   f:SetClampedToScreen(true)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
   f.bg:SetAllPoints()
-  f.bg:SetColorTexture(0.04, 0.04, 0.06, 0.72)
+  local g = role("ground", M.BG_DEFAULT)
+  f.bg:SetColorTexture(g[1], g[2], g[3], M.BG_ALPHA_DEFAULT)
+  f.kitGround = K and GLASS or nil          -- (what opens from a board takes its ground: K.GroundOf)
   f.rowFrames = {}
   return f
 end
@@ -1037,8 +1057,25 @@ local function buildStrip(f)
     -- the strip pauses or starts the board's timer (§6.3, DESIGN §16.8)
     toggleAll(f.board)
   end)
-  s:SetScript("OnEnter", function() if not isEditing(f.board) then showFlyout(f) end end)
-  s:SetScript("OnLeave", function() if f.fly then f.fly:Hide() end end)
+  s:SetScript("OnEnter", function(self)
+    if isEditing(f.board) then return end
+    showFlyout(f)
+    -- what the strip is and what a click does, on the side the tiles did not open on
+    if K then
+      local top = f:GetTop() or 0
+      local below = top > (UIParent:GetHeight() or 768) / 2
+      local st = M.BoardState(f.board)
+      K.ShowTip(self, { title = f.board.name, kind = L["Board, one line"],
+        state = st and (st == "running" and L["Now: its clock is running"] or L["Now: its clock is paused"]) or nil,
+        on = st == "running",
+        hints = { st and L["Click: pause or start its clock."] or nil, L["Right-click: its menu (Mini mode there opens it up again)."] },
+        anchor = below and "ANCHOR_TOP" or "ANCHOR_BOTTOM" })
+    end
+  end)
+  s:SetScript("OnLeave", function()
+    if f.fly then f.fly:Hide() end
+    if K then K.HideTip() end
+  end)
   f.strip = s
 end
 
@@ -1051,18 +1088,24 @@ local function buildEditChrome(f)
   bar:RegisterForClicks("RightButtonUp")
   local bg = bar:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(0.25, 0.19, 0.03, 0.9)
+  bg:SetColorTexture(PLATE[1], PLATE[2], PLATE[3], 0.9)
   -- Done leaves edit mode: this board's own, or every board's when all are edited (HC-42: the toolbar is gone)
-  bar.done = Wd.Button(bar, L["Done"], 46, function() Boards.Done(f.board) end)
-  bar.done:SetHeight(NAMEBAR_H - 2)
-  bar.done:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
-  Wd.Tip(bar.done, function()
+  local function doneWords()
     if state.combat then   -- (2026-12-04) edit mode stays through a fight; Escape is the game's until it ends
       return editAll and L["Stop editing boards (Escape does it after the fight)"]
         or L["Stop editing this board (Escape does it after the fight)"]
     end
     return editAll and L["Stop editing boards (Escape does it too)"] or L["Stop editing this board (Escape does it too)"]
-  end)
+  end
+  if K then                                  -- (an action: a plate, on the HUD's ground)
+    bar.done = K.Action(bar, L["Done"], function() return { title = L["Done"], kind = L["Action"], text = doneWords(),
+      click = L["Click: stop editing."] } end, function() Boards.Done(f.board) end, { ground = GLASS, width = 46 })
+  else
+    bar.done = Wd.Button(bar, L["Done"], 46, function() Boards.Done(f.board) end)
+    Wd.Tip(bar.done, doneWords)
+  end
+  bar.done:SetHeight(NAMEBAR_H - 2)
+  bar.done:SetPoint("RIGHT", bar, "RIGHT", -1, 0)
   bar.text = text(bar, "GameFontNormalSmall")
   bar.text:SetPoint("LEFT", 6, 0)
   bar.text:SetPoint("RIGHT", bar.done, "LEFT", -4, 0)
@@ -1071,10 +1114,21 @@ local function buildEditChrome(f)
   bar:SetScript("OnDragStart", function() f:StartMoving() end)
   bar:SetScript("OnDragStop", function() f:StopMovingOrSizing(); savePos(f) end)
   f.nameBar = bar
-  local add = Wd.Button(f, "+", 40, function(self) Boards.AddMenu(self, f.board) end)
+  local add
+  if K then
+    -- the name bar says what it is (it had no tooltip): the board being edited, and its two gestures
+    K.Tip(bar, function() return { title = f.board.name, kind = L["Board, being edited"],
+      hints = { L["Drag: move the board."], L["Right-click: its options."] } } end)
+    -- (it opens a list: a field with a caret)
+    add = K.MenuButton(f, "+", function() return { title = L["Add"], kind = L["Menu"], text = L["Add a reading or a heading"],
+      click = L["Click: the list of numbers, by tracker."] } end,
+      function(self) Boards.AddMenu(self, f.board) end, { ground = GLASS, width = 46 })
+  else
+    add = Wd.Button(f, "+", 40, function(self) Boards.AddMenu(self, f.board) end)
+    Wd.Tip(add, function() return L["Add a reading or a heading"] end)
+  end
   add:SetHeight(ADD_H)
   add:SetPoint("TOP", f, "BOTTOM", 0, -2)
-  Wd.Tip(add, function() return L["Add a reading or a heading"] end)
   f.addBtn = add
   -- the grip changes the width only: the height always follows the tiles (§6.1)
   Wd.Grip(f, function() return isEditing(f.board) end, function(self)
@@ -1082,6 +1136,11 @@ local function buildEditChrome(f)
     savePos(self)
     Boards.Refresh(board.id, true)
   end, 1)
+  -- the grip says what it does (it had no tooltip)
+  if K and f.grip and f.grip.GetScript and not f.grip:GetScript("OnEnter") then
+    K.Tip(f.grip, { title = L["Width"], kind = L["Handle"], text = L["The board's width. Its height always follows its tiles."],
+      hints = { L["Drag: wider or narrower."] } })
+  end
 end
 
 local function setEditChrome(f, on)
@@ -1170,7 +1229,7 @@ local function handleTab(f, label, width, point, rel)
   h:SetPoint(point, f, rel, 0, 0)
   local bg = h:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
-  bg:SetColorTexture(0.25, 0.19, 0.03, 0.9)
+  bg:SetColorTexture(PLATE[1], PLATE[2], PLATE[3], 0.9)
   h.text = text(h, "GameFontNormalSmall", "CENTER")
   h.text:SetAllPoints()
   h.text:SetText(label)
@@ -1182,7 +1241,12 @@ local function ensureHandle(f)
   if f.handle then return f.handle end
   local h = handleTab(f, L["Edit"], HANDLE_W, "BOTTOMRIGHT", "TOPRIGHT")
   h:SetScript("OnClick", function() Boards.EditBoard(f.board.id, true) end)
-  Wd.Tip(h, function() return L["Edit this board: add, remove, restyle and move its numbers"] end)
+  if K then
+    K.Tip(h, { title = L["Edit"], kind = L["Action"], text = L["Edit this board: add, remove, restyle and move its numbers"],
+      hints = { L["Click: edit it (Done, or Escape, ends it)."], L["Right-click: the board's menu."] } })
+  else
+    Wd.Tip(h, function() return L["Edit this board: add, remove, restyle and move its numbers"] end)
+  end
   Wd.RightMenu(h, function() return Boards.BoardMenuItems(f.board) end)
   f.handle = h
   -- (0.5.0, C2) Hide, beside Edit: takes the board off the HUD (the window's On HUD switch), and says how it comes back
@@ -1190,9 +1254,15 @@ local function ensureHandle(f)
   x:ClearAllPoints()
   x:SetPoint("RIGHT", h, "LEFT", -2, 0)
   x:SetScript("OnClick", function() Boards.TakeOff(f.board) end)
-  Wd.RichTip(x, function() return { title = L["Hide"],
-    text = L["Take this board off your HUD. It keeps counting; the Hard Counters window (/hc) puts it back."],
-    click = L["Click: take it off."] } end)
+  if K then
+    K.Tip(x, { title = L["Hide"], kind = L["Action"],
+      text = L["Take this board off your HUD. It keeps counting; the Hard Counters window (/hc) puts it back."],
+      hints = { L["Click: take it off."], L["Right-click: the board's menu."] } })
+  else
+    Wd.RichTip(x, function() return { title = L["Hide"],
+      text = L["Take this board off your HUD. It keeps counting; the Hard Counters window (/hc) puts it back."],
+      click = L["Click: take it off."] } end)
+  end
   Wd.RightMenu(x, function() return Boards.BoardMenuItems(f.board) end)
   f.hideHandle = x
   -- the move handle, at the other corner: drag it and the board follows
@@ -1200,11 +1270,17 @@ local function ensureHandle(f)
   m:RegisterForDrag("LeftButton")
   m:SetScript("OnDragStart", function() startMove(f) end)
   m:SetScript("OnDragStop", function() stopMove(f) end)
-  Wd.Tip(m, function()
+  local function moveWords()
     local key = Boards.MoveKeyWord()
     if key then return format(L["Drag this to move the board. Or hold %s and drag the board itself (Options: the key)."], key) end
     return L["Drag this to move the board."]
-  end)
+  end
+  if K then
+    K.Tip(m, function() return { title = L["Move"], kind = L["Handle"], text = moveWords(),
+      hints = { L["Drag: the board follows."], L["Right-click: the board's menu."] } } end)
+  else
+    Wd.Tip(m, moveWords)
+  end
   Wd.RightMenu(m, function() return Boards.BoardMenuItems(f.board) end)
   f.moveHandle = m
   return h
@@ -1416,7 +1492,7 @@ function Boards.Highlight(id, on, full)
   if not f.hoverFlash then
     f.hoverFlash = f:CreateTexture(nil, "OVERLAY")
     f.hoverFlash:SetAllPoints()
-    f.hoverFlash:SetColorTexture(1, 0.82, 0, 0.25)
+    f.hoverFlash:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.25)
   end
   f.hoverFlash:SetShown(lit and true or false)
 end
@@ -1428,7 +1504,7 @@ function Boards.Flash(id)
   if not f.wholeFlash then
     f.wholeFlash = f:CreateTexture(nil, "OVERLAY")
     f.wholeFlash:SetAllPoints()
-    f.wholeFlash:SetColorTexture(1, 0.82, 0, 0.35)
+    f.wholeFlash:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.35)
   end
   f.wholeFlash:Show()
   C_Timer.After(0.8, function() f.wholeFlash:Hide() end)
@@ -1729,7 +1805,7 @@ function Boards.Reveal(board, tile)
   if not fl then
     fl = target:CreateTexture(nil, "OVERLAY")
     fl:SetAllPoints()
-    fl:SetColorTexture(1, 0.82, 0, 0.35)
+    fl:SetColorTexture(FILL[1], FILL[2], FILL[3], 0.35)
     target.flash = fl
   end
   fl:Show()

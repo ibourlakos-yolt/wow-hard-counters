@@ -81,6 +81,11 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - **Boards can be put in order:** a board's menu has **Move in the list** (to the top, up, down, to the bottom).
   It is the order of the Boards tab, the Explorer and every list of boards; a board's place on your screen does
   not change.
+- **The boards on your screen keep their look, and say more.** In edit mode **Done** is a button and **+** a
+  field with a small arrow, and each says what it does when you point at it; so do the name bar, the width grip
+  and the **Move**, **Edit** and **Hide** tabs. A one-line board's strip says what a click does. A board's menus
+  and its Alt+click note are dark and seen through, like the board. **Look** has a **Leather** background: the
+  window's dark brown.
 - **Alt+click on a number opens a note in the new look** (on a board and on a card of the Boards tab): the same
   lines as before, with anything estimated or still settling in amber.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,

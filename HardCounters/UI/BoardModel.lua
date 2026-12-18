@@ -1518,10 +1518,14 @@ M.COLORS = { white = { 1, 1, 1 }, gold = { 1, 0.82, 0 }, orange = { 1, 0.6, 0.2 
   grey = { 0.7, 0.7, 0.7 } }
 M.COLOR_NAME = { white = "White", gold = "Gold", orange = "Orange", green = "Green", teal = "Teal", blue = "Blue",
   purple = "Purple", red = "Red", grey = "Grey" }
-M.BG_ORDER = { "slate", "black", "brown", "blue", "green", "red", "purple" }
-M.BGS = { slate = { 0.04, 0.04, 0.06 }, black = { 0, 0, 0 }, brown = { 0.10, 0.08, 0.02 }, blue = { 0.03, 0.06, 0.14 },
+-- (2026-12-18, the proposal's D8) "leather" is the window's own dark brown, for a board that should match it. The
+-- default stays slate (brown over a brown zone loses contrast). Parchment is not offered: a board's numbers are
+-- white and its labels grey, and neither reads on paper; a paper board would be another set of colours, not a
+-- background.
+M.BG_ORDER = { "slate", "black", "leather", "brown", "blue", "green", "red", "purple" }
+M.BGS = { slate = { 0.04, 0.04, 0.06 }, black = { 0, 0, 0 }, leather = { 0.13, 0.08, 0.05 }, brown = { 0.10, 0.08, 0.02 }, blue = { 0.03, 0.06, 0.14 },
   green = { 0.03, 0.10, 0.05 }, red = { 0.14, 0.03, 0.03 }, purple = { 0.09, 0.04, 0.13 } }
-M.BG_NAME = { slate = "Slate", black = "Black", brown = "Brown", blue = "Blue", green = "Green", red = "Red",
+M.BG_NAME = { slate = "Slate", black = "Black", leather = "Leather", brown = "Brown", blue = "Blue", green = "Green", red = "Red",
   purple = "Purple" }
 M.ROLES = { tank = true, healer = true, melee = true, caster = true, ranged = true }
 
