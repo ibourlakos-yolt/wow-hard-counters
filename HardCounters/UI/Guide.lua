@@ -3,31 +3,42 @@
 -- & Feedback, For addon authors), the chosen page's text on the right in a scroll frame of its own. (0.4.0: its Run the tutorial
 -- button went; the window's Help button, its Full tutorial, is on every tab.) The Commands page is built from the live /hc
 -- registry (ns.SlashList), so a pack's commands are listed with the pack's name; the Packs page names the packs loaded now. /hc guide [page] opens it.
--- Plain frames only: buttons, one font string, a scroll frame and Widgets.VScroll.
+-- (2026-12-18, Sword Coast step 5) On parchment, drawn with the kit (UI/Kit.lua): the pages are vertical tabs, the
+-- text a K.Reader. A page is a list of blocks (a title and headings in the display face, paragraphs, bullets,
+-- lines of code); a control's name inside a sentence is in the paper's name colour.
 -- luacheck: no max line length (pages of prose: one sentence, one string)
 local ADDON, ns = ...
 
-local HC, L, Wd = ns.HC, ns.L, ns.Widgets
-local format, floor, max, min = string.format, math.floor, math.max, math.min
+local HC, L, Wd, K = ns.HC, ns.L, ns.Widgets, ns.Kit
+local format = string.format
 
 local ID = "guide"
-local LEFT_W, TOP_H, ROW_H = 170, 30, 24
+local GROUND = "parchment"                       -- (a page you read)
+local LEFT_W = 170
 local REPO = "github.com/ibourlakos-yolt/wow-hard-counters"
 
 local content, current
 local Guide = {}
 ns.Guide = Guide
 
-local function gold(s) return "|cffffd200" .. s .. "|r" end
-local function grey(s) return "|cff909090" .. s .. "|r" end
-local function head(s) return "\n" .. gold(s) end
-local function item(s) return "  - " .. s end
-local function term(name, text) return item(gold(name) .. ": " .. text) end
--- (a `false` entry is left out: a part of a page about a dormant feature, HC-103)
+local NAME, FAINT = K and K.Code("name", GROUND) or "|cffffd200", K and K.Code("faint", GROUND) or "|cff909090"
+local function named(s) return NAME .. s .. "|r" end       -- a control's name, a command, a word being defined
+local function faint(s) return FAINT .. s .. "|r" end
+local function title(s) return { kind = "title", text = s } end
+local function head(s) return { kind = "head", text = s } end
+local function item(s) return { kind = "item", text = s } end
+local function code(s) return { kind = "code", text = s } end
+local function term(word, text) return item(named(word) .. ": " .. text) end
+-- A page's blocks for the reader: a string is a paragraph, "" a little air, and a `false` entry is left out (a
+-- part of a page about a dormant feature, HC-103).
 local function join(t)
   local out = {}
-  for i = 1, table.maxn(t) do if t[i] then out[#out + 1] = t[i] end end
-  return table.concat(out, "\n")
+  for i = 1, table.maxn(t) do
+    local b = t[i]
+    if b == "" then out[#out + 1] = { kind = "gap", h = 4 }
+    elseif b then out[#out + 1] = b end
+  end
+  return out
 end
 
 ---------------------------------------------------------------------------
@@ -35,13 +46,13 @@ end
 ---------------------------------------------------------------------------
 
 local function commandLines()
-  local out = { item(gold("/hc") .. " - " .. L["open the Hard Counters window"] .. " " .. grey(L["(/hardcounters is the same command)"])) }
+  local out = { item(named("/hc") .. " - " .. L["open the Hard Counters window"] .. " " .. faint(L["(/hardcounters is the same command)"])) }
   for _, c in ipairs(ns.SlashList and ns.SlashList() or {}) do
     -- (a help line's "|" between choices would start an escape code in a font string: doubled, it draws as one)
     local help = c.help:gsub("|", "||")
-    out[#out + 1] = item(gold("/hc " .. c.name) .. " - " .. help .. (c.owner and ("  " .. grey("(" .. c.owner .. ")")) or ""))
+    out[#out + 1] = item(named("/hc " .. c.name) .. " - " .. help .. (c.owner and ("  " .. faint("(" .. c.owner .. ")")) or ""))
   end
-  out[#out + 1] = item(gold("/hc help") .. " - " .. L["this list, in the chat window"])
+  out[#out + 1] = item(named("/hc help") .. " - " .. L["this list, in the chat window"])
   return out
 end
 
@@ -61,7 +72,7 @@ local function packLines()
       out[#out + 1] = term(tostring(pk.title or name), words and L[words] or L["a pack by another author"])
     end
   end
-  if #out == 0 then out[1] = item(grey(L["(no pack has registered yet)"])) end
+  if #out == 0 then out[1] = item(faint(L["(no pack has registered yet)"])) end
   return out
 end
 
@@ -70,12 +81,12 @@ local function add(out, t) for _, s in ipairs(t) do out[#out + 1] = s end end
 local PAGES = {
   { key = "start", title = L["Start here"], text = function()
     return join({
-      gold(L["Hard Counters"]),
+      title(L["Hard Counters"]),
       L["Put any number you care about on your screen: gold per hour, XP to level, how many of an item you have looted, your reputation toward the next standing, your crit chance. Pick it, put it on a board, done. History, records and rates are there when you want them and out of the way when you don't."],
       head(L["New here?"]),
-      format(L["%s (top right of this window, on every tab) has the %s: the boards on your screen, a first board for your class, then this window tab by tab. It showed by itself the first time you logged in with it."], gold(L["Help"]), gold(L["Full tutorial"])),
+      format(L["%s (top right of this window, on every tab) has the %s: the boards on your screen, a first board for your class, then this window tab by tab. It showed by itself the first time you logged in with it."], named(L["Help"]), named(L["Full tutorial"])),
       head(L["In a hurry"]),
-      item(format(L["%s opens this window. So do the minimap button and the game's AddOns menu."], gold("/hc"))),
+      item(format(L["%s opens this window. So do the minimap button and the game's AddOns menu."], named("/hc"))),
       item(L["Boards tab: New board... makes a board, + Tile on it adds a number (and starts its tracker, with history), its On HUD switch puts it on your screen."]),
       item(L["Hover a board on screen: Edit above its right corner changes it, Move above its left corner drags it."]),
       item(L["Packs tab: tick the packs you want, then reload."]),
@@ -91,7 +102,7 @@ local PAGES = {
 
   { key = "concepts", title = L["Concepts"], text = function()
     return join({
-      gold(L["The words Hard Counters uses"]),
+      title(L["The words Hard Counters uses"]),
       term(L["Reading"], L["one number Hard Counters can show: Gold in, XP gained, Items looted, Crit chance, Distance travelled."]),
       term(L["Tile"], L["one reading shown your way. You choose its period, how it is worked out and how it looks."]),
       term(L["Board"], L["a panel of tiles on your screen (a HUD). You can have as many as you like; each character has its own."]),
@@ -125,7 +136,7 @@ local PAGES = {
 
   { key = "boards", title = L["Boards"], text = function()
     return join({
-      gold(L["Boards: the panels on your screen"]),
+      title(L["Boards: the panels on your screen"]),
       L["A board is made in this window (the Boards tab) and stays there, Only here, until you put it on your HUD: its On HUD switch in the Boards tab, the box in the New board dialog, or /hc board <name>. On the HUD it is locked while you play: it is text, and clicks go through it to the world. Only its clock's buttons take clicks."],
       head(L["Moving a board"]),
       item(L["Hover it: a Move tab shows above its left corner. Drag that tab and the board follows."]),
@@ -147,7 +158,7 @@ local PAGES = {
       head(L["When a board shows"]),
       item(L["Its menu, Visibility: show, fade or hide in combat; show or hide in instances; only during a dungeon run; faded until the mouse is over it."]),
       item(L["Mini mode folds a board into one line. Hover it to see the whole board; click it to pause or start its clock; right-click it for its menu."]),
-      item(format(L["%s puts one on your HUD or takes it off, from the chat line."], gold("/hc board <name>"))),
+      item(format(L["%s puts one on your HUD or takes it off, from the chat line."], named("/hc board <name>"))),
       head(L["More boards"]),
       item(L["New board... (the Boards tab, a right-click on Boards in the Explorer or on the minimap button, /hc board new) starts from a ready-made board, an empty one, or a copy. Tick Put it on my HUD there, or leave it for later."]),
       item(L["Ready-made boards come grouped: Activity (Leveling, Pocket, Farming, Trip...), Your class, Other classes."]),
@@ -160,7 +171,7 @@ local PAGES = {
 
   { key = "tiles", title = L["Tiles"], text = function()
     return join({
-      gold(L["Tiles: one number each"]),
+      title(L["Tiles: one number each"]),
       L["Add one with a board's [+] (while editing), or from the Explorer (Readings, Add tile...). The tile's tracker starts counting, with daily history. With the Farmer pack you can also drag an item from your bags onto a board to count it."],
       head(L["A tile's menu (right-click it while editing, or click its card in the Boards tab)"]),
       term(L["What it counts"], L["some readings take a choice: which sources of gold, which item, which faction, which school, which weapon skill."]),
@@ -193,8 +204,8 @@ local PAGES = {
     local Win = ns.Windows
     for _, id in ipairs(Win.PackWindows()) do packs[#packs + 1] = Win.Def(id).title or id end
     return join({
-      gold(L["The Hard Counters window"]),
-      format(L["%s, the minimap button and the game's AddOns menu open it. It is one window with tabs; Escape closes it, its title bar drags it."], gold("/hc")),
+      title(L["The Hard Counters window"]),
+      format(L["%s, the minimap button and the game's AddOns menu open it. It is one window with tabs; Escape closes it, its title bar drags it."], named("/hc")),
       head(L["Hard Counters' own tabs (the icons down the right edge)"]),
       term(L["Boards"], L["your boards as panels, their tiles as cards with their numbers now. Make boards and tiles here; put them on or off your HUD; pause or reset their clocks."]),
       term(L["Explorer"], L["everything in one place: boards, tiles, ready-made boards, readings, displays, trackers and their history, other characters' boards."]),
@@ -207,7 +218,7 @@ local PAGES = {
       term(L["Options"], L["every setting (also /hc options)."]),
       term(L["Problems & Feedback"], L["the report to copy when something breaks, with what is in it, and the address of our feedback site (also /hc report)."]),
       head(L["The packs' tabs (along the bottom too)"]),
-      #packs > 0 and item(format(L["Here now: %s."], table.concat(packs, ", "))) or item(grey(L["(none loaded)"])),
+      #packs > 0 and item(format(L["Here now: %s."], table.concat(packs, ", "))) or item(faint(L["(none loaded)"])),
       item(L["Options has Tab labels for them: icon and title, title only, or icon only."]),
       head(L["The top of the window"]),
       item(L["Under the title, one line says what the open tab is for."]),
@@ -219,17 +230,17 @@ local PAGES = {
       item(L["Every control says what it is when you point at it: its name in white, what it is in gold, what a click does in green."]),
       head(L["The minimap button"]),
       item(L["Click: this window. Shift-click: all your boards on or off the HUD. Ctrl-click: edit every board. Right-click: New board..., the Boards, Explorer and Overview tabs, Draw a line, the Timeline tab, Options. Its tooltip is live: your session, the dungeon run, your boards' numbers; hold Shift for all of them."]),
-      item(format(L["%s shows or hides the button. The AddOns menu entry is always there."], gold("/hc minimap"))),
+      item(format(L["%s shows or hides the button. The AddOns menu entry is always there."], named("/hc minimap"))),
       item(L["Titan Panel, ElvUI and other data broker bars get a Hard Counters feed with the same clicks."]),
       head(L["Options"]),
-      item(format(L["%s opens the Options tab (also the game's options under AddOns): what This week means, the data broker feed, recording dungeons, boards, tab labels, the window's scale, what Hard Counters says in chat (the login line, the chat window, first-time hints), history and storage, when the day ends, profiles."], gold("/hc options"))),
+      item(format(L["%s opens the Options tab (also the game's options under AddOns): what This week means, the data broker feed, recording dungeons, boards, tab labels, the window's scale, what Hard Counters says in chat (the login line, the chat window, first-time hints), history and storage, when the day ends, profiles."], named("/hc options"))),
       item(L["With the BlizzMove addon, Ctrl + mouse wheel scales the window and any board."]),
     })
   end },
 
   { key = "history", title = L["Trackers and history"], text = function()
     return join({
-      gold(L["Trackers: what is counted"]),
+      title(L["Trackers: what is counted"]),
       L["Every reading belongs to a tracker. The Explorer tab lists them under Trackers, by category, with a switch for each. Every tracker starts on."],
       item(L["On: its readings count for your boards, for this session and on your timeline."]),
       item(L["Off: nothing in it is counted, and it costs nothing. To switch off what you don't care about: Explorer, Trackers, select it, click Counting (it asks first). It stays off until you switch it back, or place one of its tiles."]),
@@ -242,7 +253,7 @@ local PAGES = {
       item(L["Select a tracker to see what it keeps by day and what by week."]),
       item(L["Options, History: the days kept for a tracker you didn't set, how long hours and weeks are kept, and when your day ends. Older days still count in their month, year and lifetime."]),
       item(L["The Size column says what each tracker's history takes on disk. Delete history frees it; your boards' numbers don't change."]),
-      item(format(L["From the chat line: %s lists the trackers, %s turns one's history on."], gold("/hc track"), gold("/hc track 1 history on"))),
+      item(format(L["From the chat line: %s lists the trackers, %s turns one's history on."], named("/hc track"), named("/hc track 1 history on"))),
       head(L["Not loaded"]),
       item(L["Data on disk from a pack that isn't loaded now is listed under Not loaded, by name, with Delete."]),
       head(L["This week"]),
@@ -252,22 +263,22 @@ local PAGES = {
 
   { key = "timeline", title = L["Timeline"], text = function()
     return join({
-      gold(L["Timeline: lines, spans and bookmarks"]),
+      title(L["Timeline: lines, spans and bookmarks"]),
       L["Hard Counters draws a line at every login and logout, a dungeon's doors, level ups, deaths, bosses, groups, quests, fights and midnight, and counts everything between two lines. So any span of your play has its numbers, after the fact: nothing has to be started first, and nothing can be left running by mistake."],
       head(L["Spans"]),
       item(L["The Timeline tab: From and To at the top pick two lines (To can be now). The span's numbers show as the list's first row: active time, gold, XP, what dropped, its best single values."]),
       item(L["Their menus list the newest lines first, older ones by day. Lines shown picks which kinds they offer (Options, History has the same boxes); fights, quests and notes are off at first, as there are many."]),
-      item(format(L["Draw a line, at the top, or %s, marks now: pick it later."], gold("/hc line [name]"))),
+      item(format(L["Draw a line, at the top, or %s, marks now: pick it later."], named("/hc line [name]"))),
       head(L["Read from your lines"]),
       item(L["The list on the left of the tab finds spans by itself: your sessions, dungeon runs, boss fights, fights, levels, days, the laps between your own lines, quests and groups. Nothing is started or stopped for them; they last as long as their lines."]),
       item(L["Click one for its recap: how long, your headline number against your last ones like it, what happened inside (fights, bosses, deaths, levels, quests), and Pace: small bars for how it went over time."]),
-      item(format(L["%s says the newest one in chat: session, run, boss, fight, level, day or lap."], gold("/hc recap [kind]"))),
+      item(format(L["%s says the newest one in chat: session, run, boss, fight, level, day or lap."], named("/hc recap [kind]"))),
       item(L["Options, History, Timeline: how often a snapshot is drawn in a quiet stretch (the Pace bars read them), how long a relog still counts as the same session, and whether sessions and boss kills are bookmarked by themselves."]),
       head(L["Bookmarks: spans you kept"]),
       item(L["Keep... makes the span you picked a bookmark. Its numbers are copied out, so it never expires, while lines do (Options, History: how long)."]),
       item(L["Dungeons keep their own: leaving one keeps the span between its doors, named after it, when it had five active minutes or more. Options turns this off."]),
       item(L["A board: its menu, Bookmark this, keeps the stretch its clock counted. Resetting a board keeps one too when there was real play."]),
-      item(format(L["%s keeps from your last line to now."], gold("/hc bookmark [name]"))),
+      item(format(L["%s keeps from your last line to now."], named("/hc bookmark [name]"))),
       head(L["Looking at them"]),
       item(L["The tab lists bookmarks newest first: when, name, where, where it came from, active time and a headline number. The fields over the list narrow it."]),
       item(L["Click one: below the list, its numbers, counts, top tallies such as items looted, its best and its notes (an update or a tracker turned off during it). Rename, Copy as text or Delete it there."]),
@@ -278,7 +289,7 @@ local PAGES = {
 
   { key = "packs", title = L["Packs"], text = function()
     local out = {
-      gold(L["Packs: where the numbers come from"]),
+      title(L["Packs: where the numbers come from"]),
       L["Hard Counters itself is the engine, the boards and this window. Packs give it readings. One download brings several. The Packs tab is where you choose: tick the ones you want. A pack's trackers count from the moment it is loaded, and keep history from the first tile of theirs you place; a tracker you don't want is switched off in the Explorer, under Trackers. A pack you untick is not loaded any more after a reload (the tab has a Reload now button)."],
       head(L["Loaded on this character"]),
     }
@@ -295,27 +306,27 @@ local PAGES = {
 
   { key = "commands", title = L["Commands"], text = function()
     local out = {
-      gold(L["Slash commands"]),
+      title(L["Slash commands"]),
       L["Everything hangs off one command, /hc. This list is live: packs add their own, named in grey."],
       "",
     }
     add(out, commandLines())
     add(out, {
       head(L["Examples"]),
-      item(gold("/hc board") .. " - " .. L["list your boards with their numbers"]),
-      item(gold("/hc board leveling") .. " - " .. L["the board called Leveling on or off your HUD (or /hc board 2, by its number)"]),
-      item(gold("/hc board new") .. " - " .. L["the New board dialog"]),
-      item(gold("/hc board new pocket") .. " - " .. L["a board from a ready-made one: farming, pocket or leveling"]),
-      item(gold("/hc board new Herbs") .. " - " .. L["an empty board called Herbs, open for editing"]),
-      item(gold("/hc board mini 2") .. " - " .. L["board 2 in or out of mini mode"]),
-      item(gold("/hc board reset") .. " - " .. L["delete every board of this character and start again (it asks first)"]),
-      item(gold("/hc line pull 3") .. " - " .. L["draw a line called pull 3 on your timeline, now"]),
-      item(gold("/hc bookmark") .. " - " .. L["keep from your last line to now as a bookmark"]),
-      item(gold("/hc recap run") .. " - " .. L["what your newest dungeon run came to, in a few lines"]),
-      item(gold("/hc track") .. " - " .. L["list the trackers with their numbers"]),
-      item(gold("/hc track 2 off") .. " - " .. L["switch tracker 2 off"]),
-      item(gold("/hc track 2 history daily 30") .. " - " .. L["keep 30 days of daily history for tracker 2"]),
-      item(gold("/hc guide commands") .. " - " .. L["this page"]),
+      item(named("/hc board") .. " - " .. L["list your boards with their numbers"]),
+      item(named("/hc board leveling") .. " - " .. L["the board called Leveling on or off your HUD (or /hc board 2, by its number)"]),
+      item(named("/hc board new") .. " - " .. L["the New board dialog"]),
+      item(named("/hc board new pocket") .. " - " .. L["a board from a ready-made one: farming, pocket or leveling"]),
+      item(named("/hc board new Herbs") .. " - " .. L["an empty board called Herbs, open for editing"]),
+      item(named("/hc board mini 2") .. " - " .. L["board 2 in or out of mini mode"]),
+      item(named("/hc board reset") .. " - " .. L["delete every board of this character and start again (it asks first)"]),
+      item(named("/hc line pull 3") .. " - " .. L["draw a line called pull 3 on your timeline, now"]),
+      item(named("/hc bookmark") .. " - " .. L["keep from your last line to now as a bookmark"]),
+      item(named("/hc recap run") .. " - " .. L["what your newest dungeon run came to, in a few lines"]),
+      item(named("/hc track") .. " - " .. L["list the trackers with their numbers"]),
+      item(named("/hc track 2 off") .. " - " .. L["switch tracker 2 off"]),
+      item(named("/hc track 2 history daily 30") .. " - " .. L["keep 30 days of daily history for tracker 2"]),
+      item(named("/hc guide commands") .. " - " .. L["this page"]),
     })
     return join(out)
   end },
@@ -324,10 +335,10 @@ local PAGES = {
   { key = "feedback", title = L["Problems & Feedback"], text = function()
     local quests = not ns.IsDormant("quests")                        -- (HC-103)
     return join({
-      gold(L["Problems & Feedback: tell us how it went"]),
+      title(L["Problems & Feedback: tell us how it went"]),
       L["Hard Counters is young, and it grows with what players tell us. A bug, a confusing button, a number that looks wrong, a reading you wish existed: it all helps. It all goes to one place, our feedback site:"],
       "",
-      "  " .. gold(ns.FEEDBACK_SITE or ("https://" .. REPO)),
+      code(named(ns.FEEDBACK_SITE or ("https://" .. REPO))),
       "",
       L["Addons can't open a browser: the Problems & Feedback tab (along the bottom, or /hc report) has the address in a box. Select link, Ctrl+C, and paste it in your browser."],
       head(L["Something broke"]),
@@ -355,9 +366,9 @@ local PAGES = {
   { key = "authors", title = L["For addon authors"], text = function()
     local api = HC and HC.API_VERSION
     return join({
-      gold(L["Building on Hard Counters"]),
+      title(L["Building on Hard Counters"]),
       format(L["The global %s is a public API for other addons: a pack registers what it counts and Hard Counters does the storage, the periods, the boards and the windows. It is experimental%s: it may still change, so probe a feature with HardCounters:Supports(name) before using it."],
-        gold("HardCounters"), api and format(" (API_VERSION %s)", tostring(api)) or ""),
+        named("HardCounters"), api and format(" (API_VERSION %s)", tostring(api)) or ""),
       head(L["The calls, in the order a pack uses them"]),
       term("RegisterPack", L["your pack and its namespace (\"mypack\"): every id you register starts with it."]),
       term("RegisterCounter", L["something counted: its measures and what it is split by (zone, source, item...)."]),
@@ -372,26 +383,38 @@ local PAGES = {
       head(L["The slash command API"]),
       L["A pack never registers a slash command of its own for its Hard Counters features. It adds a subcommand under /hc:"],
       "",
-      "  " .. gold("HardCounters:RegisterSlash(name, fn, help, owner)"),
+      code(named("HardCounters:RegisterSlash(name, fn, help, owner)")),
       "",
       item(L["name: lowercase letters and digits. /hc <name> [text] then calls fn(text) with whatever follows the name."]),
       item(L["help: one line for /hc help and this Guide's Commands page; owner: your pack's name, shown beside it."]),
       item(L["It returns true, or false and a reason: a name already taken by Hard Counters or another pack is refused."]),
       item(L["Check HardCounters:Supports(\"slash\") first if you support old versions."]),
       "",
-      grey("  HardCounters:RegisterSlash(\"fish\", function(rest)"),
-      grey("    MyPack.Toggle(rest)"),
-      grey("  end, \"show or hide the fishing log\", \"My pack\")"),
+      code("HardCounters:RegisterSlash(\"fish\", function(rest)"),
+      code("  MyPack.Toggle(rest)"),
+      code("end, \"show or hide the fishing log\", \"My pack\")"),
       head(L["Rules of the house"]),
       item(L["Only the public API: never read Hard Counters' saved tables."]),
       item(L["Never do arithmetic on a value the game marks secret in combat: HardCounters:Readable(value) tells."]),
       item(L["Count, never keep content: no chat text, no other players' names."]),
       head(L["Where to read more"]),
-      item(format(L["%s: the API reference, with a pack in 30 lines."], gold(REPO .. " /docs/API.md"))),
-      item(format(L["%s: the pack contract. The Farmer, Character Stats and Traveler packs in the same repository are worked examples, MIT licensed."], gold("/docs/PACKS.md"))),
+      item(format(L["%s: the API reference, with a pack in 30 lines."], named(REPO .. " /docs/API.md"))),
+      item(format(L["%s: the pack contract. The Farmer, Character Stats and Traveler packs in the same repository are worked examples, MIT licensed."], named("/docs/PACKS.md"))),
     })
   end },
 }
+
+-- A page is written above as a list of blocks: page.blocks() returns it for the reader, and page.text() the same
+-- as one string, a block a line (what it was before the reader; tests and other callers read that).
+for _, p in ipairs(PAGES) do
+  local blocks = p.text
+  p.blocks = blocks
+  p.text = function()
+    local out = {}
+    for i, b in ipairs(blocks()) do out[i] = type(b) == "table" and (b.text or "") or b end
+    return table.concat(out, "\n")
+  end
+end
 
 local function pageIndex(key)
   key = (key or ""):lower()
@@ -403,73 +426,43 @@ end
 -- The frame
 ---------------------------------------------------------------------------
 
-local function setScroll(off)
-  local f = content
-  off = max(0, min(floor((off or 0) + 0.5), f.range or 0))
-  f.off = off
-  f.scroll:SetVerticalScroll(off)
-  f.bar:SetOffset(off)
-end
-
---- Wrap the text to the pane's width and work out how far it scrolls.
+--- Wrap the open page to the pane's width again.
 local function layout()
-  local f = content
-  if not f then return end
-  local w, h = f.scroll:GetWidth(), f.scroll:GetHeight()
-  if type(w) ~= "number" or w < 50 then w = 520 end
-  if type(h) ~= "number" or h < 50 then h = 400 end
-  f.text:SetWidth(w - 8)
-  local th = f.text.GetStringHeight and f.text:GetStringHeight()
-  if type(th) ~= "number" then th = 0 end
-  f.child:SetSize(w, max(th + 12, 1))
-  f.range = max(0, floor(th + 12 - h + 0.5))
-  f.bar:SetRange(f.range)
-  setScroll(min(f.off or 0, f.range))
+  if content and content.reader then content.reader:Layout() end
 end
 
 local function show(i)
   local f = content
   current = i
-  for n, b in ipairs(f.pages) do
-    if n == i then b:LockHighlight() else b:UnlockHighlight() end
-  end
-  f.text:SetText(PAGES[i].text())
-  f.off = 0
-  layout()
+  if not (f and f.reader) then return end                 -- (the kit's file not read yet: Wd.NeedsRestart says so)
+  f.tabs:Select(i)
+  f.reader:SetBlocks(PAGES[i].blocks())
 end
 
+--- The Guide on parchment (Sword Coast step 5): its pages are tabs down the left, the open one filled; the text is
+--- a reader, with the page's title and its headings in the display face.
 local function build(f)
   content = f
-  f.pages = {}
+  if not K then Wd.NeedsRestart(f); return end
+  K.Ground(f, GROUND)
+  local M = K.M
+  local titles, tips = {}, {}
   for i, p in ipairs(PAGES) do
-    local b = Wd.Button(f, p.title, LEFT_W, function() show(i) end)
-    Wd.RichTip(b, function() return { title = p.title, text = L["Open this page of the Guide."], click = format(L["Also from chat: /hc guide %s"], p.key) } end)
-    b:SetHeight(ROW_H - 2)
-    b:SetPoint("TOPLEFT", 4, -(TOP_H + 4 + (i - 1) * ROW_H))
-    f.pages[i] = b
+    titles[i] = p.title
+    tips[i] = { title = p.title, kind = L["Page"], text = L["A page of the Guide."],
+      hints = { L["Click: open it."], format(L["From chat: /hc guide %s"], p.key) } }
   end
-  f.title = Wd.Text(f, "GameFontNormal", "TOPLEFT", 8, -9)
-  f.title:SetText(L["Guide: what Hard Counters is and what you can do with it"])
-  f.scroll = CreateFrame("ScrollFrame", nil, f)
-  f.scroll:SetPoint("TOPLEFT", LEFT_W + 16, -(TOP_H + 4))
-  f.scroll:SetPoint("BOTTOMRIGHT", -18, 6)
-  f.child = CreateFrame("Frame", nil, f.scroll)
-  f.child:SetSize(1, 1)
-  f.scroll:SetScrollChild(f.child)
-  f.scroll:EnableMouseWheel(true)
-  f.scroll:SetScript("OnMouseWheel", function(_, delta) setScroll((f.off or 0) - (delta or 0) * 48) end)
-  f.text = f.child:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  f.text:SetPoint("TOPLEFT", 4, -4)
-  f.text:SetJustifyH("LEFT")
-  f.text:SetJustifyV("TOP")
-  f.text:SetSpacing(3)
-  f.bar = Wd.VScroll(f, setScroll)
-  f.bar:SetPoint("TOPRIGHT", -2, -(TOP_H + 4))
-  f.bar:SetPoint("BOTTOMRIGHT", -2, 6)
+  f.tabs = K.Tabs(f, titles, function(i) show(i) end, { vertical = true, width = LEFT_W, tips = tips, ground = GROUND })
+  f.tabs:SetPoint("TOPLEFT", f, "TOPLEFT", M.margin, -M.margin)
+  f.pages = f.tabs.buttons
+  f.reader = K.Reader(f, { ground = GROUND })
+  f.reader:SetPoint("TOPLEFT", f, "TOPLEFT", M.margin + LEFT_W + 18, -M.margin)
+  f.reader:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -M.margin, M.margin)
+  f.text = f.reader                                       -- (GetText: the open page's text, a block a line)
+  f.scroll, f.bar = f.reader.scroll, f.reader.bar
   f:SetScript("OnSizeChanged", layout)
   show(current or 1)
 end
-
 ns.Windows.Register(ID, {
   title = L["Guide"], icon = "Interface\\Icons\\INV_Misc_QuestionMark", tabOrder = 5,
   about = "The long read: how Hard Counters works, its words, its commands.",

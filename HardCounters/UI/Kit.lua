@@ -24,7 +24,7 @@ local ADDON, ns = ...   -- luacheck: ignore 211
 
 local HC = ns.HC
 local rawget, type, pairs, ipairs, tostring = rawget, type, pairs, ipairs, tostring
-local floor, max, format = math.floor, math.max, string.format
+local floor, ceil, max, min, format = math.floor, math.ceil, math.max, math.min, string.format
 
 local K = {}
 ns.Kit = K
@@ -1023,6 +1023,165 @@ function K.Search(parent, hint, onChange, opts)
   end)
   K.Tip(e, opts and opts.tip or { title = hint or "Search", text = "Type to narrow the list.", hints = { "Ctrl+K: put the cursor here." } })
   return e
+end
+
+---------------------------------------------------------------------------
+-- The reader: a column of prose you scroll (the Guide, What's new, a Help page). Its blocks are wrapped to its
+-- width and stacked, each kind with its face and the air above it; the game measures the heights.
+---------------------------------------------------------------------------
+
+local BLOCKS = {
+  title = { style = "mid", gap = 18, role = "heading" },      -- a page's title, a version
+  head = { style = "head", gap = 14, role = "heading" },      -- a section
+  p = { style = "prose", gap = 7 },
+  item = { style = "prose", gap = 5, indent = 14, dot = true },   -- a bullet, with a hanging indent
+  code = { style = "prose", gap = 2, indent = 14, role = "faint" },
+  note = { style = "prose", gap = 7, role = "faint" },
+}
+K.BLOCKS = { "title", "head", "p", "item", "code", "note", "gap" }
+
+local Reader = {}
+
+local function readerText(r, style)
+  local list = r.pool[style]
+  if not list then list = {}; r.pool[style] = list end
+  local n = (r.used[style] or 0) + 1
+  r.used[style] = n
+  local fs = list[n]
+  if not fs then
+    fs = newText(r.child, style, r.kitGround)
+    fs:SetWordWrap(true)
+    fs:SetJustifyH("LEFT")
+    fs:SetJustifyV("TOP")
+    list[n] = fs
+  end
+  return fs
+end
+
+-- a wrapped string's height: the game's own measure; a client that can't measure gets an estimate
+local function wrappedHeight(fs, text, w, style)
+  local h = fs.GetStringHeight and fs:GetStringHeight()
+  if type(h) == "number" and h > 0 then return h end
+  local st = STYLES[style]
+  local plain = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return ceil(max(#plain * st.size * 0.5, 1) / max(w, 60)) * (st.h + (st.spacing or 0))
+end
+
+--- Scroll to an offset in pixels (held to what there is to scroll).
+function Reader:ScrollTo(offset)
+  offset = max(0, min(floor((offset or 0) + 0.5), self.range))
+  self.off = offset
+  self.scroll:SetVerticalScroll(offset)
+  self.bar:SetOffset(offset)
+  if self.onChange then self.onChange(self) end
+end
+
+--- Wrap every block to the reader's width again and stack them: call it when the reader changed size. Returns the
+--- height of what it holds (reader.height; reader.range is how far it scrolls).
+function Reader:Layout()
+  local w, h = self.scroll:GetWidth(), self.scroll:GetHeight()
+  if type(w) ~= "number" or w < 50 then w = 520 end
+  if type(h) ~= "number" or h < 50 then h = 400 end
+  local y = 2
+  for i, row in ipairs(self.rows) do
+    if row.kind == "gap" then
+      y = y + row.h
+    else
+      local B = row.B
+      if i > 1 then y = y + B.gap end
+      local x = 2 + (B.indent or 0)
+      local tw = max(40, w - x - 8)
+      at(row.fs, self.child, x, y)
+      row.fs:SetWidth(tw)
+      if row.dot then at(row.dot, self.child, x - 9, y + 6) end
+      y = y + wrappedHeight(row.fs, row.text, tw, B.style)
+    end
+  end
+  y = y + 8
+  self.height = y
+  self.child:SetSize(w, max(y, 1))
+  self.range = max(0, floor(y - h + 0.5))
+  self.bar:SetRange(self.range)
+  self:ScrollTo(min(self.off, self.range))
+  return y
+end
+
+--- What it shows from now on, from the top: blocks = { { kind, text[, c] }, ... }. kind: "title" (a page's title,
+--- in the display face), "head" (a section), "p" (a paragraph; a bare string is one), "item" (a bullet, with a
+--- hanging indent), "code" (indented, faint), "note" (faint), or "gap" ({ kind = "gap", h = 8 }: air). `c`: a role
+--- or { r, g, b } in place of the kind's own colour. A control's name inside a text is yours to colour:
+--- K.Code("name", ground) .. "New board..." .. "|r". Returns the height.
+function Reader:SetBlocks(blocks)
+  for style in pairs(self.used) do self.used[style] = 0 end
+  local rows, dots = self.rows, 0
+  for i = #rows, 1, -1 do rows[i] = nil end
+  for _, b in ipairs(blocks or {}) do
+    if type(b) == "string" then b = { kind = "p", text = b } end
+    if b.kind == "gap" then
+      rows[#rows + 1] = { kind = "gap", h = b.h or 8, text = "" }
+    else
+      local B = BLOCKS[b.kind] or BLOCKS.p
+      local fs = readerText(self, B.style)
+      local text = tostring(b.text or "")
+      fs:SetText(text)
+      fs:SetTextColor(rgba(self.G, b.c or B.role, "text"))
+      fs:Show()
+      local row = { kind = BLOCKS[b.kind] and b.kind or "p", B = B, fs = fs, text = text }
+      if B.dot then
+        dots = dots + 1
+        local d = self.dots[dots]
+        if not d then
+          d = self.child:CreateTexture(nil, "ARTWORK")
+          sized(d, 3, 3)
+          self.dots[dots] = d
+        end
+        d:SetColorTexture(self.G.rule[1], self.G.rule[2], self.G.rule[3], 1)
+        d:Show()
+        row.dot = d
+      end
+      rows[#rows + 1] = row
+    end
+  end
+  for style, list in pairs(self.pool) do
+    for i = (self.used[style] or 0) + 1, #list do list[i]:Hide() end
+  end
+  for i = dots + 1, #self.dots do self.dots[i]:Hide() end
+  self.off = 0
+  return self:Layout()
+end
+
+--- The text it shows, a block a line (colour codes and all).
+function Reader:GetText()
+  local out = {}
+  for i, row in ipairs(self.rows) do out[i] = row.text end
+  return table.concat(out, "\n")
+end
+
+--- A READER: a column of prose the player scrolls, with the wheel or its bar (hidden while everything fits).
+--- Anchor it like any frame; reader:SetBlocks(blocks) fills it, reader:Layout() wraps it again after a resize,
+--- reader:ScrollTo(offset), reader:GetText(). opts = { ground, onChange = function(reader) (after every scroll
+--- and layout: reader.off, reader.range, reader.height) }. reader.scroll is its scroll frame, reader.bar its bar,
+--- reader.rows what it shows.
+function K.Reader(parent, opts)
+  local ground = groundFor(parent, opts)
+  local r = CreateFrame("Frame", nil, parent)
+  r.kitKind, r.kitGround, r.G = "reader", ground, GROUNDS[ground]
+  r.rows, r.pool, r.used, r.dots = {}, {}, {}, {}
+  r.off, r.range, r.height = 0, 0, 0
+  r.onChange = opts and opts.onChange
+  r.scroll = CreateFrame("ScrollFrame", nil, r)
+  r.scroll:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
+  r.scroll:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", -14, 0)
+  r.child = CreateFrame("Frame", nil, r.scroll)
+  r.child:SetSize(1, 1)
+  r.scroll:SetScrollChild(r.child)
+  for name, fn in pairs(Reader) do r[name] = fn end
+  r.bar = K.Scroll(r, function(offset) r:ScrollTo(offset) end, { ground = ground })
+  r.bar:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, 0)
+  r.bar:SetPoint("BOTTOMRIGHT", r, "BOTTOMRIGHT", 0, 0)
+  r.scroll:EnableMouseWheel(true)
+  r.scroll:SetScript("OnMouseWheel", function(_, delta) r:ScrollTo(r.off - (delta or 0) * 48) end)
+  return r
 end
 
 ---------------------------------------------------------------------------

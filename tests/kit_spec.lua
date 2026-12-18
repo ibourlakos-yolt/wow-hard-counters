@@ -166,6 +166,50 @@ describe("the Sword Coast kit", function()
     end)
   end)
 
+  it("has a reader: blocks of prose stacked and wrapped, scrolled by the wheel, their text read back", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      K.Ground(f, "parchment")
+      local told = 0
+      local r = K.Reader(f, { onChange = function() told = told + 1 end })
+      assert.are.same({ "reader", "parchment" }, { r.kitKind, r.kitGround })
+      assert.is_false(r.bar:IsShown())                         -- nothing to scroll yet
+      local long = ("A sentence of a paragraph. "):rep(40)
+      local blocks = { { kind = "title", text = "A page" }, "A bare string is a paragraph.", { kind = "head", text = "A section" },
+        { kind = "item", text = "a bullet" }, { kind = "item", text = "another" }, { kind = "gap", h = 6 },
+        { kind = "code", text = "HC:Kit()" }, { kind = "note", text = "a note" }, { kind = "no such kind", text = long } }
+      for _ = 1, 12 do blocks[#blocks + 1] = long end
+      r.scroll:SetSize(300, 120)
+      local h = r:SetBlocks(blocks)
+      assert.are.equal(#blocks, #r.rows)
+      assert.are.same({ "title", "p", "head", "item", "item", "gap", "code", "note", "p" },
+        { r.rows[1].kind, r.rows[2].kind, r.rows[3].kind, r.rows[4].kind, r.rows[5].kind, r.rows[6].kind, r.rows[7].kind,
+          r.rows[8].kind, r.rows[9].kind })
+      assert.truthy(r.rows[4].dot and r.rows[5].dot and not r.rows[2].dot)      -- a bullet has its dot
+      assert.are.same({ h, true, true }, { r.height, r.range > 0, r.bar:IsShown() })
+      assert.is_true(told > 0)
+      -- the wheel scrolls it, held to what there is; the bar says the same offset without calling back
+      r.scroll:GetScript("OnMouseWheel")(r.scroll, -1)
+      assert.are.equal(48, r.off)
+      r.scroll:GetScript("OnMouseWheel")(r.scroll, 9)
+      assert.are.equal(0, r.off)
+      r:ScrollTo(1e6)
+      assert.are.equal(r.range, r.off)
+      -- its text, a block a line
+      local text = r:GetText()
+      assert.truthy(text:find("A page\nA bare string is a paragraph.\nA section\na bullet\nanother\n\nHC:Kit()\na note\n", 1, true))
+      -- a shorter page: the blocks left over are hidden, the scroll starts again from the top
+      local first, ninth, dot2 = r.rows[2].fs, r.rows[9].fs, r.rows[5].dot
+      r:SetBlocks({ "Only this.", { kind = "item", text = "and this" } })
+      assert.are.same({ 2, 0, 0 }, { #r.rows, r.off, r.range })
+      assert.are.same({ first, true, false, false }, { r.rows[1].fs, first:IsShown(), ninth:IsShown(), dot2:IsShown() })
+      assert.is_false(r.bar:IsShown())
+      assert.are.equal("Only this.\nand this", r:GetText())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   it("writes every tooltip in one grammar: title, what it is and its state, description, pairs, can't, caution, clicks", function()
     UI.with(function(ctx)
       local K = ctx.hc.Kit

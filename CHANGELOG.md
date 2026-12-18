@@ -32,12 +32,15 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   squares (filled: it is in the report), the report sits in a field of its own with a plain scroll bar, and every
   control says what it is when you point at it (the ticks had no tooltip before). Packs and Quests there are
   underlined links: they take you somewhere.
+- **The Guide and What's new are on parchment:** the Guide's pages are a column of joined tabs down the left, the
+  open one filled. Titles and headings are in the quest log's lettering, and the name of a button, a tab or a
+  command inside a sentence is in dark red.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.
 - For pack authors: `HC:Kit()` (`HC:Supports("kit")`) is what a pack's window is drawn with from now on: two
   grounds, colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape,
-  one tooltip grammar. docs/API.md §10, docs/PACKS.md rule 12.
+  one tooltip grammar, and a reader for pages of prose (`K.Reader`). docs/API.md §10, docs/PACKS.md rule 12.
 
 ### Problems & Feedback opens at once
 - **The tab no longer freezes the game for a second when it opens.** With Diagnostics loaded the report is longer

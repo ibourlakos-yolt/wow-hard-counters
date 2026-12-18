@@ -599,6 +599,13 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
 | `K.Field(parent, tip[, opts])` | One line to type in or copy from, in the field's look; its edge turns to the caution colour while the cursor is in it. Returns the edit box: set `OnTextChanged` and the like as usual; for focus use `field:OnFocus(gained, lost)`, which keeps the kit's own. `opts = { width, maxLetters }` | A name, a note, an address to copy |
 | `K.Scroll(parent, onScroll[, opts])` | A trough and a thumb in plain colour. `onScroll(offset)` when the player drags; `bar:SetRange(max)`, `bar:SetOffset(n)` never call it; hidden with nothing to scroll | A list or a page you scroll yourself |
+| `K.Reader(parent[, opts])` | A column of prose the player scrolls, with the wheel or its own bar. `reader:SetBlocks(blocks)` fills it from the top; `reader:Layout()` wraps it again after a resize (call it from your `OnSizeChanged`); `reader:ScrollTo(offset)`; `reader:GetText()`. `opts.onChange(reader)` after every scroll and layout (`reader.off`, `reader.range`, `reader.height`) | A manual, a changelog, a help page: text meant to be read |
+
+A reader's **blocks** are `{ kind, text[, c] }`, drawn in order: `"title"` (a page's title, display face 17),
+`"head"` (a section, display face 14), `"p"` (a paragraph in `prose`; a bare string is one), `"item"` (a bullet
+with a hanging indent), `"code"` (indented, faint), `"note"` (faint), and `{ kind = "gap", h = 8 }` for air. `c` is
+a role or `{ r, g, b }` in place of the kind's own colour. Inside a text, a control's name is yours to colour:
+`K.Code("name", ground) .. "New board..." .. "|r"`.
 
 A toggle can be a **tick box**: `opts = { bare = true, steady = true }` drops the outline and keeps the label in
 ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read better than `SetState`. Actions,
