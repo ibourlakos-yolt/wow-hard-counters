@@ -6,7 +6,10 @@ local ADDON, ns = ...
 
 ns.ChangelogData = {
   source = 20,   -- versions in CHANGELOG.md; the ones below are its first 6
-  { version = "Next",
+  { version = "0.7.0-alpha1", date = "2026-12-18",
+    intro = {
+      { p = "An alpha: work in progress, for the Alpha channel. |cffffd100It keeps your saved data|r, and nothing in it is one-way: an older version still reads it. |cffffd100Quit the game fully and start it again|r before playing: a file was added, and a /reload is not enough. The window's new look is built and tested but has not been played in the game yet: if something looks off, the Problems & Feedback tab is the way to tell us." },
+    },
     sections = {
       { title = "Everything counts from the start", items = {
         "|cffffd100Every tracker starts on.|r A pack's numbers count from the moment the pack is loaded: loot, reputation, your fishing catch, distance and flights, your character's stats. Before, a pack's trackers stayed off until you placed one of their tiles, so a tile added later began from nothing and the character sheet read \"off\" until you found the switch.",

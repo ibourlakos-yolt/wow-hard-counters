@@ -3,7 +3,12 @@
 What changed for players, newest first. A beta keeps your saved data; an alpha may reset it, and when one does, its
 entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## Next
+## 0.7.0-alpha1 (2026-12-18)
+
+An alpha: work in progress, for the Alpha channel. **It keeps your saved data**, and nothing in it is one-way: an
+older version still reads it. **Quit the game fully and start it again** before playing: a file was added, and a
+`/reload` is not enough. The window's new look is built and tested but has not been played in the game yet: if
+something looks off, the Problems & Feedback tab is the way to tell us.
 
 ### Everything counts from the start
 - **Every tracker starts on.** A pack's numbers count from the moment the pack is loaded: loot, reputation, your

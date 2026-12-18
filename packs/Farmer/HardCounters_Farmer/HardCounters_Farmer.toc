@@ -2,7 +2,7 @@
 ## Title: Hard Counters: Farmer
 ## Notes: Count what you farm: a money ledger by source, loot, best drop, fishing and reputation, per hour and per dungeon run.
 ## Author: Ioannis (John) Bourlakos
-## Version: 0.6.0-alpha1
+## Version: 0.7.0-alpha1
 ## X-License: MIT
 ## X-AI-Assisted: Claude (Anthropic), via Claude Code
 ## X-Website: https://github.com/ibourlakos-yolt/wow-hard-counters
