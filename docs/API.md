@@ -663,10 +663,11 @@ game's own tooltip, its lines coloured as item and talent tooltips teach players
 | `title` | What it is called | White |
 | `kind`, `state`, `on` | "Toggle. Now: on your HUD" | Green when `on`, grey when off, amber for `"warn"` |
 | `text` | What it is, in a sentence | Gold |
-| `rows = { { label, value }, ... }` | Where its number comes from | White, value at the right |
+| `rows = { { label, value[, faint = true] }, ... }` | Where its number comes from (`{ " " }`: a gap) | White, value at the right; the value grey with `faint` (not settled yet) |
 | `warn` | Can't, off, needs | Red |
 | `caution` | Hidden in combat, an estimate | Amber |
 | `hints = { "Click: ...", "Right-click: ..." }` (or `click`, `right`, `alt`) | What each gesture does, one line each | Green |
+| (`K.FillTip(tooltip, spec)`) | The same lines into a tooltip someone else owns and shows: a broker's, the minimap button's (the launcher's is drawn so) | As above |
 | `custom = function(tooltip, owner)` | A tooltip the game fills itself (an item: `tooltip:SetInventoryItem("player", slot)`); the other fields are not used | The game's |
 
 **The words for states**, the same in every window: `off` (its tracker is off; a click turns it on), a faint value

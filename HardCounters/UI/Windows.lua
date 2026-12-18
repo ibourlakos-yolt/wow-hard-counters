@@ -766,37 +766,40 @@ function refreshHeader()
   refreshHelpButtons()
   if not (main and main.header) then return end
   for id, b in pairs(main.header) do
-    b:SetText((Win.IsShown(id) and L["Hide %s"] or L["Show %s"]):format(defs[id].mainButton))
-    local fs = b:GetFontString()
-    b:SetWidth(max(floor((fs and fs:GetStringWidth() or 60) + 24), 80))
+    b:SetText((Win.IsShown(id) and L["Hide %s"] or L["Show %s"]):format(defs[id].mainButton))   -- (it fits its label)
   end
 end
 
+-- (Sword Coast step 14) The header row sits on the frame's own dark band, above the tabs: leather-ground controls
+-- (the kit's "leather" is the dark ground). Help is a menu button: it opens a list, and says so with its caret. A
+-- client that never read Kit.lua gets no header: its tabs ask for a full restart.
 local function buildHeader()
   main.header = {}
+  local K = ns.Kit
+  if not K then return end
   if not main.help and (ns.Help or ns.Tutorial) then
-    main.help = Wd.Button(main, L["Help"], 70, function(self) ns.Menu.Show(self, Win.HelpItems()) end)
-    main.help:SetHeight(22)
-    main.help:SetPoint("TOPRIGHT", main.panel and -10 or -8, main.headerY)
-    Wd.RichTip(main.help, function() return { title = L["Help"],
+    local function open(self) ns.Menu.Show(self, Win.HelpItems()) end
+    main.help = K.MenuButton(main, L["Help"], function() return { title = L["Help"], kind = L["Menu"],
       text = format(L["The open tab's help page and tutorial (%s), the full tutorial, and the Guide."], selTitle()),
-      click = L["Click: choose one."] } end)
-    Wd.RightMenu(main.help, function() return Win.HelpItems() end)
+      click = L["Click: choose one."] } end, open, { ground = "leather", width = 70 })
+    main.help:SetPoint("TOPRIGHT", main.panel and -10 or -8, main.headerY)
     -- the open tab's one line, left of the button (0.4.0): two lines at most
-    main.about = main:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.about = K.Face(main:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"), "body", "leather")
     main.about:SetPoint("TOPLEFT", main, "TOPLEFT", main.panel and 66 or 10, main.headerY + 1)
     main.about:SetPoint("RIGHT", main.help, "LEFT", -10, 0)
     main.about:SetHeight(26)
     main.about:SetJustifyH("LEFT")
     main.about:SetJustifyV("MIDDLE")
-    main.about:SetTextColor(0.85, 0.85, 0.85)
+    main.about:SetWordWrap(true)
   end
   local prev = main.help
   for _, id in ipairs(order) do
     local def = defs[id]
     if def.mainButton then
-      local b = Wd.Button(main, def.mainButton, 100, function() Win.Show(id, nil) end)
-      b:SetHeight(22)
+      local b = K.Action(main, def.mainButton, function() return { title = def.title or def.mainButton,
+        kind = L["Action"], state = Win.IsShown(id) and L["Now: shown"] or L["Now: hidden"],
+        click = Win.IsShown(id) and L["Click: hide it."] or L["Click: show it."] } end,
+        function() Win.Show(id, nil) end, { ground = "leather" })
       b:ClearAllPoints()
       if prev then b:SetPoint("RIGHT", prev, "LEFT", -4, 0)
       else b:SetPoint("TOPRIGHT", main.panel and -10 or -8, main.headerY) end

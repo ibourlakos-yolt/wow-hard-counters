@@ -1804,7 +1804,8 @@ tab's only explanation (it needed zero tiles; the Pocket board seeds three). Agr
   coloured as in the Boards tab (`ns.BoardStatusText`) and its tile count; empty, it says "No numbers on this
   board." Click its header: the board's row menu from the Boards tab (`ns.BoardMenu`), titled with its name.
 - **Window only** comes last, unframed, with the Overview's icon and "tracked here, not on screen"; its cards are
-  faint with a **dashed** border (`Media/Dash.tga`, 8×8, drawn by `tools/draw-dash.py`, tiled along each edge). It
+  faint with a **dashed** border (it was `Media/Dash.tga`, tiled along each edge; the Boards tab's cards are drawn by
+  the kit since Sword Coast step 11, and the texture and `tools/draw-dash.py` went in step 14). It
   shows even when empty ("None yet. Add tile puts a number here..."), so a new player reads what the tab is for.
 - A card's footer is its **scope** (board timer, session, today...); where it is, the group says (and the tooltip).
 - Search matches a tile's label or its board's name (a matching board shows all its tiles).

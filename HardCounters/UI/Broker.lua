@@ -58,39 +58,41 @@ ns.UpdateBroker = update
 -- with its headline, up to three boards on your HUD with their first two tiles and their clocks, today's net gold,
 -- and what needs a look. Hold Shift for the long form: every board with every tile, the trackers and their history.
 -- It redraws once a second while it is up, and at once when Shift is pressed or let go.
+-- (Sword Coast step 14) It is drawn in the one grammar of every tooltip (Kit.lua, K.TipLines): the name in white,
+-- the version in grey, the amounts as white rows (a value not settled yet faint), what needs a look in amber, what a
+-- click does in green.
 local SHORT_BOARDS, SHORT_TILES, LONG_LINES = 3, 2, 40
-local GREY, DIM = { 0.5, 0.5, 0.5 }, { 0.8, 0.8, 0.8 }
 
-local function boardLines(tt, long)
+local function gap(rows) if #rows > 0 and rows[#rows][1] ~= " " then rows[#rows + 1] = { " " } end end
+
+local function boardRows(rows, long)
   local M, Bo = ns.BoardModel, ns.Boards
   if not (M and Bo and ns.charSettings) then return end
   local list = M.Store().list
   local onHud, lines = {}, 0
   for _, b in ipairs(list) do if b.shown or long then onHud[#onHud + 1] = b end end
   if #list == 0 then
-    tt:AddLine(L["No boards yet: right-click, New board..."], GREY[1], GREY[2], GREY[3])
+    rows[#rows + 1] = { L["No boards yet: right-click, New board..."], "", faint = true }
     return
   end
   if #onHud == 0 then
-    tt:AddLine(format(L["%d boards, none on your HUD"], #list), GREY[1], GREY[2], GREY[3])
+    rows[#rows + 1] = { format(L["%d boards, none on your HUD"], #list), "" }
     return
   end
   for i, b in ipairs(onHud) do
     if not long and i > SHORT_BOARDS then
-      tt:AddLine(format(L["+%d more (hold Shift)"], #onHud - SHORT_BOARDS), GREY[1], GREY[2], GREY[3])
+      rows[#rows + 1] = { format(L["+%d more (hold Shift)"], #onHud - SHORT_BOARDS), "" }
       break
     end
-    local clock = Bo.ClockText(b) or ""
-    tt:AddDoubleLine(b.shown and b.name or (b.name .. "  |cff808080" .. L["only here"] .. "|r"), clock, 1, 0.82, 0, 0.8, 0.8, 0.8)
+    rows[#rows + 1] = { b.shown and b.name or format(L["%s (only here)"], b.name), Bo.ClockText(b) or "" }
     local n = 0
     for _, t in ipairs(b.tiles) do
       if t.kind == "reading" and M.TileOnHud(t) then
         n = n + 1
         if not long and n > SHORT_TILES then break end
         local ok, v, text, settled = pcall(M.TileValue, t, b)
-        local r, g, bl = Wd.ReadingColor(ok and settled)
-        if not ok or type(v) ~= "number" then r, g, bl = 0.6, 0.6, 0.6 end
-        tt:AddDoubleLine("   " .. M.TileLabel(t, b), ok and text or "?", DIM[1], DIM[2], DIM[3], r, g, bl)
+        rows[#rows + 1] = { "   " .. M.TileLabel(t, b), ok and text or "?",
+          faint = not ok or type(v) ~= "number" or settled == false }
         lines = lines + 1
         if lines >= LONG_LINES then return end
       end
@@ -98,34 +100,42 @@ local function boardLines(tt, long)
   end
 end
 
-local function tooltip(tt, onMinimap)
+local function tipSpec(onMinimap)
   local long = IsShiftKeyDown and IsShiftKeyDown()
-  tt:AddDoubleLine(L["Hard Counters"], tostring(HC.VERSION or ""), 1, 0.82, 0, 0.5, 0.5, 0.5)
+  local spec = { title = L["Hard Counters"], kind = format(L["Version %s"], tostring(HC.VERSION or "")), rows = {} }
+  local rows = spec.rows
   local s = ns.Session and ns.Session()
   local active = s and ns.Win and ns.Win.Active and ns.Win.Active(s)
-  if active then tt:AddDoubleLine(L["This session"], format(L["%s active"], U.duration(active)), DIM[1], DIM[2], DIM[3], 1, 1, 1) end
+  if active then rows[#rows + 1] = { L["This session"], format(L["%s active"], U.duration(active)) } end
   -- (HC-101 P4) the dungeon run, from the timeline: the one going on, or the last one
   local sw = ns.Marks and ns.Marks.SpanWindow("run")
   if sw then
     local on = sw.state == "running"
     local name = ns.Marks.RunName() or L["run"]
-    tt:AddDoubleLine(format(on and L["Run: %s"] or L["Last run: %s"], name), U.duration(ns.Win.Active(sw)),
-      1, 1, 1, on and 0.4 or 1, on and 1 or 1, on and 0.4 or 1)
+    rows[#rows + 1] = { format(on and L["Run: %s"] or L["Last run: %s"], name), U.duration(ns.Win.Active(sw)) }
     local hid = Wd.HeadlineId()
     if hid then
       local _, text, settled = HC:Reading(hid, "run")
-      local r, g, b = Wd.ReadingColor(settled)
-      tt:AddDoubleLine("   " .. ns.readings[hid].title, text or "-", DIM[1], DIM[2], DIM[3], r, g, b)
+      rows[#rows + 1] = { "   " .. ns.readings[hid].title, text or "-", faint = settled == false }
     end
   else
-    tt:AddLine(L["No dungeon run yet"], GREY[1], GREY[2], GREY[3])
+    rows[#rows + 1] = { L["No dungeon run yet"], "", faint = true }
   end
-  tt:AddLine(" ")
-  boardLines(tt, long)
+  gap(rows)
+  boardRows(rows, long)
   -- today's net, only when gold keeps daily history (no history: no "today")
   if ns.readings["hc:net"] then
     local v, text, _, st = HC:Reading("hc:net", "today")
-    if st == nil and v ~= nil then tt:AddDoubleLine(L["Net gold today"], text, DIM[1], DIM[2], DIM[3], 1, 1, 1) end
+    if st == nil and v ~= nil then gap(rows); rows[#rows + 1] = { L["Net gold today"], text } end
+  end
+  if long then
+    local on, hist = 0, 0
+    for _, t in ipairs(HC:Trackers()) do
+      if t.on then on = on + 1 end
+      if t.on and t.history ~= "off" then hist = hist + 1 end
+    end
+    gap(rows)
+    rows[#rows + 1] = { L["Trackers counting"], format(L["%d, history kept by %d"], on, hist) }
   end
   -- what needs a look (the Overview tab's list)
   local warn = {}
@@ -134,30 +144,26 @@ local function tooltip(tt, onMinimap)
     if ok then for _, e in ipairs(list) do if e.on == "warn" then warn[#warn + 1] = e end end end
   end
   if #warn > 0 then
-    tt:AddLine(" ")
     if long then
-      for _, e in ipairs(warn) do tt:AddDoubleLine("! " .. (e.label or ""), e.value or "", 1, 0.75, 0.1, 0.8, 0.8, 0.8) end
+      spec.caution = {}
+      for _, e in ipairs(warn) do
+        spec.caution[#spec.caution + 1] = e.value and e.value ~= "" and format("%s: %s", e.label or "", e.value) or (e.label or "")
+      end
     else
-      local one, many = L["! 1 thing needs a look (Overview tab; hold Shift)"], L["! %d things need a look (Overview tab; hold Shift)"]
-      tt:AddLine(format(#warn == 1 and one or many, #warn), 1, 0.75, 0.1)
+      local one, many = L["1 thing needs a look (Overview tab; hold Shift)"], L["%d things need a look (Overview tab; hold Shift)"]
+      spec.caution = format(#warn == 1 and one or many, #warn)
     end
   end
-  if long then
-    local on, hist = 0, 0
-    for _, t in ipairs(HC:Trackers()) do
-      if t.on then on = on + 1 end
-      if t.on and t.history ~= "off" then hist = hist + 1 end
-    end
-    tt:AddLine(" ")
-    tt:AddDoubleLine(L["Trackers counting"], format(L["%d, history kept by %d"], on, hist), DIM[1], DIM[2], DIM[3], 1, 1, 1)
-  end
-  tt:AddLine(" ")
+  spec.click = { L["Click: the Hard Counters window."], L["Shift-click: boards on or off."], L["Ctrl-click: edit every board."] }
   -- on the minimap button the hint says where it can be hidden (HC-45); the AddOns menu shares this tooltip
-  tt:AddLine(onMinimap
-    and L["Click: Hard Counters window. Shift-click: boards on or off. Ctrl-click: edit every board. Right-click: menu (you can hide this button in Options)."]
-    or L["Click: Hard Counters window. Shift-click: boards on or off. Ctrl-click: edit every board. Right-click: menu."],
-    GREY[1], GREY[2], GREY[3], true)
-  if not long then tt:AddLine(L["Hold Shift for every board and tile."], GREY[1], GREY[2], GREY[3]) end
+  spec.right = onMinimap and L["Right-click: a menu (you can hide this button in Options)."] or L["Right-click: a menu."]
+  if not long then spec.alt = L["Hold Shift: every board and tile."] end
+  return spec
+end
+
+local function tooltip(tt, onMinimap)
+  local spec = tipSpec(onMinimap)
+  if ns.Kit then ns.Kit.FillTip(tt, spec) end
 end
 
 -- The tooltip stays live: while it is up for us (same tooltip, same owner), it is rebuilt once a second and when a

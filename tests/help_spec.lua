@@ -115,7 +115,9 @@ describe("help and tab tours", function()
       ns.ShowGuide(true)
       assert.is_true(Win.HelpItems()[4].disabled)
       ns.Menu.Show = function(_, it) items = it end
-      main.help:GetScript("OnMouseUp")(main.help, "RightButton")
+      main.help:GetScript("OnClick")(main.help, "RightButton")   -- (a menu button opens on either button)
+      assert.are.equal("menu", main.help.kitKind)                 -- (Sword Coast step 14: on the band, leather)
+      assert.are.equal("leather", main.help.kitGround)
       ns.Menu.Show = realShow
       assert.are.equal('Help for "Guide"', items[1].text)
       if ctx.farmer then

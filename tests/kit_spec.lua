@@ -373,6 +373,27 @@ describe("the Sword Coast kit", function()
       K.Tip(f, { custom = function(tt, owner) got = owner == f and tt == _G.GameTooltip end })
       f:GetScript("OnEnter")(f)
       assert.is_true(got)
+      -- (step 14) a tooltip someone else owns (the launcher's) is filled the same way, from its first line; a row's
+      -- value not settled yet is faint
+      local added = {}
+      local tt = { AddLine = function(_, text, r, g, b) added[#added + 1] = { text, r, g, b } end,
+        AddDoubleLine = function(_, l, rt, _, _, _, rr, rg, rb) added[#added + 1] = { l, rt, rr, rg, rb } end }
+      K.FillTip(tt, { title = "Hard Counters", kind = "Version 1", rows = { { "Gold/h", "12g" }, { "Net", "3g", faint = true } },
+        click = "Click: the window." })
+      assert.are.same({ "Hard Counters", 1, 1, 1 }, added[1])
+      assert.are.same({ "Version 1", 0.5, 0.5, 0.5 }, added[2])
+      assert.are.same({ "Gold/h", "12g", 1, 1, 1 }, added[3])
+      assert.are.same({ "Net", "3g", 0.5, 0.5, 0.5 }, added[4])
+      assert.are.same({ "Click: the window.", 0, 1, 0 }, added[5])
+      -- the launcher's own: the one grammar, with its click lines in green
+      added = {}
+      ctx.hc.LauncherTooltip(tt, true)
+      assert.are.equal("Hard Counters", added[1][1])
+      local last = added[#added]
+      assert.truthy(last[1]:find("Shift", 1, true))
+      local clicks = 0
+      for _, a in ipairs(added) do if a[1]:find("^Click: ") or a[1]:find("^Right%-click: ") then clicks = clicks + 1 end end
+      assert.are.equal(2, clicks)
       assert.are.same({}, ctx.env.errors)
     end)
   end)

@@ -42,6 +42,8 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
   - `+` adds a reading: pick from the list, an item from your bags, a recent loot or a faction.
   - Right-click a tile to change it: big number, row, **bar toward a target**, **gauge**, total or per hour,
     character or whole account, or a target of your own.
+- **Where a number comes from:** Alt+click it (on a board, a card in the Boards tab, the Explorer or the character
+  sheet): a note says how it is made, with a small table of the amounts behind it.
 - **The board's clock:** start, pause and reset the board's timer; a tile can follow the board (this session, today,
   this dungeon run...).
 - **The timeline:** Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts

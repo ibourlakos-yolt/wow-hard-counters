@@ -297,7 +297,8 @@ function K.TipLines(spec)
   if type(spec.rows) == "table" then
     for _, row in ipairs(spec.rows) do
       if type(row) == "table" and row[1] then
-        out[#out + 1] = { text = tostring(row[1]), right = tostring(row[2] or ""), c = WHITE }
+        -- (row.faint: a value not settled yet, as a reading cell draws it)
+        out[#out + 1] = { text = tostring(row[1]), right = tostring(row[2] or ""), c = WHITE, rc = row.faint and GREY or nil }
       end
     end
   end
@@ -308,6 +309,19 @@ function K.TipLines(spec)
   addEach(out, spec.right, CLICK, true)
   addEach(out, spec.alt, CLICK, true)
   return out
+end
+
+-- lines (K.TipLines) into a tooltip, from line `from` on
+local function addLines(tt, lines, from)
+  for i = from, #lines do
+    local l = lines[i]
+    local rc = l.rc or l.c
+    if l.right and tt.AddDoubleLine then
+      tt:AddDoubleLine(l.text, l.right, l.c[1], l.c[2], l.c[3], rc[1], rc[2], rc[3])
+    else
+      tt:AddLine(l.right and (l.text .. "  " .. l.right) or l.text, l.c[1], l.c[2], l.c[3], l.wrap)
+    end
+  end
 end
 
 --- Show the tooltip of `spec` at `owner` now (buttons above, rows and cells to the right: spec.anchor).
@@ -325,15 +339,15 @@ function K.ShowTip(owner, spec)
   if #lines == 0 then return end
   tt:SetOwner(owner, spec.anchor or "ANCHOR_TOP")
   tt:SetText(lines[1].text, 1, 1, 1)
-  for i = 2, #lines do
-    local l = lines[i]
-    if l.right and tt.AddDoubleLine then
-      tt:AddDoubleLine(l.text, l.right, l.c[1], l.c[2], l.c[3], l.c[1], l.c[2], l.c[3])
-    else
-      tt:AddLine(l.right and (l.text .. "  " .. l.right) or l.text, l.c[1], l.c[2], l.c[3], l.wrap)
-    end
-  end
+  addLines(tt, lines, 2)
   tt:Show()
+end
+
+--- Fill a tooltip someone else owns and shows (a broker's, LibDBIcon's) with `spec` in the one grammar, from its
+--- first line. The launcher's tooltip is drawn this way.
+function K.FillTip(tt, spec)
+  if type(tt) ~= "table" or type(spec) ~= "table" then return end
+  addLines(tt, K.TipLines(spec), 1)
 end
 
 function K.HideTip()

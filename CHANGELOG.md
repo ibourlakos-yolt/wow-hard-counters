@@ -20,9 +20,10 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
 - For pack authors: `RegisterTracker`'s `default` is `"on"` when left out. Pass `default = "off"` for a tracker
   that should wait for the player.
 
-### One look for the window, begun
-- The character sheet's look (parchment and ink, boxed fields, one-pixel lines) is being made the look of the whole
-  window, a tab at a time. This build adds the parts they will be drawn with, and the first of them you see:
+### One look for the window
+- The character sheet's look (parchment and ink, boxed fields, one-pixel lines) is now the look of the whole
+  window: the tabs you read are on paper, the ones you work in on dark leather, and the boards on your screen
+  keep their dark glass. Options and Diagnostics keep the game's own look. Tab by tab:
 - **Menus have the new look, everywhere:** on a board, a tile, the minimap button, a tab, a row of a list. A thin
   edge, a box with a tick in it for what is ticked and an empty box for what is not, a small arrow for a submenu,
   Delete in red.
@@ -96,13 +97,19 @@ entry says so at the top. Developer notes (pack API changes) are at the end of a
   open the same note. Pointing at a number on the sheet shows its first amounts in the tooltip already.
 - **Character Stats: an attribute says where it comes from.** Alt+click Strength (or any of the five): your own
   base, then what gear and buffs add. In a fight it shows the last amounts read, as the number does.
+- **The top of the window too:** **Help** is a field with a small arrow, since it opens a list, on the frame's own
+  dark band; the open tab's one line beside it is in the window's lettering.
+- **The minimap button's tooltip reads like every other:** the version in grey under the name, your numbers in
+  white (one still settling is faint), what needs a look in amber, and what each click does in green, one line
+  each.
 - **The character sheet is drawn with the same parts now:** its page tabs are joined and the open one is filled,
   Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in
   green.
 - For pack authors: `HC:Kit()` (`HC:Supports("kit")`) is what a pack's window is drawn with from now on: three
   grounds (paper, leather, and glass for the HUD), colour roles, text styles, a page drawn in immediate mode, five
   kinds of control told apart by shape, one tooltip grammar, and a reader for pages of prose (`K.Reader`). A
-  popup takes its opener's ground (`K.GroundOf`). `HC:FormatMoney(copper, true)` answers with coin icons
+  popup takes its opener's ground (`K.GroundOf`); `K.FillTip` writes the grammar into a tooltip a broker or the
+  minimap button owns. `HC:FormatMoney(copper, true)` answers with coin icons
   (`HC:Supports("coins")`). docs/API.md §10, docs/PACKS.md rule 12.
 - For pack authors: `HC:ReadingParts(id, scope, opts)` gives the amounts behind a reading's value as rows, the
   last the value itself; a reading's optional `parts = function(arg, scope)` gives what only your pack knows
