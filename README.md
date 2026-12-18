@@ -6,8 +6,8 @@ are there when you want them and never in the way when you don't.
 
 For **World of Warcraft: Forever** (Interface 16001).
 
-> **Experimental (beta).** An early build for friends and curious players. Things will change. A beta keeps your
-> saved data; an alpha may reset it (its changelog says so when one does). Please report what breaks (see
+> **Experimental (alpha).** An early build for friends and curious players. Things will change. An alpha may
+> reset your saved data (its changelog says so when one does). Please report what breaks (see
 > [Problems and feedback](#problems-and-feedback)).
 
 ## What you get
@@ -24,7 +24,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 ## Getting started
 
-1. Install through the CurseForge app (set this addon's release type to **Beta**, or the app won't offer it), or
+1. Install through the CurseForge app (set this addon's release type to **Alpha**, or the app won't offer it), or
    unzip the download into `World of Warcraft\_forever_\Interface\AddOns`. After installing or updating, restart
    the game: a new addon folder doesn't load with a `/reload`.
 2. Log in. A short **tutorial** opens: the boards on your screen, a first board for your class, then the Hard
@@ -93,7 +93,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
   boxes** in the Problems & Feedback tab, your character's name and realm **only if you tick that box**, and the line
   on what went wrong if you write one. Whatever you paste into a public bug report is public.
   [Your data](https://ibourlakos-yolt.github.io/wow-hard-counters/privacy.html) on the feedback site says the rest.
-- **Saved data** lives in `HardCountersDB` and `HardCountersSettings` (WTF folder). During the beta a new version may
+- **Saved data** lives in `HardCountersDB` and `HardCountersSettings` (WTF folder). During the alpha a new version may
   reset it; the changelog will say so.
 - **The packs' API is experimental.** Other authors can build packs on Hard Counters, but the API may still change.
 
@@ -132,8 +132,8 @@ we'll take it from there.
 
 Hard Counters is designed, directed and play-tested by Yolt Labs. Most of its code and documentation is written with
 **Claude**, Anthropic's AI, through Claude Code, working from that design. Every change is reviewed and has to pass
-the automated tests and lint. Beta builds are for trying things early and can go out before they have been played;
-a full release is played in game before it ships. Commits written with Claude say so in a
+the automated tests and lint. Alpha and beta builds are for trying things early and can go out before they have been
+played; a full release is played in game before it ships. Commits written with Claude say so in a
 `Co-Authored-By: Claude` line, so the history shows which ones.
 
 ## License
