@@ -427,6 +427,29 @@ describe("the Sword Coast kit", function()
     end)
   end)
 
+  it("marks a value the game hides in combat with a faint SECRET under it, the number still shown (2026-12-19)", function()
+    UI.with(function(ctx)
+      local K, HC = ctx.hc.Kit, ctx.HC
+      local hidden = false
+      HC:RegisterReading("t:secretish", { title = "Attack power", scopes = { "now" },
+        compute = function() return 1234 end, stale = function() return hidden, "in combat" end })
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      local p = K.Ground(f, "parchment")
+      p:Begin(); p:Reading("body", 0, 0, 80, 17, "t:secretish"); p:Finish()
+      local cell = p.pool["v:body"][1]
+      assert.is_true(cell.kitSecret == nil or not cell.kitSecret:IsShown())
+      hidden = true
+      p:Begin(); p:Reading("body", 0, 0, 80, 17, "t:secretish"); p:Finish()
+      assert.are.equal("1,234", cell.value:GetText())              -- the number stays
+      assert.is_true(cell.kitSecret:IsShown())
+      assert.truthy(cell.kitSecret:GetText():find("S E C R E T", 1, true))
+      hidden = false
+      p:Begin(); p:Reading("body", 0, 0, 80, 17, "t:secretish"); p:Finish()
+      assert.is_false(cell.kitSecret:IsShown())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   it("opens the pattern page from /hc kit: both grounds, and no control of its own without a tooltip", function()
     UI.with(function(ctx)
       local K = ctx.hc.Kit

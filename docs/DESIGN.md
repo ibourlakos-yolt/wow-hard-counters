@@ -476,12 +476,19 @@ dropdown templates differ between clients).
   hidden boards stop their ticker.
 - **Presets** (tiles on the board's timer except `now`, HC-41): Run (Gold/h hero, XP/h, Net gold/h, Gold
   earned, Items, Vendor value/h, time to level, splits, best drop; Farmer's tiles only when Farmer is loaded),
-  Pocket (mini; Gold/h hero, XP/h, Net gold/h), Leveling (XP/h hero, the XP bar, time to level, rested XP, XP gained, Gold/h).
-- **First use and migration (once, `M.Seed`):** a new character gets the Leveling board and, once per account, the
-  tutorial (HC-74, §17.12; the tour, §17.13; before, a fresh install got the Pocket board, as a returning character
-  with no boards still does). A player of the old run panel (its window state exists) gets a Run board in its place,
+  Pocket (mini; Gold/h hero, XP/h, Net gold/h; since 2026-12-19 not offered, kept for the seed below and `/hc live`),
+  Apprentice's pocket (mini; XP/h hero, time to level, Journey's End, Gold/h, Net gold/h), Journeyman's pocket (mini;
+  Gold/h hero, Net gold/h, Gold owned, with Farmer Vendor value/h, Rep/h, best drop), Leveling (XP/h hero, the XP bar,
+  time to level, rested XP, XP gained, Gold/h).
+- **First use and migration (once, `M.Seed`):** a new character gets the pocket for its level (2026-12-19: the
+  Journeyman's at the level cap, else the Apprentice's), on the HUD, and nothing else; from 0.4.0 to 0.6 it got no
+  board, before that the Leveling board; and, once per account, the
+  tutorial (HC-74, §17.12; the tour, §17.13; before, a fresh install got the Pocket board). A returning character
+  with no boards (or after `/hc board reset`) gets the pocket for its level too. A player of the old run panel (its
+  window state exists) gets a Run board in its place,
   width and scale, compact as mini, its headline as the hero (Farmer's old reading ids mapped to Basics'), and a
-  Pocket board shown if the live number was. `/hc panel` and `/hc live` toggle those boards.
+  Pocket board (shown if the live number was; a live number shown or placed also gets the Pocket, not the new pocket).
+  `/hc panel` and `/hc live` toggle those boards.
 - The run panel and the live number (`UI/RunPanel.lua`, `UI/LiveNumber.lua`) were deleted 2026-11-15 (HC-24), once the
   user had seen boards working in game; the migration above still reads their settings keys once.
 

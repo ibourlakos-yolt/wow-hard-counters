@@ -146,7 +146,7 @@ describe("presets by category (HC-57)", function()
     HC:RegisterBoardPreset("t:tank", { name = "Tank", category = "role", tiles = tile })
     groups()
     assert.are.same({ "Activity", "Your class", "Other classes", "Roles", "Test" }, titles)
-    assert.are.same({ "run", "pocket", "leveling" }, by.Activity.keys)
+    assert.are.same({ "run", "apprentice", "journeyman", "leveling" }, by.Activity.keys)
     assert.are.same({ "t:mage" }, by["Your class"].keys)
     assert.is_true(by["Other classes"].more)
     assert.are.equal("caster", M.Preset("t:mage").role)          -- (0.5.0) stored; nothing reads it yet

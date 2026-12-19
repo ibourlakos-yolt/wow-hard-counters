@@ -6,8 +6,11 @@ are there when you want them and never in the way when you don't.
 
 For **World of Warcraft: Forever** (Interface 16001).
 
-> **Experimental (alpha).** An early build for friends and curious players. Things will change. An alpha may
-> reset your saved data (its changelog says so when one does). Please report what breaks (see
+> **Pilot release: experimental.** 0.7 is the first proper release, and it is a pilot. Not everything in it has
+> been played in game yet: part of the testing is yours. Until 1.0.0 every version is a pilot; the versions go up
+> as more of it is played and as the tiles and boards fill out, and no new packs come before then. Things will
+> change. A pilot keeps your saved data; if a version ever has to reset it, its changelog says so. Diagnostics and
+> automatic field notes are on in every pilot, so a report says enough. Please report what breaks (see
 > [Problems and feedback](#problems-and-feedback)).
 
 ## What you get
@@ -16,21 +19,25 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 | Folder | What it does |
 |---|---|
-| **Hard Counters** | The engine and the boards. Comes with **Hard Counters Basic**, always on: gold in and gold out (by source, if you like), net gold, gold owned, gold per hour, XP gained, XP this level, rested XP, time to level, your level. Ready-made Pocket, Leveling and Farming boards. |
+| **Hard Counters** | The engine and the boards. Comes with **Hard Counters Basic**, always on: gold in and gold out (by source, if you like), net gold, gold owned, gold per hour, XP gained, XP this level, rested XP, time to level, Journey's End (the time to the level cap), your level. Ready-made Apprentice's pocket, Journeyman's pocket, Leveling and Farming boards. |
 | **Hard Counters: Farmer** | Counts what you farm: a money Ledger by source (loot, vendor, quests, mail, ...), items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), "In bags: *item*" and "Standing progress: *faction*", and your fishing: each catch's count and share, the fish in your bags, casts, the ones that got away, catch rate and the wait for a bite, on a ready-made Fishing basket board. |
 | **Hard Counters: Character Stats** | A character sheet laid out like a tabletop one, three pages: abilities and combat, proficiencies and professions, allies and deeds. Every stat on it is a reading: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, durability and item level, and what your armor, Defense and spell hit mean against your target or a boss. Ready-made boards for every class, one for each role it can play: Warrior (Tank), Druid (Healer), ... |
 | **Hard Counters: Traveler** | Counts how you travel: distance on foot, mounted, swimming, by flight path and by boat, instant travel such as blinks and teleports (each tile picks which), time moving, average and top speed (in yd/s or % of run speed), speed now (in combat too), jumps, falls, time in the air, corpse runs and flights. Ready-made Trip and Flight log boards. |
-| **Hard Counters: Diagnostics** | A console for finding problems: log, live values, storage use, game API checks. On in alpha and beta builds so reports are useful; untick it in the Packs tab if you don't want it. |
+| **Hard Counters: Diagnostics** | A console for finding problems: log, live values, storage use, game API checks. On in pilot, alpha and beta builds (every version before 1.0.0) so reports are useful; untick it in the Packs tab if you don't want it. |
 
 ## Getting started
 
-1. Install through the CurseForge app (set this addon's release type to **Alpha**, or the app won't offer it), or
-   unzip the download into `World of Warcraft\_forever_\Interface\AddOns`. After installing or updating, restart
+1. Install through the CurseForge app (a pilot is a Release there; set the addon's release type to **Alpha** to
+   get the test builds between pilots too), or unzip the download into
+   `World of Warcraft\_forever_\Interface\AddOns`. After installing or updating, restart
    the game: a new addon folder doesn't load with a `/reload`.
-2. Log in. A short **tutorial** opens: the boards on your screen, a first board for your class, then the Hard
+2. Log in. A short **tutorial** opens: your pocket board on screen, a board for your class, then the Hard
    Counters window tab by tab. Close it whenever you like; `/hc tutorial` or the window's **Help** button (Full
    tutorial) runs it again.
-   A new character starts with no boards: the **Boards** tab's *New board...* makes the first one.
+   A new character starts with one board on screen, a pocket (a one-line board; hover it for the rest): the
+   **Apprentice's pocket** while levelling (XP/h, time to level, Journey's End, gold/h, net gold/h), the
+   **Journeyman's pocket** at the level cap (gold/h, net gold/h, gold owned and, with Farmer, loot value,
+   reputation and best drop). The **Boards** tab's *New board...* makes more.
 3. Open Hard Counters with **`/hc`**, the **minimap button**, or the game's **AddOns menu**. Its **Guide** tab is the
    manual: the concepts, boards and tiles, history, the timeline, the packs and every command. The **Overview** tab (along
    the bottom) says where everything stands, and what needs a look; **Options** sits beside it.
@@ -93,8 +100,8 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
   boxes** in the Problems & Feedback tab, your character's name and realm **only if you tick that box**, and the line
   on what went wrong if you write one. Whatever you paste into a public bug report is public.
   [Your data](https://ibourlakos-yolt.github.io/wow-hard-counters/privacy.html) on the feedback site says the rest.
-- **Saved data** lives in `HardCountersDB` and `HardCountersSettings` (WTF folder). During the alpha a new version may
-  reset it; the changelog will say so.
+- **Saved data** lives in `HardCountersDB` and `HardCountersSettings` (WTF folder). A pilot keeps it; if a version
+  ever has to reset it, its changelog says so.
 - **The packs' API is experimental.** Other authors can build packs on Hard Counters, but the API may still change.
 
 ## Problems and feedback
@@ -132,8 +139,9 @@ we'll take it from there.
 
 Hard Counters is designed, directed and play-tested by Yolt Labs. Most of its code and documentation is written with
 **Claude**, Anthropic's AI, through Claude Code, working from that design. Every change is reviewed and has to pass
-the automated tests and lint. Alpha and beta builds are for trying things early and can go out before they have been
-played; a full release is played in game before it ships. Commits written with Claude say so in a
+the automated tests and lint. Until 1.0.0 every release is a **pilot**: it is played in game before it ships, but not
+every part of it has been, and players help test the rest. Alpha and beta builds between pilots can go out before
+they have been played. Commits written with Claude say so in a
 `Co-Authored-By: Claude` line, so the history shows which ones.
 
 ## License

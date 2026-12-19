@@ -370,6 +370,7 @@ local function fill(c, e, dashed, w)
   -- (a number still settling, a missing one, and a tile the HUD does not draw: faint)
   local dim = dashed or settled == false or state == "missing" or type(v) ~= "number"
   c.value:SetTextColor(K.Color(dim and "faint" or "text", CARD))
+  K.SecretMark(c, ok and state == "stale", CARD)          -- (2026-12-19: as on the HUD, SECRET under a hidden value)
   c.label:SetTextColor(K.Color(dashed and "faint" or "heading", CARD))
   c.foot:SetText(dashed and (scopeWord(e.raw) .. "  \194\183 " .. L["Only here"]) or scopeWord(e.raw))
   -- its display: the chip names it; a bar or a gauge with a target draws a strip toward it; a mix one strip in parts

@@ -1,7 +1,44 @@
 # Changelog
 
-What changed for players, newest first. A beta keeps your saved data; an alpha may reset it, and when one does, its
-entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
+What changed for players, newest first. From 0.7.0 until 1.0.0 every release is a **pilot**: experimental, not all
+of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
+its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
+
+## 0.7.0 (2026-12-19)
+
+**The first proper release, and a pilot.** Not everything in it has been played in game yet: part of the testing is
+yours, and the Problems & Feedback tab (`/hc report`) is how to tell us. Until 1.0.0 the versions go up as more of
+it is played and the tiles and boards fill out; no new packs come before then. **Diagnostics and automatic field
+notes stay on** in every pilot, as in the alphas: untick Diagnostics in the Packs tab if you don't want it.
+**It keeps your saved data.** Coming from 0.6 or older, **quit the game fully and start it again**: files were
+added, and a `/reload` is not enough. Everything in 0.7.0-alpha1 below is in it too.
+
+### Boards
+- **A new character starts with a pocket on screen, and only that.** The **Apprentice's pocket** while you level
+  (XP/h, time to level, Journey's End, gold/h, net gold/h); the **Journeyman's pocket** at the level cap (gold/h,
+  net gold/h, gold owned and, with Farmer, loot value, reputation and your best drop). Both are under New board...
+  for any character. A Pocket board you already have stays as it is.
+- **The tutorial's class board stays off your screen** until you put it there: it is made in the Boards tab, Only
+  here, and its On HUD switch puts it on screen.
+- `/hc board new farming` makes the Farming board, as the Guide says; it used to make an empty board called
+  "farming".
+
+### Readings
+- **Journey's End**: how long to the level cap at the XP per hour you are making. An estimate, and it gets better
+  the longer you play.
+- **In combat, a number the game hides says so**: a faint **SECRET** across it, with the number and the tile's name
+  still readable.
+
+### Character Stats
+- **Hit now counts what the game's character panel counts**: the hit rating from your gear as well as talents and
+  other bonuses. Melee hit and spell hit both. In combat they show their last value until the fight ends.
+- **Ranged hit**, its own reading, on the ranged page and on the Hunter's ranged board.
+
+### The window
+- **The tutorial ends on the Boards tab**, where you will spend your time, not on the Guide.
+- **The tutorial boxes the two kinds of tab** on the window: gold round Hard Counters' own bookmarks down the right
+  edge, blue round the ones along the bottom.
+- **The window fades while you move, even with the pointer over it**, so you can see where you are going.
 
 ## 0.7.0-alpha1 (2026-12-18)
 

@@ -115,7 +115,9 @@ end
 function Tutorial.MakeClassBoard(key)
   key = key or Tutorial.ClassPreset()
   if not key then return nil end
-  local b = BM().Create(key, { shown = true })      -- (the player's click: "makes it and puts it on your HUD")
+  -- (2026-12-19, the user: a new player has "no other boards [on the HUD]; just the pocket one") made Only here: the
+  -- tour flashes it where it would be, and its On HUD switch in the Boards tab puts it on screen
+  local b = BM().Create(key, { shown = false })
   b.pos = ns.U.copy(CLASS_POS)
   made = b.id
   if Bo() then Bo().Created(b) end
@@ -192,7 +194,7 @@ STEPS = {
       local keys = Tutorial.ClassPresets()
       if #keys == 0 then
         return lines(
-          L["Hard Counters has ready-made boards: Leveling, Pocket and Farming for gold and XP, and with the Character Stats pack boards for every class, one for each role it can play."],
+          L["Hard Counters has ready-made boards: two pockets (Apprentice's while levelling, Journeyman's at the level cap), Leveling and Farming for gold and XP, and with the Character Stats pack boards for every class, one for each role it can play."],
           "",
           L["Character Stats isn't loaded on this character (the Packs tab turns it on), so there is no class board to offer. New board... lists the ready-made boards you do have, or starts an empty one."])
       end
@@ -208,8 +210,8 @@ STEPS = {
       return lines(
         format(L["Hard Counters has ready-made boards for every class, by role. For this character: %s."], table.concat(names, ", ")),
         "",
-        #keys == 1 and L["The button below makes it and puts it on your HUD, left of this window. It is yours to change: move it, drop tiles you don't want, add others, or take it off the screen again."]
-          or L["The button below asks which role, then makes that board and puts it on your HUD, left of this window. It is yours to change: move it, drop tiles you don't want, add others, or take it off the screen again."])
+        #keys == 1 and format(L["The button below makes it in the Boards tab, Only here: your pocket stays the one board on your screen. It flashes where it would go; its %s switch in the Boards tab puts it there. It is yours to change: move it, drop tiles you don't want, add others."], gold(L["On HUD"]))
+          or format(L["The button below asks which role, then makes that board in the Boards tab, Only here: your pocket stays the one board on your screen. It flashes where it would go; its %s switch in the Boards tab puts it there. It is yours to change: move it, drop tiles you don't want, add others."], gold(L["On HUD"])))
     end,
     action = function()
       local keys = Tutorial.ClassPresets()
@@ -241,13 +243,14 @@ STEPS = {
         end }
     end },
 
-  { title = L["The Hard Counters window"], tab = "boards",
+  -- (2026-12-19, the user) the two kinds of tab are boxed on the window, each in its colour: marks = true
+  { title = L["The Hard Counters window"], tab = "boards", marks = true,
     text = function()
       return lines(
-        format(L["This is the Hard Counters window. %s opens it; so do the minimap button and the game's AddOns menu."], gold("/hc")),
+        format(L["This is the Hard Counters window. %s opens it; so do the minimap button and the game's AddOns menu. It has two kinds of tab, boxed on it now:"], gold("/hc")),
         "",
-        bullet(L["The icon tabs down its right edge are Hard Counters' own: Boards, Explorer, Packs, Timeline, Guide and What's new. Hover one for its name."]),
-        bullet(L["The tabs along the bottom: Overview (where everything stands), the packs' own tabs, Options, Problems & Feedback, and Diagnostics when it is on."]),
+        bullet(format(L["%s the bookmark tabs down its right edge, Hard Counters' own: Boards, Explorer, Packs, Timeline, Guide and What's new. Hover one for its name."], gold(L["Gold box:"]))),
+        bullet(format(L["%s the tabs along the bottom: Overview (where everything stands), the packs' own tabs, Options, Problems & Feedback, and Diagnostics when it is on."], gold(L["Blue box:"]))),
         bullet(L["Under the title, one line says what the open tab is for."]),
         bullet(format(L["At the top right, on every tab: %s. It has a page and a short tutorial for the open tab, this tutorial again, and the Guide."],
           gold(L["Help"]))),
@@ -328,10 +331,11 @@ STEPS = {
       return lines(unpack(out))
     end },
 
-  { title = L["Guide: all of this, any time"], tab = "guide",
+  -- (2026-12-19, the user: "the end of full tutorial should land on the boards panel, rather than the guide")
+  { title = L["Back to your boards"], tab = "boards",
     text = function()
       return lines(
-        L["That's the tutorial. The Guide tab has what it said and more: the concepts, boards and tiles in depth, history, the timeline, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
+        L["That's the tutorial. It ends where you will spend your time: the Boards tab. The Guide tab, down the right edge, has what the tutorial said and more: the concepts, boards and tiles in depth, history, the timeline, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
         "",
         bullet(format(L["%s, at the top of this window on every tab: %s starts this tutorial again (so does %s); the two above it are about the open tab only, its help page and its own short tutorial."], gold(L["Help"]), gold(L["Full tutorial"]), gold("/hc tutorial"))),
         bullet(format(L["%s, the last tab down the right edge, says what changed in each version (also %s)."], gold(L["What's new"]), gold("/hc news"))),
@@ -365,6 +369,8 @@ end
 local function render()
   local s = STEPS[step]
   if s.tab then showTab(s.tab) elseif s.hud then hideMain() end
+  f.marked = s.marks and true or false
+  if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(nil, f.marked) end
   light(s.board and (s.board() or {}).id or nil)
   f.head:SetText(s.title)
   f.body:SetBlocks(s.text())
@@ -424,7 +430,11 @@ local function build()
     function() Tutorial.Go(step - 1) end, { ground = GROUND, width = 80 })
   f.back:SetPoint("RIGHT", f.next, "LEFT", -M.gap, 0)
   -- (hidden above before this is set: closing stops the flashing, and never runs at build)
-  f:SetScript("OnHide", function() light(nil) end)
+  f:SetScript("OnHide", function()
+    light(nil)
+    f.marked = false
+    if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(nil, false) end
+  end)
 end
 --- Show step n (past the last one: the tour ends).
 function Tutorial.Go(n)
@@ -470,7 +480,7 @@ function Tutorial.Check()
   if not B.welcome then return nil end
   B.welcome = nil
   -- (2026-12-04) one piece of the login line
-  if ns.LoginNews then ns.LoginNews(L["no boards on this character yet: /hc, Boards, New board..."]) end
+  if ns.LoginNews then ns.LoginNews(L["your pocket board is on your screen; more boards: /hc, Boards, New board..."]) end
   return "line"
 end
 

@@ -129,7 +129,8 @@ right-click menu opens at the cursor.
 | API | Used for |
 |---|---|
 | `GetMoney` | the money truth (diff), gold owned |
-| `UnitXP`, `UnitXPMax`, `UnitLevel` | the XP truth (diff across one level-up); time to level; the Level reading (`hc:level`, 2026-11-24) |
+| `UnitXP`, `UnitXPMax`, `UnitLevel` | the XP truth (diff across one level-up); time to level; the Level reading (`hc:level`, 2026-11-24); Journey's End (`hc:ttcap`, 2026-12-19: XP left to the cap, later levels scaled by `UnitXPMax` against the Classic table) and which pocket a new character gets |
+| `GetMaxPlayerLevel` (else `MAX_PLAYER_LEVEL`, else 60) | the level cap: Journey's End, the Journeyman's pocket (2026-12-19; nil-guarded, unprobed on Forever) |
 | `GetXPExhaustion` | rested XP (probed in the Probes tab since v2 M0) |
 | `GetTime`, `C_Timer.After` | the attributor timeout (5 s) |
 | Events | `PLAYER_MONEY`, `PLAYER_XP_UPDATE`, `PLAYER_ENTERING_WORLD` (through `RegisterSource`); `PLAYER_LEVEL_UP` (the Level reading's `refresh`) |

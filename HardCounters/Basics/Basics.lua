@@ -273,6 +273,62 @@ HC:RegisterReading("hc:ttl", { aliasOf = "hc:xpgained", calc = "toTarget", order
   calcMap = { total = "toTarget", recent = "toTargetRecent" },
   description = "XP left in this level divided by your XP per hour over the same scope (or your recent XP per hour)." })
 
+-- (2026-12-19, the user: a "time to level cap" reading for the levelling collection, "find a more awesome name for
+-- it") Journey's End: the XP left to the level cap at your XP per hour over the scope. The XP left is what is left
+-- of this level, then every level after it. The game gives the size of the level you are in only (UnitXPMax), so
+-- the levels ahead come from Classic's table (1 to 60; it sums to 4,084,700), scaled by how the level you are in
+-- compares with the table's: if Forever sized its levels differently, the estimate follows. Above the table: none.
+local XP_TO_NEXT = { 400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400,
+  16000, 17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400, 50800,
+  54500, 58600, 62800, 67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300, 111800, 117500, 123200,
+  129100, 135100, 141200, 147500, 153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800 }
+ns.XP_TO_NEXT = XP_TO_NEXT
+
+--- The level cap: the game's (GetMaxPlayerLevel, MAX_PLAYER_LEVEL), else 60.
+local function levelCap()
+  local f = rawget(_G, "GetMaxPlayerLevel")
+  if type(f) == "function" then
+    local ok, v = pcall(f)
+    if ok and HC:Readable(v) and type(v) == "number" and v > 0 then return v end
+  end
+  local m = rawget(_G, "MAX_PLAYER_LEVEL")
+  if type(m) == "number" and m > 0 then return m end
+  return 60
+end
+
+ns.LevelCap = levelCap                  -- (UI/BoardModel.lua: a new character's pocket follows it)
+
+--- XP left to the level cap (0 at the cap), or nil (no answer from the game, or a cap above the table).
+function ns.XPToCap()
+  local ux, um, ul = rawget(_G, "UnitXP"), rawget(_G, "UnitXPMax"), rawget(_G, "UnitLevel")
+  if type(ux) ~= "function" or type(um) ~= "function" or type(ul) ~= "function" then return nil end
+  local a, m, l = ux("player"), um("player"), ul("player")
+  if not HC:Readable(a, m, l) or type(a) ~= "number" or type(m) ~= "number" or type(l) ~= "number" then return nil end
+  local cap = levelCap()
+  if l >= cap then return 0 end
+  if cap - 1 > #XP_TO_NEXT then return nil end
+  local own = XP_TO_NEXT[l]
+  local scale = (own and m > 0) and m / own or 1
+  local left = math.max(0, m - a)
+  for lv = l + 1, cap - 1 do left = left + XP_TO_NEXT[lv] * scale end
+  return math.floor(left + 0.5)
+end
+
+HC:RegisterReading("hc:ttcap", { title = "Journey's End", tracker = "hc:xpph", inputs = { "hc:xpgained" },
+  scopes = ALL, formatter = "duration", order = 23.5, refresh = { "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP" },
+  description = "Time to the level cap at your XP per hour over the scope: what is left of this level, then every"
+    .. " level after it. An estimate: the game sizes only the level you are in, so the levels ahead follow the"
+    .. " classic experience table, scaled to the size of yours.",
+  compute = function(get, scope)
+    local left = ns.XPToCap()
+    if left == nil then return nil end
+    if left <= 0 then return 0 end
+    local rate = get("hc:xpgained", scope, "perHour")
+    if type(rate) ~= "number" then return nil, false end          -- no pace yet: settling
+    if rate <= 0 then return nil end
+    return left / rate * 3600
+  end })
+
 HC:RegisterReading("hc:rested", { title = "Rested XP", tracker = "hc:xpph", scopes = { "now" },
   formatter = "number", order = 24, description = "Rested bonus experience left (double XP from kills).",
   compute = function()

@@ -184,6 +184,30 @@ describe("Character Stats, phase 1 (live readings)", function()
     assert.is_nil(HC:ReadingLive("hcstats:spelldmg"))         -- the best of six schools: none either
   end)
 
+  it("adds hit as the game's panel does: rating bonus plus modifier, melee, ranged and spell apart (2026-12-19)", function()
+    local env = boot("HUNTER")
+    local HC = env.HC
+    _G.CR_HIT_MELEE, _G.CR_HIT_RANGED, _G.CR_HIT_SPELL = 6, 7, 8
+    local bonus = { [6] = 1.5, [7] = 3, [8] = 0.5 }
+    _G.GetCombatRatingBonus = function(i) if env.game.combat then return env:secretValue() end return bonus[i] or 0 end
+    _G.GetRangedHitModifier = function() if env.game.combat then return env:secretValue() end return 1 end
+    assert.are.equal(3.5, (read(env, "hit")))                  -- 1.5 from rating + 2 from the modifier
+    assert.are.equal(4, (read(env, "rhit")))                   -- a scope's or a talent's ranged-only hit counts
+    assert.is_true(HC:ReadingApplies("hcstats:rhit"))
+    assert.are.equal("hcstats:rhit", env.ns.BoardModel.PRESETS["hcstats:hunter.ranged"].tiles[3].reading)
+    -- a client with no ratings: the modifier alone, as before
+    _G.CR_HIT_MELEE = nil
+    assert.are.equal(2, (read(env, "hit")))
+    -- in combat: a sum, so the last plain value, never the modifier passed through alone
+    env.game.combat = true
+    assert.is_nil(HC:ReadingLive("hcstats:hit"))
+    assert.is_nil(HC:ReadingLive("hcstats:spellhit"))
+    local v, _, _, state = read(env, "rhit")
+    assert.are.equal(4, v)
+    assert.are.equal("stale", state)
+    _G.CR_HIT_MELEE, _G.CR_HIT_RANGED, _G.CR_HIT_SPELL, _G.GetCombatRatingBonus, _G.GetRangedHitModifier = nil, nil, nil, nil, nil
+  end)
+
   it("weapon skill by the weapon in each slot, and Defense, from C_SkillInfo; their caps are the targets", function()
     local env = boot("WARRIOR")
     local HC = env.HC

@@ -25,10 +25,12 @@ describe("the tutorial", function()
       for _, s in ipairs({ "reading", "tile", "board", "Hard Counters window", "/hc tutorial" }) do
         assert.truthy(f.body:GetText():find(s, 1, true), s)
       end
-      -- 2: the boards on screen; a new character has none (0.4.0): the step says so and points at the next one
+      -- 2: the boards on screen; a new character has its pocket, on the HUD, and only that (2026-12-19)
       click(f.next)
-      assert.are.equal(0, #BM.Store().list)
-      assert.truthy(f.body:GetText():find("none yet", 1, true))
+      local list0 = BM.Store().list
+      assert.are.equal(1, #list0)
+      assert.is_true(list0[1].shown)
+      assert.truthy(f.body:GetText():find(list0[1].name, 1, true))
       assert.truthy(f.body:GetText():find("Edit", 1, true))
       -- 3: the class board (the fake client's character is a mage; Character Stats registers one per class)
       click(f.next)
@@ -44,6 +46,7 @@ describe("the tutorial", function()
         local b = list[#list]
         assert.are.equal(key, b.preset)
         assert.is_true(#b.tiles > 0)
+        assert.is_false(b.shown)                                            -- Only here: the pocket stays the one on screen
         assert.are.equal("HIGH", ns.Boards.Frame(b.id):GetFrameStrata())     -- it flashes
         assert.are.equal("Show it", f.act:GetText())                        -- made once: now it only shows it
         click(f.act)
@@ -53,10 +56,13 @@ describe("the tutorial", function()
       end
       -- 4 to 9: the window, opened by the tour on each of Hard Counters' own tabs (0.4.0: Boards, Explorer, Packs,
       -- Timeline (Stints before 0.6), then Overview and Options along the bottom)
-      for _, tab in ipairs({ "boards", "boards", "explorer", "packs", "timeline", "overview" }) do
+      for i, tab in ipairs({ "boards", "boards", "explorer", "packs", "timeline", "overview" }) do
         click(f.next)
         assert.is_true(Win.IsShown(tab), tab)
         assert.is_false(f.act:IsShown())
+        -- (2026-12-19) step 4, the window: the bookmark tabs and the bottom row each boxed in a colour of its own,
+        -- and only on that step
+        assert.are.equal(i == 1, f.marked == true, tab)
       end
       assert.are.equal(Win.Host("_main"), (select(2, f:GetPoint(1))))        -- beside the window
       -- 10: the packs' tabs, by name
@@ -64,9 +70,11 @@ describe("the tutorial", function()
       for _, id in ipairs(Win.PackWindows()) do
         assert.truthy(f.body:GetText():find(Win.Def(id).title, 1, true), id)
       end
-      -- 11: the Guide tab; Finish closes the tour
+      -- 11: the end lands on the Boards tab (2026-12-19, the user: "rather than the guide"); Finish closes the tour
       click(f.next)
-      assert.is_true(Win.IsShown("guide"))
+      assert.is_true(Win.IsShown("boards"))
+      assert.is_false(Win.IsShown("guide"))
+      assert.truthy(f.body:GetText():find("Guide", 1, true))
       assert.are.equal("Finish", f.next:GetText())
       click(f.back)
       assert.are.equal(10, (T.Step()))

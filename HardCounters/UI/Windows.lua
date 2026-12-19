@@ -844,8 +844,10 @@ end
 
 ---------------------------------------------------------------------------
 -- (2026-12-18, the user: "when a player moves their character the hc panel should become transparent similar to
--- what questlog + map does") While your character moves, the window is seen through, as the game's map is; the
--- pointer over it, or standing still, brings it back. Options, Windows turns it off. The game says when you start
+-- what questlog + map does") While your character moves, the window is seen through, as the game's map is; standing
+-- still brings it back. (2026-12-19, the user: it "doesn't do so when mouse is over it": the pointer no longer
+-- keeps it solid; a pointer resting on the window while you steer with the keys is the usual case, not a wish to
+-- read it.) Options, Windows turns it off. The game says when you start
 -- and stop moving with two events; a client without them never fades (the registration is tried, not assumed).
 -- The same watcher notices a change of the window's scale (the Options slider, BlizzMove's Ctrl+wheel, the game's
 -- UI scale) and has the kit cut its hairlines to one pixel again.
@@ -856,11 +858,10 @@ local moving, mover, watcher = false, nil, nil
 
 function Win.FadeOn() return not (ns.settings and ns.settings.fadeMoving == false) end
 
---- How solid the window should be now: 1, or FADE_ALPHA while the character moves and the pointer is elsewhere.
+--- How solid the window should be now: 1, or FADE_ALPHA while the character moves (wherever the pointer is).
 function Win.FadeTarget()
   if not (main and moving and Win.FadeOn()) then return 1 end
-  local over = type(main.IsMouseOver) == "function" and main:IsMouseOver()
-  return over == true and 1 or FADE_ALPHA
+  return FADE_ALPHA
 end
 
 --- (tests, and the two events) The character started or stopped moving.
@@ -898,6 +899,95 @@ local function watchMain()
     self:SetAlpha(Win.FadeTarget())
     if ns.Kit then ns.Kit.Resnap() end
   end)
+end
+
+---------------------------------------------------------------------------
+-- (2026-12-19, the user: the tutorial "should visually indicate the bookmark vertical tabs separately from the
+-- horizontal tabs") A box around each kind of tab, in a colour of its own with a caption: gold round the bookmark
+-- tabs down the right edge (Hard Counters' own), blue round the row along the bottom (Overview, the packs, Options,
+-- Problems & Feedback). The tutorial's step says them in the same two colours. Drawn above the tabs, never takes a
+-- click (a mark is a frame with the mouse off).
+---------------------------------------------------------------------------
+
+local MARK = {
+  side = { color = { 1, 0.82, 0 }, caption = "Bookmarks: Hard Counters' own" },
+  bottom = { color = { 0.25, 0.65, 1 }, caption = "Along the bottom: Overview, packs, Options" },
+}
+Win.MARK_COLORS = { side = MARK.side.color, bottom = MARK.bottom.color }
+local marks = {}
+
+local function markSpan(which)
+  local first, last
+  if which == "side" then
+    for _, t in ipairs(main.sideTabs or {}) do
+      if t:IsShown() then first = first or t; last = t end
+    end
+  else
+    for i = 1, main.tabCount or 0 do
+      local b = main.tabs[i]
+      if b and b:IsShown() then first = first or b; last = b end
+    end
+  end
+  return first, last
+end
+
+--- Mark one kind of tab ("side" or "bottom"; nil: both) on or off. Returns the mark (tests), or nil when the
+--- window is not built or that kind has no tab showing.
+function Win.MarkTabs(which, on)
+  if which == nil then
+    Win.MarkTabs("side", on)
+    Win.MarkTabs("bottom", on)
+    return nil
+  end
+  local spec = MARK[which]
+  if not spec then return nil end
+  local m = marks[which]
+  if not on then
+    if m then m:Hide() end
+    return m
+  end
+  if not main then return nil end
+  local first, last = markSpan(which)
+  if not first then
+    if m then m:Hide() end
+    return nil
+  end
+  if not m then
+    m = CreateFrame("Frame", nil, main)
+    m:EnableMouse(false)
+    local r, g, b = spec.color[1], spec.color[2], spec.color[3]
+    m.wash = m:CreateTexture(nil, "BACKGROUND")
+    m.wash:SetAllPoints()
+    m.wash:SetColorTexture(r, g, b, 0.16)
+    m.edges = {}
+    for i = 1, 4 do
+      local t = m:CreateTexture(nil, "OVERLAY")
+      t:SetColorTexture(r, g, b, 0.95)
+      m.edges[i] = t
+    end
+    local e = m.edges
+    e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
+    e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
+    e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
+    e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
+    m.caption = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    m.caption:SetTextColor(r, g, b)
+    m.caption:SetText(L[spec.caption])
+    if which == "side" then
+      m.caption:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 0, -4)
+      m.caption:SetWidth(SIDE_W + 30)
+      m.caption:SetJustifyH("LEFT")
+    else
+      m.caption:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 2, -3)
+    end
+    marks[which] = m
+  end
+  m:SetFrameLevel((main:GetFrameLevel() or 0) + 30)
+  m:ClearAllPoints()
+  m:SetPoint("TOPLEFT", first, "TOPLEFT", -4, 4)
+  m:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", 4, -4)
+  m:Show()
+  return m
 end
 
 --- The ground of a tab (nil: the open one): "parchment" or "leather"; a tab in the Blizzard theme (Options,
@@ -1219,7 +1309,7 @@ ns.AddOptions("windows", function()
     set = function(_, v) if v then ns.settings.searchKey = nil else ns.settings.searchKey = false end end }
   args.fadeMoving = { type = "toggle", order = 87, width = "full", name = L["See through the window while you move"],
     desc = L["While your character moves, the Hard Counters window fades to half, as the game's map does, so you see "
-      .. "where you are going. The pointer over the window, or standing still, brings it back."],
+      .. "where you are going, even with the pointer over it. Standing still brings it back."],
     get = function() return Win.FadeOn() end,
     set = function(_, v) if v then ns.settings.fadeMoving = nil else ns.settings.fadeMoving = false end end }
   args.scale = { type = "range", order = 90, name = L["Scale of the Hard Counters window"], min = 0.5, max = 2, step = 0.05,

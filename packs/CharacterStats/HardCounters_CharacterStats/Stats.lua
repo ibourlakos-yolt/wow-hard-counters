@@ -14,7 +14,7 @@ if not HC or (HC.API_VERSION or 0) < 1 or not (HC.Supports and HC:Supports("live
 
 local type, select, ipairs = type, select, ipairs
 
-ns.VERSION = "0.7.0-alpha1"
+ns.VERSION = "0.7.0"
 ns.pack = HC:RegisterPack("CharacterStats", { namespace = "hcstats", version = ns.VERSION, title = "Character Stats" })
 
 ---------------------------------------------------------------------------
@@ -42,6 +42,28 @@ local function first(fn, ...)
   local v = fn(...)
   if anySecret(v) then return SECRET end
   return num(v)
+end
+
+--- Hit as the game's own character panel adds it (Forever's PaperDollFrame_SetHitChance, read 2026-12-19): the
+--- bonus from hit rating (GetCombatRatingBonus(CR_HIT_...)) plus the modifier (GetHitModifier and its ranged and
+--- spell kin). Reading the modifier alone lost whatever a client puts on gear as rating (a tester's report,
+--- 2026-12-19: "missing something, either from talents or gear").
+local function hitTotal(modName, ratingName)
+  return function()
+    local mod = _G[modName]
+    if type(mod) ~= "function" then return nil end
+    local m = mod()
+    if anySecret(m) then return SECRET end
+    m = num(m)
+    if not m then return nil end
+    local idx, bonus = _G[ratingName], _G.GetCombatRatingBonus
+    if type(idx) == "number" and type(bonus) == "function" then
+      local b = bonus(idx)
+      if anySecret(b) then return SECRET end
+      m = m + (num(b) or 0)
+    end
+    return m
+  end
 end
 
 --- base + positive + negative (UnitAttackPower, UnitRangedAttackPower).
@@ -580,7 +602,7 @@ function F.spellHitToCap(kind, _, d, hit) return math.max(0, F.spellBase(kind, d
 local MINE = {
   armor = armorNow,
   def = function() return skillValue(DEFENSE) end,
-  spellhit = function() return first(GetSpellHitModifier) end,
+  spellhit = hitTotal("GetSpellHitModifier", "CR_HIT_SPELL"),
 }
 ns.OPP_MINE = MINE
 
@@ -803,8 +825,8 @@ ns.STATS = {
     "Melee attack power with buffs." },
   -- (2026-11-24) "Melee crit": there are ranged and spell crit too
   { "crit", "Melee crit", M, function() return first(GetCritChance) end, "percent", nil, "Melee crit chance." },
-  { "hit", "Hit (melee and ranged)", M, function() return first(GetHitModifier) end, "percent", hasCall("GetHitModifier"),
-    "Hit bonus from gear and talents, for melee and ranged attacks (spell hit is its own)." },
+  { "hit", "Melee hit", M, hitTotal("GetHitModifier", "CR_HIT_MELEE"), "percent", hasCall("GetHitModifier"),
+    "Melee hit bonus from gear, rating and talents, added as the game's character panel adds it (ranged and spell hit are their own)." },
   { "haste", "Melee haste", M, function() return first(GetMeleeHaste) end, "percent", hasCall("GetMeleeHaste"),
     "Attack speed bonus from gear and buffs, in %. Weapon speeds below already include it.", { noRow = true } },
   { "mhdps", "Main-hand DPS", M, weaponDps(false), "decimal", nil,
@@ -825,6 +847,9 @@ ns.STATS = {
     "Ranged attack power with buffs." },
   { "rcrit", "Ranged crit", R, function() return first(GetRangedCritChance) end, "percent", usesRanged,
     "Ranged crit chance." },
+  { "rhit", "Ranged hit", R, hitTotal("GetRangedHitModifier", "CR_HIT_RANGED"), "percent",
+    function() return usesRanged() and hasCall("GetRangedHitModifier")() end,
+    "Ranged hit bonus from gear, rating, scopes and talents, added as the game's character panel adds it." },
   { "rdps", "Ranged DPS", R, ranged("dps"), "decimal", holdsWeapon(SLOT_RANGED),
     "Your ranged weapon's damage per second, ranged attack power and buffs included." },
   { "rspeed", "Ranged speed", R, ranged("speed"), "seconds", holdsWeapon(SLOT_RANGED), "Seconds between ranged shots." },
@@ -841,8 +866,8 @@ ns.STATS = {
   { "spellcrit", "Spell crit", S, bySchool("GetSpellCritChance"), "percent", usesSchools,
     "Spell crit chance: of your best school, or one school picked on the tile (on this game client the schools may all read the same).",
     { param = schoolParam("Spell crit (best school)") } },
-  { "spellhit", "Spell hit", S, function() return first(GetSpellHitModifier) end, "percent", classIs(CASTER),
-    "Spell hit bonus from gear and talents." },
+  { "spellhit", "Spell hit", S, hitTotal("GetSpellHitModifier", "CR_HIT_SPELL"), "percent", classIs(CASTER),
+    "Spell hit bonus from gear, rating and talents, added as the game's character panel adds it." },
   { "spellpen", "Spell penetration", S, function() return first(GetSpellPenetration) end, "number",
     function() return classIs(CASTER)() and hasCall("GetSpellPenetration")() end,
     "Enemy resistance your spells ignore, from gear." },
@@ -958,10 +983,9 @@ end
 local LIVE = {
   str = attrLive(1), agi = attrLive(2), sta = attrLive(3), int = attrLive(4), spi = attrLive(5),
   crit = function() return GetCritChance and GetCritChance() end,
-  hit = function() return GetHitModifier and GetHitModifier() end,
+  -- (hit and spell hit are not here since 2026-12-19: a sum of two calls, as the game's panel adds them)
   rcrit = function() return GetRangedCritChance and GetRangedCritChance() end,
   healing = function() return GetSpellBonusHealing and GetSpellBonusHealing() end,
-  spellhit = function() return GetSpellHitModifier and GetSpellHitModifier() end,
   armor = function() if UnitArmor then local _, eff = UnitArmor("player"); return eff end end,
   dodge = function() return GetDodgeChance and GetDodgeChance() end,
   parry = function() return GetParryChance and GetParryChance() end,
@@ -1141,7 +1165,7 @@ if HC.RegisterBoardPreset then
   board("PALADIN", "melee", join(MELEE_HEAD, { tile("str"), school("spelldmg", HOLY), tile("power", LH), tile("mp5cast", LH),
     bar("mainskill") }))
 
-  board("HUNTER", "ranged", { tile("rap", BIG), tile("rcrit", BH), tile("hit", BH), tile("rdps"), tile("rspeed"), tile("agi"),
+  board("HUNTER", "ranged", { tile("rap", BIG), tile("rcrit", BH), tile("rhit", BH), tile("rdps"), tile("rspeed"), tile("agi"),
     tile("power"), bar("rangedskill") })
 
   board("ROGUE", "melee", { tile("ap", BIG), tile("crit", BH), tile("hit", BH), tile("mhdps"), tile("ohdps"), tile("mhspeed"),

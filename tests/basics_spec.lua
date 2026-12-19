@@ -122,6 +122,39 @@ describe("Basics", function()
     assert.are.equal(1000, login(env, "hc:xp"))
   end)
 
+  it("reads Journey's End: the time to the level cap at your pace, the levels ahead scaled to yours (2026-12-19)", function()
+    local env = boot()
+    local HC, ns = env.HC, env.ns
+    local T = ns.XP_TO_NEXT
+    assert.are.equal(59, #T)
+    local sum = 0
+    for _, v in ipairs(T) do sum = sum + v end
+    assert.are.equal(4084700, sum)                      -- Classic's 1 to 60
+    -- level 58 at Classic's size: what is left of 58, then 59
+    env.game.level, env.game.xpMax, env.game.xp = 58, T[58], 2300
+    assert.are.equal(T[58] - 2300 + T[59], ns.XPToCap())
+    -- a level half the table's size: the levels ahead are taken at half too
+    env.game.xpMax = T[58] / 2
+    assert.are.equal(T[58] / 2 - 2300 + T[59] / 2, ns.XPToCap())
+    -- at the cap: nothing left; a cap above the table: no answer
+    env.game.level = 60
+    assert.are.equal(0, ns.XPToCap())
+    _G.MAX_PLAYER_LEVEL = 70
+    assert.is_nil(ns.XPToCap())
+    _G.MAX_PLAYER_LEVEL = nil
+    -- the time, at the XP per hour over the scope
+    env.game.level, env.game.xpMax, env.game.xp = 59, T[59], 0
+    env:fire("PLAYER_XP_UPDATE", "player")
+    env.game.xp = 9800
+    env:fire("PLAYER_XP_UPDATE", "player")
+    env:advance(3600)
+    local v, text = HC:Reading("hc:ttcap", "session")
+    assert.are.equal((T[59] - 9800) / 9800 * 3600, v)
+    assert.truthy(text)
+    assert.are.equal("Journey's End", HC:GetReading("hc:ttcap").title)
+    assert.are.equal("hc:xpph", HC:GetReading("hc:ttcap").tracker)
+  end)
+
   it("stops listening when both trackers are off, and takes a fresh baseline when switched back on", function()
     local env = boot()
     local HC = env.HC

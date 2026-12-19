@@ -61,8 +61,10 @@ if (Test-Path -LiteralPath $libSrc) {
     Write-Warning "..\LibGranaryDB not found: not checking that the embedded LibGranaryDB is an exact copy."
 }
 
-# (HC-44) Release and release-candidate builds: Diagnostics off by default (see the zip loop below).
-$quietDiagnostics = $version -match '^\d+\.\d+\.\d+(-rc\d+)?$'
+# (HC-44) Release and release-candidate builds: Diagnostics off by default (see the zip loop below). (2026-12-19, the
+# user's decision for the pilot: from 1.0.0 only. A 0.x release is a pilot and ships Diagnostics on, as alphas and
+# betas do: players do part of the playtesting, and their reports need it.)
+$quietDiagnostics = $version -match '^[1-9]\d*\.\d+\.\d+(-rc\d+)?$'
 
 $dist = Join-Path $repo 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null

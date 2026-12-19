@@ -456,6 +456,38 @@ describe("windows", function()
     end)
   end)
 
+  it("is seen through while the character moves, the pointer over it or not (2026-12-19); off in Options", function()
+    UI.with(function(ctx)
+      local Win = ctx.hc.Windows
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      main.IsMouseOver = function() return true end      -- (the user: it stayed solid with the pointer on it)
+      assert.are.equal(1, Win.FadeTarget())
+      Win.SetMoving(true)
+      assert.is_true(Win.FadeTarget() < 1)
+      ctx.hc.settings.fadeMoving = false
+      assert.are.equal(1, Win.FadeTarget())
+      ctx.hc.settings.fadeMoving = nil
+      Win.SetMoving(false)
+      assert.are.equal(1, Win.FadeTarget())
+    end)
+  end)
+
+  it("marks the two kinds of tab apart for the tutorial: the bookmarks down the right edge, the row along the bottom", function()
+    UI.with(function(ctx)
+      local Win = ctx.hc.Windows
+      Win.ShowMain(true)
+      local side = Win.MarkTabs("side", true)
+      local bottom = Win.MarkTabs("bottom", true)
+      assert.truthy(side and bottom)
+      assert.are_not.equal(side, bottom)
+      assert.is_true(side:IsShown() and bottom:IsShown())
+      assert.are_not.equal(side.caption:GetText(), bottom.caption:GetText())
+      Win.MarkTabs(nil, false)                            -- nil: both off
+      assert.is_false(side:IsShown() or bottom:IsShown())
+    end)
+  end)
+
   it("refuses bad window registrations", function()
     UI.with(function(ctx)
       local HC = ctx.HC
@@ -503,12 +535,12 @@ describe("boards on screen", function()
     end, { settings = sv })
   end)
 
-  it("show the Pocket board on a fresh install; the Run board's timer runs from its control row", function()
+  it("show the pocket board on a fresh install; the Run board's timer runs from its control row", function()
     UI.with(function(ctx)
       local B, M, HC = ctx.hc.Boards, ctx.hc.BoardModel, ctx.HC
       local list = M.Store().list
       assert.are.equal(1, #list)
-      assert.are.equal("Pocket", list[1].name)
+      assert.are.equal("Apprentice's pocket", list[1].name)   -- (2026-12-19: the Pocket before)
       assert.is_true(B.Frame(list[1].id):IsShown())
       -- HC-43: boards and their flyouts draw below our windows, whichever was clicked last
       local pocket = B.Frame(list[1].id)
@@ -1158,7 +1190,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       local panel = ns.BoardsPanels[1]
       assert.is_true(panel:IsShown())
       assert.are.equal(pocket, panel.head.board)
-      assert.are.equal("Pocket", panel.head.text:GetText())
+      assert.are.equal(pocket.name, panel.head.text:GetText())
       assert.truthy(panel.head.note:GetText():find("On HUD", 1, true))   -- its status, coloured as in the Boards tab
       assert.are.equal(#pocket.tiles .. " tiles", panel.count:GetText())
       assert.is_false(panel.empty:IsShown())
@@ -1192,7 +1224,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       ns.BoardsBoardMenu(panel.head, pocket)
       local texts = {}
       for _, it in ipairs(got) do texts[#texts + 1] = it.text end
-      assert.are.equal("Pocket", texts[1])
+      assert.are.equal(pocket.name, texts[1])
       for _, t in ipairs({ "On HUD", "Edit on screen", "Rename...", "Delete" }) do
         assert.truthy(table.concat(texts, "|"):find(t, 1, true), t)
       end
@@ -1200,7 +1232,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       got = nil
       panel.add:GetScript("OnClick")(panel.add)
       assert.truthy(got[1].title)
-      assert.truthy(got[1].text:find("Pocket", 1, true))
+      assert.truthy(got[1].text:find(pocket.name, 1, true))
       ns.Menu.Show = realShow0
       local n = #pocket.tiles
       Bo.AddReading(pocket, "hc:xpgained")
@@ -1376,7 +1408,7 @@ describe("the Boards tab and the New board dialog", function()
       for _, r in ipairs(br.tree.rows) do if r:IsShown() then nodes[#nodes + 1] = r.text:GetText() end end
       assert.truthy(table.concat(nodes, "|"):find("Activity", 1, true))   -- (HC-57: presets by category)
       assert.is_false(ns.settings.windows.explorer.folded.presets)        -- saved
-      local row = rowFor("^Pocket")
+      local row = rowFor("^Apprentice's pocket")
       assert.truthy(row)
       assert.truthy(row.cells[2]:GetText():find("On HUD", 1, true))
       assert.truthy(row.cells[1]:GetText():find("mini", 1, true))
@@ -1384,7 +1416,7 @@ describe("the Boards tab and the New board dialog", function()
       pocket.shown = false
       Bo.Refresh(pocket.id, true)
       ns.RefreshExplorer()
-      row = rowFor("^Pocket")
+      row = rowFor("^Apprentice's pocket")
       assert.truthy(row.cells[2]:GetText():find("Only here", 1, true))
       local bf = Bo.Frame(pocket.id)
       assert.is_false(bf:IsShown())
@@ -1405,9 +1437,9 @@ describe("the Boards tab and the New board dialog", function()
       -- a rule names itself
       pocket.show.runOnly = true
       ns.RefreshExplorer()
-      assert.truthy(rowFor("^Pocket").cells[2]:GetText():find("only during dungeon runs", 1, true))
+      assert.truthy(rowFor("^Apprentice's pocket").cells[2]:GetText():find("only during dungeon runs", 1, true))
       -- select it: + Tile, the clock, the On HUD switch, Edit on screen; the rest under More...
-      row = rowFor("^Pocket")
+      row = rowFor("^Apprentice's pocket")
       row:GetScript("OnClick")(row, "LeftButton")
       local acts = table.concat(actionTexts(), "|")
       for _, t in ipairs({ "+ Tile", "Edit on screen" }) do assert.truthy(acts:find(t, 1, true), t) end
@@ -1424,7 +1456,7 @@ describe("the Boards tab and the New board dialog", function()
       -- Reset position: the centre, scale 1
       pocket.pos, pocket.scale = { "TOPLEFT", 3000, -3000, "BOTTOMLEFT" }, 0.2
       ns.RefreshExplorer()
-      assert.truthy(rowFor("^Pocket").cells[2]:GetText():find("Tiny?", 1, true))
+      assert.truthy(rowFor("^Apprentice's pocket").cells[2]:GetText():find("Tiny?", 1, true))
       Bo.ResetPosition(pocket)
       assert.are.same({ "CENTER", 0, 0, "CENTER" }, pocket.pos)
       assert.are.equal(1, pocket.scale)
@@ -1437,7 +1469,7 @@ describe("the Boards tab and the New board dialog", function()
         if it:IsShown() then
           local tx = it.text:GetText() or ""
           if tx == "Mini mode (one line)" then miniItem = it end
-          if tx:find("/hc board pocket", 1, true) then cmd = true end
+          if tx:find("/hc board apprentice's pocket", 1, true) then cmd = true end
           ruleTexts[#ruleTexts + 1] = tx
         end
       end
@@ -1470,7 +1502,7 @@ describe("the Boards tab and the New board dialog", function()
       assert.are.equal("Open all", nm[2].text)
       -- Delete (under More...): its tiles go with it (v8)
       local n = #BM.CollectionTiles() - #pocket.tiles
-      row = rowFor("^Pocket")
+      row = rowFor("^Apprentice's pocket")
       row:GetScript("OnClick")(row, "LeftButton")
       ns.Menu.Show = function(_, items) more = items end
       br.moreBtn:GetScript("OnClick")(br.moreBtn)
@@ -1488,15 +1520,15 @@ describe("the Boards tab and the New board dialog", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local BM, Bo, D = ns.BoardModel, ns.Boards, ns.BoardDialog
-      local f = D.Open({ preset = "pocket" })
+      local f = D.Open({ preset = "apprentice" })
       assert.is_true(f:IsShown())
       assert.are.equal("DIALOG", f:GetFrameStrata())
-      assert.are.equal("Pocket 2", f.name:GetText())               -- a fresh install has a Pocket board already
-      assert.truthy(f.note:GetText():find("/hc board pocket 2", 1, true))
+      assert.are.equal("Apprentice's pocket 2", f.name:GetText())  -- a fresh install has that pocket already
+      assert.truthy(f.note:GetText():find("/hc board apprentice's pocket 2", 1, true))
       -- a taken name: said, with a suggestion, and Create refuses
-      f.name:SetText("pocket")
+      f.name:SetText("apprentice's pocket")
       f.name:GetScript("OnTextChanged")(f.name)
-      assert.truthy(f.note:GetText():lower():find("try pocket 2", 1, true))
+      assert.truthy(f.note:GetText():lower():find("try apprentice's pocket 2", 1, true))
       local n = #BM.Store().list
       assert.is_nil(D.Create())
       assert.are.equal(n, #BM.Store().list)
@@ -1599,13 +1631,14 @@ describe("a new character", function()
         tiles = { { kind = "label", text = "Money" }, { ref = "t1", size = "half" } } } } } } } }
   end
 
-  it("starts with no board and the introduction once; copies another character's board", function()
+  it("starts with its pocket only and the introduction once; copies another character's board", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local BM = ns.BoardModel
       assert.is_false(ns.knownCharacter)
       local list = BM.Store().list
-      assert.are.equal(0, #list)                                       -- (0.4.0) no board at a first setup
+      assert.are.equal(1, #list)                                       -- (2026-12-19) its pocket only; none from 0.4.0 to 0.6
+      assert.are.equal("apprentice", list[1].preset)
       assert.is_nil(ns.TutorialFrame())                                -- not behind the loading screen
       ctx.env:advance(3)
       local w = ns.TutorialFrame()
@@ -1636,7 +1669,7 @@ describe("a new character", function()
       assert.truthy(ns.BoardDialog.Frame().start:GetText():find("(Alt)", 1, true))
       local b = ns.BoardDialog.Create()
       assert.are.equal("Farm", b.name)
-      assert.are.equal(1, #BM.Store().list)
+      assert.are.equal(2, #BM.Store().list)                           -- (the pocket and the copy)
       assert.are.equal("label", b.tiles[1].kind)
       assert.are.equal("Alt gold", b.tiles[2].name)
       assert.is_nil(b.wid)                                             -- a timer of its own
@@ -1646,15 +1679,15 @@ describe("a new character", function()
     end, { newCharacter = true, settings = altSettings() })
   end)
 
-  it("after the account's first one, gets the login line saying where boards are made, no window", function()
+  it("after the account's first one, gets the login line saying its pocket is on screen, no window", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local printed
       ns.Print = function(fmt) printed = fmt end
       ctx.env:advance(3)
       assert.is_nil(ns.TutorialFrame())
-      assert.truthy(printed and printed:find("no boards on this character yet", 1, true))
-      assert.are.equal(0, #ns.BoardModel.Store().list)
+      assert.truthy(printed and printed:find("your pocket board is on your screen", 1, true))
+      assert.are.equal(1, #ns.BoardModel.Store().list)                -- (2026-12-19) its pocket
       assert.are.same({}, ctx.env.errors)
     end, { newCharacter = true, settings = altSettings({ introSeen = true, tutorialSeen = true }) })
   end)
@@ -1665,7 +1698,7 @@ describe("a new character", function()
       assert.is_true(ns.knownCharacter)
       ctx.env:advance(3)
       assert.is_true(ns.TutorialFrame():IsShown())
-      assert.are.equal("Pocket", ns.BoardModel.Store().list[1].name)
+      assert.are.equal("Apprentice's pocket", ns.BoardModel.Store().list[1].name)
     end)
     UI.with(function(ctx)
       local ns = ctx.hc

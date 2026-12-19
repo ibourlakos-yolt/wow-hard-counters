@@ -22,18 +22,21 @@ local listeners = {}
 local errorsNoted = 0
 local lastInstance
 
---- The release channel of a version string: "dev", "alpha", "beta", "rc" or "release".
+--- The release channel of a version string: "dev", "alpha", "beta", "rc", "pilot" or "release". (2026-12-19, the
+--- user: 0.7 is the first proper release, "an experimental pilot"; until 1.0.0 every release is a pilot, and a pilot
+--- keeps field notes on and Diagnostics loaded by default, as alphas and betas do.)
 function F.Channel(version)
   local v = tostring(version or HC.VERSION or ""):lower()
   for _, ch in ipairs({ "dev", "alpha", "beta", "rc" }) do
     if v:find("%-" .. ch) then return ch end
   end
+  if v:match("^0%.") then return "pilot" end
   return "release"
 end
 
 function F.PreRelease(version)
   local ch = F.Channel(version)
-  return ch == "dev" or ch == "alpha" or ch == "beta"
+  return ch == "dev" or ch == "alpha" or ch == "beta" or ch == "pilot"
 end
 
 local function diagLoaded() return W.addonLoaded and W.addonLoaded("HardCounters_Diagnostics") or false end

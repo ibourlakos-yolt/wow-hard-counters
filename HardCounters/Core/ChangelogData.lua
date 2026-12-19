@@ -5,7 +5,32 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 20,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 21,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.0", date = "2026-12-19",
+    intro = {
+      { p = "|cffffd100The first proper release, and a pilot.|r Not everything in it has been played in game yet: part of the testing is yours, and the Problems & Feedback tab (/hc report) is how to tell us. Until 1.0.0 the versions go up as more of it is played and the tiles and boards fill out; no new packs come before then. |cffffd100Diagnostics and automatic field notes stay on|r in every pilot, as in the alphas: untick Diagnostics in the Packs tab if you don't want it. |cffffd100It keeps your saved data.|r Coming from 0.6 or older, |cffffd100quit the game fully and start it again|r: files were added, and a /reload is not enough. Everything in 0.7.0-alpha1 below is in it too." },
+    },
+    sections = {
+      { title = "Boards", items = {
+        "|cffffd100A new character starts with a pocket on screen, and only that.|r The |cffffd100Apprentice's pocket|r while you level (XP/h, time to level, Journey's End, gold/h, net gold/h); the |cffffd100Journeyman's pocket|r at the level cap (gold/h, net gold/h, gold owned and, with Farmer, loot value, reputation and your best drop). Both are under New board... for any character. A Pocket board you already have stays as it is.",
+        "|cffffd100The tutorial's class board stays off your screen|r until you put it there: it is made in the Boards tab, Only here, and its On HUD switch puts it on screen.",
+        "/hc board new farming makes the Farming board, as the Guide says; it used to make an empty board called \"farming\".",
+      } },
+      { title = "Readings", items = {
+        "|cffffd100Journey's End|r: how long to the level cap at the XP per hour you are making. An estimate, and it gets better the longer you play.",
+        "|cffffd100In combat, a number the game hides says so|r: a faint |cffffd100SECRET|r across it, with the number and the tile's name still readable.",
+      } },
+      { title = "Character Stats", items = {
+        "|cffffd100Hit now counts what the game's character panel counts|r: the hit rating from your gear as well as talents and other bonuses. Melee hit and spell hit both. In combat they show their last value until the fight ends.",
+        "|cffffd100Ranged hit|r, its own reading, on the ranged page and on the Hunter's ranged board.",
+      } },
+      { title = "The window", items = {
+        "|cffffd100The tutorial ends on the Boards tab|r, where you will spend your time, not on the Guide.",
+        "|cffffd100The tutorial boxes the two kinds of tab|r on the window: gold round Hard Counters' own bookmarks down the right edge, blue round the ones along the bottom.",
+        "|cffffd100The window fades while you move, even with the pointer over it|r, so you can see where you are going.",
+      } },
+    },
+  },
   { version = "0.7.0-alpha1", date = "2026-12-18",
     intro = {
       { p = "An alpha: work in progress, for the Alpha channel. |cffffd100It keeps your saved data|r, and nothing in it is one-way: an older version still reads it. |cffffd100Quit the game fully and start it again|r before playing: a file was added, and a /reload is not enough. The window's new look is built and tested but has not been played in the game yet: if something looks off, the Problems & Feedback tab is the way to tell us." },
@@ -194,18 +219,6 @@ ns.ChangelogData = {
       { title = "Diagnostics", items = {
         "|cffffd100Checks against your target|r (for readings planned in Character Stats): whether the level, kind and flags of your target, its target, your focus and its target can be read in a fight; whether the game's armor reduction follows Classic's formula at your level up to three levels above; whether the two sources of your Defense agree. Types, words and match counts only, never a level, a name or a value.",
         "|cffffd100Hit tallies:|r while you play, misses, dodges, parries, blocks, crits, crushing blows and glancing blows on you and on your target are counted by the enemy's level difference (counts only, kept across loads), plus which event makes a duel opponent attackable. They let us check the hit tables against Forever without the combat log.",
-      } },
-    },
-  },
-  { version = "0.5.0-beta3", date = "2026-11-29",
-    intro = {
-      { p = "A beta, |cffffd100still experimental|r. Report a problem becomes |cffffd100Problems & Feedback|r, with the address of our new |cffffd100feedback site|r, and the Guide gets a page on how to tell us what broke or how it plays." },
-      { p = "|cffffd100Saved data:|r kept. |cffffd100Updating:|r /reload is enough after 0.5.0-beta2 (no new addon files); from an older version, restart the game client." },
-    },
-    sections = {
-      { title = "Changed", items = {
-        "|cffffd100Report a problem is now Problems & Feedback.|r Same tab along the bottom, same /hc report; it now asks for both (\"Something broke, or something felt off?\") and has the address of our |cffffd100feedback site|r in a box to copy (|cffffd100Select link|r, Ctrl+C, paste it in your browser). On the site: |cffffd100Check a report|r shows what your report holds before you post it and opens the bug form with your line filled in, |cffffd100Tell us how it feels|r asks eight short questions (no report needed), and |cffffd100Send diagnostics|r is for a check we asked you to run.",
-        "|cffffd100The Guide has a Problems & Feedback page|r (/hc guide feedback): how to report a problem, how to tell us how it plays, what a report holds, and what to do without a GitHub account. Start here, The window, Packs and the tutorial's last step point to it.",
       } },
     },
   },

@@ -265,6 +265,34 @@ local function newText(parent, style, ground)
   return fs
 end
 
+--- (2026-12-19, the user: "when readings go secret we correctly grey them out; maybe we could add a watermark like
+--- overlay to indicate that it is secret, but still keep the number and the tile name readable") The word SECRET,
+--- faint and spaced, centred under what `holder` shows: on a tile, a card or a cell whose value the game hides in
+--- combat (the reading's state "stale": the number is the last one read, greyed). Drawn in the ARTWORK layer, so
+--- the value and the label (OVERLAY) stay on top and readable; never takes the mouse. on = false hides it. Returns
+--- the font string once made (nil while it was never needed).
+local SECRET_ALPHA = 0.30
+function K.SecretMark(holder, on, ground)
+  local m = holder and rawget(holder, "kitSecret")
+  if not on then
+    if m then m:Hide() end
+    return m
+  end
+  if not holder then return nil end
+  if not m then
+    m = holder:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    K.Face(m, "cap", ground)
+    m:SetText((ns.L and ns.L["S E C R E T"]) or "S E C R E T")
+    m:SetPoint("CENTER", holder, "CENTER", 0, 0)
+    m:SetWordWrap(false)
+    holder.kitSecret = m
+  end
+  local c = GROUNDS[groundOf(ground)].faint
+  m:SetTextColor(c[1], c[2], c[3], SECRET_ALPHA)
+  m:Show()
+  return m
+end
+
 ---------------------------------------------------------------------------
 -- The tooltip: one grammar (the game's own tooltip frame; its lines are ours)
 ---------------------------------------------------------------------------
@@ -774,7 +802,9 @@ function Page:Reading(style, x, y, w, h, id, opts)
       local c = stale and G.faint or G.text
       v:SetTextColor(c[1], c[2], c[3])
     end
+    K.SecretMark(b, stale and lv == nil, self.ground)
   end
+  if not on then K.SecretMark(b, false) end
   b:Show()
   return on
 end

@@ -136,7 +136,7 @@ describe("timer and run (HC-91)", function()
     local scopes = {}
     for i, t in ipairs(b.tiles) do scopes[i] = t.scope .. (t.follow and "*" or "") end
     assert.same({ "timer*", "timer*", "session", "timer*" }, scopes)
-    for _, key in ipairs({ "run", "pocket", "leveling" }) do
+    for _, key in ipairs({ "run", "pocket", "apprentice", "journeyman", "leveling" }) do
       for _, t in ipairs(M.Create(key).tiles) do
         if t.kind == "reading" then assert.is_true(t.scope == "timer" or t.scope == "now") end
       end

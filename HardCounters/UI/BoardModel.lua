@@ -839,9 +839,25 @@ M.PRESETS = {
     reading("hcfarm:vendorph", "timer", "half"), reading("hc:ttl", "timer", "half"),
     reading("hcfarm:best", "timer", "line"),
   } },
+  -- (2026-12-19) the old Pocket: no longer offered (not in PRESET_ORDER), still made by its key: a player from before
+  -- boards gets it (M.Seed), and boards made from it keep their name and tiles. Its successors are the two below.
   pocket = { name = "Pocket", mini = true, category = "activity", pack = "hc", tiles = {
     reading("hc:gold", "timer", "large", PH),
     reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
+  } },
+  -- (2026-12-19, the user: "Adjust existing pocket for characters in levelling and call it apprentice's pocket and
+  -- create a journeyman's pocket with reading material for people at level cap") A new character gets the one for
+  -- its level, on the HUD (M.Seed); both are offered under New board.
+  apprentice = { name = "Apprentice's pocket", mini = true, category = "activity", pack = "hc", tiles = {
+    reading("hc:xpgained", "timer", "large", PH),
+    reading("hc:ttl", "timer", "half"), reading("hc:ttcap", "timer", "half"),
+    reading("hc:gold", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
+  } },
+  journeyman = { name = "Journeyman's pocket", mini = true, category = "activity", pack = "hc", tiles = {
+    reading("hc:gold", "timer", "large", PH),
+    reading("hc:net", "timer", "half", PH), reading("hc:owned", "now", "half"),
+    reading("hcfarm:vendorph", "timer", "half"), reading("hcfarm:rep", "timer", "half", PH),
+    reading("hcfarm:best", "timer", "line"),
   } },
   leveling = { name = "Leveling", mini = false, category = "activity", pack = "hc", tiles = {
     reading("hc:xpgained", "timer", "large", PH), reading("hc:xplevel", "now", "line", nil, "bar"),
@@ -849,7 +865,7 @@ M.PRESETS = {
     reading("hc:xpgained", "timer", "half"), reading("hc:gold", "timer", "half", PH),
   } },
 }
-M.PRESET_ORDER = { "run", "pocket", "leveling" }
+M.PRESET_ORDER = { "run", "apprentice", "journeyman", "leveling" }
 
 --- A pack's board preset (Character Stats' "Mage (Caster)", ...): `key` is namespaced like any id ("hcstats:mage.caster");
 --- optional category ("activity", "class", "role"), class ("MAGE", with "class"), role ("tank", "healer", "melee",
@@ -1232,7 +1248,8 @@ function M.WidElsewhere(wid)
 end
 
 ---------------------------------------------------------------------------
--- First use and migration (§6.4): a new character starts with no board at all (the user, 0.4.0: "the default should
+-- First use and migration (§6.4): a new character starts with its pocket on the HUD and nothing else (2026-12-19,
+-- the user: "just the pocket one"; 0.4.0 to 0.6 it started with no board at all, the user then: "the default should
 -- be that they don't start with any boards"; from 0.2.2 to 0.3 it got the Leveling board, Only here), and the
 -- account's one-time introduction to the Hard Counters window; a player of the old run panel or live number gets the
 -- Run / Pocket boards seeded from those settings, once.
@@ -1240,6 +1257,16 @@ end
 
 M.STARTER = "leveling"                            -- (the tour's fallback suggestion when there is no class board)
 M.STARTER_POS = { "CENTER", 280, 40, "CENTER" }   -- right of the character, in sight: where a first board goes
+
+--- The pocket for this character: the Journeyman's at the level cap, else the Apprentice's (also when the level is
+--- not known yet).
+function M.PocketKey()
+  local ul = rawget(_G, "UnitLevel")
+  local l = type(ul) == "function" and ul("player") or nil
+  if not HC:Readable(l) or type(l) ~= "number" then return "apprentice" end
+  local cap = ns.LevelCap and ns.LevelCap() or 60
+  return l >= cap and "journeyman" or "apprentice"
+end
 
 function M.Seed()
   local B = M.Store()
@@ -1252,6 +1279,11 @@ function M.Seed()
   local usedPanel = type(rpw) == "table" or s.runPanelPos ~= nil
   if not usedPanel and not ns.knownCharacter then
     B.welcome = true                    -- UI/Welcome.lua: the introduction once per account, else a chat line
+    -- (2026-12-19, the user: "only the ... board is on HUD by default for any new players", "just the pocket one")
+    -- the pocket for its level, on the HUD where a first board goes; nothing else is put on screen for it
+    local pocket = M.Create(M.PocketKey(), { shown = true })
+    pocket.pos = U.copy(M.STARTER_POS)
+    B.pocketSeeded = pocket.id
     return true
   end
   if usedPanel then
@@ -1281,7 +1313,10 @@ function M.Seed()
     end
   end
   local ln = s.liveNumber
-  local pocket = M.Create("pocket", { shown = true })   -- (a player from before boards: as it was)
+  -- (a player of the old run panel or live number: the Pocket, as it was. Anyone else, a reset by /hc board reset
+  -- too, gets the pocket for its level, 2026-12-19. liveNumber is in the defaults: shown or placed says it was used.)
+  local usedLive = type(ln) == "table" and (ln.shown or type(s.liveNumberPos) == "table") and true or false
+  local pocket = M.Create((usedPanel or usedLive) and "pocket" or M.PocketKey(), { shown = true })
   if type(ln) == "table" and type(s.liveNumberPos) == "table" then
     pocket.pos = { s.liveNumberPos[1], s.liveNumberPos[2] or 0, s.liveNumberPos[3] or 0 }
   end

@@ -96,7 +96,7 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 | Attack speed, main hand and off hand (off hand only when dual-wielding) | API (`UnitAttackSpeed`). **Built** 2026-11-24: Main-hand speed, Off-hand speed |
 | Weapon skill, main hand and off hand | ~~no source~~ API (`C_SkillInfo`, CS-8 answered 2026-11-19; §9.6). **Built:** Main-hand skill, Off-hand skill (2026-11-19); Weapon skill: pick a skill, any weapon skill or Defense (CS-13, 2026-11-24). A fist weapon reads Unarmed when there is no Fist Weapons line (CS-12) |
 | Crit chance | API (`GetCritChance`). **Built:** Melee crit |
-| Hit bonus | API (`GetHitModifier`). **Built:** Hit (melee and ranged) |
+| Hit bonus | API: `GetCombatRatingBonus(CR_HIT_MELEE) + GetHitModifier()`, as Blizzard's Forever character panel (`PaperDollFrameStats.lua`) adds it. **Built:** Melee hit (2026-12-19: was the modifier alone, so +hit rating from gear was missing; a tester's report). A sum of two calls: no live pass-through in combat, its last plain value, stale |
 | Miss chance vs same level, vs boss (level + 3); dual-wield penalty applied | derived (hit bonus, weapon skill) |
 | Glancing blow chance and damage, vs same level and vs boss | derived (weapon skill) |
 | Dodge and parry chance of the target, vs boss | derived (weapon skill) |
@@ -111,7 +111,7 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 | Damage range, DPS, speed | API (`UnitRangedDamage`). **Built** 2026-11-24: Ranged DPS, Ranged speed |
 | Ranged weapon skill | ~~no source~~ API (`C_SkillInfo`, CS-8); §9.6. **Built:** Ranged skill (2026-11-19) |
 | Crit chance | API (`GetRangedCritChance`) |
-| Hit bonus | API (`GetHitModifier`; ranged-specific if Forever splits it) |
+| Hit bonus | API: `GetCombatRatingBonus(CR_HIT_RANGED) + GetRangedHitModifier()` (Forever splits it, as the panel does). **Built** 2026-12-19: Ranged hit (`rhit`), on the Hunter ranged preset in place of melee hit |
 | Miss chance vs same level, vs boss; hit cap vs boss | derived |
 
 ### 3.5 Spell (casters and hybrids)
@@ -120,7 +120,7 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 |---|---|
 | Base spell damage, bonus healing | API (`GetSpellBonusDamage`, `GetSpellBonusHealing`) |
 | **Per school** (arcane, fire, frost, holy, nature, shadow, and physical where it applies): damage bonus, crit chance | API (`GetSpellBonusDamage(school)`, `GetSpellCritChance(school)`). **Built** 2026-11-24: Spell damage and Spell crit take an optional school (the six, not physical); none is the best school |
-| Spell hit bonus (global, and per school if talents differ) | API (`GetSpellHitModifier`) |
+| Spell hit bonus (global, and per school if talents differ) | API: `GetCombatRatingBonus(CR_HIT_SPELL) + GetSpellHitModifier()` (2026-12-19, as the panel). Per-school talents (e.g. a school's own +hit) are not in either call: open |
 | Miss chance per school vs same level, vs boss; spell hit cap vs boss | derived. **Built** 2026-11-30 (CS-15): Spell miss, Spell hit to cap, against the target or a picked opponent (one number: the game has one spell hit) |
 | Spell penetration, haste (only if the API returns them) | API (`GetSpellPenetration`, `UnitSpellHaste`). **Built** 2026-11-24: Spell penetration (casters, when the call exists); haste not |
 

@@ -326,7 +326,7 @@ local MELEE = {
   { key = "ap", label = "Attack power" }, { key = "crit", label = "Crit" }, { key = "hit", label = "Hit" },
   { key = "haste", label = "Haste" },
 }
-local RANGED = { { key = "rap", label = "Attack power" }, { key = "rcrit", label = "Crit" } }
+local RANGED = { { key = "rap", label = "Attack power" }, { key = "rcrit", label = "Crit" }, { key = "rhit", label = "Hit" } }
 local SPELL = {
   { key = "healing", label = "Bonus healing" }, { key = "healcrit", label = "Healing crit" },
   { key = "spellpen", label = "Penetration" }, { key = "spellhaste", label = "Haste" },

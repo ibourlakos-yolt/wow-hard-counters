@@ -5,8 +5,8 @@
 --     client = { templates = false },     -- client options: a client without Blizzard's panel templates
 --     newCharacter = true, db = <HardCountersDB> })
 --   ctx = { env, client, hc = <HC namespace>, diag, farm, HC = <public API>, farmer = <Farmer loaded?> }
--- The character has loaded Hard Counters before (it is in HardCountersDB.chars), so it starts with the Pocket board
--- as before HC-74; newCharacter = true logs in a character Hard Counters never saw (the Leveling board, the welcome).
+-- The character has loaded Hard Counters before (it is in HardCountersDB.chars), so it starts with its pocket board (the
+-- Apprentice's at level 20; the Pocket before 2026-12-19); newCharacter = true logs in a character Hard Counters never saw (its pocket, the welcome).
 local Env = require("env")
 local Client = require("client")
 local F = require("files")

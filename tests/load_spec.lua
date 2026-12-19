@@ -11,7 +11,7 @@ describe("load smoke test", function()
       -- every window and slash command path; boards (v2 M5) replace the run panel and the live number
       local B, M = nsHC.Boards, nsHC.BoardModel
       local pocket = M.Store().list[1]
-      assert.are.equal("Pocket", pocket.name)
+      assert.are.equal("Apprentice's pocket", pocket.name)            -- (2026-12-19: the Pocket before)
       -- a visible board redraws on its own ticker (the old panel's lesson: not only on run events)
       assert.is_truthy(B.Frame(pocket.id).ticker)
       -- HC-34: an item on the cursor makes boards take the drop; letting go of it over one puts it back in the

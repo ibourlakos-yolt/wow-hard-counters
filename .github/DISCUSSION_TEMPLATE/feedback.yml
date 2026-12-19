@@ -13,7 +13,7 @@ body:
     attributes:
       label: Hard Counters version
       description: In the Overview tab.
-      placeholder: 0.7.0-alpha1
+      placeholder: 0.7.0
   - type: dropdown
     id: play
     attributes:

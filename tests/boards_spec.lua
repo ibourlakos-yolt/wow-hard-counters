@@ -39,18 +39,39 @@ local function ids(board)
 end
 
 describe("boards", function()
-  it("start a new character with no board at all (0.4.0) and the introduction pending (HC-74)", function()
+  it("start a new character with its pocket on the HUD and nothing else (2026-12-19), the introduction pending (HC-74)", function()
     local env = boot()
     local M = env.M
     assert.is_false(env.ns.knownCharacter)
     assert.is_true(M.Seed())
     assert.is_false(M.Seed())                         -- once
     local B = M.Store()
-    assert.are.equal(0, #B.list)                      -- (0.4.0, the user: "they don't start with any boards")
+    -- (the user: "No other boards; just the pocket one"; 0.4.0 to 0.6 a new character started with none)
+    assert.are.equal(1, #B.list)
+    local p = B.list[1]
+    assert.are.equal("apprentice", p.preset)          -- level 20: levelling
+    assert.are.equal("Apprentice's pocket", p.name)
+    assert.is_true(p.shown)
+    assert.is_true(p.mini)
+    assert.same(M.STARTER_POS, p.pos)
+    assert.same({ "hc:xpgained@timer:perHour:number:large", "hc:xpgained@timer:toTarget:number:half", "hc:ttcap@timer:-:number:half",
+      "hc:gold@timer:perHour:number:half", "hc:net@timer:perHour:number:half" }, ids(p))
     assert.is_true(B.welcome)
+    -- at the level cap: the Journeyman's (without Farmer its loot tiles are left out)
+    env.game.level = 60
+    assert.are.equal("journeyman", M.PocketKey())
+    local j = M.Create("journeyman")
+    assert.are.equal("Journeyman's pocket", j.name)
+    assert.same({ "hc:gold@timer:perHour:number:large", "hc:net@timer:perHour:number:half", "hc:owned@now:-:number:half" }, ids(j))
+    -- offered under New board; the old Pocket is not, but is still made by its key (a player from before boards)
+    local offered = table.concat(M.PRESET_ORDER, ",")
+    assert.truthy(offered:find("apprentice", 1, true))
+    assert.truthy(offered:find("journeyman", 1, true))
+    assert.is_nil(offered:find("pocket", 1, true))
+    assert.are.equal("Pocket", M.Create("pocket").name)
   end)
 
-  it("start a returning character with no boards with the Pocket board only, in mini mode; Run is a preset", function()
+  it("start a returning character with no boards with its pocket only, in mini mode; a live-number player with the Pocket; Run is a preset", function()
     local env = boot()
     local M = env.M
     env.ns.knownCharacter = true                      -- (it loaded Hard Counters before, with no boards anywhere)
@@ -59,13 +80,20 @@ describe("boards", function()
     assert.is_false(M.Seed())                         -- once
     local list = M.Store().list
     assert.are.equal(1, #list)
-    assert.are.equal("Pocket", list[1].name)
+    assert.are.equal("Apprentice's pocket", list[1].name)   -- (2026-12-19: the Pocket until then)
     assert.is_true(list[1].mini)
     assert.is_true(list[1].shown)
+    assert.is_true(M.UsesTimer(list[1]))
+    -- a player of the old live number keeps the Pocket, where the number was
+    local old = boot({ liveNumber = { shown = true }, liveNumberPos = { "TOPLEFT", 5, -6 } })
+    old.ns.knownCharacter = true
+    old.M.Seed()
+    local p = old.M.Store().list[1]
+    assert.are.equal("Pocket", p.name)
+    assert.same({ "TOPLEFT", 5, -6 }, p.pos)
     -- on the board's timer (HC-41): the strip's dot pauses them
     assert.same({ "hc:gold@timer:perHour:number:large", "hc:xpgained@timer:perHour:number:half",
-      "hc:net@timer:perHour:number:half" }, ids(list[1]))
-    assert.is_true(M.UsesTimer(list[1]))
+      "hc:net@timer:perHour:number:half" }, ids(p))
     env:enterDungeon()                                -- a run no longer brings a board with it (HC-30)
     assert.are.equal(1, #list)
     local run = M.Create("run")
@@ -597,8 +625,9 @@ describe("the board's timer", function()
     assert.are.equal("Farm", copy.name)
     assert.are.equal("large", rawget(copy.tiles[1], "size"))
     assert.is_nil(copy.wid)
-    assert.is_true(FM.Seed())                         -- (a new character: no starter board since 0.4.0)
-    assert.are.equal(1, #FM.Store().list)             -- (the copy only)
+    assert.is_true(FM.Seed())                         -- (a new character: its pocket, since 2026-12-19)
+    assert.are.equal(2, #FM.Store().list)             -- (the copy and the pocket)
+    assert.are.equal("apprentice", FM.Store().list[2].preset)
   end)
 
   it("drops the tile windows of builds before HC-41, on every character, once", function()

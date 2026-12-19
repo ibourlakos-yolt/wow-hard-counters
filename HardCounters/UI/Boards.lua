@@ -618,6 +618,8 @@ local function drawReading(board, i, fsLabel, fsValue)
     fmt = ns.LiveFormat(r)
     live = fmt and ns.ReadingLive(r, tile.arg)
   end
+  -- (2026-12-19) a value the game hides in combat says so under the number: SECRET, faint (the kit's mark)
+  if K then K.SecretMark(fsValue:GetParent(), live == nil and st == "stale", "glass") end
   if live ~= nil then
     fsLabel:SetText(label)
     fsValue:SetFormattedText(fmt, live)
@@ -2611,11 +2613,17 @@ ns.AddSlash("board", function(rest)
     for i, b in ipairs(list) do
       ns.Print("%d. %s%s%s", i, b.name, " (" .. (b.shown and L["On HUD"] or L["Only here"]) .. ")", b.mini and (" (" .. L["mini"] .. ")") or "")
     end
-    ns.Print(L["/hc board <name or n> (on or off the HUD) | new [name or run|pocket|leveling] | mini <n> | reset"])
+    ns.Print(L["/hc board <name or n> (on or off the HUD) | new [name or farming|apprentice|journeyman|leveling] | mini <n> | reset"])
   elseif cmd == "new" then
     -- (HC-68) no name: the dialog; a preset's key: that preset; a name: an empty board of that name (unique)
     if arg == "" then Boards.OpenNewBoard(); return end
     local key = M.PRESETS[arg] and arg or nil
+    -- (2026-12-19) a preset's name too: the Guide says "farming", the key is "run"
+    if not key then
+      for _, k in ipairs(M.PRESET_ORDER) do
+        if M.PRESETS[k].name:lower() == arg:lower() then key = k; break end
+      end
+    end
     if not key then
       local ok, why = M.CheckName(arg)
       if not ok then
@@ -2654,7 +2662,13 @@ ns.AddSlash("panel", function(rest)
   local b = Boards.TogglePreset("run", (arg == "compact" or arg == "full") and true or nil)
   if arg == "compact" or arg == "full" then b.mini = arg == "compact"; Boards.Refresh(b.id, true) end
 end, L["show or hide the Farming board (compact | full: its mini mode)"])
-ns.AddSlash("live", function() Boards.TogglePreset("pocket") end, L["show or hide the Pocket board"])
+-- (2026-12-19) the pocket you have (Apprentice's, Journeyman's, or the Pocket of before), else the one for your level
+ns.AddSlash("live", function()
+  for _, k in ipairs({ "apprentice", "journeyman", "pocket" }) do
+    if findBoard(k) then Boards.TogglePreset(k); return end
+  end
+  Boards.TogglePreset(M.PocketKey())
+end, L["show or hide your pocket board"])
 function ns.ShowRunPanel(show) Boards.TogglePreset("run", show) end
 function HC:ToggleRunPanel() Boards.TogglePreset("run") end
 

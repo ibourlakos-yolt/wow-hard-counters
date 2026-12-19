@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing! Make sure **Hard Counters: Diagnostics** is ticked in the Packs tab (alpha and beta
-        versions tick it for you), play the bit we asked about, then copy the text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
+        Thanks for testing! Make sure **Hard Counters: Diagnostics** is ticked in the Packs tab (every version
+        before 1.0.0 ticks it for you), play the bit we asked about, then copy the text from the **Problems & Feedback** tab (`/hc report`) and paste it below.
         [Check your report](https://ibourlakos-yolt.github.io/wow-hard-counters/report.html) shows what it holds
         before you post: everything here is public.
   # (HC-103) the playtest quests are dormant: their parts of this form wait in .github/dormant/diagnostics-quests.yml
@@ -28,7 +28,7 @@ body:
     id: version
     attributes:
       label: Hard Counters version
-      placeholder: 0.7.0-alpha1
+      placeholder: 0.7.0
   - type: textarea
     id: notes
     attributes:
