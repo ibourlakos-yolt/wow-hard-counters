@@ -331,9 +331,12 @@ local function setSourceActive(s, on)
   if s.active == on then return end
   s.active = on
   if s.mode == "event" then
+    local any = false
     for _, ev in ipairs(s.eventList) do
-      if on then ns.On(ev, s.fn, s.tag) else ns.Off(ev, s.fn) end
+      if on then any = ns.On(ev, s.fn, s.tag) or any else ns.Off(ev, s.fn) end
     end
+    -- (0.8.0) every event of it unknown to this client: the source can never run here
+    if on and not any and #s.eventList > 0 then s.missing = true end
   elseif s.mode == "poll" then
     if on then s.job:Resume() else s.job:Pause() end
   end
@@ -719,7 +722,8 @@ function ns.SourceStats()
   local out = {}
   for _, id in ipairs(ns.sourceOrder) do
     local s = ns.sources[id]
-    out[#out + 1] = { id = id, mode = s.mode, events = s.events, errors = s.errors, last = s.last, active = s.active }
+    out[#out + 1] = { id = id, mode = s.mode, events = s.events, errors = s.errors, last = s.last, active = s.active,
+      missing = s.missing or nil }
   end
   return out
 end

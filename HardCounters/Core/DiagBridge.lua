@@ -22,6 +22,8 @@ D.Context = function()
   return { zone = W.zone(), instance = W.instanceType(), combat = W.inCombat(), loading = ns.loadingScreen }
 end
 D.Wow = W
+-- (0.8.0) the game events this client lacks (names, sorted)
+D.MissingEvents = function() return ns.MissingEventList() or {} end
 -- (2026-12-18) how long each tab of the window takes to open: fn(id, buildMs, showMs, frameMs) (UI/Windows.lua;
 -- looked up at the call: UI files load after this one). Nothing is timed until this is called.
 D.OnTabOpened = function(fn) if ns.Windows and ns.Windows.SetTabTimer then ns.Windows.SetTabTimer(fn) end end

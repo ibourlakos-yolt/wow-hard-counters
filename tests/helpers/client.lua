@@ -28,7 +28,11 @@ local frameMethods = {
   HookScript = function(self, k, fn) self._scripts[k] = fn end,
   CreateFontString = function(self) local r = C.frame(self._client); r._parent = self; return r end,
   CreateTexture = function(self) local r = C.frame(self._client); r._parent = self; return r end,
-  RegisterEvent = function(self, e) self._events[e] = true; self._client.frames[self] = true end,
+  -- (0.8.0) as the real client does, an event it doesn't have is an error (the profile's `lacks`)
+  RegisterEvent = function(self, e)
+    if self._client.lacks and self._client.lacks[e] then error("Attempt to register unknown event \"" .. tostring(e) .. "\"", 2) end
+    self._events[e] = true; self._client.frames[self] = true
+  end,
   UnregisterEvent = function(self, e) self._events[e] = nil end,
   IsEventRegistered = function(self, e) return self._events[e] end,
   GetVerticalScrollRange = function() return 0 end,
@@ -84,9 +88,24 @@ function C.frame(client, name)
   end })
 end
 
+-- (0.8.0) The other clients, as far as Hard Counters' code can tell them apart. Not a model of those games: what
+-- each lacks or answers differently among the calls the addons make. `lacks`: events whose RegisterEvent raises
+-- (picked to exercise the path: the real lists come from /hc report's client line).
+C.PROFILES = {
+  forever = {},
+  retail = { build = { "12.1.7", "71423", "", 120107 }, project = 1, class = { "Evoker", "EVOKER", 13 }, maxLevel = 90,
+    lacks = { COMBAT_RATING_UPDATE = true } },
+  era = { build = { "1.15.9", "71313", "", 11509 }, project = 2, maxLevel = 60, legacyFactions = true, noSideTabs = true,
+    noSecrets = true,
+    lacks = { PLAYER_INTERACTION_MANAGER_FRAME_SHOW = true, PLAYER_INTERACTION_MANAGER_FRAME_HIDE = true,
+      COMBAT_RATING_UPDATE = true, UNIT_CLASSIFICATION_CHANGED = true } },
+}
+
 --- Install fake globals; returns the client (with .missing: names of unknown globals that were read).
+--- opts.profile: "forever" (the default), "retail" or "era" (C.PROFILES).
 function C.install(env, opts)
-  local client = { frames = {}, missing = {} }
+  local profile = C.PROFILES[opts and opts.profile or "forever"] or error("no client profile " .. tostring(opts.profile))
+  local client = { frames = {}, missing = {}, lacks = profile.lacks, profile = opts and opts.profile or "forever" }
   local G = _G
   -- Blizzard templates the window host uses: their child frames exist, as in game (opts.templates = false: a
   -- client without them, for the fallback)
@@ -107,6 +126,9 @@ function C.install(env, opts)
       f.Left._w, f.Right._w = 20, 20                    -- the side art, the tab's minimum width
     end
     -- Forever's side tab (HC-65): a Frame with an icon, SetChecked and a mouse-up handler, 55 square
+    if template == "LargeSideTabButtonTemplate" and profile.noSideTabs then
+      error("Couldn't find inherited node \"LargeSideTabButtonTemplate\"", 2)   -- (the Classic clients: no such template)
+    end
     if templates and template == "LargeSideTabButtonTemplate" then
       f.Icon, f.SelectedTexture = C.frame(client), C.frame(client)
       f._w, f._h, f._mouse = 55, 55, true
@@ -181,6 +203,30 @@ function C.install(env, opts)
   G.UnitXP = function() return 0 end
   G.UnitXPMax = function() return 1000 end
   G.UnitLevel = function() return 20 end
+  -- (0.8.0) the profile's client; every key set on every boot, so one boot's profile never leaks into the next
+  local b = profile.build or { "1.60.1", "70938", "", 16001 }
+  G.GetBuildInfo = function() return b[1], b[2], b[3], b[4] end
+  G.WOW_PROJECT_ID = profile.project or 18
+  G.WOW_PROJECT_MAINLINE, G.WOW_PROJECT_CLASSIC, G.WOW_PROJECT_CAMELOT = 1, 2, 18
+  local c = profile.class or { "Mage", "MAGE", 8 }
+  G.UnitClass = function() return c[1], c[2], c[3] end
+  G.GetMaxPlayerLevel = function() return profile.maxLevel or 60 end
+  G.GetNumFactions, G.GetFactionInfo, G.GetFactionInfoByID = nil, nil, nil
+  if profile.legacyFactions then
+    G.C_Reputation = nil
+    local FACTIONS = { { "Alliance", true, false, 0, 469 }, { "Stormwind", false, false, 1500, 72 } }
+    G.GetNumFactions = function() return #FACTIONS end
+    G.GetFactionInfo = function(i)
+      local f = FACTIONS[i]
+      if not f then return nil end
+      return f[1], "", 5, 0, 3000, f[4], false, true, f[2], false, f[3], false, false, f[5]
+    end
+    G.GetFactionInfoByID = function(id)
+      for _, f in ipairs(FACTIONS) do if f[5] == id then return f[1], "", 5, 0, 3000, f[4] end end
+      return nil
+    end
+  end
+  if profile.noSecrets then G.issecretvalue, G.canaccessvalue = nil, nil end
   for _, k in ipairs({ "LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "YOU_LOOT_MONEY", "LOOT_MONEY_SPLIT", "GOLD_AMOUNT",
     "SILVER_AMOUNT", "COPPER_AMOUNT", "COMBATLOG_XPGAIN_FIRSTPERSON", "COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED",
     "FACTION_STANDING_INCREASED" }) do G[k] = "%s %d" end

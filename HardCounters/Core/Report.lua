@@ -59,7 +59,9 @@ function ns.ReportBody(opts)
     fmt = 1,
     hc = HC.VERSION, api = HC.API_VERSION, at = W.now(),
     lib = GDB and { minor = GDB.MINOR, api = GDB.API_VERSION, schema = GDB.SCHEMA } or nil,
-    client = { version = version, build = build, interface = interface, locale = W.locale() },
+    -- (0.8.0) which game: its word (W.client), WOW_PROJECT_ID, and the events it lacks (names only)
+    client = { version = version, build = build, interface = interface, locale = W.locale(), game = W.client(),
+      project = W.projectId(), missing = ns.MissingEventList and ns.MissingEventList(40) or nil },
     health = { session = U.copy(ns.health.session), lifetime = U.copy(ns.health.saved) },
     warn = {},
     packs = ns.PackSummaries and ns.PackSummaries() or {},
@@ -157,6 +159,7 @@ end
 function ns.BuildReport(opts)
   local body = ns.ReportBody(opts)
   local b64, raw = W.encodeReport(body)
+  if not b64 then error("this game client has no C_EncodingUtil: no report", 0) end   -- (0.8.0, W.canEncode)
   ns.reportEncodes = 1                                   -- (tests, and Diagnostics' log line)
   if lengthWith(b64) > ns.REPORT_MAX then
     local function fits()
@@ -194,6 +197,10 @@ function ns.ReportSummary(body)
   local c = body.client or {}
   out[#out + 1] = string.format(L["Versions: Hard Counters %s, game client %s (%s), %s"], tostring(body.hc),
     tostring(c.version), tostring(c.build), tostring(c.locale))
+  if c.game then                                         -- (0.8.0)
+    out[#out + 1] = string.format(L["Which game: %s, and the %d game events it lacks (their names only)"], tostring(c.game),
+      type(c.missing) == "table" and #c.missing or 0)
+  end
   out[#out + 1] = string.format(L["Error and warning counts, and the last %d warnings"], #(body.warn or {}))
   out[#out + 1] = string.format(L["%d packs, %d counters, %d bookmarks (no amounts)"], count(body.packs),
     body.counters or 0, body.bookmarks and body.bookmarks.kept or 0)

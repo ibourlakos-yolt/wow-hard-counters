@@ -96,6 +96,7 @@ local PAGES = {
       item(L["Found a bug, or something felt off? Tell us: the Problems & Feedback page of this Guide says how, in a minute."]),
       item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (along the bottom, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
       item(L["In combat the game hides many character stats from addons. Single-value stats keep updating; the rest show their last value, marked in combat, until the fight ends."]),
+      item(L["Hard Counters is made on WoW Forever and also loads on World of Warcraft (Midnight), Mists of Pandaria Classic, Burning Crusade Classic and Classic Era. Only Forever has been played with it: on the others, a reading the game can't give stays blank (-), and the Overview tab's This game line says how many game events are missing. A report from another game (Problems & Feedback) tells us what to fix."]),
       item(L["This is a pilot release, experimental: not everything in it has been played in game yet, and players help test it. Until 1.0.0 every version is a pilot. A pilot keeps your saved data; if a version ever has to reset it, its changelog (the What's new tab, /hc news) says so."]),
     })
   end },

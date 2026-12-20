@@ -33,8 +33,10 @@ describe("toolchain", function()
       assert.is_true(#files > 0)
     end)
 
-    it(toc .. ": targets Interface 16001", function()
-      assert.are.equal("16001", F.tocFields(toc).Interface)
+    -- (0.8.0) one zip, every live client: Forever (1.60.1 and 1.60.2), Retail, Mists Classic, TBC Anniversary,
+    -- Classic Era (warcraft.wiki.gg, Template:Current builds, read 2026-12-20). The same list in every TOC.
+    it(toc .. ": targets every client, Forever first", function()
+      assert.are.equal("16001, 16002, 120107, 50504, 20506, 11509", F.tocFields(toc).Interface)
     end)
 
     it(toc .. ": says its license", function()

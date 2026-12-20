@@ -49,6 +49,44 @@ function W.build()
   return version, build, interface
 end
 
+--- (0.8.0) Which game this is. One zip loads on five clients (TOC `## Interface` lists them all):
+---   "forever" WOW_PROJECT_CAMELOT (18)   "retail" WOW_PROJECT_MAINLINE (1)   "mists" WOW_PROJECT_MISTS_CLASSIC (19)
+---   "tbc" WOW_PROJECT_BURNING_CRUSADE_CLASSIC (5)   "era" WOW_PROJECT_CLASSIC (2), else "other".
+--- From WOW_PROJECT_ID against the named constants, else from the interface number. The rest of the code branches
+--- on what exists, not on this: it picks game data (level tables, class lists) and words.
+local PROJECTS = {
+  { "WOW_PROJECT_CAMELOT", 18, "forever" }, { "WOW_PROJECT_MAINLINE", 1, "retail" },
+  { "WOW_PROJECT_MISTS_CLASSIC", 19, "mists" }, { "WOW_PROJECT_BURNING_CRUSADE_CLASSIC", 5, "tbc" },
+  { "WOW_PROJECT_CLASSIC", 2, "era" },
+}
+local clientWord
+function W.client()
+  if clientWord then return clientWord end
+  local id = rawget(_G, "WOW_PROJECT_ID")
+  if type(id) == "number" then
+    for _, p in ipairs(PROJECTS) do
+      local c = rawget(_G, p[1])
+      if id == (type(c) == "number" and c or p[2]) then clientWord = p[3]; return clientWord end
+    end
+  end
+  local ok, _, _, _, interface = pcall(GetBuildInfo)
+  interface = ok and tonumber(interface) or 0
+  if interface >= 100000 then clientWord = "retail"
+  elseif interface >= 50000 and interface < 60000 then clientWord = "mists"
+  elseif interface >= 20000 and interface < 30000 then clientWord = "tbc"
+  elseif interface >= 16000 and interface < 20000 then clientWord = "forever"
+  elseif interface >= 10000 and interface < 16000 then clientWord = "era"
+  else clientWord = "other" end
+  return clientWord
+end
+--- WOW_PROJECT_ID as the client gives it (a number), or nil.
+function W.projectId()
+  local id = rawget(_G, "WOW_PROJECT_ID")
+  return type(id) == "number" and id or nil
+end
+--- (tests) forget the cached answer
+function W.resetClient() clientWord = nil end
+
 --- "US" or "EU": LibGranaryDB's fallback weekly-reset anchor (in game it reads C_DateAndTime first).
 function W.region()
   local r = GetCurrentRegion and GetCurrentRegion()
@@ -260,7 +298,8 @@ end
 --- The item id for a typed item name, or nil. The game answers only for items it has seen (cached); unverified on
 --- Forever (HC-47).
 function W.itemIdByName(name)
-  local get = C_Item and C_Item.GetItemInfoInstant
+  local I = rawget(_G, "C_Item")
+  local get = (type(I) == "table" and I.GetItemInfoInstant) or rawget(_G, "GetItemInfoInstant")
   if not (get and type(name) == "string" and name ~= "") then return nil end
   local ok, id = pcall(get, name)
   if not ok or W.isSecret(id) or type(id) ~= "number" or id <= 0 then return nil end
@@ -275,10 +314,30 @@ end
 --- The factions the reputation panel lists, in its order: { { id = factionID, name = text, group = header name or
 --- nil }, ... }. Factions under a collapsed header aren't listed by the game (expanding it would change the
 --- player's panel: we don't). Empty when the client has no such API.
+--- (0.8.0) the faction list from the old globals (GetNumFactions, GetFactionInfo: name, ..., isHeader 9th,
+--- hasRep 11th, factionID 14th), for the clients without C_Reputation.GetFactionDataByIndex.
+local function legacyFactions(out)
+  local num, info = rawget(_G, "GetNumFactions"), rawget(_G, "GetFactionInfo")
+  if type(num) ~= "function" or type(info) ~= "function" then return out end
+  local ok, n = pcall(num)
+  if not ok or W.isSecret(n) or type(n) ~= "number" then return out end
+  local group
+  for i = 1, n do
+    local okI, name, _, _, _, _, _, _, _, isHeader, _, hasRep, _, _, id = pcall(info, i)
+    if okI and type(name) == "string" and name ~= "" then
+      if isHeader then group = name end
+      if (not isHeader or hasRep) and type(id) == "number" and id > 0 then
+        out[#out + 1] = { id = id, name = name, group = group }
+      end
+    end
+  end
+  return out
+end
+
 function W.factions()
   local out = {}
-  local R = C_Reputation
-  if not (R and R.GetNumFactions and R.GetFactionDataByIndex) then return out end
+  local R = rawget(_G, "C_Reputation")
+  if not (type(R) == "table" and R.GetNumFactions and R.GetFactionDataByIndex) then return legacyFactions(out) end
   local n = R.GetNumFactions()
   if W.isSecret(n) or type(n) ~= "number" then return out end
   local group
@@ -299,7 +358,8 @@ end
 --- (HC-71) The character's skill lines, in the skill panel's order: { { id = skillLineID, name, group = header name
 --- or nil }, ... }. From C_SkillInfo's visible list (GetNumSkillLines / GetSkillLineInfo, as Character Stats reads
 --- them): lines under a header the player collapsed aren't listed (expanding it would change the player's panel).
---- Empty when the client has no such API. A line and its child are one line (2026-12-17): Forever lists a profession
+--- Empty when the client has no such API (0.8.0: the Classic clients' old GetSkillLineInfo gives no skill line id,
+--- and Retail has no skill panel: there the skill readings stay blank). A line and its child are one line (2026-12-17): Forever lists a profession
 --- as a parent line and a child line of the same name (`parentSkillLineID`); the one with the higher cap is offered.
 function W.skillLines()
   local out = {}
@@ -368,7 +428,7 @@ end
 
 --- A skill line's name by id (by id where the client offers it, else from the visible list), or nil.
 function W.skillName(id)
-  local S = C_SkillInfo
+  local S = rawget(_G, "C_SkillInfo")
   if type(id) ~= "number" or type(S) ~= "table" then return nil end
   if type(S.GetSkillLineInfoByID) == "function" then
     local ok, d = pcall(S.GetSkillLineInfoByID, id)
@@ -381,16 +441,32 @@ end
 --- Installed addons (names and loaded state), only for the opt-in part of /hc report.
 function W.addonList()
   local out = {}
-  local n = C_AddOns.GetNumAddOns()
+  local A = rawget(_G, "C_AddOns")
+  local num = (type(A) == "table" and A.GetNumAddOns) or rawget(_G, "GetNumAddOns")
+  local info = (type(A) == "table" and A.GetAddOnInfo) or rawget(_G, "GetAddOnInfo")
+  local isLoaded = (type(A) == "table" and A.IsAddOnLoaded) or rawget(_G, "IsAddOnLoaded")
+  if type(num) ~= "function" or type(info) ~= "function" or type(isLoaded) ~= "function" then return out end
+  local okN, n = pcall(num)
+  if not okN or type(n) ~= "number" then return out end
   for i = 1, n do
-    local name = C_AddOns.GetAddOnInfo(i)
-    if name and C_AddOns.IsAddOnLoaded(i) then out[#out + 1] = name end
+    local ok, name = pcall(info, i)
+    local okL, loaded = pcall(isLoaded, i)
+    if ok and type(name) == "string" and okL and loaded then out[#out + 1] = name end
   end
   return out
 end
 
+--- (0.8.0) Can this client encode a report? (C_EncodingUtil: every live client since 2026, per warcraft.wiki.gg)
+function W.canEncode()
+  local E = rawget(_G, "C_EncodingUtil")
+  return type(E) == "table" and type(E.SerializeCBOR) == "function" and type(E.CompressString) == "function"
+    and type(E.EncodeBase64) == "function" and type(Enum) == "table" and type(Enum.CompressionMethod) == "table"
+end
+
 --- Encode a table for /hc report: CBOR, then raw Deflate, then Base64 (as LibGranaryDB exports, verified in game).
+--- nil where the client can't (W.canEncode).
 function W.encodeReport(t)
+  if not W.canEncode() then return nil end
   local cbor = C_EncodingUtil.SerializeCBOR(t)
   local z = C_EncodingUtil.CompressString(cbor, Enum.CompressionMethod.Deflate)
   return C_EncodingUtil.EncodeBase64(z), cbor

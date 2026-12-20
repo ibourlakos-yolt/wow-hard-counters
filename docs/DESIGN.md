@@ -78,9 +78,27 @@ comes after it. §16 is the direction that follows from this.
 ## 2. Platform reality (summary; details in research.md)
 
 - **Target:**
-  - WoW Forever: Interface 16001, client 1.60.1, `WOW_PROJECT_CAMELOT = 18`.
-  - TOC `_Forever.toc` (alias `_Camelot.toc`).
+  - WoW Forever: Interface 16001 (1.60.1) and 16002 (1.60.2), `WOW_PROJECT_CAMELOT = 18`. The one client played.
   - Runs on the retail 12.x engine with **Midnight restrictions**.
+- **The other clients (0.8.0, decided with the user 2026-12-19: "Yes, all recommended").** One zip, one TOC per
+  addon, a multi-value `## Interface: 16001, 16002, 120107, 50504, 20506, 11509` (warcraft.wiki.gg prefers it to
+  suffixed TOCs). Tiers, by what is known, not by what was seen (only Forever has been played):
+
+  | Client | Interface | `WOW_PROJECT_*` | Expected |
+  |---|---|---|---|
+  | Forever | 16001, 16002 | `CAMELOT` (18) | full |
+  | Retail (Midnight) | 120107 | `MAINLINE` (1) | most: same engine; level cap, classes and stats differ |
+  | Mists of Pandaria Classic | 50504 | `MISTS_CLASSIC` (19) | engine, Basics, Farmer, Traveler; Character Stats partial |
+  | TBC Anniversary | 20506 | `BURNING_CRUSADE_CLASSIC` (5) | as Mists |
+  | Classic Era | 11509 | `CLASSIC` (2) | as Mists; closest in game data to Forever |
+
+  Decisions: (M1) all five; (M2) one zip, the multi-value line, per-client TOC files only once one needs a
+  different file list; (M3) an alpha ships unseen on the other clients, said plainly; (M4) what a client can't give
+  is blank, the Overview's This game line and the Guide say why; a reading's optional `available` predicate waits
+  for alpha2; (M5) the combat log stays off on **every** client; (M6) the CurseForge file is tagged with every
+  client's version CurseForge has. Rules for the code: branch on what exists (`type(fn) == "function"`),
+  `HC:Client()` only for game data and words; an event a client lacks is skipped and noted (`ns.On` returns false,
+  `HC:EventMissing`), never an error; `/hc report` names the client and its missing events.
 - **Combat log:** `COMBAT_LOG_EVENT_UNFILTERED` is **forbidden**; registering it raises ADDON_ACTION_FORBIDDEN.
 - **Secret values:** many combat values can be displayed but not used in arithmetic or comparisons, and tainted execution isn't catchable with `pcall`.
 - **Combat totals:** only through `C_DamageMeter` sessions, read after combat. On Forever this is **unverified**.
@@ -760,7 +778,8 @@ It has its own SavedVariable, so debug data never mixes with statistics.
 **Not in v1:**
 - zone views as periods, automatic runs, the recap
 - the world-map heatmap
-- Classic flavors with the combat log, even behind an adapter
+- the combat log on any client, even behind an adapter (was "Classic flavors with the combat log"; 0.8.0 loads on
+  the Classic clients without it, M5)
 - sync, the companion app
 - languages other than enUS
 

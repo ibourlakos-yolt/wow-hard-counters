@@ -113,7 +113,7 @@ ns.On("PLAYER_ENTERING_WORLD", function(_, isLogin, isReload)
   if not ns.ready then return end
   local okI, inst = pcall(W.instanceType)
   local inside = okI and inst ~= nil and inst ~= "none"
-  if isLogin then F.Note("login")
+  if isLogin then F.Note("login", W.client())          -- (0.8.0) which game the login was on
   elseif isReload then F.Note("reload") end
   if inside and lastInstance ~= inst then F.Note("enter", inst)
   elseif not inside and lastInstance and lastInstance ~= "none" then F.Note("leave", lastInstance) end

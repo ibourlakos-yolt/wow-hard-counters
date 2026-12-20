@@ -86,6 +86,17 @@ function Tutorial.ClassPresets()
   return out
 end
 
+--- (0.8.0) Does any class have a board (Character Stats is loaded), whether or not this character's class does?
+function Tutorial.AnyClassPresets()
+  local M = BM()
+  if not M then return false end
+  for _, key in ipairs(M.PRESET_ORDER) do
+    local p = M.PRESETS[key]
+    if p and p.category == "class" then return true end
+  end
+  return false
+end
+
 --- The first of them: key, preset; or nil.
 function Tutorial.ClassPreset()
   local key = Tutorial.ClassPresets()[1]
@@ -193,6 +204,13 @@ STEPS = {
     text = function()
       local keys = Tutorial.ClassPresets()
       if #keys == 0 then
+        -- (0.8.0) Character Stats loaded, but no board for this class (Death Knight, Monk, Demon Hunter, Evoker)
+        if Tutorial.AnyClassPresets() then
+          return lines(
+            L["Hard Counters has ready-made boards: two pockets (Apprentice's while levelling, Journeyman's at the level cap), Leveling and Farming for gold and XP, and with the Character Stats pack boards for the nine classes of the original game, one for each role it can play."],
+            "",
+            L["Character Stats has no board for your class yet. New board... lists the ready-made boards you do have, or starts an empty one; the Explorer has every stat to add to it."])
+        end
         return lines(
           L["Hard Counters has ready-made boards: two pockets (Apprentice's while levelling, Journeyman's at the level cap), Leveling and Farming for gold and XP, and with the Character Stats pack boards for every class, one for each role it can play."],
           "",

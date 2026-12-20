@@ -4,7 +4,19 @@
 reputation toward the next standing, your crit chance: pick it, drop it on a board, done. History, records and rates
 are there when you want them and never in the way when you don't.
 
-For **World of Warcraft: Forever** (Interface 16001).
+Made for **World of Warcraft: Forever**. Since 0.8.0-alpha1 it also loads on the other World of Warcraft games:
+
+| Game | Interface | State |
+|---|---|---|
+| WoW Forever | 16001, 16002 | Made and played here. |
+| World of Warcraft (Midnight) | 120107 | Loads; **not yet seen in game.** Same engine as Forever; Journey's End is blank (level cap 90), skill readings are blank. |
+| Mists of Pandaria Classic | 50504 | Loads; **not yet seen in game.** The engine, Basics, Farmer and Traveler; parts of Character Stats are blank. |
+| Burning Crusade Classic (Anniversary) | 20506 | As Mists of Pandaria Classic. |
+| Classic Era | 11509 | As Mists of Pandaria Classic; closest to Forever in its numbers. |
+
+On every game, what the game can't give stays blank (-) instead of an error, and the Overview tab's *This game*
+line says what the game lacks. A report from another game (see [Problems and feedback](#problems-and-feedback)) is
+the most useful thing you can send. No game gets combat-log features: Hard Counters is built without the combat log.
 
 > **Pilot release: experimental.** 0.7 is the first proper release, and it is a pilot. Not everything in it has
 > been played in game yet: part of the testing is yours. Until 1.0.0 every version is a pilot; the versions go up
@@ -29,7 +41,8 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 1. Install through the CurseForge app (a pilot is a Release there; set the addon's release type to **Alpha** to
    get the test builds between pilots too), or unzip the download into
-   `World of Warcraft\_forever_\Interface\AddOns`. After installing or updating, restart
+   `World of Warcraft\_forever_\Interface\AddOns` (another game: its own folder, such as `_retail_` or
+   `_classic_era_`). After installing or updating, restart
    the game: a new addon folder doesn't load with a `/reload`.
 2. Log in. A short **tutorial** opens: your pocket board on screen, a board for your class, then the Hard
    Counters window tab by tab. Close it whenever you like; `/hc tutorial` or the window's **Help** button (Full

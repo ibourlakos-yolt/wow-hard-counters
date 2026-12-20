@@ -132,6 +132,25 @@ local FUNCS = {
   { "C_Container.GetContainerNumFreeSlots(0)", function() return call(G("C_Container.GetContainerNumFreeSlots"), 0) end },
   { "Item.CreateFromItemID", function() return exists(G("Item.CreateFromItemID")) end },
   { "WOW_PROJECT_ID", function() return "ok", tostring(G("WOW_PROJECT_ID")) end },
+  -- (0.8.0) the other clients: what the adapter falls back to, and what Hard Counters made of this one
+  { "Hard Counters: which game (HC:Client)", function()
+    local HCa = G("HardCounters")
+    if type(HCa) ~= "table" or type(HCa.Client) ~= "function" then return "missing", "no HC:Client" end
+    return "ok", tostring(HCa:Client())
+  end },
+  { "Hard Counters: game events missing", function()
+    local HCa = G("HardCounters")
+    local D = type(HCa) == "table" and HCa._diag or nil
+    if type(D) ~= "table" or type(D.MissingEvents) ~= "function" then return "missing", "no bridge" end
+    local list = D.MissingEvents()
+    return "ok", #list == 0 and "none" or table.concat(list, ",")
+  end },
+  { "GetFactionInfoByID (legacy)", function() return exists(G("GetFactionInfoByID")) end },
+  { "C_SkillInfo", function() return exists(G("C_SkillInfo")) end },
+  { "GetSkillLineInfo (legacy)", function() return exists(G("GetSkillLineInfo")) end },
+  { "C_EncodingUtil.SerializeCBOR", function() return exists(G("C_EncodingUtil.SerializeCBOR")) end },
+  { "issecretvalue", function() return exists(G("issecretvalue")) end },
+  { "GetMaxPlayerLevel", function() return call(G("GetMaxPlayerLevel")) end },
   { "C_PlayerInteractionManager", function() return exists(G("C_PlayerInteractionManager")) end },
   { "Enum.PlayerInteractionType (Merchant,MailInfo,Auctioneer,Trainer,TaxiNode,TradePartner)", function()
     local t = G("Enum.PlayerInteractionType")

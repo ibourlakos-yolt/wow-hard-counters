@@ -42,7 +42,18 @@ body:
     attributes:
       label: Hard Counters version
       description: Filled in by the report checker; otherwise it's in the Overview tab.
-      placeholder: 0.7.0
+      placeholder: 0.8.0-alpha1
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game?
+      description: The Overview tab's top line says it.
+      options:
+        - WoW Forever
+        - World of Warcraft (Midnight)
+        - Mists of Pandaria Classic
+        - Burning Crusade Classic
+        - Classic Era
   - type: dropdown
     id: packs
     attributes:

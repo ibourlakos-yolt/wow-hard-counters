@@ -11,7 +11,7 @@ local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfo
 local GetTime = GetTime
 local tonumber, type, pairs = tonumber, type, pairs
 
-ns.VERSION = "0.7.1"
+ns.VERSION = "0.8.0-alpha1"
 local pack = HC:RegisterPack("Farmer", { namespace = "hcfarm", version = ns.VERSION, title = "Farmer" })
 ns.pack = pack
 
@@ -441,8 +441,22 @@ local function factionKey(name)
       local d = C_Reputation.GetFactionDataByIndex(i)
       if d and d.name and d.factionID and d.factionID > 0 then factionIds[d.name] = d.factionID end
     end
+  elseif type(GetNumFactions) == "function" and type(GetFactionInfo) == "function" then
+    -- (0.8.0) the Classic clients: the old list, factionID its 14th return
+    for i = 1, GetNumFactions() do
+      local fname, _, _, _, _, _, _, _, _, _, _, _, _, fid = GetFactionInfo(i)
+      if type(fname) == "string" and type(fid) == "number" and fid > 0 then factionIds[fname] = fid end
+    end
   end
   return factionIds[name] or name
+end
+
+--- (0.8.0) A faction by id on the Classic clients: name, and progress inside the standing (or nil).
+local function legacyFaction(key)
+  if type(GetFactionInfoByID) ~= "function" then return nil end
+  local ok, fname, _, _, lo, hi, cur = pcall(GetFactionInfoByID, key)
+  if not ok or type(fname) ~= "string" then return nil end
+  return fname, lo, hi, cur
 end
 
 HC:RegisterSource("hcfarm:rep", { mode = "event", events = { "CHAT_MSG_COMBAT_FACTION_CHANGE" }, feeds = { ID.rep }, handler = function(_, msg)
@@ -465,6 +479,8 @@ local function factionLabel(key)
       return d.name
     end
   end
+  local fname = legacyFaction(key)
+  if fname and fname ~= "" then factionIds[fname] = key; return fname end
   return "Faction " .. key
 end
 
@@ -478,7 +494,12 @@ end
 --- Progress inside the current standing with a faction: reputation into it, and its size (nil when the client
 --- can't say: the faction API on Forever is unverified, so everything is guarded).
 local function standing(key)
-  if type(key) ~= "number" or not (C_Reputation and C_Reputation.GetFactionDataByID) then return nil end
+  if type(key) ~= "number" then return nil end
+  if not (C_Reputation and C_Reputation.GetFactionDataByID) then
+    local _, lo, hi, cur = legacyFaction(key)          -- (0.8.0) the Classic clients: barMin, barMax, barValue
+    if type(cur) ~= "number" or type(lo) ~= "number" or type(hi) ~= "number" or hi <= lo then return nil end
+    return cur - lo, hi - lo
+  end
   local ok, d = pcall(C_Reputation.GetFactionDataByID, key)
   if not ok or type(d) ~= "table" then return nil end
   local cur, lo, hi = d.currentStanding, d.currentReactionThreshold, d.nextReactionThreshold

@@ -14,7 +14,7 @@ if not HC or (HC.API_VERSION or 0) < 1 or not (HC.Supports and HC:Supports("live
 
 local type, select, ipairs = type, select, ipairs
 
-ns.VERSION = "0.7.1"
+ns.VERSION = "0.8.0-alpha1"
 ns.pack = HC:RegisterPack("CharacterStats", { namespace = "hcstats", version = ns.VERSION, title = "Character Stats" })
 
 ---------------------------------------------------------------------------
@@ -333,10 +333,12 @@ local function set(...)
   return s
 end
 
-local MANA = set("MAGE", "PRIEST", "WARLOCK", "DRUID", "SHAMAN", "PALADIN", "HUNTER")
-local CASTER = set("MAGE", "PRIEST", "WARLOCK", "DRUID", "SHAMAN", "PALADIN")
-local HEALER = set("PRIEST", "DRUID", "SHAMAN", "PALADIN")
-local PARRY = set("WARRIOR", "PALADIN", "ROGUE", "HUNTER")
+-- (0.8.0) the classes after the original nine (Death Knight; Monk on Mists Classic and Retail; Demon Hunter and
+-- Evoker on Retail) join the sets that fit them; they have no class board yet
+local MANA = set("MAGE", "PRIEST", "WARLOCK", "DRUID", "SHAMAN", "PALADIN", "HUNTER", "MONK", "EVOKER")
+local CASTER = set("MAGE", "PRIEST", "WARLOCK", "DRUID", "SHAMAN", "PALADIN", "EVOKER")
+local HEALER = set("PRIEST", "DRUID", "SHAMAN", "PALADIN", "MONK", "EVOKER")
+local PARRY = set("WARRIOR", "PALADIN", "ROGUE", "HUNTER", "DEATHKNIGHT", "MONK", "DEMONHUNTER")
 local BLOCK = set("WARRIOR", "PALADIN", "SHAMAN")
 local RANGED = set("HUNTER", "WARRIOR", "ROGUE")
 
@@ -348,6 +350,7 @@ local RANGED = set("HUNTER", "WARRIOR", "ROGUE")
 local CLASS_SCHOOLS = {
   MAGE = { 3, 5, 7 }, WARLOCK = { 6, 3 }, PRIEST = { 2, 6 }, PALADIN = { 2 }, SHAMAN = { 4, 3, 5 }, DRUID = { 4, 7 },
   HUNTER = { 7, 4, 3, 5 }, ROGUE = { 4 },
+  DEATHKNIGHT = { 5, 6 }, MONK = { 4 }, DEMONHUNTER = { 3 }, EVOKER = { 3, 7 },   -- (0.8.0)
 }
 ns.CLASS_SCHOOLS = CLASS_SCHOOLS
 

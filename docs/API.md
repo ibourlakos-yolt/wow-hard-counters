@@ -69,6 +69,16 @@ some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate`
 | `HC:Observe(id, value, dims...)` | Stocks (levels such as gold owned). |
 | `HC:ObserveCtx(id, value, ctx, dims...)` | Stocks, with a context table for records (HC-26): storage keeps it with a new lowest or highest value, if the counter declares `context = { max = { ... } }` (or `min`). Read, never kept: reuse one table. Query rows give it back as `row.ctx`, values as text. |
 
+**Which game** (0.8.0, `HC:Supports("clients")`, DESIGN §2): one zip loads on Forever, Retail, Mists Classic, TBC
+Anniversary and Classic Era.
+
+| Call | What it does |
+|---|---|
+| `HC:Client()` → word | `"forever"`, `"retail"`, `"mists"`, `"tbc"`, `"era"` or `"other"` (from `WOW_PROJECT_ID`, else the interface number). Branch on what exists (`type(fn) == "function"`); use this only for game data (level tables, class lists) and words. |
+| `HC:EventMissing(event)` → bool | true when this game doesn't have the event. An event source only listens to the events the game has; one whose every event is missing never runs. Nothing errors: the event is noted once and `/hc report` lists it. |
+
+On the Classic clients `HC:IsSecret(v)` is always false (they have no secret values); keep the checks anyway.
+
 Rules (PACKS §3): check `HC:Readable(...)` / `HC:IsSecret(v)` before any arithmetic or comparison on game values; no
 allocation per event; poll only through sources; numbers for game IDs (`HC:ZoneKey()` is always a number: the map ID, 100000 + the instance ID inside an instance, or 0 when unknown; label it with `HC:ZoneName(key)`; query rows give it back as `r.member`);
 never persist creature GUIDs; counts, never chat content.

@@ -23,14 +23,18 @@ Status: first in-game run read 2026-11-14 (outdoors only): Farmer's events and s
 | `IsInInstance`, `GetInstanceInfo` | the zone key inside instances: 100000 + instance ID (HC-13; the map API is nil there, run 3) |
 | `InCombatLockdown` | diagnostics context |
 | `C_AddOns.GetNumAddOns/GetAddOnInfo/IsAddOnLoaded` | opt-in addon list in `/hc report` |
-| `C_EncodingUtil.SerializeCBOR/CompressString/EncodeBase64`, `Enum.CompressionMethod` | `/hc report` encoding |
+| `C_EncodingUtil.SerializeCBOR/CompressString/EncodeBase64`, `Enum.CompressionMethod` | `/hc report` encoding (on every live client per warcraft.wiki.gg, 2026-12-20; `W.canEncode` checks, and the report says so where it can't) |
 | `hooksecurefunc` | hook sources (`RegisterSource` mode `"hook"`) |
 | `GetCursorInfo`, `ClearCursor` | the item the cursor carries, dropped on a board (HC-34; ✅ probed 2026-11-18: `"item"`, id, link) |
 | `C_Reputation.GetNumFactions`, `C_Reputation.GetFactionDataByIndex` | the faction picker's list (HC-34; ✅ probed 2026-11-18) |
 | `C_Item.GetItemInfoInstant` (with a name) | an item name typed in "Other..." becomes its id (HC-47; ❓ on Forever, and only for items the client has seen) |
 | `C_SkillInfo.GetNumSkillLines`, `C_SkillInfo.GetSkillLineInfo`, `C_SkillInfo.GetSkillLineInfoByID` | the skill picker (`param.type = "skill"`, HC-71, 2026-11-24): the character's skill lines under their headers, and a line's name by id (✅ the functions exist and return line tables, CS-8 probe 2026-11-19; the picker's list itself ❓ until seen in game) |
 | `UnitClass("player")` (class file name) | the New board dialog lists this character's class board first (HC-57, 2026-11-24) |
-| `CreateFrame` (`Core/Events.lua`) | the one event frame |
+| `CreateFrame` (`Core/Events.lua`) | the one event frame; `RegisterEvent` in `pcall` (0.8.0: an event a client lacks raises, so it is noted in `ns.missingEvents` and skipped) |
+| `WOW_PROJECT_ID`, `WOW_PROJECT_CAMELOT/MAINLINE/MISTS_CLASSIC/BURNING_CRUSADE_CLASSIC/CLASSIC` (`rawget`) | (0.8.0) `W.client()`: which game; else the interface number from `GetBuildInfo` |
+| `GetNumFactions`, `GetFactionInfo`, `GetFactionInfoByID` (`rawget`; Farmer directly) | (0.8.0) the faction list where `C_Reputation.GetFactionDataByIndex` is missing (Classic Era, TBC, Mists per warcraft.wiki.gg) |
+| `GetNumAddOns`, `GetAddOnInfo`, `IsAddOnLoaded` (`rawget`) | (0.8.0) `W.addonList` where `C_AddOns` is missing |
+| `GetItemInfoInstant` (`rawget`) | (0.8.0) `W.itemIdByName` where `C_Item` is missing |
 | Events | `ADDON_LOADED`, `PLAYER_ENTERING_WORLD` (login vs reload), `PLAYER_LOGOUT`, `LOADING_SCREEN_ENABLED/DISABLED`, `PLAYER_FLAGS_CHANGED`, `ZONE_CHANGED`, `ZONE_CHANGED_NEW_AREA`, `ZONE_CHANGED_INDOORS` |
 
 ## UI (`HardCounters/UI/`)

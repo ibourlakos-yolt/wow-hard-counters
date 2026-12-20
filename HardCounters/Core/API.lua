@@ -38,6 +38,8 @@ local FEATURES = {
   recaps = true,                  -- (0.6) HC:Recap, RegisterRecapSection; a bookmark's census and pace
   readingParts = true,            -- (Sword Coast step 13) HC:ReadingParts, a reading's own `parts`
   professionBoards = true,        -- (0.7.1) a preset's category "profession" with its `skill` line id
+  clients = true,                 -- (0.8.0) HC:Client, HC:EventMissing: one zip loads on Forever, Retail and the
+                                  -- Classic clients; an event the client lacks is skipped, never an error
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,
@@ -53,6 +55,22 @@ function HC:Supports(feature)
   if feature == "kit" then return ns.Kit ~= nil end
   return FEATURES[feature] == true
 end
+
+--- (0.8.0) Which game this is: "forever", "retail", "mists", "tbc", "era" or "other". Branch on what exists
+--- (type(fn) == "function"), not on this; use it for game data (level tables, classes) and for words.
+function HC:Client() return W.client() end
+
+-- the game's name for a player (Overview's head line, the Guide)
+local CLIENT_NAME = { forever = "WoW Forever", retail = "World of Warcraft", mists = "Mists of Pandaria Classic",
+  tbc = "Burning Crusade Classic", era = "Classic Era" }
+--- The client's name in words: "WoW Forever", "Classic Era", ...
+function ns.ClientName()
+  local w = W.client()
+  return ns.L[CLIENT_NAME[w] or "this game client"]
+end
+
+--- (0.8.0) true when the client doesn't have this event (a source listening to it never runs).
+function HC:EventMissing(event) return ns.EventMissing(event) end
 
 --- true if v is a secret value (Midnight restrictions). Check BEFORE any arithmetic or comparison (PACKS §3 rule 1).
 function HC:IsSecret(v)

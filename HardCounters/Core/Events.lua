@@ -20,15 +20,43 @@ local function dispatch(_, event, ...)
 end
 frame:SetScript("OnEvent", dispatch)
 
---- Listen to a game event. `origin` tags errors ("HC" or "Pack:<name>").
+-- (0.8.0) Events this client doesn't have. Every client raises an error on RegisterEvent for an event it doesn't
+-- know; Hard Counters loads on five clients (Forever, Retail, Mists Classic, TBC Anniversary, Classic Era), so a
+-- missing event is noted once and its handlers simply never run. Names only: /hc report lists them.
+local missing = {}
+ns.missingEvents = missing
+
+--- Is this event unknown to the client (a RegisterEvent for it was refused)?
+function ns.EventMissing(event) return missing[event] == true end
+
+--- The missing events' names, sorted, at most `max` (nil when none): /hc report's client line.
+function ns.MissingEventList(max)
+  local out = {}
+  for ev in pairs(missing) do out[#out + 1] = ev end
+  if #out == 0 then return nil end
+  table.sort(out)
+  for i = #out, (max or #out) + 1, -1 do out[i] = nil end
+  return out
+end
+
+--- Listen to a game event. `origin` tags errors ("HC" or "Pack:<name>"). Returns false when the client doesn't
+--- have the event (nothing is registered; the handler never runs).
 function ns.On(event, fn, origin)
+  if missing[event] then return false end
   local list = handlers[event]
   if not list then
+    local ok = pcall(frame.RegisterEvent, frame, event)
+    if not ok then
+      missing[event] = true
+      ns.Count("eventsMissing")
+      ns.Log("info", origin or "HC", "event %s: not on this client", tostring(event))
+      return false
+    end
     list = {}
     handlers[event] = list
-    frame:RegisterEvent(event)
   end
   list[#list + 1] = { fn, origin or "HC" }
+  return true
 end
 
 --- Stop listening. Builds a new list (copy on write) so a handler can remove itself mid-dispatch.
@@ -39,7 +67,7 @@ function ns.Off(event, fn)
   for i = 1, #list do if list[i][1] ~= fn then new[#new + 1] = list[i] end end
   if #new == 0 then
     handlers[event] = nil
-    frame:UnregisterEvent(event)
+    pcall(frame.UnregisterEvent, frame, event)
   else
     handlers[event] = new
   end

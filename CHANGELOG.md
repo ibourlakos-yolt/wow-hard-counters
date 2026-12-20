@@ -4,6 +4,35 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.8.0-alpha1 (2026-12-20)
+
+**Hard Counters now loads on every World of Warcraft game**, not only WoW Forever: World of Warcraft (Midnight),
+Mists of Pandaria Classic, Burning Crusade Classic and Classic Era. It is an **alpha**: only Forever has been played
+with it. On the other games, what the game can't give stays blank (-) instead of an error, and a report from you
+(the Problems & Feedback tab, `/hc report`) tells us what to fix there. **It keeps your saved data**; coming
+from 0.7.1, a `/reload` is enough on Forever.
+
+### The other games
+- **One download for all five games.** The game picks it up as made for it; no "out of date" box to tick.
+- **Something a game doesn't have is skipped, not an error.** A game event a reading listens to that isn't in that
+  game is noted once, and that reading stays blank.
+- **The Overview tab says which game you are in**, in its top line and in a new This game line, with how many game
+  events Hard Counters listens to that this game lacks.
+- **Reports name the game** and the events it lacks (their names only), so one report is the list of what to fix.
+- **Reputation readings work on the Classic games**: the faction picker and Farmer's reputation read the older
+  faction list those games keep.
+- **Character Stats knows the classes after the first nine.** Death Knights, Monks, Demon Hunters and Evokers get the
+  readings that fit them (parry, healing, their magic schools); they have no class board yet, and the tutorial says
+  so instead of saying the pack is off.
+- **Known gaps:** the character sheet's Reputation and Skills pages are empty on the Classic games; skill readings
+  are blank there and on World of Warcraft; Journey's End is blank where the level cap is above 60.
+
+### For pack authors
+- `HardCounters:Client()`: "forever", "retail", "mists", "tbc", "era" or "other". Branch on what exists; use this
+  for game data and words. `HardCounters:EventMissing(event)`: true when the game doesn't have that event.
+  `Supports("clients")` says both are there.
+- An event source whose every event is missing in this game never runs, and says so; nothing else changes for packs.
+
 ## 0.7.1 (2026-12-23)
 
 **Every profession gets its own board.** A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy

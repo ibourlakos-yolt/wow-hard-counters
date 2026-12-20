@@ -261,6 +261,10 @@ local function entries()
   local diag = F and F.DiagnosticsLoaded()
   row({ label = L["Diagnostics pack"], state = diag and L["loaded"] or L["off"], on = diag and true or false,
     value = F and format(L["version channel: %s"], F.Channel()) or "" })
+  -- (0.8.0) which game, and what it lacks: an event a pack listens to that this client doesn't have
+  local lacks = ns.MissingEventList and ns.MissingEventList() or nil
+  row({ label = L["This game"], value = lacks and format(L["%s: %d game events Hard Counters listens to aren't in it, so some readings stay blank"], ns.ClientName(), #lacks)
+    or ns.ClientName() })
   local notes = F and F.List() or {}
   row({ label = L["Automatic field notes"], state = (F and F.Enabled()) and L["on"] or L["off"], on = F and F.Enabled() or false,
     value = format(L["%d noted"], #notes),
@@ -280,8 +284,8 @@ function refresh()
     local okS, _, total = pcall(ns.CounterSizes)
     sizes, sizesAt = { total = okS and type(total) == "table" and total.bytes or nil }, now
   end
-  content.head:SetText(format(L["Hard Counters %s (%s)  \194\183  %s  \194\183  profile %s"], tostring(HC.VERSION),
-    ns.FieldNotes and ns.FieldNotes.Channel() or "?", tostring(ns.charKey or "?"),
+  content.head:SetText(format(L["Hard Counters %s (%s) on %s  \194\183  %s  \194\183  profile %s"], tostring(HC.VERSION),
+    ns.FieldNotes and ns.FieldNotes.Channel() or "?", ns.ClientName(), tostring(ns.charKey or "?"),
     ns.settingsDB and ns.settingsDB.GetCurrentProfile and ns.settingsDB:GetCurrentProfile() or "Default"))
   local M, page = K.M, content.page
   local w = content:GetWidth()

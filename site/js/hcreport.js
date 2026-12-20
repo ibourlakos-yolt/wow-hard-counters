@@ -251,6 +251,9 @@ export function summarize(body) {
   }
   const c = body.client || {};
   line(`Versions: Hard Counters ${body.hc}, game client ${c.version} (${c.build}), ${c.locale}`);
+  if (c.game) {
+    line(`Which game: ${c.game}, and the ${Array.isArray(c.missing) ? c.missing.length : 0} game events it lacks (their names only)`);
+  }
   line(`Error and warning counts, and the last ${(body.warn || []).length} warnings`);
   line(`${count(body.packs)} packs, ${body.counters || 0} counters, ${body.bookmarks?.kept || 0} bookmarks (no amounts)`);
   if (body.marks && typeof body.marks === "object") {

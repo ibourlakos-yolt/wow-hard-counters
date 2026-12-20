@@ -5,7 +5,27 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 22,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 23,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.8.0-alpha1", date = "2026-12-20",
+    intro = {
+      { p = "|cffffd100Hard Counters now loads on every World of Warcraft game|r, not only WoW Forever: World of Warcraft (Midnight), Mists of Pandaria Classic, Burning Crusade Classic and Classic Era. It is an |cffffd100alpha|r: only Forever has been played with it. On the other games, what the game can't give stays blank (-) instead of an error, and a report from you (the Problems & Feedback tab, /hc report) tells us what to fix there. |cffffd100It keeps your saved data|r; coming from 0.7.1, a /reload is enough on Forever." },
+    },
+    sections = {
+      { title = "The other games", items = {
+        "|cffffd100One download for all five games.|r The game picks it up as made for it; no \"out of date\" box to tick.",
+        "|cffffd100Something a game doesn't have is skipped, not an error.|r A game event a reading listens to that isn't in that game is noted once, and that reading stays blank.",
+        "|cffffd100The Overview tab says which game you are in|r, in its top line and in a new This game line, with how many game events Hard Counters listens to that this game lacks.",
+        "|cffffd100Reports name the game|r and the events it lacks (their names only), so one report is the list of what to fix.",
+        "|cffffd100Reputation readings work on the Classic games|r: the faction picker and Farmer's reputation read the older faction list those games keep.",
+        "|cffffd100Character Stats knows the classes after the first nine.|r Death Knights, Monks, Demon Hunters and Evokers get the readings that fit them (parry, healing, their magic schools); they have no class board yet, and the tutorial says so instead of saying the pack is off.",
+        "|cffffd100Known gaps:|r the character sheet's Reputation and Skills pages are empty on the Classic games; skill readings are blank there and on World of Warcraft; Journey's End is blank where the level cap is above 60.",
+      } },
+      { title = "For pack authors", items = {
+        "HardCounters:Client(): \"forever\", \"retail\", \"mists\", \"tbc\", \"era\" or \"other\". Branch on what exists; use this for game data and words. HardCounters:EventMissing(event): true when the game doesn't have that event. Supports(\"clients\") says both are there.",
+        "An event source whose every event is missing in this game never runs, and says so; nothing else changes for packs.",
+      } },
+    },
+  },
   { version = "0.7.1", date = "2026-12-23",
     intro = {
       { p = "|cffffd100Every profession gets its own board.|r A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy and First Aid; the other professions, and how the new boards look, have not been seen in game yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Farmer has a new file, and a /reload is not enough." },
@@ -209,22 +229,6 @@ ns.ChangelogData = {
       } },
       { title = "The window", items = {
         "|cffffd100No more \"blocked action\" error when you first open the window in a fight.|r Opening Hard Counters for the first time in a session during combat (the minimap button, say) made the game report that the addon tried to call a protected function. The window now waits for the fight to end before it listens for Ctrl+K; until then the key is the game's, as it always is in combat.",
-      } },
-    },
-  },
-  { version = "0.5.0-beta5", date = "2026-12-04",
-    intro = {
-      { p = "A beta, |cffffd100still experimental|r. Hard Counters says less in chat, and what it says matters: one line at login, first-time hints once, and a word when history can't be saved. New in Options: a |cffffd100Chat|r group." },
-    },
-    sections = {
-      { title = "Chat: informed, not spammed", items = {
-        "|cffffd100One line at login:|r the version, then any news in the same line (a pack loaded, new trackers, a run you left open, a new character with no boards yet). After an update it says what you updated from. A /reload with no news says nothing. Options, Chat: |cffffd100Version and news|r or |cffffd100Only news|r.",
-        "|cffffd100The Explorer no longer opens by itself|r at login when a pack adds trackers: the login line says so, and the Explorer marks them New.",
-        "|cffffd100First-time hints:|r what a tile placed, a board made or history switched on means is said the first time only, once for the whole account, instead of at every tile. Options, Chat: switch hints off, or |cffffd100Show hints again|r.",
-        "|cffffd100Leaving a dungeon|r says the run was kept, with its active time (Options, Chat, can switch it off).",
-        "|cffffd100If history can't be saved|r this session (the storage is read-only or refused a write), one line says so. It used to be silent.",
-        "|cffffd100A caught error|r gets one line a session pointing to /hc report, only when nothing else would show it (no BugSack, the game's Lua errors off).",
-        "Lines that come by themselves wait for the end of a fight. |cffffd100Options, Chat, Chat window:|r pick the chat tab Hard Counters writes to.",
       } },
     },
   },
