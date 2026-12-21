@@ -8,7 +8,7 @@ local LABELS = {
   "SO-1 honor API", "SO-1 target identity",
   "AB-1 spell info", "AB-1 cooldown API", "AB-1 spellbook walk", "AB-1 damage meter",
   "CD-1 item cooldown", "CD-1 aura timing", "CD-1 duration objects", "CD-1 resets and lockouts", "CD-1 rested and mail",
-  "CD-1 ammo", "FM-5 loot source", "FM-7 auction addons",
+  "CD-1 ammo", "FM-5 loot source", "FM-7 auction addons", "FM-20 profession calls",
 }
 local EVENTS = {
   AD1 = { "QUEST_LOG_UPDATE", "QUEST_LOG_CRITERIA_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_DETAIL", "UI_INFO_MESSAGE",
@@ -22,11 +22,14 @@ local EVENTS = {
   CD1 = { "BAG_UPDATE_COOLDOWN", "UPDATE_INSTANCE_INFO", "MAIL_INBOX_UPDATE", "PLAYER_UPDATE_RESTING", "UPDATE_EXHAUSTION",
     "UPDATE_PENDING_MAIL" },
   Core = { "CHAT_MSG_SKILL" },
+  FM20 = { "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_ITEM_CRAFTED_RESULT",
+    "TRADE_SKILL_CRAFT_BEGIN", "NEW_RECIPE_LEARNED" },
 }
-local FEATURE = { AD1 = "AD-1", SO1 = "SO-1", AB1 = "AB-1", CD1 = "CD-1", Core = "Core" }
+local FEATURE = { AD1 = "AD-1", SO1 = "SO-1", AB1 = "AB-1", CD1 = "CD-1", Core = "Core", FM20 = "FM-20" }
 local STRINGS = { DUEL_WINNER_KNOCKOUT = "SO-1", DUEL_WINNER_RETREAT = "SO-1", COMBATLOG_HONORGAIN = "SO-1",
   COMBATLOG_HONORAWARD = "SO-1", ERR_SKILL_UP_SI = "Core", INSTANCE_RESET_SUCCESS = "Core", INSTANCE_RESET_FAILED = "Core",
-  INSTANCE_RESET_FAILED_OFFLINE = "Core", INSTANCE_RESET_FAILED_ZONING = "Core" }
+  INSTANCE_RESET_FAILED_OFFLINE = "Core", INSTANCE_RESET_FAILED_ZONING = "Core",
+  SKILL_RANK_UP = "FM-20", ERR_LEARN_RECIPE_S = "FM-20", SPELL_FAILED_TRY_AGAIN = "FM-20", TRADESKILL_LOG_FIRSTPERSON = "FM-20" }
 
 --- Run fn(ctx) with these globals put back afterwards, whatever happens.
 local function withGlobals(names, fn)

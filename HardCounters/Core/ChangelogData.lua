@@ -5,7 +5,25 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 21,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 22,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.1-alpha1", date = "2026-12-21",
+    intro = {
+      { p = "|cffffd100Every profession gets its own board.|r An alpha: nothing in it has been played in game yet. It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Farmer has a new file, and a /reload is not enough." },
+    },
+    sections = {
+      { title = "Professions (Farmer)", items = {
+        "|cffffd100A ready-made board for each profession|r, under New board... > Your professions (the ones this character has) and Other professions: the |cffffd100Herb satchel|r, the |cffffd100Ore cart|r and the |cffffd100Hide bundle|r for gathering; the |cffffd100Alembic|r, the |cffffd100Anvil|r, the |cffffd100Enchanter's pouch|r, the |cffffd100Workbench|r, the |cffffd100Tanning rack|r, the |cffffd100Loom|r, the |cffffd100Cookpot|r and the |cffffd100Field kit|r for what you make. The |cffffd100Fishing basket|r moved there too.",
+        "|cffffd100What each profession gave you, item by item|r: herbs, ore and gems, hides, potions, bars, dust and shards, meals, bandages... with each one's share of the haul, per hour, and how many of them you carry.",
+        "|cffffd100Gathers and crafts|r: herbs picked, veins mined, beasts skinned, and each recipe you finish (a disenchant counts as Enchanting's).",
+        "|cffffd100Your skill|r: skill-ups per profession (Fishing's too), the skill-up rate (skill-ups per hundred gathers, crafts or casts: when it drops, your nodes or recipes are going green), your skill as a bar toward its cap, and the time to that cap at your pace.",
+        "|cffffd100Recipes known|r and |cffffd100recipes that still give skill|r (orange and yellow), counted when you open the profession's window.",
+        "Three new trackers, all on: |cffffd100Gathering|r, |cffffd100Crafting|r and |cffffd100Profession skill|r.",
+      } },
+      { title = "Developer notes", items = {
+        "HC:RegisterBoardPreset takes category = \"profession\" with skill (Classic's skill line id), listed under Your professions or Other professions (HC:Supports(\"professionBoards\")).",
+      } },
+    },
+  },
   { version = "0.7.0", date = "2026-12-19",
     intro = {
       { p = "|cffffd100The first proper release, and a pilot.|r Not everything in it has been played in game yet: part of the testing is yours, and the Problems & Feedback tab (/hc report) is how to tell us. Until 1.0.0 the versions go up as more of it is played and the tiles and boards fill out; no new packs come before then. |cffffd100Diagnostics and automatic field notes stay on|r in every pilot, as in the alphas: untick Diagnostics in the Packs tab if you don't want it. |cffffd100It keeps your saved data.|r Coming from 0.6 or older, |cffffd100quit the game fully and start it again|r: files were added, and a /reload is not enough. Everything in 0.7.0-alpha1 below is in it too." },
@@ -207,18 +225,6 @@ ns.ChangelogData = {
         "|cffffd100If history can't be saved|r this session (the storage is read-only or refused a write), one line says so. It used to be silent.",
         "|cffffd100A caught error|r gets one line a session pointing to /hc report, only when nothing else would show it (no BugSack, the game's Lua errors off).",
         "Lines that come by themselves wait for the end of a fight. |cffffd100Options, Chat, Chat window:|r pick the chat tab Hard Counters writes to.",
-      } },
-    },
-  },
-  { version = "0.5.0-beta4", date = "2026-12-03",
-    intro = {
-      { p = "A beta, |cffffd100still experimental|r. New checks in Diagnostics for what your stats mean against an enemy's level; no change to what you see without Diagnostics." },
-      { p = "|cffffd100Saved data:|r kept. |cffffd100Updating:|r /reload is enough after 0.5.0-beta3 (no new addon files); from an older version, restart the game client." },
-    },
-    sections = {
-      { title = "Diagnostics", items = {
-        "|cffffd100Checks against your target|r (for readings planned in Character Stats): whether the level, kind and flags of your target, its target, your focus and its target can be read in a fight; whether the game's armor reduction follows Classic's formula at your level up to three levels above; whether the two sources of your Defense agree. Types, words and match counts only, never a level, a name or a value.",
-        "|cffffd100Hit tallies:|r while you play, misses, dodges, parries, blocks, crits, crushing blows and glancing blows on you and on your target are counted by the enemy's level difference (counts only, kept across loads), plus which event makes a duel opponent attackable. They let us check the hit tables against Forever without the combat log.",
       } },
     },
   },

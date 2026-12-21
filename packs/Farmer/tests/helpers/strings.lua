@@ -10,6 +10,8 @@ S.enUS = {
   COMBATLOG_XPGAIN_FIRSTPERSON = "%s dies, you gain %d experience.",
   COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED = "You gain %d experience.",
   FACTION_STANDING_INCREASED = "Your %s reputation has increased by %d.",
+  LOOT_ITEM_CREATED_SELF = "You create: %s.", LOOT_ITEM_CREATED_SELF_MULTIPLE = "You create: %sx%d.",
+  ERR_SKILL_UP_SI = "Your skill in %s has increased to %d.",
 }
 
 S.xxXX = {
@@ -21,6 +23,8 @@ S.xxXX = {
   COMBATLOG_XPGAIN_FIRSTPERSON = "%s stirbt, Ihr bekommt %d Erfahrung.",
   COMBATLOG_XPGAIN_FIRSTPERSON_UNNAMED = "Ihr bekommt %d Erfahrung.",
   FACTION_STANDING_INCREASED = "Euer Ruf bei der Fraktion '%s' hat sich um %d verbessert.",
+  LOOT_ITEM_CREATED_SELF = "Ihr stellt her: %s.", LOOT_ITEM_CREATED_SELF_MULTIPLE = "Ihr stellt her: %sx%d.",
+  ERR_SKILL_UP_SI = "Eure Fertigkeit %s hat sich auf %d erh\195\182ht.",
 }
 
 function S.link(id, name, color)

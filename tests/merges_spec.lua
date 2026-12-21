@@ -150,7 +150,7 @@ describe("presets by category (HC-57)", function()
     assert.are.same({ "t:mage" }, by["Your class"].keys)
     assert.is_true(by["Other classes"].more)
     assert.are.equal("caster", M.Preset("t:mage").role)          -- (0.5.0) stored; nothing reads it yet
-    assert.are.same({ "activity", "class", "role" }, M.CATEGORY_ORDER)
+    assert.are.same({ "activity", "class", "profession", "role" }, M.CATEGORY_ORDER)   -- (0.7.1) professions
     assert.are.equal("Warlock", M.ClassWord("WARLOCK"))
     assert.has_error(function() HC:RegisterBoardPreset("t:x", { name = "X", category = "dungeon", tiles = tile }) end)
     assert.has_error(function() HC:RegisterBoardPreset("t:y", { name = "Y", category = "class", tiles = tile }) end)

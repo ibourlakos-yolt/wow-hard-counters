@@ -57,6 +57,8 @@ end
 addStrings("SO-1", { "DUEL_WINNER_KNOCKOUT", "DUEL_WINNER_RETREAT", "COMBATLOG_HONORGAIN", "COMBATLOG_HONORAWARD" })
 addStrings("Core", { "ERR_SKILL_UP_SI", "INSTANCE_RESET_SUCCESS", "INSTANCE_RESET_FAILED", "INSTANCE_RESET_FAILED_OFFLINE",
   "INSTANCE_RESET_FAILED_ZONING" })
+-- FM-20 (0.7.1, Farmer's professions): lines it may read later (recipes learned, failed gathers)
+addStrings("FM-20", { "SKILL_RANK_UP", "ERR_LEARN_RECIPE_S", "SPELL_FAILED_TRY_AGAIN", "TRADESKILL_LOG_FIRSTPERSON" })
 
 local FUNCS = {
   { "issecretvalue", function() return exists(G("issecretvalue")) end },
@@ -2026,6 +2028,55 @@ FUNCS[#FUNCS + 1] = { "FM-7 auction addons", function()
     describe(G("TSM_API")), describe(G("AUCTIONATOR_SAVEDVARS")))
 end }
 
+-- FM-20 (Farmer's professions, 0.7.1): what Professions.lua leans on and has never seen. The skill lines of a
+-- profession as numbers (each line's id, its parent's and its cap: Forever lists a profession twice, which id is
+-- which is the question), the C_TradeSkillUI calls it asks, and what the gathering and disenchanting spell ids are
+-- called on this client. Ids, caps and the client's spell names only: nothing about the player.
+local PROFESSION_IDS = { [182] = true, [186] = true, [393] = true, [171] = true, [164] = true, [333] = true, [202] = true,
+  [165] = true, [197] = true, [185] = true, [129] = true, [356] = true }
+FUNCS[#FUNCS + 1] = { "FM-20 profession calls", function()
+  local out = {}
+  local S = G("C_SkillInfo")
+  if type(S) == "table" and type(S.GetNumSkillLines) == "function" and type(S.GetSkillLineInfo) == "function" then
+    local ok, n = pcall(S.GetNumSkillLines)
+    local lines = {}
+    if ok and not W.isSecret(n) and type(n) == "number" then
+      for i = 1, math.min(n, 80) do
+        local okLine, d = pcall(S.GetSkillLineInfo, i)
+        if okLine and type(d) == "table" and not d.isHeader then
+          local id, parent = d.skillID, d.parentSkillLineID
+          if (not W.isSecret(id) and PROFESSION_IDS[id]) or (not W.isSecret(parent) and PROFESSION_IDS[parent]) then
+            lines[#lines + 1] = format("%s<%s:%s", W.isSecret(id) and "secret" or tostring(id),
+              W.isSecret(parent) and "secret" or tostring(parent), W.isSecret(d.maxRank) and "secret" or tostring(d.maxRank))
+          end
+        end
+      end
+    end
+    out[#out + 1] = "lines=" .. (#lines > 0 and table.concat(lines, ",") or "none")
+  else
+    out[#out + 1] = "lines=no C_SkillInfo"
+  end
+  local T = G("C_TradeSkillUI")
+  local fns = {}
+  for _, fn in ipairs({ "GetTradeSkillLineForRecipe", "GetProfessionInfoByRecipeID", "GetAllRecipeIDs", "GetFilteredRecipeIDs",
+    "GetRecipeInfo", "GetChildProfessionInfo", "GetBaseProfessionInfo", "GetRecipeCooldown" }) do
+    fns[#fns + 1] = fn .. "=" .. (type(T) == "table" and describe(T[fn]) or "nil")
+  end
+  out[#out + 1] = table.concat(fns, ",")
+  local names = {}
+  for _, id in ipairs({ 2366, 2575, 8613, 13262, 2656 }) do
+    local name
+    local CS = G("C_Spell")
+    if type(CS) == "table" and type(CS.GetSpellName) == "function" then
+      local ok, v = pcall(CS.GetSpellName, id)
+      if ok then name = v end
+    end
+    names[#names + 1] = id .. "=" .. ((type(name) == "string" and not W.isSecret(name)) and name or describe(name))
+  end
+  out[#out + 1] = "spells " .. table.concat(names, ",")
+  return "ok", table.concat(out, " "):sub(1, 900)
+end }
+
 -- Events: count fires per instance type; first fires record argument types and secretness.
 local EVENTS = {
   "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_SYSTEM",
@@ -2066,6 +2117,9 @@ local PACK_EVENTS = {
   { "CD-1", "BAG_UPDATE_COOLDOWN", "UPDATE_INSTANCE_INFO", "MAIL_INBOX_UPDATE", "PLAYER_UPDATE_RESTING", "UPDATE_EXHAUSTION",
     "UPDATE_PENDING_MAIL" },
   { "Core", "CHAT_MSG_SKILL" },                    -- (Farmer's leftovers: skill-ups)
+  -- (0.7.1) Farmer's professions: the profession window, and the craft result its output log listens to
+  { "FM-20", "TRADE_SKILL_SHOW", "TRADE_SKILL_CLOSE", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_ITEM_CRAFTED_RESULT",
+    "TRADE_SKILL_CRAFT_BEGIN", "NEW_RECIPE_LEARNED" },
 }
 for _, group in ipairs(PACK_EVENTS) do
   for i = 2, #group do EVENTS[#EVENTS + 1] = group[i]; EVENT_FEATURE[group[i]] = group[1] end

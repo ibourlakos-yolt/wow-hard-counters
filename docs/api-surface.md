@@ -94,6 +94,22 @@ Last updated: 2026-11-20.
 | `GetStatistic` (achievement statistics) | 🟡 works | StatPoker, Forever Statistics and Journey Tracker import them. Blizzard removed the beta characters' statistics. |
 | `TIME_PLAYED_MSG` / `RequestTimePlayed` | ✅ (in use) | AltsForever calls `RequestTimePlayed` and mutes the chat output |
 
+## Professions
+
+What Farmer's profession boards (0.7.1-alpha1) stand on. The probe "FM-20 profession calls" is there for the rows
+still unverified.
+
+| Item | Status | Evidence / notes |
+|---|---|---|
+| `CHAT_MSG_SKILL` + `ERR_SKILL_UP_SI` | ✅ outdoors | The Diagnostics file of 2026-12-20: 222 fires, plain strings, the global reads "Your skill in %s has increased to %d." |
+| `LOOT_ITEM_CREATED_SELF`, `_MULTIPLE` on `CHAT_MSG_LOOT` | ✅ | The same file: 2,787 and 415 matches ("You create: %s." and "You create: %sx%d.") |
+| `UNIT_SPELLCAST_SUCCEEDED` | ✅ | `unit, castGUID, spellID (number), string`; the spell id is how a gather, a disenchant or a craft is told |
+| `C_SkillInfo` skill lines | 🟡 | 35 lines, each profession listed twice: a parent line and a child line (`parentSkillLineID`). Which id is the Classic one (182 Herbalism, 186 Mining...) is unverified: Farmer matches either |
+| `C_TradeSkillUI.GetTradeSkillLineForRecipe`, `GetProfessionInfoByRecipeID`, `GetAllRecipeIDs`, `GetRecipeInfo`, `GetChild/BaseProfessionInfo` | ❓ unverified | In Forever's own UI source (the modern Professions window; no `TradeSkillFrame`, no `CraftFrame`). A recipe id is its spell id. Farmer asks the first two per cast, the rest while the window is open |
+| `TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, `NEW_RECIPE_LEARNED` | ❓ unverified | In the UI source; the FM-20 probe counts them |
+| Gathering spell ids (2366 Herb Gathering, 2575 Mining, 8613 Skinning, 13262 Disenchant and their ranks) | ❓ unverified | Not in the UI source. Farmer matches by id and by the spell's name on this client |
+| Auction addons | 🟡 | "FM-7 auction addons": Auctionator present, `TSM_API` nil on the test account. Not used yet |
+
 ## Character stats (CS-1)
 
 From run 3's second session: 5 automatic probe runs, one of them in combat (13:31:45, 2 s into the first fight).

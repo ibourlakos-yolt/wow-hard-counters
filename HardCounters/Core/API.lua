@@ -37,6 +37,7 @@ local FEATURES = {
   derivedSpans = true,            -- (0.6) HC:SpanKinds, Spans, RegisterSpanKind, RegisterLineKind, DrawMark, Clock
   recaps = true,                  -- (0.6) HC:Recap, RegisterRecapSection; a bookmark's census and pace
   readingParts = true,            -- (Sword Coast step 13) HC:ReadingParts, a reading's own `parts`
+  professionBoards = true,        -- (0.7.1) a preset's category "profession" with its `skill` line id
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,

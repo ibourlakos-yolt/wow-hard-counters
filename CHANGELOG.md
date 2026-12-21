@@ -4,6 +4,31 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.7.1-alpha1 (2026-12-21)
+
+**Every profession gets its own board.** An alpha: nothing in it has been played in game yet. It keeps your saved
+data. **Quit the game fully and start it again**: Farmer has a new file, and a `/reload` is not enough.
+
+### Professions (Farmer)
+- **A ready-made board for each profession**, under New board... > Your professions (the ones this character has)
+  and Other professions: the **Herb satchel**, the **Ore cart** and the **Hide bundle** for gathering; the
+  **Alembic**, the **Anvil**, the **Enchanter's pouch**, the **Workbench**, the **Tanning rack**, the **Loom**, the
+  **Cookpot** and the **Field kit** for what you make. The **Fishing basket** moved there too.
+- **What each profession gave you, item by item**: herbs, ore and gems, hides, potions, bars, dust and shards,
+  meals, bandages... with each one's share of the haul, per hour, and how many of them you carry.
+- **Gathers and crafts**: herbs picked, veins mined, beasts skinned, and each recipe you finish (a disenchant counts
+  as Enchanting's).
+- **Your skill**: skill-ups per profession (Fishing's too), the skill-up rate (skill-ups per hundred gathers, crafts
+  or casts: when it drops, your nodes or recipes are going green), your skill as a bar toward its cap, and the time
+  to that cap at your pace.
+- **Recipes known** and **recipes that still give skill** (orange and yellow), counted when you open the
+  profession's window.
+- Three new trackers, all on: **Gathering**, **Crafting** and **Profession skill**.
+
+### Developer notes
+- `HC:RegisterBoardPreset` takes `category = "profession"` with `skill` (Classic's skill line id), listed under Your
+  professions or Other professions (`HC:Supports("professionBoards")`).
+
 ## 0.7.0 (2026-12-19)
 
 **The first proper release, and a pilot.** Not everything in it has been played in game yet: part of the testing is

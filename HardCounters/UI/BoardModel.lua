@@ -918,7 +918,7 @@ function HC:RegisterBoardPreset(key, def)
     tiles[i] = tile
   end
   if def.category ~= nil and not M.CATEGORY_TITLE[def.category] then
-    error("HardCounters: RegisterBoardPreset('" .. key .. "'): category must be activity, role or class", 2)
+    error("HardCounters: RegisterBoardPreset('" .. key .. "'): category must be activity, class, profession or role", 2)
   end
   if def.class ~= nil and (type(def.class) ~= "string" or def.category ~= "class") then
     error("HardCounters: RegisterBoardPreset('" .. key .. "'): class (\"MAGE\", ...) goes with category = \"class\"", 2)
@@ -926,13 +926,21 @@ function HC:RegisterBoardPreset(key, def)
   if def.category == "class" and def.class == nil then
     error("HardCounters: RegisterBoardPreset('" .. key .. "'): a class board names its class (\"MAGE\", ...)", 2)
   end
+  -- (0.7.1) a profession's board names its skill line (Classic's id: Herbalism 182, Fishing 356)
+  if def.skill ~= nil and (type(def.skill) ~= "number" or def.category ~= "profession") then
+    error("HardCounters: RegisterBoardPreset('" .. key .. "'): skill (a skill line id) goes with category = \"profession\"", 2)
+  end
+  if def.category == "profession" and def.skill == nil then
+    error("HardCounters: RegisterBoardPreset('" .. key .. "'): a profession board names its skill line (skill = 182, ...)", 2)
+  end
   if def.tip ~= nil and type(def.tip) ~= "string" then error("HardCounters: RegisterBoardPreset('" .. key .. "'): tip must be a string", 2) end
   if def.role ~= nil and not M.ROLE_WORD[def.role] then
     error("HardCounters: RegisterBoardPreset('" .. key .. "'): role must be tank, healer, melee, caster or ranged", 2)
   end
   if not M.PRESETS[key] then M.PRESET_ORDER[#M.PRESET_ORDER + 1] = key end
   M.PRESETS[key] = { name = type(def.name) == "string" and def.name:sub(1, 32) or key, mini = def.mini and true or false,
-    tiles = tiles, pack = U.namespace(key), category = def.category, class = def.class, tip = def.tip, role = def.role }
+    tiles = tiles, pack = U.namespace(key), category = def.category, class = def.class, tip = def.tip, role = def.role,
+    skill = def.skill }
   M.CopyLook(def, M.PRESETS[key])           -- (0.5.0) valueColor, alpha, bg, bgAlpha, checked by CopyLook
   return key
 end
@@ -940,8 +948,8 @@ end
 --- (HC-57 a, 2026-11-24) The categories of presets Hard Counters owns, in menu order. A preset without one is
 --- listed under its pack's title. (0.5.0) "role" is still accepted from another author's pack and listed after the
 --- classes; Character Stats' boards are by class and role ("Warrior (Tank)").
-M.CATEGORY_ORDER = { "activity", "class", "role" }
-M.CATEGORY_TITLE = { activity = "Activity", role = "Roles", class = "Classes" }
+M.CATEGORY_ORDER = { "activity", "class", "profession", "role" }
+M.CATEGORY_TITLE = { activity = "Activity", role = "Roles", class = "Classes", profession = "Professions" }
 --- (0.5.0) A class board's optional role (`def.role`), and its word ("Druid (Melee damage)"). Nothing sorts by it yet.
 M.ROLE_WORD = { tank = "Tank", healer = "Healer", melee = "Melee damage", caster = "Caster", ranged = "Ranged" }
 
@@ -954,6 +962,11 @@ end
 --- The character's class file name ("MAGE"), or nil.
 function M.PlayerClass()
   return ns.wow and ns.wow.playerClass and ns.wow.playerClass() or nil
+end
+
+--- (0.7.1) Does the character have this skill line (a profession board's `skill`)?
+function M.PlayerHasSkill(id)
+  return ns.wow and ns.wow.hasSkill and ns.wow.hasSkill(id) and true or false
 end
 
 ---------------------------------------------------------------------------
@@ -1106,7 +1119,8 @@ end
 
 --- The presets in groups for the Boards tab and the New board dialog (HC-57 a, 2026-11-24): by category, Activity,
 --- "Your class" (this character's class boards), "Other classes" (`more = true`: a submenu, in registration order),
---- then Roles (0.5.0: only another author's pack still has them); then presets with no category under their pack's
+--- (0.7.1) "Your professions" (boards of a skill line this character has) and "Other professions" (a submenu), then
+--- Roles (0.5.0: only another author's pack still has them); then presets with no category under their pack's
 --- title; then "Your presets". { { title, keys = { key, ... }, more } }; empty groups left out.
 function M.PresetGroups()
   local groups, byTitle = {}, {}
@@ -1116,12 +1130,19 @@ function M.PresetGroups()
   end
   local myClass = M.PlayerClass()
   -- the fixed groups first, in order (left out below when empty)
-  for _, t in ipairs({ "Activity", "Your class", "Other classes", "Roles" }) do group(t) end
+  for _, t in ipairs({ "Activity", "Your class", "Other classes", "Your professions", "Other professions", "Roles" }) do
+    group(t)
+  end
   byTitle["Other classes"].more = true
+  byTitle["Other professions"].more = true
+  local hasSkill = {}                       -- skill line id -> bool, asked once per call
   for _, key in ipairs(M.PRESET_ORDER) do
     local p = M.PRESETS[key]
     local title
     if p.category == "class" then title = (myClass and p.class == myClass) and "Your class" or "Other classes"
+    elseif p.category == "profession" then
+      if hasSkill[p.skill] == nil then hasSkill[p.skill] = M.PlayerHasSkill(p.skill) end
+      title = hasSkill[p.skill] and "Your professions" or "Other professions"
     elseif p.category then title = p.category == "role" and "Roles" or "Activity"
     else
       title = "Hard Counters"

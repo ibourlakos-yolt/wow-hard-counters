@@ -11,6 +11,11 @@ local ITEMS = {
   [6291] = { name = "Raw Brilliant Smallfish", quality = 1, class = 7, sub = 8, price = 1 },
   [6289] = { name = "Raw Longjaw Mud Snapper", quality = 1, class = 7, sub = 8, price = 1 },
   [6303] = { name = "Raw Slitherskin Mackerel", quality = 1, class = 7, sub = 8, price = 1 },
+  [2447] = { name = "Peacebloom", quality = 1, class = 7, sub = 9, price = 1 },
+  [765] = { name = "Silverleaf", quality = 1, class = 7, sub = 9, price = 2 },
+  [118] = { name = "Minor Healing Potion", quality = 1, class = 0, sub = 1, price = 5 },
+  [10940] = { name = "Strange Dust", quality = 1, class = 7, sub = 12, price = 10 },
+  [2840] = { name = "Copper Bar", quality = 1, class = 7, sub = 7, price = 10 },
 }
 
 local function boot(opts)
@@ -30,7 +35,8 @@ local function boot(opts)
   -- Farmer's trackers start off (TRACKERS_AND_BOARDS §0.3): these specs test counting, so all on, full history
   env.settings = env.ns.DefaultProfile()
   env.settings.trackers = {}
-  for _, id in ipairs(opts and opts.defaults and {} or { "hc:goldph", "hc:xpph", "hcfarm:ledger", "hcfarm:loot", "hcfarm:rep", "hcfarm:fishing" }) do
+  for _, id in ipairs(opts and opts.defaults and {} or { "hc:goldph", "hc:xpph", "hcfarm:ledger", "hcfarm:loot", "hcfarm:rep", "hcfarm:fishing",
+    "hcfarm:gathering", "hcfarm:crafting", "hcfarm:profskill" }) do
     env.settings.trackers[id] = { on = true, history = "detailed", seen = true }
   end
   _G.C_Item = nil
@@ -53,7 +59,7 @@ local function boot(opts)
     end,
   }
   local fns = {}
-  for _, f in ipairs({ "Parse.lua", "Attribution.lua", "Farmer.lua" }) do
+  for _, f in ipairs({ "Parse.lua", "Attribution.lua", "Farmer.lua", "Professions.lua" }) do
     assert(loadfile("HardCounters_Farmer/" .. f))("HardCounters_Farmer", fns)
   end
   env.farm = fns
@@ -84,15 +90,15 @@ describe("Farmer on Hard Counters", function()
   it("registers its pack, three counters, trackers, readings and views through the public API", function()
     local env = boot()
     local ids = env.HC:Counters()
-    assert.are.equal(12, #ids)                        -- hc:time.active, Basics' 4, Farmer's 7
+    assert.are.equal(28, #ids)                        -- hc:time.active, Basics' 4, Farmer's 7, the professions' 16
     assert.truthy(env.HC:GetCounter("hcfarm:loot.items"))
     -- with the run scope, aliases included: Basics' 9 (Gold out: 2026-11-24; Journey's End: 2026-12-19), Farmer's 12 (vendorph: an alias), of
     -- which 7 are experimental (Hard Counters 0.5: Reputation gained and the six of casts, off until turned on)
-    assert.are.equal(14, #env.ns.readingOrder)
+    assert.are.equal(25, #env.ns.readingOrder)    -- + the eleven profession yields (0.7.1)
     local x = env.HC:ExperimentalReadings()
     assert.are.equal(8, #x)                           -- and Standing progress (no run scope)
     for _, r in ipairs(x) do env.HC:SetExperimentalOn(r.id, true) end
-    assert.are.equal(21, #env.ns.readingOrder)
+    assert.are.equal(32, #env.ns.readingOrder)
     assert.truthy(env.HC:GetView("hcfarm:ledger.in"))
     assert.is_true(env.HC:Supports("bigDimensions"))
     assert.are.equal(100000, total(env, "hc:money.owned", { measure = "last" }))
@@ -487,5 +493,196 @@ describe("Farmer's trackers", function()
     assert.is_false(HC:CounterState("hcfarm:loot.items").active)
     assert.are.equal("off", select(4, HC:Reading("hcfarm:items", "session")))
     assert.is_true(HC:IsTrackerOn("hcfarm:rep"))
+  end)
+end)
+
+describe("professions (0.7.1-alpha1)", function()
+  local SPELLS = { [2366] = "Herb Gathering", [99001] = "Herb Gathering", [2575] = "Mining", [8613] = "Skinning",
+    [13262] = "Disenchant", [7620] = "Fishing", [116] = "Frostbolt", [2330] = "Minor Healing Potion",
+    [2660] = "Rough Sharpening Stone", [2657] = "Smelt Copper" }
+  -- Forever lists a profession twice: a parent line (Classic's id) and a child line (another id) of the same name
+  local LINES
+  local function skillLines(herbRank)
+    LINES = {
+      { name = "Professions", isHeader = true },
+      { name = "Herbalism", skillID = 182, parentSkillLineID = 0, rank = 0, maxRank = 0 },
+      { name = "Herbalism", skillID = 2556, parentSkillLineID = 182, rank = herbRank or 150, maxRank = 225 },
+      { name = "Alchemy", skillID = 2485, parentSkillLineID = 171, rank = 60, maxRank = 75 },
+      { name = "Weapon Skills", isHeader = true },
+      { name = "Swords", skillID = 43, parentSkillLineID = 0, rank = 40, maxRank = 50 },
+    }
+    _G.C_SkillInfo = {
+      GetNumSkillLines = function() return #LINES end,
+      GetSkillLineInfo = function(i) return LINES[i] end,
+    }
+  end
+  local function setup()
+    local env = boot()
+    _G.C_Spell = { GetSpellName = function(id) return SPELLS[id] end }
+    skillLines()
+    return env, env.HC
+  end
+  local function teardown(env)
+    _G.C_Spell, _G.C_SkillInfo, _G.C_TradeSkillUI, _G.GetItemCount = nil, nil, nil, nil
+    assert.are.same({}, env.errors)
+  end
+  local function loot(env, id, name, n)
+    if n and n > 1 then env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_SELF_MULTIPLE:format(S.link(id, name), n))
+    else env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_SELF:format(S.link(id, name))) end
+  end
+  local function create(env, id, name, n)
+    if n and n > 1 then env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_CREATED_SELF_MULTIPLE:format(S.link(id, name), n))
+    else env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_CREATED_SELF:format(S.link(id, name))) end
+  end
+  local function cast(env, spell) env:fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", spell, "") end
+  local function r(HC, id, arg, scope, calc) return (HC:Reading(id, scope or "session", { arg = arg, calc = calc })) end
+
+  it("counts a gather and its haul: the loot window after your gathering cast, by item; a mob's loot is no haul", function()
+    local env, HC = setup()
+    local bags = { [2447] = 12, [765] = 3, [2589] = 40 }
+    _G.GetItemCount = function(id) return bags[id] or 0 end
+    -- a mob's loot first: no gather before it
+    env:fire("LOOT_OPENED", false)
+    loot(env, 2589, "Linen Cloth", 2)
+    env:fire("LOOT_CLOSED")
+    -- a herb: the cast, then its loot window; one line inside it, one just after it closes (auto loot)
+    cast(env, 2366)
+    env:fire("LOOT_READY", true)
+    env:fire("LOOT_OPENED", true)
+    loot(env, 2447, "Peacebloom", 2)
+    env:fire("LOOT_CLOSED")
+    loot(env, 765, "Silverleaf")
+    env:advance(5)
+    loot(env, 2589, "Linen Cloth")                       -- too late: no haul
+    -- another rank, told by its name, in another zone
+    env.zone = 1429
+    cast(env, 99001)
+    env:fire("LOOT_OPENED", true)
+    loot(env, 2447, "Peacebloom")
+    env:fire("LOOT_CLOSED")
+    -- someone else's cast and other spells count nothing
+    env:fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast-2", 2366, "")
+    cast(env, 116)
+    assert.are.equal(4, r(HC, "hcfarm:herbalism"))
+    assert.are.equal(3, r(HC, "hcfarm:herbalism", 2447))
+    assert.are.equal(2, r(HC, "hcfarm:gathers", 182))
+    assert.are.equal(0, r(HC, "hcfarm:gathers", 186) or 0)
+    assert.are.equal("Herbs picked", env.ns.ReadingTitle(env.ns.readings["hcfarm:gathers"], 182))
+    -- in bags: one herb, or every one this character has gathered (the linen is none)
+    assert.are.equal(15, r(HC, "hcfarm:herbalism.bags", nil, "now"))
+    assert.are.equal(12, r(HC, "hcfarm:herbalism.bags", 2447, "now"))
+    -- the loot still counts as loot too
+    assert.is_true(r(HC, "hcfarm:items") >= 7)
+    teardown(env)
+  end)
+
+  it("counts a craft and what it makes: the game names a recipe's profession; a create line needs a recipe before it", function()
+    local env, HC = setup()
+    _G.C_TradeSkillUI = {
+      GetTradeSkillLineForRecipe = function(id)
+        if id == 2330 then return 2485, "Alchemy", 171 end
+        if id == 2657 then return 2565, "Mining", 186 end
+        return nil
+      end,
+    }
+    cast(env, 2330)
+    create(env, 118, "Minor Healing Potion", 3)
+    cast(env, 2330)
+    create(env, 118, "Minor Healing Potion")
+    env:advance(10)
+    create(env, 118, "Minor Healing Potion")            -- no recipe just before: not counted
+    cast(env, 116)                                     -- not a recipe: no craft
+    -- smelting is Mining's craft: a craft, and its bar is Mining's haul
+    cast(env, 2657)
+    create(env, 2840, "Copper Bar")
+    assert.are.equal(2, r(HC, "hcfarm:crafts", 171))
+    assert.are.equal(4, r(HC, "hcfarm:alchemy"))
+    assert.are.equal(1, r(HC, "hcfarm:crafts", 186))
+    assert.are.equal(1, r(HC, "hcfarm:mining", 2840))
+    assert.are.equal("Alchemy crafts", env.ns.ReadingTitle(env.ns.readings["hcfarm:crafts"], 171))
+    -- a spell asked once: the answer is kept, and the game isn't asked again
+    assert.are.equal(false, env.farm.RECIPES[116])
+    assert.are.equal(171, env.farm.RECIPES[2330])
+    teardown(env)
+  end)
+
+  it("knows a recipe from the open window where the game won't say, and counts recipes known and still giving skill", function()
+    local env, HC = setup()
+    local INFO = { [2660] = { learned = true, relativeDifficulty = 0 }, [2661] = { learned = true, relativeDifficulty = 1 },
+      [2662] = { learned = true, relativeDifficulty = 3 }, [2663] = { learned = false, relativeDifficulty = 0 } }
+    _G.C_TradeSkillUI = {
+      GetChildProfessionInfo = function() return { professionID = 2477, parentProfessionID = 164 } end,
+      GetAllRecipeIDs = function() return { 2660, 2661, 2662, 2663 } end,
+      GetRecipeInfo = function(id) return INFO[id] end,
+    }
+    cast(env, 2660)                                    -- before the window opened: unknown
+    assert.are.equal(0, r(HC, "hcfarm:crafts", 164) or 0)
+    env:fire("TRADE_SKILL_SHOW")
+    cast(env, 2660)
+    create(env, 2589, "Linen Cloth")                  -- (any item will do)
+    assert.are.equal(1, r(HC, "hcfarm:crafts", 164))
+    assert.are.equal(1, r(HC, "hcfarm:blacksmithing"))
+    assert.are.equal(3, r(HC, "hcfarm:recipes", 164, "now"))
+    assert.are.equal(2, r(HC, "hcfarm:skilling", 164, "now"))
+    teardown(env)
+  end)
+
+  it("counts a disenchant as Enchanting's craft and its dust as Enchanting's yield", function()
+    local env, HC = setup()
+    cast(env, 13262)
+    env:fire("LOOT_OPENED", false)
+    loot(env, 10940, "Strange Dust", 2)
+    env:fire("LOOT_CLOSED")
+    assert.are.equal(1, r(HC, "hcfarm:crafts", 333))
+    assert.are.equal(2, r(HC, "hcfarm:enchanting", 10940))
+    assert.are.equal(0, r(HC, "hcfarm:gathers", 333) or 0)
+    teardown(env)
+  end)
+
+  it("counts skill-ups by profession (Forever's parent and child lines), the skill toward its cap and the skill-up rate", function()
+    local env, HC = setup()
+    env:fire("CHAT_MSG_SKILL", S.enUS.ERR_SKILL_UP_SI:format("Herbalism", 151))
+    env:fire("CHAT_MSG_SKILL", S.enUS.ERR_SKILL_UP_SI:format("Herbalism", 152))
+    env:fire("CHAT_MSG_SKILL", S.enUS.ERR_SKILL_UP_SI:format("Swords", 41))      -- a weapon skill: none of ours
+    env:fire("CHAT_MSG_SKILL", S.enUS.ERR_SKILL_UP_SI:format("Alchemy", 61))
+    assert.are.equal(2, r(HC, "hcfarm:skillups", 182))
+    assert.are.equal(1, r(HC, "hcfarm:skillups", 171))
+    assert.are.equal("Herbalism skill-ups", env.ns.ReadingTitle(env.ns.readings["hcfarm:skillups"], 182))
+    -- the rank and cap of the line with the higher cap (the child here)
+    skillLines(152)
+    env:advance(2)
+    assert.are.equal(152, r(HC, "hcfarm:profskill", 182, "now"))
+    assert.are.equal(225, HC:ReadingTarget("hcfarm:profskill", 182))
+    assert.is_true(env.farm.HasProfession(182))
+    assert.is_false(env.farm.HasProfession(186))
+    -- two skill-ups over four herbs: 50%
+    for _ = 1, 4 do cast(env, 2366) end
+    assert.are.equal(50, r(HC, "hcfarm:skillrate", 182))
+    assert.are.equal("Time to Herbalism cap", env.ns.ReadingTitle(env.ns.readings["hcfarm:ttskill"], 182))
+    teardown(env)
+  end)
+
+  it("counts nothing of gathering while Gathering is off", function()
+    local env, HC = setup()
+    HC:SetTrackerOn("hcfarm:gathering", false)
+    cast(env, 2366)
+    env:fire("LOOT_OPENED", true)
+    loot(env, 2447, "Peacebloom")
+    env:fire("LOOT_CLOSED")
+    assert.are.equal(0, env.ns.Win.Total(env.ns.Session(), "hcfarm:gather.work") or 0)
+    assert.are.equal(0, env.ns.Win.Total(env.ns.Session(), "hcfarm:yield.herbalism") or 0)
+    teardown(env)
+  end)
+
+  it("names every profession's board, none of them a basket (that is Fishing's)", function()
+    local env = setup()
+    local seen = {}
+    for _, p in ipairs(env.farm.PROFS) do
+      assert.is_nil(p.board:lower():find("basket"))         -- (the user: "don't call all of them baskets")
+      assert.is_nil(seen[p.board]); seen[p.board] = true
+      assert.truthy(env.ns.readings[p.reading] and env.ns.readings[p.bagsReading])
+    end
+    assert.are.equal(11, #env.farm.PROFS)
+    teardown(env)
   end)
 end)

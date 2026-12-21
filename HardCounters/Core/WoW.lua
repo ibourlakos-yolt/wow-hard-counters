@@ -346,6 +346,26 @@ function W.skillLines()
   return out
 end
 
+--- (0.7.1, profession boards) Does the character have this skill line? True when a listed line is it, or names it as
+--- its parent: Forever lists a profession as a parent line and a child line, and which id is which is unprobed, so a
+--- Classic id (Herbalism 182) is found either way. Lines under a header the player collapsed aren't seen.
+function W.hasSkill(id)
+  local S = C_SkillInfo
+  if type(id) ~= "number" or type(S) ~= "table" or type(S.GetNumSkillLines) ~= "function"
+    or type(S.GetSkillLineInfo) ~= "function" then return false end
+  local ok, n = pcall(S.GetNumSkillLines)
+  if not ok or W.isSecret(n) or type(n) ~= "number" then return false end
+  for i = 1, math.min(n, 120) do
+    local okLine, d = pcall(S.GetSkillLineInfo, i)
+    if okLine and type(d) == "table" and not d.isHeader then
+      if (not W.isSecret(d.skillID) and d.skillID == id) or (not W.isSecret(d.parentSkillLineID) and d.parentSkillLineID == id) then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 --- A skill line's name by id (by id where the client offers it, else from the visible list), or nil.
 function W.skillName(id)
   local S = C_SkillInfo

@@ -295,6 +295,68 @@ fish looted, with a percentage breakdown of the catch.
   Unverified on Forever: that a Fishing cast fires `UNIT_SPELLCAST_CHANNEL_START/STOP` for the player with the
   spell id, and the order of the channel's end against the loot window.
 
+### 4.11 Every profession (0.7.1-alpha1, the user 2026-12-21; built the same day, not seen in game)
+
+The user: "per-profession new counters/reading/tiles/boards ... Design and implement some awesome baskets (and don't
+call all of them baskets please) for all of the other professions", readings about the professions themselves
+welcome; auction-house work only noted (FM-7, FM-18, FM-19), not built. Code: `HardCounters_Farmer/Professions.lua`
+(a new file in the TOC: a full restart of the game).
+
+- **The professions** (`ns.PROFS`), keyed by Classic's skill line ids: gathering Herbalism 182, Mining 186,
+  Skinning 393; making Alchemy 171, Blacksmithing 164, Enchanting 333, Engineering 202, Leatherworking 165,
+  Tailoring 197, Cooking 185, First Aid 129. Fishing (356) keeps its own counters (§4.10) and gains the skill ones.
+  No Jewelcrafting or Inscription: Forever is Classic's content (the shared `Enum.Profession` lists them; nothing
+  Forever-specific uses them). Lockpicking is a rogue's class skill, left out.
+- **Forever's skill lines.** The client lists a profession twice, a parent line and a child line of the same name
+  (CS-26, checklist 11.28); which id is Classic's is unprobed. A line is a profession's when its own id **or its
+  parent's** is that profession's id; its rank and cap are the line's with the higher cap (`ns.ProfLines`, read at
+  most once a second). The probe "FM-20 profession calls" records the ids.
+- **A gather:** your gathering cast succeeds (`UNIT_SPELLCAST_SUCCEEDED`, the player's; Classic's rank ids, else the
+  name of one of them, as Fishing does). The next loot window within 2 s is that profession's haul; your own loot
+  lines while it is open or up to 2 s after it closes are its yield. The same loot still counts as Loot (§4.3).
+  Unverified on Forever: the gathering spell ids (not in Blizzard's UI source) and the order of cast and loot events.
+- **A craft:** a recipe of yours succeeds. On Forever the profession window is the modern one (Blizzard_Professions
+  with "Camelot" overrides; no TradeSkillFrame or CraftFrame), a recipe's id is its spell id, and the window's own
+  code asks `C_TradeSkillUI.GetTradeSkillLineForRecipe(recipeID)` (tradeSkillID, name, parentTradeSkillID): that names
+  the profession, else `GetProfessionInfoByRecipeID`, else the recipes the open window lists (`GetAllRecipeIDs`,
+  `GetFilteredRecipeIDs`, at `TRADE_SKILL_SHOW` and `TRADE_SKILL_LIST_UPDATE`). The answer per spell is kept for the
+  session (3,000 at most), "no recipe" too, so the game is asked once a spell. What it makes is the next "You create"
+  line (`LOOT_ITEM_CREATED_SELF(_MULTIPLE)`, a `CHAT_MSG_LOOT` on Forever: 2,787 matched in the saved Diagnostics
+  file by 2026-12-20) within 2 s. Smelting is Mining's craft: a craft, and its bar Mining's haul. A **disenchant**
+  (13262, or its name) is Enchanting's craft and its loot window Enchanting's yield. `TRADE_SKILL_ITEM_CRAFTED_RESULT`
+  (item, quantity) is wired in the client's output log but unproven on Forever: the chat line, proven, is used.
+- **A skill-up:** `ERR_SKILL_UP_SI` ("Your skill in %s has increased to %d.", captured on Forever) on `CHAT_MSG_SKILL`
+  (222 fires in the saved file, plain strings), matched to a profession by the names of your skill lines; weapon
+  skills are none of ours. Points: the rise since the last line for that profession (up to 5), else 1.
+- **Counters:** one yield counter per profession, `hcfarm:yield.<key>` (items; dimension `item`, cap 200, small, so a
+  board's mix lists one profession's items; gathering ones add `zone`); `hcfarm:gather.work` (prof, zone),
+  `hcfarm:craft.work` (prof), `hcfarm:prof.skillups` (prof); stocks `hcfarm:prof.recipes` and `hcfarm:prof.skilling`
+  (prof, facts), observed when the window opens: recipes known (learned, not gathering recipes) and those still
+  orange or yellow (`relativeDifficulty` 0 or 1, else `canSkillUp`).
+- **Trackers** (all on, as every tracker): **Gathering** (the three gathering yields, gathers), **Crafting** (the
+  eight making yields, crafts, the two recipe stocks), **Profession skill** (skill-ups). A switched-off tracker counts
+  nothing of its own: the source checks it before a yield or a work write (a yield of Mining's smelting follows
+  Gathering).
+- **Readings.** Per profession: its yield (`hcfarm:<key>`, "Herbs gathered", "Potions brewed", "Dust and shards"...;
+  one item or all, every scope, per hour, a list mix) and what you carry of it (`hcfarm:<key>.bags`, now, a list
+  mix). Both say "n/a" for a character without the profession (`applies`). Shared, the profession picked on the tile:
+  `hcfarm:gathers` (the label is the work: "Herbs picked", "Veins mined", "Beasts skinned"), `hcfarm:crafts` ("Alchemy
+  crafts"), `hcfarm:skillups` ("Herbalism skill-ups", toward your skill's cap), `hcfarm:ttskill` (an alias: "Time to
+  Herbalism cap", the skill-ups' `toTarget` and `toTargetRecent`), `hcfarm:skillrate` (skill-ups per hundred gathers,
+  crafts or Fishing casts), `hcfarm:recipes` and `hcfarm:skilling` (now). `hcfarm:profskill` (your skill, its cap the
+  target) is hidden: Character Stats' "Profession skill" is the one in the catalog; the boards and the time to the
+  cap use Farmer's own, so they work without Character Stats.
+- **Boards**, one per profession, the new preset category `profession` (engine, `skill = <line id>`): listed under
+  **Your professions** for the professions this character has, else **Other professions**. Names, none a basket:
+  Herb satchel, Ore cart, Hide bundle, Alembic, Anvil, Enchanter's pouch, Workbench, Tanning rack, Loom, Cookpot,
+  Field kit; the Fishing basket moved from Activity. Tiles: the yield (large, sparkline), per hour, in bags; gathers
+  and gathers/h, or crafts and recipes still giving skill; skill-ups and the skill-up rate; the skill as a bar; the
+  time to the cap; the yield's mix; for gathering and Enchanting, the bags' mix. The Fishing basket gained the four
+  skill tiles.
+- **Not built, noted:** profession cooldowns (transmutes, Mooncloth, Salt Shaker: `C_TradeSkillUI.GetRecipeCooldown`,
+  the Countdowns vision's), the cost of reagents and the profit of a craft (auction prices: FM-19), first crafts,
+  Pick Lock and lockboxes, failed gathers ("Failed attempt": `SPELL_FAILED_TRY_AGAIN`, unprobed).
+
 ## 5. Rules
 
 The rules for pack authors in `../../docs/PACKS.md` §3 apply in full: no arithmetic on possibly secret values, no per-event allocation, polling only through Hard Counters' scheduler, declare everything up front, privacy, label estimates, never persist creature GUIDs, log through Hard Counters' logger.

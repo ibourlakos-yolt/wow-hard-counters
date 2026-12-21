@@ -11,7 +11,7 @@ local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfo
 local GetTime = GetTime
 local tonumber, type, pairs = tonumber, type, pairs
 
-ns.VERSION = "0.7.0"
+ns.VERSION = "0.7.1-alpha1"
 local pack = HC:RegisterPack("Farmer", { namespace = "hcfarm", version = ns.VERSION, title = "Farmer" })
 ns.pack = pack
 
@@ -617,10 +617,15 @@ HC:RegisterReading("hcfarm:fishtime", { title = "Time waiting for bites", tracke
   scopes = ALL, formatter = "duration", order = 39, experimental = X_CASTS,
   description = "Every catch's wait added up: time with a line in the water that ended in a catch." })
 
+-- (0.7.1) a profession's board, listed with the others (Your professions), with Fishing's skill-ups and the time to
+-- its cap from Professions.lua; on an engine without profession boards it stays an Activity board
 if HC.RegisterBoardPreset then
-  HC:RegisterBoardPreset("hcfarm:fishing", { name = "Fishing basket", category = "activity",
+  local professions = HC:Supports("professionBoards")
+  local FISHING = 356
+  HC:RegisterBoardPreset("hcfarm:fishing", { name = "Fishing basket",
+    category = professions and "profession" or "activity", skill = professions and FISHING or nil,
     tip = "What you fish in a run (Reset empties the basket), each catch's count and share, your casts, catch rate"
-      .. " and waits, and the fish in your bags. Needs the Fishing tracker on.",
+      .. " and waits, the fish in your bags, your skill-ups and the time to your skill cap. Needs the Fishing tracker on.",
     tiles = {
       { reading = "hcfarm:fished", size = "large", extras = { "sparkline" } },
       { reading = "hcfarm:fished", calc = "perHour", size = "half" },
@@ -630,6 +635,10 @@ if HC.RegisterBoardPreset then
       { reading = "hcfarm:fishrate", size = "half" },
       { reading = "hcfarm:fishwait", size = "half" },
       { reading = "hcfarm:fishwaitmax", size = "line" },
+      { reading = "hcfarm:skillups", arg = FISHING, size = "half" },
+      { reading = "hcfarm:skillrate", arg = FISHING, size = "half" },
+      { reading = "hcfarm:profskill", arg = FISHING, scope = "now", display = "bar", size = "line" },
+      { reading = "hcfarm:ttskill", arg = FISHING, size = "line" },
       { reading = "hcfarm:fished", display = "mix" },
       { reading = "hcfarm:fishbags", scope = "now", display = "mix" },
     } })

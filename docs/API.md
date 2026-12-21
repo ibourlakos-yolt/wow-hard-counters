@@ -481,8 +481,12 @@ gauges are drawn as lines whatever the size; a gauge with `calc = "trend"` is a 
 both extras, grid = half number, row = line number, bar = line bar, gauge = line gauge. A tile naming an alias
 (`hc:goldph`) is made on its target with the alias's calc (its `calcMap`'s for a tile that names a calc), and one naming a folded reading (`foldInto`) on the
 reading it was merged into. **Categories (HC-57, 2026-11-24):** `category` is one of `"activity"`, `"role"`,
-`"class"` (a list Hard Counters owns; anything else is an error); a class board also names its class, `class =
-"MAGE"` (the class file name; required with `"class"`, an error without it); `tip` is a line shown when the preset is
+`"class"`, `"profession"` (a list Hard Counters owns; anything else is an error); a class board also names its class, `class =
+"MAGE"` (the class file name; required with `"class"`, an error without it); (0.7.1, `HC:Supports("professionBoards")`)
+a profession board names its skill line, `skill = 182` (Classic's id; required with `"profession"`, an error on any
+other category), and is listed under **Your professions** when a skill line of the character's is that id or names it
+as its parent (Forever lists a profession as a parent line and a child line), else under **Other professions** (a
+submenu); `tip` is a line shown when the preset is
 hovered. (0.5.0) A class board may name its `role`: `"tank"`, `"healer"`, `"melee"`, `"caster"` or `"ranged"` (anything
 else is an error); it is stored and shown as a role word ("Melee damage") by the tutorial; nothing sorts by it yet.
 The New board dialog, the Boards tab and the New board menu group the presets: **Activity**, **Your class** (the

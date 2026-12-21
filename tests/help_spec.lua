@@ -367,7 +367,7 @@ describe("the Packs tab", function()
       for i, it in ipairs(items) do texts[i] = it.text end
       assert.are.same({ "Farmer", "Turn off", "Its trackers", "Its ready-made boards" }, texts)
       assert.is_false(items[3].disabled)
-      assert.is_false(items[4].disabled)                        -- the Fishing basket, under Activity
+      assert.is_false(items[4].disabled)                        -- (0.7.1) the profession boards, the Fishing basket among them
       byTitle.Farmer:GetScript("OnMouseUp")(byTitle.Farmer, "RightButton")
       assert.is_true(ns.Menu.IsShown())
       ns.Menu.Hide()

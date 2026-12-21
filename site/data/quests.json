@@ -153,11 +153,11 @@
     },
     {
       "id": "Q-17", "category": "farming", "title": "Gone fishing", "status": "open", "proof": "both",
-      "rev": 1, "minutes": 20, "needs": ["diagnostics", "farmer"], "trackers": ["hcfarm:fishing"],
+      "rev": 2, "minutes": 20, "needs": ["diagnostics", "farmer"], "trackers": ["hcfarm:fishing"],
       "who": "Anyone with a fishing pole",
       "why": "Farmer's Fishing basket counts casts, catches and the wait for a bite. It has seen one angler so far.",
       "steps": [
-        "Tick Farmer's Fishing tracker, then New board... ▸ Activity ▸ Fishing basket.",
+        "Tick Farmer's Fishing tracker, then New board... ▸ Your professions ▸ Fishing basket.",
         "Fish for 15 minutes or more, including a few casts that get away.",
         "Tell us: did every cast count once, and every catch land in its row?"
       ]

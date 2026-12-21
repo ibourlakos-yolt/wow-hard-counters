@@ -58,7 +58,7 @@ end
 
 local PACK_WORDS = {
   hc = "Gold in and out (by source, if you like), net gold, gold owned, XP gained, XP this level, rested XP, time to level, Journey's End (the time to the level cap), your level. Always on. The Apprentice's pocket (levelling), the Journeyman's pocket (at the level cap), Leveling and Farming boards.",
-  hcfarm = "What you farm: the money Ledger by source, items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), In bags: an item, Standing progress: a faction, and what you fish (each catch, its share, the fish in your bags, your casts, the ones that got away, the catch rate and the wait for a bite). The Fishing basket board.",
+  hcfarm = "What you farm: the money Ledger by source, items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), In bags: an item, Standing progress: a faction, what you fish (each catch, its share, the fish in your bags, your casts, the ones that got away, the catch rate and the wait for a bite), and every other profession: what each herb, vein or beast gave you, what you make, your gathers and crafts, skill-ups, the skill-up rate, the time to your skill cap and the recipes that still give skill. A board for each profession: the Fishing basket, Herb satchel, Ore cart, Hide bundle, Alembic, Anvil, Enchanter's pouch, Workbench, Tanning rack, Loom, Cookpot and Field kit.",
   hcstats = "Your character sheet, three pages of it: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, what you wear, professions, proficiencies and reputations. Every stat is a reading for your boards, a profession's skill too. A board for each class and role.",
   hctravel = "How you travel: distance on foot, mounted, swimming, by flight and by boat, time moving, average and top speed, speed now, jumps, falls, corpse runs, flights. The Trip and Flight log boards.",
 }
@@ -161,7 +161,7 @@ local PAGES = {
       item(format(L["%s puts one on your HUD or takes it off, from the chat line."], named("/hc board <name>"))),
       head(L["More boards"]),
       item(L["New board... (the Boards tab, a right-click on Boards in the Explorer or on the minimap button, /hc board new) starts from a ready-made board, an empty one, or a copy. Tick Put it on my HUD there, or leave it for later."]),
-      item(L["Ready-made boards come grouped: Activity (Apprentice's and Journeyman's pockets, Leveling, Farming, Trip...), Your class, Other classes."]),
+      item(L["Ready-made boards come grouped: Activity (Apprentice's and Journeyman's pockets, Leveling, Farming, Trip...), Your class, Other classes, Your professions (with Farmer: a board for each one you have, from the Herb satchel to the Fishing basket), Other professions."]),
       item(L["A board you like can be saved as a preset of your own (Explorer tab, a board, More...), to make others from, on any character."]),
       item(L["Each character has its own boards. Explorer tab, the other character's name at the bottom of the list: copy one over."]),
       head(L["Lost a board?"]),
@@ -378,7 +378,7 @@ local PAGES = {
       term("RegisterSource, Emit", L["the game events you listen to, and the call that adds to a counter."]),
       term("RegisterTracker", L["a group of your counters with one on switch and one history choice."]),
       term("RegisterReading", L["one number for boards, with its periods, formatter, optional target and choice."]),
-      term("RegisterBoardPreset", L["a ready-made board of your readings, under Activity or Classes."]),
+      term("RegisterBoardPreset", L["a ready-made board of your readings, under Activity, Classes or Professions."]),
       term("RegisterWindow", L["a tab along the bottom of this window; Hard Counters gives it the frame, Escape, the saved place."]),
       term("Query, Reading", L["read totals back: by period, by member, for a character or the account."]),
       term("Marks, Span, KeepSpan, Bookmarks", L["your timeline: its lines, the numbers of any span, bookmarks kept."]),
