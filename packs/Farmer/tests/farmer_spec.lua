@@ -508,6 +508,9 @@ describe("professions (0.7.1-alpha1)", function()
       { name = "Herbalism", skillID = 182, parentSkillLineID = 0, rank = 0, maxRank = 0 },
       { name = "Herbalism", skillID = 2556, parentSkillLineID = 182, rank = herbRank or 150, maxRank = 225 },
       { name = "Alchemy", skillID = 2485, parentSkillLineID = 171, rank = 60, maxRank = 75 },
+      { name = "Mining", skillID = 2565, parentSkillLineID = 186, rank = 70, maxRank = 150 },
+      { name = "Blacksmithing", skillID = 2477, parentSkillLineID = 164, rank = 10, maxRank = 75 },
+      { name = "Enchanting", skillID = 2494, parentSkillLineID = 333, rank = 20, maxRank = 75 },
       { name = "Weapon Skills", isHeader = true },
       { name = "Swords", skillID = 43, parentSkillLineID = 0, rank = 40, maxRank = 50 },
     }
@@ -654,7 +657,7 @@ describe("professions (0.7.1-alpha1)", function()
     assert.are.equal(152, r(HC, "hcfarm:profskill", 182, "now"))
     assert.are.equal(225, HC:ReadingTarget("hcfarm:profskill", 182))
     assert.is_true(env.farm.HasProfession(182))
-    assert.is_false(env.farm.HasProfession(186))
+    assert.is_false(env.farm.HasProfession(197))
     -- two skill-ups over four herbs: 50%
     for _ = 1, 4 do cast(env, 2366) end
     assert.are.equal(50, r(HC, "hcfarm:skillrate", 182))

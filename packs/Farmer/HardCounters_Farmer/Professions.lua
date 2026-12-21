@@ -20,7 +20,7 @@ if not HC or not ns.pack or not HC.RegisterReading then return end
 
 local GetTime = GetTime
 local type, pairs, ipairs, tonumber, pcall = type, pairs, ipairs, tonumber, pcall
-local pack, Parse = ns.pack, ns.Parse
+local Parse = ns.Parse
 
 ---------------------------------------------------------------------------
 -- The professions. `spells`: the casts that gather (Classic's ranks; a rank not listed still counts by its name).

@@ -379,7 +379,7 @@ describe("the Packs tab", function()
       assert.is_true(#rows > 0)
       for _, r in ipairs(rows) do assert.are.equal("Farmer", r.t.packTitle) end
       items[4].func()
-      assert.are.equal("pg:Activity", ns.ExplorerBrowser.node)
+      assert.are.equal("pg:Other professions", ns.ExplorerBrowser.node)   -- (0.7.1) every Farmer board is a profession's now
       local trav = P.RowItems(byTitle.Traveler.pack)            -- not loaded: its trackers and boards greyed
       assert.is_true(trav[3].disabled)
       assert.is_true(trav[4].disabled)

@@ -20,8 +20,8 @@ describe("profession boards (0.7.1)", function()
       assert.is_true(ns.wow.hasSkill(182))
       assert.is_true(ns.wow.hasSkill(197))                    -- by its parent's id alone
       assert.is_false(ns.wow.hasSkill(186))
-      local by, titles = {}, {}
-      for _, g in ipairs(M.PresetGroups()) do by[g.title] = g; titles[#titles + 1] = g.title end
+      local by = {}
+      for _, g in ipairs(M.PresetGroups()) do by[g.title] = g end
       local mine = {}
       for _, k in ipairs(by["Your professions"].keys) do mine[k] = true end
       assert.is_true(mine["hcfarm:herbalism"])

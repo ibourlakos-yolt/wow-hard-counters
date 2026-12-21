@@ -19,6 +19,10 @@ files["HardCounters_Farmer/Farmer.lua"] = {
     "C_Timer", "GetInboxInvoiceInfo", "GetInboxHeaderInfo", "GetSendMailMoney", "C_Reputation",
     "C_Spell", "GetSpellInfo", "IsFishingLoot" },
 }
+files["HardCounters_Farmer/Professions.lua"] = {
+  read_globals = { "HardCounters", "GetTime", "C_SkillInfo", "C_Item", "GetItemInfo", "GetItemCount", "C_Spell",
+    "GetSpellInfo", "C_TradeSkillUI" },
+}
 files["HardCounters_Farmer/UI/**"] = {
   read_globals = { "HardCounters", "CreateFrame" },   -- Hard Counters hosts the window (frame, Escape, BlizzMove)
   globals = { "SLASH_HCFARMER1", "SLASH_HCFARMER2", "SlashCmdList" },
