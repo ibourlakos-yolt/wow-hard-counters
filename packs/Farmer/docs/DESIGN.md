@@ -295,7 +295,7 @@ fish looted, with a percentage breakdown of the catch.
   Unverified on Forever: that a Fishing cast fires `UNIT_SPELLCAST_CHANNEL_START/STOP` for the player with the
   spell id, and the order of the channel's end against the loot window.
 
-### 4.11 Every profession (0.7.1-alpha1, the user 2026-12-21; built the same day, not seen in game)
+### 4.11 Every profession (0.7.1, the user 2026-12-21; counting played 2026-12-22, the boards not seen yet)
 
 The user: "per-profession new counters/reading/tiles/boards ... Design and implement some awesome baskets (and don't
 call all of them baskets please) for all of the other professions", readings about the professions themselves
@@ -314,7 +314,7 @@ welcome; auction-house work only noted (FM-7, FM-18, FM-19), not built. Code: `H
 - **A gather:** your gathering cast succeeds (`UNIT_SPELLCAST_SUCCEEDED`, the player's; Classic's rank ids, else the
   name of one of them, as Fishing does). The next loot window within 2 s is that profession's haul; your own loot
   lines while it is open or up to 2 s after it closes are its yield. The same loot still counts as Loot (§4.3).
-  Unverified on Forever: the gathering spell ids (not in Blizzard's UI source) and the order of cast and loot events.
+  Played on Forever 2026-12-22 with Herbalism (10 gathers, 39 herbs); Mining and Skinning not yet.
 - **A craft:** a recipe of yours succeeds. On Forever the profession window is the modern one (Blizzard_Professions
   with "Camelot" overrides; no TradeSkillFrame or CraftFrame), a recipe's id is its spell id, and the window's own
   code asks `C_TradeSkillUI.GetTradeSkillLineForRecipe(recipeID)` (tradeSkillID, name, parentTradeSkillID): that names
@@ -322,7 +322,8 @@ welcome; auction-house work only noted (FM-7, FM-18, FM-19), not built. Code: `H
   `GetFilteredRecipeIDs`, at `TRADE_SKILL_SHOW` and `TRADE_SKILL_LIST_UPDATE`). The answer per spell is kept for the
   session (3,000 at most), "no recipe" too, so the game is asked once a spell. What it makes is the next "You create"
   line (`LOOT_ITEM_CREATED_SELF(_MULTIPLE)`, a `CHAT_MSG_LOOT` on Forever: 2,787 matched in the saved Diagnostics
-  file by 2026-12-20) within 2 s. Smelting is Mining's craft: a craft, and its bar Mining's haul. A **disenchant**
+  file by 2026-12-20) within 2 s. **The spell that opens the window** ("Alchemy", "Smelting") succeeds like a recipe and
+  the game names its profession too, so it is left out by name (`opens`; found in play 2026-12-22, 73 crafts for 50 made). Smelting is Mining's craft: a craft, and its bar Mining's haul. A **disenchant**
   (13262, or its name) is Enchanting's craft and its loot window Enchanting's yield. `TRADE_SKILL_ITEM_CRAFTED_RESULT`
   (item, quantity) is wired in the client's output log but unproven on Forever: the chat line, proven, is used.
 - **A skill-up:** `ERR_SKILL_UP_SI` ("Your skill in %s has increased to %d.", captured on Forever) on `CHAT_MSG_SKILL`

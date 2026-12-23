@@ -496,10 +496,11 @@ describe("Farmer's trackers", function()
   end)
 end)
 
-describe("professions (0.7.1-alpha1)", function()
+describe("professions (0.7.1)", function()
   local SPELLS = { [2366] = "Herb Gathering", [99001] = "Herb Gathering", [2575] = "Mining", [8613] = "Skinning",
     [13262] = "Disenchant", [7620] = "Fishing", [116] = "Frostbolt", [2330] = "Minor Healing Potion",
-    [2660] = "Rough Sharpening Stone", [2657] = "Smelt Copper" }
+    [2660] = "Rough Sharpening Stone", [2657] = "Smelt Copper",
+    [2259] = "Alchemy", [11611] = "Alchemy", [2656] = "Smelting" }
   -- Forever lists a profession twice: a parent line (Classic's id) and a child line (another id) of the same name
   local LINES
   local function skillLines(herbRank)
@@ -585,9 +586,16 @@ describe("professions (0.7.1-alpha1)", function()
       GetTradeSkillLineForRecipe = function(id)
         if id == 2330 then return 2485, "Alchemy", 171 end
         if id == 2657 then return 2565, "Mining", 186 end
+        -- the spells that open the windows: the game names their profession too
+        if id == 11611 then return 2485, "Alchemy", 171 end
+        if id == 2656 then return 2565, "Mining", 186 end
         return nil
       end,
     }
+    cast(env, 11611)                                   -- opening the window (any rank) is no craft
+    cast(env, 2656)
+    assert.are.equal(0, r(HC, "hcfarm:crafts", 171) or 0)
+    assert.are.equal(0, r(HC, "hcfarm:crafts", 186) or 0)
     cast(env, 2330)
     create(env, 118, "Minor Healing Potion", 3)
     cast(env, 2330)

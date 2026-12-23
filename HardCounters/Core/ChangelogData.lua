@@ -6,9 +6,9 @@ local ADDON, ns = ...
 
 ns.ChangelogData = {
   source = 22,   -- versions in CHANGELOG.md; the ones below are its first 6
-  { version = "0.7.1-alpha1", date = "2026-12-21",
+  { version = "0.7.1", date = "2026-12-23",
     intro = {
-      { p = "|cffffd100Every profession gets its own board.|r An alpha: nothing in it has been played in game yet. It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Farmer has a new file, and a /reload is not enough." },
+      { p = "|cffffd100Every profession gets its own board.|r A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy and First Aid; the other professions, and how the new boards look, have not been seen in game yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Farmer has a new file, and a /reload is not enough." },
     },
     sections = {
       { title = "Professions (Farmer)", items = {

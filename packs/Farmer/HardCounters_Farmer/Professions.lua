@@ -25,7 +25,7 @@ local Parse = ns.Parse
 ---------------------------------------------------------------------------
 -- The professions. `spells`: the casts that gather (Classic's ranks; a rank not listed still counts by its name).
 -- `yield`, `rate`, `any`, `bags`: the yield reading's words. `board`: the ready-made board's name (none a basket:
--- that word is Fishing's).
+-- that word is Fishing's). `opens`: the spell that opens its window (the first rank; later ranks share its name).
 ---------------------------------------------------------------------------
 
 local GATHER, CRAFT = "gather", "craft"
@@ -34,7 +34,7 @@ local PROFS = {
     spells = { 2366, 2368, 3570, 11993, 28695, 32605 },
     work = "Herbs picked", yield = "Herbs gathered", rate = "Herbs/h", any = "Every herb", bags = "Herbs in bags",
     what = "herbs (and whatever else the plant held)" },
-  { key = "mining", skill = 186, kind = GATHER, name = "Mining", icon = 136248, board = "Ore cart",
+  { key = "mining", skill = 186, kind = GATHER, opens = 2656, name = "Mining", icon = 136248, board = "Ore cart",
     spells = { 2575, 2576, 3564, 10248, 29354, 32606 },
     work = "Veins mined", yield = "Mining haul", rate = "Mining haul/h", any = "Everything mined", bags = "Mining haul in bags",
     what = "ore, stone and gems from veins, and the bars you smelt" },
@@ -42,29 +42,29 @@ local PROFS = {
     spells = { 8613, 8617, 8618, 10768, 32678 },
     work = "Beasts skinned", yield = "Leather and hides", rate = "Hides/h", any = "Every hide", bags = "Hides in bags",
     what = "leather, hides and scales" },
-  { key = "alchemy", skill = 171, kind = CRAFT, name = "Alchemy", icon = 136240, board = "Alembic",
+  { key = "alchemy", skill = 171, kind = CRAFT, opens = 2259, name = "Alchemy", icon = 136240, board = "Alembic",
     yield = "Potions brewed", rate = "Potions/h", any = "Every brew", bags = "Potions in bags",
     what = "potions, elixirs, flasks, oils and transmutes" },
-  { key = "blacksmithing", skill = 164, kind = CRAFT, name = "Blacksmithing", icon = 136241, board = "Anvil",
+  { key = "blacksmithing", skill = 164, kind = CRAFT, opens = 2018, name = "Blacksmithing", icon = 136241, board = "Anvil",
     yield = "Metalwork forged", rate = "Metalwork/h", any = "Everything forged", bags = "Metalwork in bags",
     what = "weapons, armor, stones and rods" },
-  { key = "enchanting", skill = 333, kind = CRAFT, name = "Enchanting", icon = 136244, board = "Enchanter's pouch",
+  { key = "enchanting", skill = 333, kind = CRAFT, opens = 7411, name = "Enchanting", icon = 136244, board = "Enchanter's pouch",
     disenchant = { 13262 },
     yield = "Dust and shards", rate = "Dust and shards/h", any = "Every material", bags = "Dust and shards in bags",
     what = "dust, essences and shards from disenchanting, and the rods, oils and wands you make" },
-  { key = "engineering", skill = 202, kind = CRAFT, name = "Engineering", icon = 136243, board = "Workbench",
+  { key = "engineering", skill = 202, kind = CRAFT, opens = 4036, name = "Engineering", icon = 136243, board = "Workbench",
     yield = "Gadgets built", rate = "Gadgets/h", any = "Every gadget", bags = "Gadgets in bags",
     what = "parts, explosives, gadgets and gear" },
-  { key = "leatherworking", skill = 165, kind = CRAFT, name = "Leatherworking", icon = 133611, board = "Tanning rack",
+  { key = "leatherworking", skill = 165, kind = CRAFT, opens = 2108, name = "Leatherworking", icon = 133611, board = "Tanning rack",
     yield = "Leather goods made", rate = "Leather goods/h", any = "Every piece", bags = "Leather goods in bags",
     what = "cured leather, armor, kits and bags" },
-  { key = "tailoring", skill = 197, kind = CRAFT, name = "Tailoring", icon = 136249, board = "Loom",
+  { key = "tailoring", skill = 197, kind = CRAFT, opens = 3908, name = "Tailoring", icon = 136249, board = "Loom",
     yield = "Cloth goods sewn", rate = "Cloth goods/h", any = "Every piece", bags = "Cloth goods in bags",
     what = "bolts of cloth, robes, armor and bags" },
-  { key = "cooking", skill = 185, kind = CRAFT, name = "Cooking", icon = 133971, board = "Cookpot",
+  { key = "cooking", skill = 185, kind = CRAFT, opens = 2550, name = "Cooking", icon = 133971, board = "Cookpot",
     yield = "Meals cooked", rate = "Meals/h", any = "Every dish", bags = "Meals in bags",
     what = "food and drink" },
-  { key = "firstaid", skill = 129, kind = CRAFT, name = "First Aid", icon = 135966, board = "Field kit",
+  { key = "firstaid", skill = 129, kind = CRAFT, opens = 3273, name = "First Aid", icon = 135966, board = "Field kit",
     yield = "Bandages made", rate = "Bandages/h", any = "Every bandage", bags = "Bandages in bags",
     what = "bandages and anti-venom" },
 }
@@ -352,10 +352,22 @@ local function askRecipe(spellID)
   return nil, asked
 end
 
+--- The spell that opens a profession's window ("Alchemy", "Smelting") is that profession's too, and the game says so
+--- like a recipe's (seen in game 2026-12-22: 73 crafts counted, 50 made). Told by its name, which every rank shares,
+--- or by the profession's own name.
+local function opensWindow(spellID, skill)
+  local p = BY_SKILL[skill]
+  if p and p.opens == spellID then return true end
+  local name = spellName(spellID)
+  if not name then return false end
+  return name == profName(skill) or (p ~= nil and p.opens ~= nil and name == spellName(p.opens))
+end
+
 local function recipeSkill(spellID)
   local known = RECIPES[spellID]
   if known ~= nil then return known or nil end
   local skill, asked = askRecipe(spellID)
+  if skill and opensWindow(spellID, skill) then skill = nil end
   if recipeCount < RECIPE_CAP and (skill or asked) then
     RECIPES[spellID] = skill or false
     recipeCount = recipeCount + 1

@@ -4,10 +4,12 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## 0.7.1-alpha1 (2026-12-21)
+## 0.7.1 (2026-12-23)
 
-**Every profession gets its own board.** An alpha: nothing in it has been played in game yet. It keeps your saved
-data. **Quit the game fully and start it again**: Farmer has a new file, and a `/reload` is not enough.
+**Every profession gets its own board.** A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy
+and First Aid; the other professions, and how the new boards look, have not been seen in game yet, so tell us what is
+off (`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Farmer has a new file, and a
+`/reload` is not enough.
 
 ### Professions (Farmer)
 - **A ready-made board for each profession**, under New board... > Your professions (the ones this character has)

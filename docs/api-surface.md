@@ -96,18 +96,17 @@ Last updated: 2026-11-20.
 
 ## Professions
 
-What Farmer's profession boards (0.7.1-alpha1) stand on. The probe "FM-20 profession calls" is there for the rows
-still unverified.
+What Farmer's profession boards (0.7.1) stand on. Checked in play by the probe "FM-20 profession calls", 2026-12-22.
 
 | Item | Status | Evidence / notes |
 |---|---|---|
 | `CHAT_MSG_SKILL` + `ERR_SKILL_UP_SI` | ✅ outdoors | The Diagnostics file of 2026-12-20: 222 fires, plain strings, the global reads "Your skill in %s has increased to %d." |
 | `LOOT_ITEM_CREATED_SELF`, `_MULTIPLE` on `CHAT_MSG_LOOT` | ✅ | The same file: 2,787 and 415 matches ("You create: %s." and "You create: %sx%d.") |
 | `UNIT_SPELLCAST_SUCCEEDED` | ✅ | `unit, castGUID, spellID (number), string`; the spell id is how a gather, a disenchant or a craft is told |
-| `C_SkillInfo` skill lines | 🟡 | 35 lines, each profession listed twice: a parent line and a child line (`parentSkillLineID`). Which id is the Classic one (182 Herbalism, 186 Mining...) is unverified: Farmer matches either |
-| `C_TradeSkillUI.GetTradeSkillLineForRecipe`, `GetProfessionInfoByRecipeID`, `GetAllRecipeIDs`, `GetRecipeInfo`, `GetChild/BaseProfessionInfo` | ❓ unverified | In Forever's own UI source (the modern Professions window; no `TradeSkillFrame`, no `CraftFrame`). A recipe id is its spell id. Farmer asks the first two per cast, the rest while the window is open |
-| `TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, `NEW_RECIPE_LEARNED` | ❓ unverified | In the UI source; the FM-20 probe counts them |
-| Gathering spell ids (2366 Herb Gathering, 2575 Mining, 8613 Skinning, 13262 Disenchant and their ranks) | ❓ unverified | Not in the UI source. Farmer matches by id and by the spell's name on this client |
+| `C_SkillInfo` skill lines | ✅ | Each profession is listed twice: a parent line with the Classic id (171, 182, 185, 129, 356) and a child line naming it as `parentSkillLineID` (2937, 2944, 2939, 2942, 2943). Farmer matches either |
+| `C_TradeSkillUI.GetTradeSkillLineForRecipe`, `GetProfessionInfoByRecipeID`, `GetAllRecipeIDs`, `GetRecipeInfo`, `GetChild/BaseProfessionInfo` | ✅ exist, in use | All are functions. **The first also names a profession for the spell that opens its window** (Artisan Alchemy, 11611), so an answer is no proof of a recipe. In Forever's own UI source (the modern Professions window; no `TradeSkillFrame`, no `CraftFrame`). A recipe id is its spell id. Farmer asks the first two per cast, the rest while the window is open |
+| `TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, `NEW_RECIPE_LEARNED` | ✅ | Fires 22, 415, 55 and 1, never secret, in dungeons too. The crafted result passes a table |
+| Gathering spell ids | ✅ Herbalism, 🟡 the rest | 2366, 2575, 8613 and 13262 are named Herbalism, Mining, Skinning and Disenchant here; 2656 is Smelting. Herb gathers counted in play; Mining, Skinning and Disenchant not played yet |
 | Auction addons | 🟡 | "FM-7 auction addons": Auctionator present, `TSM_API` nil on the test account. Not used yet |
 
 ## Character stats (CS-1)
