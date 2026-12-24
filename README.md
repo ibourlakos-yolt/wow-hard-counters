@@ -39,8 +39,9 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
    **Journeyman's pocket** at the level cap (gold/h, net gold/h, gold owned and, with Farmer, loot value,
    reputation and best drop). The **Boards** tab's *New board...* makes more.
 3. Open Hard Counters with **`/hc`**, the **minimap button**, or the game's **AddOns menu**. Its **Guide** tab is the
-   manual: the concepts, boards and tiles, history, the timeline, the packs and every command. The **Overview** tab (along
-   the bottom) says where everything stands, and what needs a look; **Options** sits beside it.
+   manual: the concepts, boards and tiles, history, the timeline, the packs and every command. Its tabs are a list down
+   its left side. The **Overview** tab (at the top of the list) says where everything stands, and what needs a look;
+   **Options** is at the foot of the list.
 
 **Boards** are the panels that stay on screen while you play. Each one holds tiles, and each tile shows one reading.
 
@@ -80,7 +81,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 | `/hc board` | List your boards; `/hc board <name>` puts one on your HUD or takes it off; `/hc board new` makes one |
 | `/hc line [name]`, `/hc bookmark [name]` | Draw a line on your timeline now; keep from your last line to now as a bookmark |
 | `/hc recap [session, run, boss, fight, level, day, lap]` | What the newest one came to, in a few chat lines |
-| `/hc news` | The What's new tab: what changed in this version and the ones before |
+| `/hc news` | What's new: what changed in this version and the ones before (also in the window's Help menu) |
 | `/hc ledger` | Farmer's money Ledger |
 | `/hc stats` | The Character Stats window: your character sheet |
 | `/hc edit` | Edit every board |
@@ -92,8 +93,8 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 - **Combat.** WoW: Forever hides many character stats from addons during combat. Single-value stats keep updating;
   the rest show their last value, marked *in combat*, until the fight ends.
-- **Nothing leaves your computer.** Addons have no network access. The **Problems & Feedback** tab (along the bottom of
-  the Hard Counters window, or `/hc report`) only shows text for you to copy, with a list of what is in it.
+- **Nothing leaves your computer.** Addons have no network access. The **Problems & Feedback** tab (at the foot of the
+  Hard Counters window's list, or `/hc report`) only shows text for you to copy, with a list of what is in it.
 - **What a report holds.** Versions, error and warning counts, which packs are loaded, storage sizes and, with
   Diagnostics on, its checks of the game's API (types, counts and game IDs: no amounts, no positions, no chat). It
   also holds **your character's class and the list of addons you have installed, unless you untick those two
@@ -107,7 +108,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 ## Problems and feedback
 
 Everything goes through the **[feedback site](https://ibourlakos-yolt.github.io/wow-hard-counters/)**. In game, the
-**Problems & Feedback** tab (along the bottom of the Hard Counters window, or `/hc report`) has its address in a box:
+**Problems & Feedback** tab (at the foot of the Hard Counters window's list, or `/hc report`) has its address in a box:
 **Select link**, Ctrl+C, and paste it in your browser.
 
 **Something broke:**

@@ -98,7 +98,7 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["Options"], icon = "Interface\\Icons\\INV_Misc_Wrench_01", place = "bottom", bottomOrder = 900,
+  title = L["Options"], icon = "Interface\\Icons\\INV_Misc_Wrench_01", group = "foot", order = 2,
   about = "Every setting in one place: the window, boards, history and storage, profiles.",
   width = 720, height = 480, minWidth = MIN_W, minHeight = MIN_H,
   build = build,

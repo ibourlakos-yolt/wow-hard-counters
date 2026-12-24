@@ -56,18 +56,17 @@ evening: BlizzMove saved scales for both `HardCountersRunPanel` and `HardCounter
 Panel chrome (2026-11-15, all ❓ until seen in game; each guarded, with a plain-frame fallback): `CreateFrame` with
 `ButtonFrameTemplate` (children `Inset`, `CloseButton`, `NineSlice`, `PortraitContainer.portrait`,
 `TitleContainer.TitleText`; methods `SetTitle`, `SetPortraitToAsset`), `ButtonFrameTemplate_HidePortrait`,
-`PanelTabButtonTemplate` with `PanelTemplates_SelectTab` / `PanelTemplates_DeselectTab` / `PanelTemplates_TabResize`,
 `SetToplevel`, `Raise`, `GetLeft`/`GetTop` (the grip re-anchors by the top-left corner before `StartSizing`).
 Minimap button: `LibDBIcon-1.0` (minor 57; it lists Interface 16001), which uses `Minimap`, `GetMinimapShape` and the
 addon compartment when present (`AddonCompartmentFrame:RegisterAddon`: the AddOns menu entry, HC-45; the menu
 exists on Forever, user's screenshot 2026-11-18; our entry is ❓). Frame strata `LOW` for boards (HC-43).
-The Hard Counters window's tabs (HC-69; each confirmed by the HC-65 probe below, the window itself ❓ until seen):
-`LargeSideTabButtonTemplate` (`Icon`, `SetChecked`, `SetFillToInterior`, `SetCustomOnMouseUpHandler`,
-`tooltipText`), an icon texture on `PanelTabButtonTemplate` (`selectedTextX` / `deselectedTextX`),
-`SetClampRectInsets`, a `ScrollFrame` with `SetScrollChild` / `SetVerticalScroll`, a plain `Slider`
-(`SetOrientation`, `SetThumbTexture`, `SetMinMaxValues`, `SetValueStep`, `SetObeyStepOnDrag` when present) as the
-scroll bar, the `UI-ScrollBar-Scroll{Up,Down}Button-*` textures, `GameTooltip`. The browser (`UI/Browser.lua`):
-`InputBoxTemplate`, plain frames and font strings.
+The Hard Counters window's body (HC-69): a `ScrollFrame` with `SetScrollChild` / `SetVerticalScroll` /
+`UpdateScrollChildRect` when present, a plain `Slider` (`SetOrientation`, `SetThumbTexture`, `SetMinMaxValues`,
+`SetValueStep`, `SetObeyStepOnDrag` when present) as the scroll bar. Its list of tabs (0.7.2, `K.Rail`): plain
+`Button`s in a second `ScrollFrame`, `EnableMouseWheel` while there is something to scroll, `SetParent` (a row moves
+between the part that scrolls and the foot); no template. (The two strips of tabs until 0.7.1 used
+`PanelTabButtonTemplate`, `LargeSideTabButtonTemplate` and `SetClampRectInsets`: the HC-65 probe below.) The browser
+(`UI/Browser.lua`): `InputBoxTemplate`, plain frames and font strings.
 
 ## Diagnostics (`HardCounters_Diagnostics/`)
 

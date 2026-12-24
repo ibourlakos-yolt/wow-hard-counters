@@ -32,7 +32,7 @@ describe("the Timeline tab", function()
       assert.is_nil(ns.settings.windows.stints)
       local def = Win.Def("timeline")
       assert.are.equal("Timeline", def.title)
-      assert.are.equal(4, def.tabOrder)
+      assert.are.same({ "top", 4 }, { def.group, def.order })         -- (2026-12-24: the last of the list's top group)
       assert.is_nil(Win.Def("stints"))
       local zone = 1429
       ns.wow.zone = function() return zone end

@@ -4,6 +4,34 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.7.2 (2026-12-24)
+
+**One list of tabs, down the left of the window.** A pilot, like all of 0.7: it has not been seen in game yet, so tell
+us what is off (`/hc report`). It keeps your saved data. **A `/reload` is enough**: there is no new file.
+
+### The window
+- **All the tabs are in one list down the left side of the window**, each with its icon and its name, and the open
+  one filled. Nothing hangs off the right edge or under the window any more.
+- **Grouped by what you do:** Overview, Boards, Explorer and Timeline at the top; your packs' tabs (Character Stats,
+  Farmer's Ledger) under FROM YOUR PACKS; and Packs, Options, Guide, Problems & Feedback, and Diagnostics when it is
+  on, at the foot.
+- **What's new has no tab any more.** It is in the Help menu (top right of the window), `/hc news` opens it, and the
+  Overview's top line has a link to it.
+- **Tab labels now covers the whole list** (Options, Windows, or a right-click on any tab): icon and title, title
+  only, or icons only. With icons only the list and the window are narrower; hover a tab for its name.
+- **The window is wider than before**, because the list is inside it now. What's inside each tab is as wide as it was.
+- **The tutorial and the Guide** show you around the new way.
+
+### While you move
+- **The window fades further** while your character moves: it keeps about a third of itself now, it kept half. If you
+  turned the fade off, it stays off.
+- **How see-through is up to you:** Options, Windows has a new slider under the switch, **How see-through**, from 10%
+  to 90%.
+
+### Developer notes
+- `HC:RegisterWindow` is unchanged; a pack's window is now listed under From your packs. The kit gains a new part for
+  the list: see docs/API.md section 10.
+
 ## 0.7.1 (2026-12-23)
 
 **Every profession gets its own board.** A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy

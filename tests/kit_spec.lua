@@ -168,6 +168,114 @@ describe("the Sword Coast kit", function()
     end)
   end)
 
+  -- (2026-12-24, 0.7.2) the tabs of a whole window as a list down its side; the window's own is in windows_spec
+  it("has a rail: rows in groups with a caption and a foot, one filled, icons only, scrolled when longer than its room", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local before = K.untipped
+      for _, ground in ipairs(K.GROUNDS) do
+        local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+        K.Ground(f, ground)
+        local r = K.Rail(f)
+        r:SetGroups(nil)                                        -- (nothing to list yet)
+        assert.are.same({ "rail", ground, 150, 0 }, { r.kitKind, r.kitGround, r:GetWidth(), r.range })
+      end
+      local f = _G.CreateFrame("Frame", nil, _G.UIParent)
+      K.Ground(f, "leather")
+      local picked, menu
+      local r = K.Rail(f, { onPick = function(id) picked = id end, onMenu = function(id, row) menu = { id, row } end })
+      local function item(id, icon) return { id = id, label = "Row " .. id, icon = icon, tip = { title = id } } end
+      local function groups(n)
+        local list = {}
+        for i = 1, n do list[i] = item("p" .. i, i < 3 and 134400 or nil) end      -- (p3 and on: no icon)
+        return { { items = { item("a", 134400), item("b", 134400) } }, { caption = "PACKS", items = list }, { items = {} },
+          { foot = true, items = { item("y", 134400), item("z", 134400) } } }
+      end
+      r:SetHeight(210)
+      r:SetGroups(groups(3))
+      local rows = r.rows
+      local function at(id)
+        local _, host, corner, _, y = rows[id]:GetPoint(1)
+        return host == r and "foot" or "list", corner, y
+      end
+      -- above the foot from the top down, 24 a row, a gap and the caption's strip between groups; the foot from the bottom
+      assert.are.same({ "list", "TOPLEFT", -1 }, { at("a") })
+      assert.are.same({ "list", "TOPLEFT", -25 }, { at("b") })
+      assert.are.same({ "list", "TOPLEFT", -(1 + 48 + 6 + 16) }, { at("p1") })
+      assert.are.same({ "foot", "BOTTOMLEFT", 48 }, { at("y") })
+      assert.are.same({ "foot", "BOTTOMLEFT", 24 }, { at("z") })
+      assert.are.same({ "PACKS", true, true }, { r.caps[1]:GetText(), r.caps[1]:IsShown(), r.rule:IsShown() })
+      assert.are.same({ 0, false, false, false }, { r.range, r.up:IsShown(), r.down:IsShown(), r._wheel })
+      -- neighbours in a group share one line, as K.Tabs' do; groups don't
+      local tops = {}
+      for i, id in ipairs({ "a", "b", "p1", "p2", "y", "z" }) do tops[i] = rows[id].edges[1]:IsShown() end
+      assert.are.same({ true, false, true, false, true, false }, tops)
+      assert.are.same({ "tab", "Row a", "leather" }, { rows.a.kitKind, rows.a:GetText(), rows.a.kitGround })
+      -- one row filled: Select draws and does not announce; a click does both; a right-click only asks for the menu
+      local function lit()
+        local out = {}
+        for id, b in pairs(rows) do if b.kitPicked then out[#out + 1] = id end end
+        return table.concat(out, " ")
+      end
+      assert.are.equal("", lit())
+      r:Select("b")
+      assert.are.same({ "b", "b" }, { lit(), r.selected })
+      assert.is_nil(picked)
+      rows.z:GetScript("OnClick")(rows.z, "LeftButton")
+      assert.are.same({ "z", "z" }, { lit(), picked })
+      rows.p2:GetScript("OnClick")(rows.p2, "RightButton")
+      assert.are.same({ "p2", "z", "z" }, { menu[1], lit(), picked })
+      assert.are.equal(rows.p2, menu[2])
+      r:Select("no such row")
+      assert.are.equal("", lit())
+      assert.is_nil(r.selected)
+      r:Select("a")
+      r:Select(nil)
+      assert.are.equal("", lit())
+      assert.are.equal("p1", rows.p1.kitTip.title)
+      -- icons only: narrow, no caption, the groups closer; a row without an icon keeps its label
+      r:SetCompact(true)
+      assert.are.same({ 44, 44, false }, { r:GetWidth(), rows.a:GetWidth(), r.caps[1]:IsShown() })
+      assert.are.same({ true, false }, { rows.a.icon:IsShown(), rows.a.label:IsShown() })
+      assert.are.same({ false, true }, { rows.p3.icon:IsShown(), rows.p3.label:IsShown() })
+      assert.are.equal(-(1 + 48 + 6), (select(3, at("p1"))))
+      r:SetCompact(false)
+      assert.are.same({ 150, true, true }, { r:GetWidth(), rows.a.label:IsShown(), r.caps[1]:IsShown() })
+      -- another list: a row keeps its frame by its id, one no longer listed is hidden and not in rail.rows
+      local a, p3 = rows.a, rows.p3
+      r:Select("p3")
+      r:SetGroups(groups(2))
+      assert.are.equal(a, r.rows.a)
+      assert.are.same({ false, "" }, { p3:IsShown(), lit() })
+      assert.is_nil(r.rows.p3)
+      assert.is_nil(r.selected)
+      -- longer than its room: the rows above the foot scroll, a caret at an end says there is more
+      r:SetGroups(groups(10))
+      assert.are.same({ true, true, false, true }, { r.range > 0, r._wheel, r.up:IsShown(), r.down:IsShown() })
+      assert.are.equal(p3, r.rows.p3)
+      r:Select("p10")
+      assert.are.same({ r.range, true, false }, { r.off, r.up:IsShown(), r.down:IsShown() })
+      r:GetScript("OnMouseWheel")(r, 1)
+      assert.are.same({ r.range - 48, true, true }, { r.off, r.up:IsShown(), r.down:IsShown() })
+      r:Reveal("p1")                                            -- the first of a group comes with its caption
+      assert.are.equal(48 + 6, r.off)
+      r:ScrollTo(-5)
+      assert.are.equal(0, r.off)
+      r.down:GetScript("OnClick")(r.down, "LeftButton")
+      assert.are.equal(48, r.off)
+      r:SetHeight(600)                                          -- room for all of them again
+      r:Layout()
+      assert.are.same({ 0, 0, false, false }, { r.range, r.off, r.up:IsShown(), r.down:IsShown() })
+      -- every row and both carets have their tooltip; one made without is counted, once however often it is drawn
+      assert.is_function(r.up:GetScript("OnEnter"))
+      assert.are.equal(before, K.untipped)
+      r:SetGroups({ { items = { { id = "bare", label = "Bare" } } } })
+      r:Layout()
+      assert.are.equal(before + 1, K.untipped)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   it("has a reader: blocks of prose stacked and wrapped, scrolled by the wheel, their text read back", function()
     UI.with(function(ctx)
       local K = ctx.hc.Kit
@@ -460,9 +568,13 @@ describe("the Sword Coast kit", function()
       assert.is_true(f:IsShown())
       assert.are.same({ "parchment", "leather" }, { f.halves[1].page.ground, f.halves[2].page.ground })
       assert.truthy(f.halves[1].controls.tabs)
+      -- (0.7.2) the rail: with labels, with icons only, and longer than its room
+      local c = f.halves[2].controls
+      assert.are.same({ "one", false, true }, { c.rail.selected, c.rail.compact, c.railNarrow.compact })
+      assert.are.same({ 0, true }, { c.rail.range, c.railLong.range > 0 })
       assert.are.equal(before, K.untipped)
       -- not a player's command: it is in no list
-      for _, c in ipairs(ctx.hc.SlashList()) do assert.are_not.equal("kit", c.name) end
+      for _, cmd in ipairs(ctx.hc.SlashList()) do assert.are_not.equal("kit", cmd.name) end
       _G.SlashCmdList.HARDCOUNTERS("kit")
       assert.is_false(f:IsShown())
       assert.are.same({}, ctx.env.errors)

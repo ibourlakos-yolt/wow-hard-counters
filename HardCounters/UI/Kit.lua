@@ -14,6 +14,7 @@
 --   five controls   told apart by shape: Action (a filled plate), Toggle (a pill with a box: ticked is on),
 --                   MenuButton (a field with a caret), Tabs (joined, filled when selected), Link (underlined, ">>").
 --                   Each REQUIRES a tooltip: one made without is counted (K.untipped) and logged.
+--   a rail          K.Rail: the tabs of a whole window as a list down its side, in groups (0.7.2).
 --   one tooltip     K.Tip: title white, what it is and its state (green on, grey off), description gold, where the
 --                   number comes from as pairs, can't in red, caution amber, what a click does in green.
 --
@@ -1027,6 +1028,24 @@ function K.Toggle(parent, tip, onClick, opts)
   return b
 end
 
+-- a caret on a control: four hairlines, each shorter than the one before (the game's fonts have no arrow). The caller
+-- places the first, the widest; each of the others sits against the one before, a pixel apart at any scale. `up`: it
+-- points up
+local function newCaret(b, up)
+  local c, G = {}, b.G
+  for i = 1, 4 do
+    local t = solid(b, "ARTWORK")
+    if i > 1 then
+      if up then t:SetPoint("BOTTOM", c[i - 1], "TOP", 0, 0) else t:SetPoint("TOP", c[i - 1], "BOTTOM", 0, 0) end
+    end
+    t:SetWidth(9 - 2 * i)
+    hairH(t)
+    t:SetColorTexture(G.text[1], G.text[2], G.text[3], 1)
+    c[i] = t
+  end
+  return c
+end
+
 --- A MENU BUTTON: it opens a list. An outlined field, its label at the left (the current choice where there is
 --- one), a small caret at the right. onClick(button, mouseButton) shows your menu. Methods: SetText.
 function K.MenuButton(parent, label, tip, onClick, opts)
@@ -1039,17 +1058,8 @@ function K.MenuButton(parent, label, tip, onClick, opts)
   b.label:SetPoint("LEFT", b, "LEFT", 7, 0)
   b.label:SetPoint("RIGHT", b, "RIGHT", -18, 0)
   b.label:SetJustifyH("LEFT")
-  -- the caret: four hairlines, each shorter than the one above (the game's fonts have no arrow)
-  b.caret = {}
-  for i = 1, 4 do
-    local t = solid(b, "ARTWORK")
-    -- (each sits under the last: a pixel apart at any scale)
-    if i == 1 then t:SetPoint("TOP", b, "RIGHT", -10, 2) else t:SetPoint("TOP", b.caret[i - 1], "BOTTOM", 0, 0) end
-    t:SetWidth(9 - 2 * i)
-    hairH(t)
-    t:SetColorTexture(G.text[1], G.text[2], G.text[3], 1)
-    b.caret[i] = t
-  end
+  b.caret = newCaret(b)
+  b.caret[1]:SetPoint("TOP", b, "RIGHT", -10, 2)
   function b:SetText(text)
     self.kitLabel = text
     self.label:SetText(text or "")
@@ -1125,6 +1135,292 @@ function K.Tabs(parent, labels, onPick, opts)
   end
   row:Select(opts and opts.selected or 1)
   return row
+end
+
+-- The rail (2026-12-24, the user of the plan for the window's tabs: "i agree with your plan"): the tabs of a whole
+-- window as one list down its side. The look of K.Tabs in a column, with what a list of tabs needs and a page
+-- switcher does not: an icon and a label a row, groups with a caption, a foot that stays put, a wheel when there are
+-- more rows than room, and rows that come and go (a pack loads), so a row is known by its id and not by its number.
+local RAIL_W, RAIL_NARROW = 150, 44                       -- with labels; with icons only
+local RAIL_ROW, RAIL_ICON, RAIL_CARET = 24, 16, 12        -- a row, its icon, the strip a caret takes
+-- the region that scrolls reaches one past its rows on every side: a clip that falls between two pixels would shave
+-- their outer hairlines
+local RAIL_OVER = 1
+
+local Rail = {}
+
+local function railScroll(r, rows)
+  if r.range <= 0 then return end
+  r.strayed = true                                       -- (the player looks around: a redraw leaves them there)
+  r:ScrollTo(r.off + rows * RAIL_ROW)
+end
+
+-- the wheel over the rail, a row or a caret of it (two rows a notch)
+local function railWheel(f, delta) railScroll(f.kitRail or f, -2 * (delta or 0)) end
+
+local function railClick(b, button)
+  local r = b.kitRail
+  if button == "RightButton" then
+    if r.onMenu then r.onMenu(b.kitId, b) end
+    return
+  end
+  r:Select(b.kitId)
+  if r.onPick then r.onPick(b.kitId) end
+end
+
+local function newRailRow(r, id)
+  local b = control(r, r.kitGround, r.w)
+  b.kitKind, b.kitId, b.kitRail = "tab", id, r
+  paintEdges(b.edges, rgba(r.G, "rule"))
+  b.icon = solid(b, "ARTWORK")
+  b.icon:SetSize(RAIL_ICON, RAIL_ICON)
+  b.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+  b.label:SetJustifyH("LEFT")
+  function b:GetText() return self.kitLabel end
+  b:SetScript("OnClick", railClick)
+  b:SetScript("OnMouseWheel", railWheel)
+  return b
+end
+
+local function paintRailRow(b, on)
+  b.kitPicked = on
+  b.fill:SetColorTexture(rgba(b.G, on and "picked" or "field"))
+  b.label:SetTextColor(rgba(b.G, on and "pickedText" or "text"))
+end
+
+-- a row as its item says: the icon and the label; the icon by itself in the middle (icons only); an item without an
+-- icon has its label in either, in line with the labels of the others
+local function dressRailRow(r, b, item)
+  local alone = r.compact and item.icon ~= nil
+  b.kitLabel, b.kitIcon = item.label or tostring(item.id), item.icon
+  b.icon:SetShown(item.icon ~= nil)
+  b.icon:ClearAllPoints()
+  if alone then b.icon:SetPoint("CENTER", b, "CENTER", 0, 0) else b.icon:SetPoint("LEFT", b, "LEFT", 6, 0) end
+  if item.icon ~= nil then b.icon:SetTexture(item.icon) end
+  b.label:SetText(b.kitLabel)
+  b.label:SetShown(not alone)
+  b.label:ClearAllPoints()
+  b.label:SetPoint("LEFT", b, "LEFT", (r.icons and not r.compact) and RAIL_ICON + 12 or 8, 0)
+  b.label:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+  paintRailRow(b, item.id == r.selected)
+  if item.tip ~= nil then
+    K.Tip(b, item.tip)
+  elseif not (b.kitTip or b.kitBare) then
+    b.kitBare = true                                      -- (counted once, however often it is drawn)
+    needsTip(b, nil, "rail row")
+  end
+end
+
+local function railRow(r, item)
+  local b = r.made[item.id]
+  if not b then
+    b = newRailRow(r, item.id)
+    r.made[item.id] = b
+  end
+  r.rows[item.id] = b
+  dressRailRow(r, b, item)
+  return b
+end
+
+-- a row's place: x, y from `host`'s `point`, on the frame that scrolls or on the rail itself (the foot)
+local function placeRailRow(b, host, point, x, y, w)
+  if b.kitHost ~= host then
+    b:SetParent(host)
+    b.kitHost = host
+  end
+  b:SetSize(w, RAIL_ROW)
+  b:ClearAllPoints()
+  b:SetPoint("TOPLEFT", host, point, x, y)
+  b:Show()
+end
+
+local function railCaption(r, i, text, y)
+  local c = r.caps[i]
+  if not c then
+    c = newText(r.child, "cap", r.kitGround)
+    c:SetJustifyH("LEFT")
+    c:SetTextColor(rgba(r.G, "faint"))
+    r.caps[i] = c
+  end
+  c:ClearAllPoints()
+  c:SetPoint("TOPLEFT", r.child, "TOPLEFT", RAIL_OVER + 2, -(RAIL_OVER + y + 2))
+  c:SetWidth(r.w - 4)
+  c:SetText(text)
+  c:Show()
+end
+
+local function railCaret(r, up)
+  local b = CreateFrame("Button", nil, r)
+  b.kitKind, b.kitLabel, b.kitGround, b.G = "caret", up and "More above" or "More below", r.kitGround, r.G
+  b.kitRail = r
+  b:SetHeight(RAIL_CARET)
+  b.wash = solid(b, "HIGHLIGHT")
+  b.wash:SetAllPoints()
+  b.wash:SetColorTexture(rgba(r.G, "hover"))
+  b.caret = newCaret(b, up)
+  b.caret[1]:SetPoint(up and "BOTTOM" or "TOP", b, "CENTER", 0, up and -2 or 2)
+  b:SetScript("OnClick", function() railScroll(r, up and -2 or 2) end)
+  b:SetScript("OnMouseWheel", railWheel)
+  b:EnableMouseWheel(true)                                -- (it shows only while there is something to scroll)
+  needsTip(b, { title = b.kitLabel, text = "The list is longer than its room.",
+    click = "Click: scroll to them. The mouse wheel over the list does too.", anchor = "ANCHOR_RIGHT" }, "caret")
+  b:Hide()
+  return b
+end
+
+--- Place every row again: after SetGroups and SetCompact it is done for you; call it when you changed the rail's
+--- height.
+function Rail:Layout()
+  local h = self:GetHeight()
+  if type(h) ~= "number" then h = 0 end
+  for id in pairs(self.rows) do self.rows[id] = nil end
+  -- the foot's height first: what it takes, the groups above it don't have
+  local foot = 0
+  for _, g in ipairs(self.groups) do
+    if g.foot and #g.items > 0 then foot = foot + (foot > 0 and M.gap or 0) + #g.items * RAIL_ROW end
+  end
+  local y, up, caps = 0, foot, 0                          -- (up: how far over the rail's bottom the next foot row starts)
+  for _, g in ipairs(self.groups) do
+    local top = y
+    if #g.items > 0 and g.foot then
+      if up < foot then up = up - M.gap end
+    elseif #g.items > 0 then
+      if y > 0 then y = y + M.gap end
+      top = y
+      if g.caption and not self.compact then
+        caps = caps + 1
+        railCaption(self, caps, g.caption, y)
+        y = y + M.cap
+      end
+    end
+    for i, item in ipairs(g.items) do
+      local b = railRow(self, item)
+      b.edges[1]:SetShown(i == 1)                         -- (neighbours share one line, as in K.Tabs)
+      if g.foot then
+        b.kitTop, b.kitEnd = nil, nil
+        placeRailRow(b, self, "BOTTOMLEFT", 0, up, self.w)
+        up = up - RAIL_ROW
+      else
+        placeRailRow(b, self.child, "TOPLEFT", RAIL_OVER, -(RAIL_OVER + y), self.w)
+        b.kitTop, b.kitEnd = i == 1 and top or y, y + RAIL_ROW      -- (the first of a group comes with its caption)
+        y = y + RAIL_ROW
+      end
+    end
+  end
+  for id, b in pairs(self.made) do if not self.rows[id] then b:Hide() end end
+  for i = caps + 1, #self.caps do self.caps[i]:Hide() end
+  if not self.rows[self.selected or false] then self.selected = nil end
+  -- the room above the foot, and whether the rows fit in it; when they don't, a strip at each end is the carets'
+  local under = foot > 0 and foot + 2 * M.gap or 0
+  local view = h - under
+  local over = h > 0 and y > view
+  local strip = over and RAIL_CARET or 0
+  self.view = max(view - 2 * strip, RAIL_ROW)
+  self.range = over and max(0, ceil(y - self.view)) or 0
+  self.scroll:ClearAllPoints()
+  self.scroll:SetPoint("TOPLEFT", self, "TOPLEFT", -RAIL_OVER, RAIL_OVER - strip)
+  self.scroll:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", RAIL_OVER, under + strip - RAIL_OVER)
+  self.child:SetSize(self.w + 2 * RAIL_OVER, max(y, 1) + 2 * RAIL_OVER)
+  if self.scroll.UpdateScrollChildRect then self.scroll:UpdateScrollChildRect() end
+  local wheel = self.range > 0                            -- (nothing to scroll: the wheel stays the window's)
+  self:EnableMouseWheel(wheel)
+  for _, b in pairs(self.rows) do b:EnableMouseWheel(wheel) end
+  self.down:ClearAllPoints()
+  self.down:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 0, under)
+  self.down:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, under)
+  self.rule:ClearAllPoints()
+  self.rule:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 0, foot + M.gap)
+  self.rule:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", 0, foot + M.gap)
+  self.rule:SetShown(foot > 0 and y > 0)
+  if self.selected ~= nil and not self.strayed then self:Reveal(self.selected) else self:ScrollTo(self.off) end
+end
+
+--- Scroll the groups above the foot to an offset in pixels (held to what there is); a caret says rows are hidden.
+function Rail:ScrollTo(offset)
+  offset = max(0, min(floor((offset or 0) + 0.5), self.range))
+  self.off = offset
+  self.scroll:SetVerticalScroll(offset)
+  self.up:SetShown(offset > 0)
+  self.down:SetShown(offset < self.range)
+end
+
+--- Scroll a row into view, no further than it takes (one at the foot is always in view).
+function Rail:Reveal(id)
+  local b = self.rows[id]
+  local off = self.off
+  if b and b.kitTop then
+    if b.kitTop < off then off = b.kitTop
+    elseif b.kitEnd > off + self.view then off = b.kitEnd - self.view end
+  end
+  self:ScrollTo(off)
+end
+
+--- What it lists from now on, top to bottom: groups = { { caption, foot, items = { { id, label, icon, tip }, ... } },
+--- ... }. foot = true: pinned to the bottom, under a hairline, and never scrolled. A row keeps its frame by its id.
+--- The table is yours no more: the rail reads it again when it is laid out.
+function Rail:SetGroups(groups)
+  self.groups, self.icons = groups or {}, false
+  for _, g in ipairs(self.groups) do
+    for _, item in ipairs(g.items) do if item.icon ~= nil then self.icons = true end end
+  end
+  self:Layout()
+end
+
+--- Fill a row (nil, or an id with no row: none is filled) and scroll it into view; it does not call onPick.
+function Rail:Select(id)
+  if id ~= nil and not self.rows[id] then id = nil end
+  local moved = id ~= self.selected
+  self.selected = id
+  for rid, b in pairs(self.rows) do paintRailRow(b, rid == id) end
+  if moved and id ~= nil then
+    self.strayed = false
+    self:Reveal(id)
+  end
+end
+
+--- Icons only (true): narrow, no labels and no captions; the tooltips name the rows.
+function Rail:SetCompact(on)
+  on = on and true or false
+  if on == self.compact then return end
+  self.compact = on
+  self.w = on and self.narrow or self.wide
+  self:SetWidth(self.w)
+  self:Layout()
+end
+
+--- A RAIL: the tabs of a window as a list down its side (Hard Counters' own window has one). opts = { ground, width
+--- (150), narrow (44: icons only), compact (icons only from the start), onPick(id) (a left click, after the row is
+--- filled), onMenu(id, row) (a right click) }. Place it and give it a height, then rail:SetGroups(groups): rows of an
+--- icon and a label in groups, a caption over a group, a foot that stays at the bottom. More rows than room: the
+--- wheel scrolls what is above the foot, a caret at an end says there is more. Methods: Select(id), SetCompact(bool),
+--- Reveal(id), ScrollTo(offset), Layout() (after you changed its height); rail.rows[id], rail.selected. Every item
+--- needs a tooltip, as every control does.
+function K.Rail(parent, opts)
+  opts = opts or {}
+  local ground = groundFor(parent, opts)
+  local r = CreateFrame("Frame", nil, parent)
+  r.kitKind, r.kitGround, r.G = "rail", ground, GROUNDS[ground]
+  r.groups, r.rows, r.made, r.caps = {}, {}, {}, {}
+  r.off, r.range, r.view, r.icons, r.strayed = 0, 0, 0, false, false
+  r.compact, r.wide, r.narrow = opts.compact and true or false, opts.width or RAIL_W, opts.narrow or RAIL_NARROW
+  r.w = r.compact and r.narrow or r.wide
+  r.onPick, r.onMenu = opts.onPick, opts.onMenu
+  r:SetWidth(r.w)
+  for name, fn in pairs(Rail) do r[name] = fn end
+  r.scroll = CreateFrame("ScrollFrame", nil, r)
+  r.child = CreateFrame("Frame", nil, r.scroll)
+  r.child:SetSize(1, 1)
+  r.scroll:SetScrollChild(r.child)
+  r.rule = solid(r, "ARTWORK")
+  hairH(r.rule)
+  r.rule:SetColorTexture(rgba(r.G, "rule"))
+  r.rule:Hide()
+  r.up, r.down = railCaret(r, true), railCaret(r, false)
+  r.up:SetPoint("TOPLEFT", r, "TOPLEFT", 0, 0)
+  r.up:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, 0)
+  r:SetScript("OnMouseWheel", railWheel)
+  r:EnableMouseWheel(false)                               -- (Layout turns it on)
+  return r
 end
 
 --- A LINK: it goes to another tab. No box: the label, a hairline under it, a trailing ">>".
@@ -1552,6 +1848,22 @@ local function patternControls(frame, x0, ground)
   c.link = put(K.Link(frame, "Packs", { title = "Link", kind = "Link", text = "No box, underlined: it goes to another tab.",
     hints = { "Click: the Packs tab." } }, nil, opts), 334, 402)
   c.search = put(K.Search(frame, "Search", nil, { ground = ground, width = 170 }), 12, 430)
+  -- a window's tabs as a list: with labels, with icons only, and with more rows than room (the wheel, a caret)
+  local function rail(x, packs, compact)
+    local function item(id, label, icon)
+      return { id = id, label = label, icon = "Interface\\Icons\\" .. icon,
+        tip = { title = label, kind = "Tab", text = "A row of a rail: a tab of the whole window.", click = "Click: fill it.", anchor = "ANCHOR_RIGHT" } }
+    end
+    local list = {}
+    for i = 1, packs do list[i] = item("p" .. i, "Pack " .. i, "INV_Misc_Bag_08") end
+    local r = put(K.Rail(frame, { ground = ground, width = 146, narrow = 40, compact = compact }), x, 532)
+    r:SetHeight(130)
+    r:SetGroups({ { items = { item("one", "The open tab", "INV_Misc_Note_01"), item("two", "Another tab", "INV_Misc_Spyglass_03") } },
+      { caption = "A CAPTION", items = list }, { foot = true, items = { item("foot", "At the foot", "INV_Misc_Wrench_01") } } })
+    r:Select("one")
+    return r
+  end
+  c.rail, c.railNarrow, c.railLong = rail(12, 1), rail(170, 1, true), rail(222, 4)
   return c
 end
 
@@ -1609,6 +1921,7 @@ local function drawPattern(p, title)
   p:Para(M.margin, 462, 380, 50,
     "Good " .. K.Code("good", p.ground) .. "+12|r, bad " .. K.Code("bad", p.ground) .. "-3|r, caution " .. K.Code("caution", p.ground)
     .. "about 14|r, faint " .. K.Code("faint", p.ground) .. "off|r. Hover anything: every tooltip here is the one grammar.")
+  p:Caption(M.margin, 516, 380, "A RAIL: A WINDOW'S TABS; ICONS ONLY; MORE ROWS THAN ROOM")
   p:Finish()
 end
 
@@ -1616,7 +1929,7 @@ end
 function K.Pattern(show)
   if not pattern then
     local f = CreateFrame("Frame", "HardCountersKitPattern", UIParent)
-    f:SetSize(832, 560)
+    f:SetSize(832, 710)
     f:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
     f:SetFrameStrata("DIALOG")
     f:SetMovable(true)
@@ -1631,7 +1944,7 @@ function K.Pattern(show)
     f.halves = {}
     for i, ground in ipairs(K.GROUNDS) do
       local half = CreateFrame("Frame", nil, f)
-      half:SetSize(404, 520)
+      half:SetSize(404, 670)
       half:SetPoint("TOPLEFT", f, "TOPLEFT", 8 + (i - 1) * 412, -8)
       half.page = K.Ground(half, ground)
       half.controls = patternControls(half.page, 0, ground)

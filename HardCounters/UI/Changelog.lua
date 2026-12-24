@@ -102,7 +102,8 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["What's new"], icon = "Interface\\Icons\\INV_Scroll_03", tabOrder = 6,
+  -- (2026-12-24) no row in the window's list of tabs: the Help menu, the Overview's top line and /hc news open it
+  title = L["What's new"], icon = "Interface\\Icons\\INV_Scroll_03", rail = false,
   about = L["What changed in each version of Hard Counters, newest first."],
   width = 720, height = 440, minWidth = 560, minHeight = 320,
   build = build,
@@ -123,7 +124,7 @@ function Changelog.Link() return LINK end
 ns.ShowChangelog = Changelog.Show
 function HC:ToggleChangelog() Changelog.Show(nil) end
 
-ns.AddSlash("news", function() Changelog.Show(true) end, L["the What's new tab: what changed in this version and the ones before"])
+ns.AddSlash("news", function() Changelog.Show(true) end, L["What's new: what changed in this version and the ones before"])
 ns.AddSlash("changelog", function() Changelog.Show(true) end)                         -- (not listed)
 
 -- After an update: one piece of the login line, once per version for the account. A new install (no news seen yet,
@@ -146,7 +147,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   can = {
     "Scroll with the mouse wheel: each version is a heading, its changes grouped under smaller ones.",
     "{Copy link} shows the address of the whole changelog, every version, to copy and paste in your browser.",
-    "Open it from chat: /hc news. After an update, the login line says so once.",
+    "Open it from the {Help} menu, from the link on the Overview's top line, or with /hc news. After an update, the login line says so once.",
   },
   effect = "Nothing here changes your game: it is for reading. Read it after an update: a change may move a button you use, or ask for a game restart.",
   tour = {

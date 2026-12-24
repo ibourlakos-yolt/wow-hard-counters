@@ -1,7 +1,7 @@
 -- Help and tab tours (the user, 2026-11-25): every tab of the Hard Counters window has a Help page (what the tab
 -- is, what you can do in it, how that changes what you see while you play) and a short tour of its own, apart from
 -- the general tutorial (UI/Welcome.lua). Both open from the window's Help button, on every tab (0.5.0: one button,
--- its menu "Help for "<tab>"", "Tutorial for "<tab>"", "Full tutorial", "Open the Guide"); also /hc tutorial <tab>.
+-- its menu "Help for "<tab>"", "Tutorial for "<tab>"", "Full tutorial", "Open the Guide"; 0.7.2: "What's new"); also /hc tutorial <tab>.
 -- Players read "tutorial" (0.5.0, the user: "avoid the word tour"); the code keeps tour (def.tour, Help.Tour).
 --
 -- A tab's help lives beside the tab's code, so the two change together: the file that registers the window calls

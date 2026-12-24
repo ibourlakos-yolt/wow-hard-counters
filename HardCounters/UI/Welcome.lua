@@ -243,16 +243,17 @@ STEPS = {
         end }
     end },
 
-  -- (2026-12-19, the user) the two kinds of tab are boxed on the window, each in its colour: marks = true
+  -- (2026-12-24, 0.7.2) one kind of tab, the list down the left, boxed in gold on the window: marks = true
   { title = L["The Hard Counters window"], tab = "boards", marks = true,
     text = function()
       return lines(
-        format(L["This is the Hard Counters window. %s opens it; so do the minimap button and the game's AddOns menu. It has two kinds of tab, boxed on it now:"], gold("/hc")),
+        format(L["This is the Hard Counters window. %s opens it; so do the minimap button and the game's AddOns menu. Its tabs are the list down its left side, boxed in gold now:"], gold("/hc")),
         "",
-        bullet(format(L["%s the bookmark tabs down its right edge, Hard Counters' own: Boards, Explorer, Packs, Timeline, Guide and What's new. Hover one for its name."], gold(L["Gold box:"]))),
-        bullet(format(L["%s the tabs along the bottom: Overview (where everything stands), the packs' own tabs, Options, Problems & Feedback, and Diagnostics when it is on."], gold(L["Blue box:"]))),
+        bullet(L["At the top of the list: Overview (where everything stands), Boards, Explorer and Timeline."]),
+        bullet(L["Under From your packs: a tab for each pack that brings one."]),
+        bullet(L["At the foot of the list: Packs, Options, Guide, Problems & Feedback, and Diagnostics when it is on."]),
         bullet(L["Under the title, one line says what the open tab is for."]),
-        bullet(format(L["At the top right, on every tab: %s. It has a page and a short tutorial for the open tab, this tutorial again, and the Guide."],
+        bullet(format(L["At the top right, on every tab: %s. It has a page and a short tutorial for the open tab, this tutorial again, the Guide and What's new."],
           gold(L["Help"]))),
         "",
         L["The next steps open each tab in turn. It opened on the first one: Boards."])
@@ -275,7 +276,7 @@ STEPS = {
       return lines(
         L["The Explorer lists everything Hard Counters can count and show: your boards and tiles, the ready-made boards, every reading, the five displays, and the trackers that count them."],
         "",
-        bullet(L["The list on the left is by kind: Boards, Tiles, Readings, Trackers, then your other characters. A + opens a kind; a row in the middle shows its details below, and what you can do with it along the bottom."]),
+        bullet(L["The Explorer's own list on the left is by kind: Boards, Tiles, Readings, Trackers, then your other characters. A + opens a kind; a row in the middle shows its details below, and what you can do with it along the bottom."]),
         bullet(format(L["%s (under Boards): start from one with New board from it..."], gold(L["Ready-made boards"]))),
         bullet(format(L["%s: every number by category, with Add tile...; %s: number, bar, gauge, odometer, mix."], gold(L["Readings"]), gold(L["Displays"]))),
         bullet(format(L["%s (under Readings): numbers we don't trust yet, off until you turn one on, each with why."], gold(L["Experimental"]))),
@@ -309,19 +310,19 @@ STEPS = {
         bullet(L["Click a bookmark for its details below the list. A big number on a board compares itself with your bookmarks in the same zone."]))
     end },
 
-  { title = L["Overview and Options, along the bottom"], tab = "overview",
+  { title = L["Overview and Options"], tab = "overview",
     text = function()
       return lines(
         L["The Overview tab is where everything stands for this character: packs, trackers, boards and whether they are on your HUD, the dungeon run and your bookmarks, how much history is kept. Anything that needs a look is listed first, with the click that fixes it."],
         "",
-        bullet(L["Options (along the bottom too) holds every setting: the window, boards, chat lines, history and storage, profiles. /hc options opens it."]),
+        bullet(L["Options (at the foot of the list) holds every setting: the window, boards, chat lines, history and storage, profiles. /hc options opens it."]),
         bullet(L["Options, History: how many bookmarks are kept, how long your lines are, how many days, hours and weeks of history, and when your day ends (midnight by default)."]))
     end },
 
   { title = L["The packs' tabs"],
     text = function()
       local packs = packLines()
-      local out = { L["Packs add readings, and some add a tab of their own along the bottom of this window. On this character:"], "" }
+      local out = { L["Packs add readings, and some add a tab of their own, listed under From your packs. On this character:"], "" }
       if #packs == 0 then out[#out + 1] = bullet(L["(none loaded: the Packs tab turns the packs on)"]) end
       for _, s in ipairs(packs) do out[#out + 1] = s end
       out[#out + 1] = ""
@@ -335,11 +336,11 @@ STEPS = {
   { title = L["Back to your boards"], tab = "boards",
     text = function()
       return lines(
-        L["That's the tutorial. It ends where you will spend your time: the Boards tab. The Guide tab, down the right edge, has what the tutorial said and more: the concepts, boards and tiles in depth, history, the timeline, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
+        L["That's the tutorial. It ends where you will spend your time: the Boards tab. The Guide tab, at the foot of the list, has what the tutorial said and more: the concepts, boards and tiles in depth, history, the timeline, the packs, every /hc command, how to tell us what broke or how it plays, and where pack authors start."],
         "",
         bullet(format(L["%s, at the top of this window on every tab: %s starts this tutorial again (so does %s); the two above it are about the open tab only, its help page and its own short tutorial."], gold(L["Help"]), gold(L["Full tutorial"]), gold("/hc tutorial"))),
-        bullet(format(L["%s, the last tab down the right edge, says what changed in each version (also %s)."], gold(L["What's new"]), gold("/hc news"))),
-        bullet(format(L["%s lists every command. When something breaks, or you have something to tell us, the %s tab along the bottom (or %s) has a report to paste and the address of our feedback site."], gold("/hc help"), gold(L["Problems & Feedback"]), gold("/hc report"))),
+        bullet(format(L["%s, in the Help menu, says what changed in each version (also %s)."], gold(L["What's new"]), gold("/hc news"))),
+        bullet(format(L["%s lists every command. When something breaks, or you have something to tell us, the %s tab at the foot of the list (or %s) has a report to paste and the address of our feedback site."], gold("/hc help"), gold(L["Problems & Feedback"]), gold("/hc report"))),
         "",
         L["Now play: your boards count while you do."])
     end },
@@ -370,7 +371,7 @@ local function render()
   local s = STEPS[step]
   if s.tab then showTab(s.tab) elseif s.hud then hideMain() end
   f.marked = s.marks and true or false
-  if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(nil, f.marked) end
+  if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(f.marked) end
   light(s.board and (s.board() or {}).id or nil)
   f.head:SetText(s.title)
   f.body:SetBlocks(s.text())
@@ -433,7 +434,7 @@ local function build()
   f:SetScript("OnHide", function()
     light(nil)
     f.marked = false
-    if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(nil, false) end
+    if ns.Windows and ns.Windows.MarkTabs then ns.Windows.MarkTabs(false) end
   end)
 end
 --- Show step n (past the last one: the tour ends).

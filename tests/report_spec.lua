@@ -73,11 +73,10 @@ describe("the report's note", function()
 end)
 
 describe("the Problems & Feedback tab", function()
-  it("is a tab along the bottom with the note, the ticks, what is in it and the text, selected", function()
+  it("is a tab at the foot of the list with the note, the ticks, what is in it and the text, selected", function()
     UI.with(function(ctx)
       local ns, Win = ctx.hc, ctx.hc.Windows
-      assert.are.equal("bottom", Win.Def("report").place)
-      assert.are.equal(950, Win.Def("report").bottomOrder)
+      assert.are.same({ "foot", 4 }, { Win.Def("report").group, Win.Def("report").order })
       local f = ns.ShowReportBox()
       assert.are.equal(Win.Content("report"), f)
       assert.is_true(f:IsShown())

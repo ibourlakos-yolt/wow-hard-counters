@@ -1,7 +1,7 @@
 -- The Problems & Feedback tab, first called Report a problem (0.5.0, DESIGN §17.16 F1; the user, 2026-11-28: "Detach report material (content and
 -- actions) from diagnostics. Create a secondary tab that handles report stuff; this should be enabled by default for
 -- all releases regardless of diagnostics pack status ... Eliminate the separate panel with the garbled report text,
--- it should just appear in the new view"). A tab along the bottom, between Options and Diagnostics, always there.
+-- it should just appear in the new view"). A tab at the foot of the list, after the Guide and before Diagnostics, always there.
 -- (The user, 2026-11-28, with the feedback site: "rephrase/reframe the report a problem view to Problems & Feedback".)
 --   top     the intro, then the feedback site's address in a box to copy and Select link (addons can't open a browser)
 --   left    what went wrong (an optional line, carried as body.note), the three ticks, what is in it, and with
@@ -370,7 +370,7 @@ end
 ns.ReportFace = function() return face end                         -- (tests)
 
 ns.Windows.Register(ID, {
-  title = L["Problems & Feedback"], icon = LETTER, place = "bottom", bottomOrder = 950,
+  title = L["Problems & Feedback"], icon = LETTER, group = "foot", order = 4,
   about = "Tell us what broke or how it plays: a report to copy, and where to send it. Nothing is sent: you copy it.",
   width = 720, height = 510, minWidth = MIN_W, minHeight = MIN_H,
   build = build,

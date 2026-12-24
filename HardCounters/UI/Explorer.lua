@@ -784,7 +784,7 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["Explorer"], icon = "Interface\\Icons\\INV_Misc_Spyglass_03", tabOrder = 2,
+  title = L["Explorer"], icon = "Interface\\Icons\\INV_Misc_Spyglass_03", group = "top", order = 3,
   about = "Find any board, tile, reading or tracker, yours or another character's, and act on it.",
   width = 720, height = 440, minWidth = 600, minHeight = 400,
   build = build,
@@ -833,7 +833,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   },
   effect = "A switch here is the same as on the board itself: what is {On HUD} is drawn on your screen while you play, and a tracker that is off counts nothing. A tile you add switches its tracker on, with daily history.",
   tour = {
-    { title = "Kinds on the left", text = "The list on the left is by kind: {Boards}, {Tiles}, {Readings}, {Trackers}, then your other characters. A + opens a kind; click one and the columns change with it.", before = function() ns.ShowExplorer(true, "boards") end },
+    { title = "Kinds on the left", text = "The Explorer's own list on the left is by kind: {Boards}, {Tiles}, {Readings}, {Trackers}, then your other characters. A + opens a kind; click one and the columns change with it.", before = function() ns.ShowExplorer(true, "boards") end },
     { title = "A row, its details, its actions", text = "Click a row: its details fill the lower half, with switches you can click (a ticked box: on), and the controls at the bottom act on it: a filled button does something, a field with a small arrow opens a list. Rarer actions are under {More...}; a right-click on the row lists them all." },
     { title = "Add something", text = "Under {Readings}, pick a number and {Add tile...}; under {Tiles}, {Displays} adds a tile drawn as a bar or a gauge; under {Boards}, {Ready-made boards} and {New board from it...}.", before = function() ns.ShowExplorer(true, "readings") end },
     { title = "What is counted", text = "Under {Trackers}, each tracker says whether it is {Counting}, what history it keeps and what it takes on disk. Every tracker starts on: click {Counting} to switch off one you don't want (it asks first, and counts nothing after). {History...} chooses how much is kept; placing a tile starts history for you.", before = function() ns.ShowExplorer(true, "trackers") end },

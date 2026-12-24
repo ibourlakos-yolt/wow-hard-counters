@@ -540,7 +540,7 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["Packs"], icon = "Interface\\Icons\\INV_Misc_Bag_08", tabOrder = 3,
+  title = L["Packs"], icon = "Interface\\Icons\\INV_Misc_Bag_08", group = "foot", order = 1,
   about = "Choose which packs feed Hard Counters; a pack you untick is not loaded at all.",
   width = 720, height = 440, minWidth = MIN_W, minHeight = MIN_H,
   minSize = function() return MIN_W, contentH end,

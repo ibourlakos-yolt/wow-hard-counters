@@ -356,6 +356,8 @@ Nothing from a deeper layer leaks into a shallower one: no setting has to be tou
 
 ### 7.1 Windows and commands (decided 2026-11-14, from the user's in-game feedback)
 
+(0.7.2: the two strips became one list of tabs, section 25.)
+
 - **One window host for every window, packs included** (`UI/Windows.lua`, API §9). Hard Counters owns the chrome:
   title, close, drag, resize grip, Escape, BlizzMove registration, and the saved position, size and scale per
   window (`settings.windows[id]`). Packs only build content. So "every window is resizable and BlizzMove-aware" holds
@@ -1555,6 +1557,8 @@ a tracker is what the player switches on (it needs counters); a reading is a num
 reading the player placed, with its choices (§16.1); a board is a HUD stack of tiles.
 
 ### 17.2 Tabs
+
+(0.7.2: the two strips became one list of tabs, section 25.)
 
 > **Swapped 2026-11-24** (the user's call; "As built" below): Hard Counters' own tabs are now the right-side icon
 > tabs and the packs' windows and Diagnostics the bottom tabs. The bullets below say where each set is now; until
@@ -3010,3 +3014,54 @@ The four planned packs (the notes' pack plan and Countdowns vision) shaped three
 
 Every probe stores types, counts, statuses and game IDs only (docs/WOW_API.md lists the calls). Abilities and
 Countdowns are named in `ns.DORMANT` already, so the day their folders exist they load asleep (§23).
+
+## 25. One list of tabs, and the fade's strength (0.7.2, agreed 2026-12-24; not seen in game yet)
+
+The user, after a read-only review of how the window is navigated (2026-12-24): "i agree with your plan". And, the
+same day: "when the character moves the whole panel is meant to go transparent. increase the default transparency and
+make it an option for further player adjustment". The release is held until the user has looked.
+
+**What was wrong with the two strips** (§17.2): they split by who owns the code, not by what the player does; the
+main navigation had no words; only one strip showed a selection, so the title bar had to say where you were; the
+tutorial needed two coloured boxes to explain them; they were the last part of the window in Blizzard's look; the row
+packs land in had no overflow; "bookmark tabs" collided with the Timeline's bookmarks.
+
+**Decided:** one labelled list of tabs inside the frame's left edge (the "rail" in code and notes; players read "the
+tabs down the left" and "the list"), grouped by what the player does, drawn with the kit.
+
+- **R1. Where it is.** On the frame's dark band, left of the Inset, from under the header row to the bottom; the
+  Inset moves right by its width. Nothing hangs off the right edge or under the frame. **Every tab's body stays 802
+  by 588** (Character Stats needs 780 of body, so shrinking it was not worth it): the frame grows instead. The rail
+  is **150** with labels and **44** with icons only; the frame is 970 by 660 with labels, 864 with icons only (it was
+  820, 875 with the side tabs). The top left stays put when the width changes.
+- **R2. Rows.** Icon 16 and title, 24 high; a title that doesn't fit is cut and the tooltip has it. The kit's tab
+  look in a column, filled when open, a gap between groups, every row with a tooltip. Right-click: the menu the tabs
+  had, plus Tab labels. A new kit part (docs/API.md §10) rather than a drawing of its own; without the kit (a
+  `/reload` from before 0.7) a plain column of text buttons with the same order and selection.
+- **R3. Groups and order.** At the top: Overview, Boards, Explorer, Timeline. Then, captioned FROM YOUR PACKS, every
+  window a pack registers, in load order (the group is hidden when there is none). At the foot, pinned under a
+  hairline: Packs, Options, Guide, Problems & Feedback, and Diagnostics when loaded, always last. Hard Counters' own
+  windows say where they go with `def.group` ("top" or "foot") and `def.order`, which replace `place`, `bottomOrder`
+  and `tabOrder`; `def.rail = false` means no row. **`HC:RegisterWindow` and its def do not change.** A fresh install
+  still opens on Boards. **What's new has no row**: the Help menu (after "Open the Guide"), `/hc news`, the login
+  line after an update and a link on the Overview's top line reach it; while it is open no row is lit and the
+  frame's title says where you are (accepted).
+- **R4. Where am I.** Exactly one row is filled while a tab with a row is open; the frame's title stays "Hard
+  Counters: <tab>"; the header row is as it was.
+- **R5. Tab labels.** Same setting and values (`both`, the default, `title`, `icon`), now for the whole list; `icon`
+  is the narrow rail. A change re-lays the frame at once.
+- **R6. More rows than room.** The top and packs groups scroll above the foot with the mouse wheel, a drawn caret at
+  an end that hides rows, and opening a tab scrolls its row into view. The foot never scrolls.
+- **R7. Kept.** The "?" on Problems & Feedback while a playtest quest is accepted, Ctrl+K, the fade while moving,
+  `remember`, `mainButton`, `escape = false`, and a `dockable = false` window's own frame.
+- **R8. Gone.** `PanelTabButtonTemplate` and `LargeSideTabButtonTemplate` with their fallbacks, the side column's
+  arrows, the bottom labels' fitting, the two-coloured marks, `Win.BottomTabs()` (`Win.PackWindows()` stays).
+- **R9. The tutorial's mark.** `Win.MarkTabs(on)`: one gold box round the list, no caption; the step's text says what
+  it is.
+- **F. The fade's strength.** While the character moves the window keeps 30% by default (it kept 50%). New setting
+  `settings.fadeStrength`, how see-through in percent, **10 to 90** in steps of 5, **default 70** (alpha is 1 minus it;
+  out of range is clamped, not a number means the default). Options, Windows, under the fade's switch: "How
+  see-through", greyed while the switch is off. The swing still takes 0.2 s; a fade the player turned off stays off.
+
+Not in 0.7.2: count badges on rows, a Back for cross-tab links, a second level in the list, hover-to-expand,
+reordering or pinning, a frame of our own.

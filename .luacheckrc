@@ -52,7 +52,7 @@ files["HardCounters/UI/Commands.lua"] = { read_globals = { "StaticPopup_Show" },
 files["HardCounters/UI/Widgets.lua"] = { read_globals = { "CreateFrame", "UIParent", "GameTooltip" } }
 -- the Sword Coast kit (2026-12-17): PixelUtil, GameTooltip, UISpecialFrames and the font objects through rawget
 files["HardCounters/UI/Kit.lua"] = { read_globals = { "CreateFrame", "UIParent" } }
-files["HardCounters/UI/Windows.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert", "GameTooltip", "C_Timer" } }
+files["HardCounters/UI/Windows.lua"] = { read_globals = { "CreateFrame", "UIParent", "UISpecialFrames", "tinsert", "C_Timer" } }
 files["HardCounters/UI/Timeline.lua"] = { read_globals = { "C_Item", "GetItemInfo", "C_QuestLog" } }
 files["HardCounters/UI/Broker.lua"] = {
   read_globals = { "LibStub", "IsShiftKeyDown", "IsControlKeyDown", "CreateFrame", "UIParent", "GetCursorPosition" },

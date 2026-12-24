@@ -76,7 +76,8 @@ describe("help and tab tours", function()
       ns.Menu.Show = realShow
       local labels = {}
       for i, it in ipairs(items) do labels[i] = it.text end
-      assert.are.same({ 'Help for "Boards"', 'Tutorial for "Boards"', "Full tutorial", "Open the Guide" }, labels)
+      -- (2026-12-24) What's new is here: it has no row in the window's list of tabs
+      assert.are.same({ 'Help for "Boards"', 'Tutorial for "Boards"', "Full tutorial", "Open the Guide", "What's new" }, labels)
       for _, l in ipairs(labels) do assert.is_nil(l:lower():find("tour", 1, true)) end
       items[1].func()
       local f = Help.Frame()
@@ -114,6 +115,7 @@ describe("help and tab tours", function()
       -- on the Guide, "Open the Guide" is greyed; right-click opens the same menu
       ns.ShowGuide(true)
       assert.is_true(Win.HelpItems()[4].disabled)
+      assert.is_false(Win.HelpItems()[5].disabled)                -- (What's new: greyed only while it is the open tab)
       ns.Menu.Show = function(_, it) items = it end
       main.help:GetScript("OnClick")(main.help, "RightButton")   -- (a menu button opens on either button)
       assert.are.equal("menu", main.help.kitKind)                 -- (Sword Coast step 14: on the band, leather)

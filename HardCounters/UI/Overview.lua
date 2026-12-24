@@ -2,7 +2,7 @@
 -- current user and account's choices ... one of the secondary tabs at the bottom"). Not the Overview of 0.2 to 0.3
 -- (that one is the Boards tab now, UI/BoardsTab.lua). One page, read top to bottom, refreshed once a second while it
 -- is on screen:
---   the head line   version and its channel (beta, release...), the character, the profile
+--   the head line   version and its channel (beta, release...), the character, the profile; What's new at its end
 --   Needs a look    only what is true now, each with the one click that fixes it: no pack chosen, a pack waiting for a
 --                   reload, tiles whose tracker is off, a board on the HUD but off screen or tiny, storage read-only,
 --                   a pre-release build without Diagnostics
@@ -359,13 +359,20 @@ local function build(f)
   f.head = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   K.Face(f.head, "body", GROUND)
   f.head:SetTextColor(K.Color("faint", GROUND))
-  f.head:SetPoint("TOPLEFT", f, "TOPLEFT", K.M.margin + 2, -10)
-  f.head:SetPoint("TOPRIGHT", f, "TOPRIGHT", -K.M.margin, -10)
   f.head:SetJustifyH("LEFT")
+  f.head:SetWordWrap(false)
+  -- (2026-12-24) What's new has no row in the window's list of tabs: from the version it is one click away. At the end
+  -- of the line, over the links of the lines below; the head line is cut before it
+  f.news = K.Link(f.page, L["What's new"], { title = L["What's new"], kind = L["Link"],
+    text = L["What changed in this version and the ones before it, newest first."], click = L["Click: go to that tab."] },
+    function() if ns.ShowChangelog then ns.ShowChangelog(true) end end, { ground = GROUND })
+  f.news:SetPoint("TOPRIGHT", f, "TOPRIGHT", -(K.M.margin + K.M.pad + 2), -8)
+  f.head:SetPoint("TOPLEFT", f, "TOPLEFT", K.M.margin + 2, -10)
+  f.head:SetPoint("TOPRIGHT", f.news, "TOPLEFT", -8, -2)
   f:SetScript("OnSizeChanged", function() refresh() end)
 end
 ns.Windows.Register(ID, {
-  title = L["Overview"], icon = "Interface\\Icons\\INV_Misc_Note_01", place = "bottom", bottomOrder = -100,
+  title = L["Overview"], icon = "Interface\\Icons\\INV_Misc_Note_01", group = "top", order = 1,
   about = "Where everything stands for this character: packs, trackers, boards, bookmarks, history, warnings.",
   width = 720, height = 440, minWidth = MIN_W, minHeight = MIN_H,
   minSize = function() return MIN_W, contentH end,
@@ -390,6 +397,7 @@ ns.AddSlash("overview", function() ns.ShowOverview() end, L["the Overview tab: w
 local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Overview is one page on where everything stands for this character: your packs, the trackers counting, your boards and whether they are on your HUD, the timeline (the dungeon run, your last line, your bookmarks), this session, how much history is kept, and Diagnostics.",
   can = {
+    "The top line says which version you run, which character this is and which profile. {What's new}, at its end, lists what changed in each version.",
     "Read {Needs a look} first: it appears only when something is off, each line with the click that fixes it.",
     "A small lamp tells each state: lit green is on, hollow is off, brass needs a look. A board's is a box to tick instead, because it is also its switch: click it to put that board on your HUD or take it off.",
     "An underlined name at the end of a line takes you to the tab where that is changed: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}. A filled button does the thing here: {Reload now}, {Reset position}, {Draw a line}.",

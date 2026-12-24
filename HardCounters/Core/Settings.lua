@@ -28,7 +28,8 @@ ns.SETTINGS_DEFAULTS = {
     -- lines the Timeline tab's From and To offer (nil: Marks.GROUPS' own default)
     lineGroups = nil,
     boardMoveKey = "CTRL",     -- held over a locked board on the HUD: drag it. "SHIFT", "CTRL", "ALT" or "NONE"
-    tabLabels = "both",       -- the Hard Counters window's bottom tabs: "both" (icon and title), "title", "icon" (HC-69)
+    tabLabels = "both",       -- the Hard Counters window's list of tabs: "both" (icon and title), "title", "icon" (HC-69)
+    fadeStrength = 70,        -- how see-through that window is while you move, percent, 10 to 90 (Win.FadeStrength)
     -- (2026-12-04) chat lines, Options, Chat (UI/Slash.lua): the login line "full" (version and news) or "news" (only
     -- when there is some); a dungeon's bookmark kept; first-time hints; the chat window (1 = the first; 2, the combat log, never)
     loginLine = "full",

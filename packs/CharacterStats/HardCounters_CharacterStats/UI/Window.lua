@@ -1170,7 +1170,7 @@ local function build(f)
 end
 
 HC:RegisterWindow(WINDOW, {
-  title = "Character Stats", icon = "Interface\\Icons\\INV_Misc_Book_09",   -- (an icon tab on Hard Counters 0.2.1+)
+  title = "Character Stats", icon = "Interface\\Icons\\INV_Misc_Book_09",   -- (on its tab, Hard Counters 0.2.1+)
   about = "Your character sheet: abilities and combat, proficiencies and professions, allies and deeds.",   -- (the header's line, 0.4.0)
   width = W, height = H, minWidth = W, minHeight = H,
   minSize = function() return W, sheetH end,

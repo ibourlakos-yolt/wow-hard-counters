@@ -56,8 +56,10 @@ local frameMethods = {
   SetToplevel = function(self, v) self._toplevel = v and true or false end,
   IsToplevel = function(self) return self._toplevel or false end,
   Raise = function(self) self._raised = (self._raised or 0) + 1 end,
-  -- the shared window's canvas scrolls (HC-69); the clamp reaches over its tabs
+  -- the shared window's canvas scrolls (HC-69), and its list of tabs when it is longer than its room (0.7.2); the
+  -- clamp insets are remembered (none since nothing hangs outside the frame)
   SetVerticalScroll = function(self, v) self._vscroll = v end,
+  EnableMouseWheel = function(self, v) self._wheel = v and true or false end,
   SetClampRectInsets = function(self, ...) self._clamp = { ... } end,
   IsMouseEnabled = function(self) return self._mouse or false end,
   -- keyboard: the game blocks both calls in combat (BugGrabber, 2026-12-06), so the window tests count them
@@ -102,25 +104,10 @@ function C.install(env, opts)
       f.PortraitContainer = { portrait = C.frame(client) }
       f.TitleContainer = { TitleText = C.frame(client) }
     end
-    if templates and template == "PanelTabButtonTemplate" then
-      f.Text, f.Left, f.Right = C.frame(client), C.frame(client), C.frame(client)
-      f.Left._w, f.Right._w = 20, 20                    -- the side art, the tab's minimum width
-    end
-    -- Forever's side tab (HC-65): a Frame with an icon, SetChecked and a mouse-up handler, 55 square
-    if templates and template == "LargeSideTabButtonTemplate" then
-      f.Icon, f.SelectedTexture = C.frame(client), C.frame(client)
-      f._w, f._h, f._mouse = 55, 55, true
-      f.SetChecked = function(self, v) self._checked = v and true or false end
-      f.SetCustomOnMouseUpHandler = function(self, fn) self._onUp = fn end
-      f.SetFillToInterior = function(self, v) self._fill = v end
-    end
     if name then G[name] = f end
     return f
   end
   if templates then
-    G.PanelTemplates_SelectTab = function(tab) tab._selected = true end
-    G.PanelTemplates_DeselectTab = function(tab) tab._selected = false end
-    G.PanelTemplates_TabResize = function() end
     G.ButtonFrameTemplate_HidePortrait = function(f) f._portraitHidden = true end
   end
   G.Minimap = C.frame(client, "Minimap")

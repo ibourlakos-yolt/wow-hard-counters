@@ -1309,7 +1309,7 @@ local function build(f)
 end
 
 Win.Register(ID, {
-  title = L["Timeline"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", tabOrder = 4,
+  title = L["Timeline"], icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", group = "top", order = 4,
   about = L["Your lines in time, the sessions, runs, fights and levels read from them, and the spans you kept as bookmarks."],
   width = 860, height = 460, minWidth = 760, minHeight = 380,
   build = build, onShow = function() refresh() end,

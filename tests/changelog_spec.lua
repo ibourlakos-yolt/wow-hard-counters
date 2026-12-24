@@ -94,13 +94,13 @@ end)
 describe("the What's new tab", function()
   local SEEN = function() return { settings = { global = { tutorialSeen = true, introSeen = true } } } end
 
-  it("is the sixth of Hard Counters' own tabs; /hc news and /hc changelog open it; newest first, this version marked", function()
+  it("is a tab with no row in the window's list; /hc news and /hc changelog open it; newest first, this version marked", function()
     UI.with(function(ctx)
       local ns, HC = ctx.hc, ctx.HC
       local Win, C = ns.Windows, ns.Changelog
       local def = Win.Def("changelog")
       assert.are.equal("What's new", def.title)
-      assert.are.equal(6, def.tabOrder)
+      assert.is_false(def.rail)                                     -- (2026-12-24) no row in the list of tabs
       assert.truthy(def.about:find("newest first", 1, true))
       local listed
       for _, c in ipairs(ns.SlashList()) do

@@ -620,7 +620,7 @@ local function build(f)
 end
 
 ns.Windows.Register(ID, {
-  title = L["Boards"], icon = TAB_ICON, tabOrder = 1,
+  title = L["Boards"], icon = TAB_ICON, group = "top", order = 2,
   about = "Your boards and their tiles: make them, fill them, and choose what shows on your HUD.",
   width = 720, height = 440, minWidth = MIN_W, minHeight = MIN_H,
   minSize = function() return MIN_W, contentH end,

@@ -5,7 +5,29 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 22,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 23,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.2", date = "2026-12-24",
+    intro = {
+      { p = "|cffffd100One list of tabs, down the left of the window.|r A pilot, like all of 0.7: it has not been seen in game yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100A /reload is enough|r: there is no new file." },
+    },
+    sections = {
+      { title = "The window", items = {
+        "|cffffd100All the tabs are in one list down the left side of the window|r, each with its icon and its name, and the open one filled. Nothing hangs off the right edge or under the window any more.",
+        "|cffffd100Grouped by what you do:|r Overview, Boards, Explorer and Timeline at the top; your packs' tabs (Character Stats, Farmer's Ledger) under FROM YOUR PACKS; and Packs, Options, Guide, Problems & Feedback, and Diagnostics when it is on, at the foot.",
+        "|cffffd100What's new has no tab any more.|r It is in the Help menu (top right of the window), /hc news opens it, and the Overview's top line has a link to it.",
+        "|cffffd100Tab labels now covers the whole list|r (Options, Windows, or a right-click on any tab): icon and title, title only, or icons only. With icons only the list and the window are narrower; hover a tab for its name.",
+        "|cffffd100The window is wider than before|r, because the list is inside it now. What's inside each tab is as wide as it was.",
+        "|cffffd100The tutorial and the Guide|r show you around the new way.",
+      } },
+      { title = "While you move", items = {
+        "|cffffd100The window fades further|r while your character moves: it keeps about a third of itself now, it kept half. If you turned the fade off, it stays off.",
+        "|cffffd100How see-through is up to you:|r Options, Windows has a new slider under the switch, |cffffd100How see-through|r, from 10% to 90%.",
+      } },
+      { title = "Developer notes", items = {
+        "HC:RegisterWindow is unchanged; a pack's window is now listed under From your packs. The kit gains a new part for the list: see docs/API.md section 10.",
+      } },
+    },
+  },
   { version = "0.7.1", date = "2026-12-23",
     intro = {
       { p = "|cffffd100Every profession gets its own board.|r A pilot, like all of 0.7: the counting was played with Herbalism, Alchemy and First Aid; the other professions, and how the new boards look, have not been seen in game yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Farmer has a new file, and a /reload is not enough." },
@@ -209,22 +231,6 @@ ns.ChangelogData = {
       } },
       { title = "The window", items = {
         "|cffffd100No more \"blocked action\" error when you first open the window in a fight.|r Opening Hard Counters for the first time in a session during combat (the minimap button, say) made the game report that the addon tried to call a protected function. The window now waits for the fight to end before it listens for Ctrl+K; until then the key is the game's, as it always is in combat.",
-      } },
-    },
-  },
-  { version = "0.5.0-beta5", date = "2026-12-04",
-    intro = {
-      { p = "A beta, |cffffd100still experimental|r. Hard Counters says less in chat, and what it says matters: one line at login, first-time hints once, and a word when history can't be saved. New in Options: a |cffffd100Chat|r group." },
-    },
-    sections = {
-      { title = "Chat: informed, not spammed", items = {
-        "|cffffd100One line at login:|r the version, then any news in the same line (a pack loaded, new trackers, a run you left open, a new character with no boards yet). After an update it says what you updated from. A /reload with no news says nothing. Options, Chat: |cffffd100Version and news|r or |cffffd100Only news|r.",
-        "|cffffd100The Explorer no longer opens by itself|r at login when a pack adds trackers: the login line says so, and the Explorer marks them New.",
-        "|cffffd100First-time hints:|r what a tile placed, a board made or history switched on means is said the first time only, once for the whole account, instead of at every tile. Options, Chat: switch hints off, or |cffffd100Show hints again|r.",
-        "|cffffd100Leaving a dungeon|r says the run was kept, with its active time (Options, Chat, can switch it off).",
-        "|cffffd100If history can't be saved|r this session (the storage is read-only or refused a write), one line says so. It used to be silent.",
-        "|cffffd100A caught error|r gets one line a session pointing to /hc report, only when nothing else would show it (no BugSack, the game's Lua errors off).",
-        "Lines that come by themselves wait for the end of a fight. |cffffd100Options, Chat, Chat window:|r pick the chat tab Hard Counters writes to.",
       } },
     },
   },

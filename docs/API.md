@@ -535,17 +535,20 @@ a pack's with its `owner` beside it. Give `RegisterSlash` a help line and your c
 Hard Counters owns the window chrome, so every pack window behaves the same: Blizzard's panel frame (border, title,
 close, inset; `ButtonFrameTemplate`, with a plain fallback), drag, raise on click, Escape, BlizzMove
 (Ctrl+mouse wheel scales it when BlizzMove is installed), and its position and scale saved per profile. Every
-window is a **tab of the shared Hard Counters window**; there is no pop-out (removed 2026-11-15, DESIGN §7.1). A
-pack's window is a **tab along the bottom** of the window, with Diagnostics last (since 2026-11-24; in 0.2.1 and
-0.2.2 it was an icon tab down the right edge, where Hard Counters' own Boards, Explorer, Packs, Timeline and Guide are
-now; since 0.4.0 Hard Counters' Overview tab comes first along the bottom and its Options tab before Diagnostics). The
-tutorial names the packs' tabs by their `title`. Give it an `about` too (0.4.0): one line, 100 characters at most, on
-what happens in your tab; the header shows it under the title, left of the "<title> help" and "<title> tour" buttons.
-Give it an `icon` and a `title`: the player's Tab labels option shows the icon, the title or both, and an icon-only
-tab shows the title as its tooltip. The frame's title names the open tab ("Hard Counters: Ledger").
+window is a **tab of the shared Hard Counters window**; there is no pop-out (removed 2026-11-15, DESIGN §7.1). The
+tabs are **one list down the left side of the window** (0.7.2, DESIGN §25). A pack's window is a row of it under the
+caption **From your packs**, in the order the packs registered, between Hard Counters' own at the top (Overview,
+Boards, Explorer, Timeline) and at the foot (Packs, Options, Guide, Problems & Feedback, and Diagnostics last).
+**Nothing in `HC:RegisterWindow` changed for it**: until 0.7.1 the same window was a tab along the bottom, in 0.2.1
+and 0.2.2 an icon down the right edge. The tutorial names the packs' tabs by their `title`. Give it an `about` too
+(0.4.0): one line, 100 characters at most, on what happens in your tab; the header shows it under the title, left of
+Help, and your row's tooltip has it. Give it an `icon` and a `title`: a row has room for about 18 letters of title (a
+longer one is cut, its tooltip has it whole), and the player's Tab labels option shows the icon, the title or both;
+with icons only the title is in the tooltip. The frame's title names the open tab ("Hard Counters: Ledger").
 
-The shared window is not resizable and is one size for every tab: a design size of 780 × 640 (the body inside is
-about 762 × 568), wider only when a tab's `minWidth` needs more, capped at the screen. A tab whose `minHeight` (or
+The shared window is not resizable and is one size for every tab: the body your content gets is 802 × 588 (the frame
+around it is 970 × 660, 864 wide while the player shows the list with icons only: the list never takes room from a
+tab), wider only when a tab's `minWidth` needs more, capped at the screen. A tab whose `minHeight` (or
 `minSize()` height) is taller than the body **scrolls vertically**: your content frame gets that height and the
 window adds a scroll bar. Lay your content out to fill whatever room it gets, and keep your minimum honest: a large
 width makes the panel wider for every tab, a large height makes yours scroll. Only a window with `dockable = false`
@@ -553,7 +556,7 @@ width makes the panel wider for every tab, a large height makes yours scroll. On
 
 | Call | Notes |
 |---|---|
-| `HC:RegisterWindow(id, def)` → ok, err | `id` is namespaced like a counter (`"hcfarm:ledger"`). `def.build(content)` builds into a plain frame that fills the window body; it runs once, at the first show. Optional: `title` (the tab's label or tooltip, and the frame's title while it is open; the header's help and tour buttons are named after it), `about` (0.4.0: one line on what happens in the tab, shown in the header; older Hard Counters ignore it), `icon` (the tab's icon: a texture path such as `"Interface\\Icons\\INV_Misc_Coin_01"` or a file id; without one the tab shows Hard Counters' icon; a Hard Counters before 0.2.1 ignores it), `onShow(content)` / `onHide(content)` (called exactly when the window comes on or goes off screen: start and stop tickers there), `onClose()`, `width`, `height`, `minWidth`, `minHeight` or `minSize()` → w, h, `maxWidth`, `maxHeight`, `fixedHeight()` → h or nil, `remember` (reopen at login if it was open), `escape` (`false`: Escape doesn't close it), `dockable` (`false`: a frame of its own, never a tab), `mainButton` (a label: the shared window gets a "Show/Hide <label>" button for this window), `chrome` (`"hud"`: a plain dark frame with no title bar instead of the panel frame; the content keeps its top-right corner clear for the close button; `titleBar = false` means the same), `strata`, `frameName` (for `dockable = false`: global name of its own frame; BlizzMove remembers frames by name). Sizes are the content's; the host adds its chrome. |
+| `HC:RegisterWindow(id, def)` → ok, err | `id` is namespaced like a counter (`"hcfarm:ledger"`). `def.build(content)` builds into a plain frame that fills the window body; it runs once, at the first show. Optional: `title` (the tab's label in the list and in its tooltip, and the frame's title while it is open; the Help menu's items are named after it), `about` (0.4.0: one line on what happens in the tab, shown in the header and in the row's tooltip; older Hard Counters ignore it), `icon` (the tab's icon: a texture path such as `"Interface\\Icons\\INV_Misc_Coin_01"` or a file id; without one the row has its title alone, and Hard Counters' icon where the player shows icons only; a Hard Counters before 0.2.1 ignores it), `onShow(content)` / `onHide(content)` (called exactly when the window comes on or goes off screen: start and stop tickers there), `onClose()`, `width`, `height`, `minWidth`, `minHeight` or `minSize()` → w, h, `maxWidth`, `maxHeight`, `fixedHeight()` → h or nil, `remember` (reopen at login if it was open), `escape` (`false`: Escape doesn't close it), `dockable` (`false`: a frame of its own, never a tab), `mainButton` (a label: the shared window gets a "Show/Hide <label>" button for this window), `chrome` (`"hud"`: a plain dark frame with no title bar instead of the panel frame; the content keeps its top-right corner clear for the close button; `titleBar = false` means the same), `strata`, `frameName` (for `dockable = false`: global name of its own frame; BlizzMove remembers frames by name). Sizes are the content's; the host adds its chrome. |
 | `HC:RegisterWindowHelp(id, def)` → ok, err | The Help page and the tour of a window you registered: the shared window's **<title> help** and **<title> tour** buttons (**Help** and **Tab tour** before 0.4.0) show them while your tab is open (greyed on a tab without help). `def = { what = "what this tab is", can = { "a thing you can do here", ... } (two or more), effect = "how it changes the player's game", tour = { { title, text, before = function() end }, ... } (two or more steps) }`. Plain English strings; a name in braces, `{Turn on}`, is the exact text of one of your buttons or menu items and is drawn in gold. Returns false and why for an incomplete definition or an unknown window. Guard the call (`if HC.RegisterWindowHelp then`): Hard Counters before 0.2.5 has none. |
 | `HC:ShowWindow(id[, show])` | `show` nil toggles. A tab is shown by opening the shared frame on it. |
 | `HC:ToggleWindow(id)`, `HC:IsWindowShown(id)` | Shown = on screen (a tab counts only while it is the selected one). |
@@ -632,6 +635,7 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | `K.Toggle(parent, tip, onClick[, opts])` | An outlined pill with a box: the game's tick in it is on, empty is off, the caution colour needs a look. `:SetState(word, on)`. `opts.readOnly`: no outline, no click, and a lamp in place of the box (a small square: lit green is on, hollow is off), so what can be switched has a box to tick and what can only be read has none | A state the player switches. The label is the state word, not the action |
 | `K.MenuButton(parent, label, tip, onClick[, opts])` | A field with a caret. `:SetText` | Anything that opens a list (`HC:ShowMenu` in `onClick`). Shows the current choice where there is one |
 | `K.Tabs(parent, labels, onPick[, opts])` | Joined (side by side, sharing one line), filled when selected; `opts.vertical`, `opts.tips`. `:Select(i)` | Pages of one tab, periods, a list of pages |
+| `K.Rail(parent[, opts])` → rail | (0.7.2) A list of tabs down the side of a window: rows of an icon and a label, 24 high, outlined and joined as `K.Tabs` are, the open one filled. `rail:SetGroups(groups)`, `rail:Select(id)`, `rail:SetCompact(bool)` (icons only), `rail.rows[id]`; its groups and the rest are below the table | The tabs of a whole window, more of them than a row of `K.Tabs` holds, or some that come and go. Hard Counters' own window has one: a pack's window is a row of it already and needs none |
 | `K.Tick(parent[, ground])` → box | The tick box by itself, 11 px: `box:Set(on[, dead])`, `box:SetGround(ground)` | A row of a list of your own that is ticked or not (the menu's rows use it) |
 | `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»". `:SetText` | Going to another tab |
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
@@ -644,6 +648,16 @@ A reader's **blocks** are `{ kind, text[, c] }`, drawn in order: `"title"` (a pa
 with a hanging indent), `"code"` (indented, faint), `"note"` (faint), and `{ kind = "gap", h = 8 }` for air. `c` is
 a role or `{ r, g, b }` in place of the kind's own colour. Inside a text, a control's name is yours to colour:
 `K.Code("name", ground) .. "New board..." .. "|r"`.
+
+A **rail** is placed by you and needs a height (`rail:SetHeight(h)`, then `rail:Layout()` whenever you change it); its
+width is its own: `opts = { ground, width (150), narrow (44, with icons only), compact, onPick(id), onMenu(id, row) }`.
+`rail:SetGroups(groups)` fills it from the top: `groups = { { caption, foot, items = { { id, label, icon, tip }, ... } },
+... }`. `caption` is a line of capitals over a group (none with icons only); `foot = true` pins a group to the bottom,
+under a hairline. Call it again when the list changed: a row keeps its frame by its `id`. Every item needs its `tip`.
+A left click fills the row and calls `onPick(id)`, a right click calls `onMenu(id, row)`. `rail:Select(id)` fills a row
+without calling back, and none for `nil` or an id with no row (`rail.selected` says which). When there are more rows
+than room, the mouse wheel scrolls what is above the foot, a caret at an end says there is more, and `Select` brings
+its row into view (`rail:Reveal(id)` and `rail:ScrollTo(offset)` do it by hand).
 
 A toggle can be a **tick box**: `opts = { bare = true, steady = true }` drops the outline and keeps the label in
 ink whether it is ticked or not; `:SetChecked(on)` and `:GetChecked()` then read better than `SetState`.

@@ -314,7 +314,8 @@ stat is one small stock (one tuple per level per bucket), far below the root bud
   - The tip: "The stats a <class> watches as a <role>. Yours to change once made." (role as a noun: "melee damage
     dealer", "ranged damage dealer").
 - **A Character Stats window** (an icon tab down the right edge of the Hard Counters window, since HC-69; a tab
-  along the bottom since 2026-11-24): the full catalog grouped as §3, values
+  along the bottom since 2026-11-24; in the list of tabs, under From your packs, since 0.7.2): the full catalog
+  grouped as §3, values
   coloured against thresholds (hit cap, crit immunity), with each row's description as its tooltip. (0.5.0) A
   right-click on a stat's row: `Add tile...` (`HC:AddTile`, as the Explorer's) and `Its tracker` (`HC:ShowTracker`),
   with Hard Counters 0.5 (`HC:Supports("packMenus")`). Phase 2 can

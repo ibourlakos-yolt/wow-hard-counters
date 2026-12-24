@@ -30,6 +30,34 @@ local function inList(list, name)
   return false
 end
 
+--- (0.7.2) The window's list of tabs as it is drawn: the ids above the foot and the ids of the foot, each from top to
+--- bottom, read from where the rows stand and not from what the list was given.
+local function rows(main)
+  local rail, up, foot = main.rail, {}, {}
+  for id, b in pairs(rail.rows) do
+    if b:IsShown() then
+      local _, host, _, _, y = b:GetPoint(1)
+      local list = host == rail and foot or up
+      list[#list + 1] = { id = id, y = y }
+    end
+  end
+  local function ids(list)
+    table.sort(list, function(a, b) return a.y > b.y end)
+    for i, e in ipairs(list) do list[i] = e.id end
+    return list
+  end
+  return ids(up), ids(foot)
+end
+
+--- The rows that are filled: one, or none on a tab with no row.
+local function lit(main)
+  local out = {}
+  for id, b in pairs(main.rail.rows) do if b.kitPicked then out[#out + 1] = id end end
+  return out
+end
+
+local function click(b, button) b:GetScript("OnClick")(b, button or "LeftButton") end
+
 describe("windows", function()
   it("opens every window as a tab, whatever it asks for, calling onShow/onHide only on changes", function()
     UI.with(function(ctx)
@@ -72,9 +100,9 @@ describe("windows", function()
       assert.is_true(HC:IsWindowShown("t:b"))
       assert.are.equal(1, a.hides)
       local main = Win.Host("_main")
-      local shownTabs = 0
-      for _, t in ipairs(main.sideTabs) do if t:IsShown() then shownTabs = shownTabs + 1 end end
-      assert.is_true(shownTabs >= 2)                    -- pack windows are side tabs (plus diagnostics, ledger, stats)
+      local up = rows(main)
+      assert.is_true(inList(up, "t:a") and inList(up, "t:b"))   -- a row each, the open one's filled
+      assert.are.same({ "t:b" }, lit(main))
       main.close._scripts.OnClick()
       assert.is_false(HC:IsWindowShown("t:b"))
       assert.are.equal(1, b.hides)
@@ -104,10 +132,8 @@ describe("windows", function()
       local main = Win.Host("_main")
       assert.is_false(main.empty:IsShown())
       assert.is_nil(main.dockBtn)
-      local tabs = 0
-      for _, t in ipairs(main.tabs) do if t:IsShown() then tabs = tabs + 1 end end
-      for _, t in ipairs(main.sideTabs) do if t:IsShown() then tabs = tabs + 1 end end
-      assert.is_true(tabs >= 3)
+      local up, foot = rows(main)
+      assert.is_true(#up + #foot >= 3)
       assert.are.same({}, ctx.env.errors)
     end, { settings = sv })
   end)
@@ -161,7 +187,7 @@ describe("windows", function()
     end)
   end)
 
-  it("draws Blizzard's panel frame: border, portrait, inset, tabs along the bottom", function()
+  it("draws Blizzard's panel frame: border, portrait, inset, the list of tabs on its dark band left of the inset", function()
     UI.with(function(ctx)
       local HC, Win = ctx.HC, ctx.hc.Windows
       HC:RegisterWindow("t:a", counting({ dockable = false }))
@@ -175,57 +201,24 @@ describe("windows", function()
       local main = Win.Host("_main")
       assert.is_true(main.panel)
       assert.is_nil(main._portraitHidden)                -- the shared frame keeps its portrait (our icon)
-      local tab = main.tabs[1]
-      assert.are.equal("PanelTabButtonTemplate", tab._template)
-      local point, rel, relPoint = tab:GetPoint(1)
-      assert.are.same({ "TOPLEFT", main, "BOTTOMLEFT" }, { point, rel, relPoint })
-      local selected = 0
-      for _, t in ipairs(main.tabs) do if t:IsShown() and t._selected then selected = selected + 1 end end
-      for _, t in ipairs(main.sideTabs) do if t:IsShown() and t._checked then selected = selected + 1 end end   -- (Overview: a side tab)
-      assert.are.equal(1, selected)
+      -- (2026-12-24) the tabs are the kit's list, inside the frame: under the header row, left of the inset
+      local point, rel, _, x, y = main.band:GetPoint(1)
+      assert.are.equal("TOPLEFT", point)
+      assert.are.equal(main, rel)
+      assert.are.same({ 4, -60 }, { x, y })
+      assert.are.same({ 150, 660 - 60 - 4 }, { main.band:GetWidth(), main.band:GetHeight() })
+      local _, _, _, ix, iy = main.Inset:GetPoint(1)
+      assert.are.same({ 4 + 150, -60 }, { ix, iy })
+      assert.are.same({ "rail", "leather" }, { main.rail.kitKind, main.rail.kitGround })
+      assert.are.equal(1, #lit(main))
+      assert.is_nil(main._clamp)                         -- nothing hangs outside the frame: no clamp insets
+      local _, _, _, hx = host.Inset:GetPoint(1)
+      assert.are.equal(4, hx)                            -- (a window of its own has no list: its inset is where it was)
       -- run 3: the close button was lowered under the template's border art and never drew
       for _, f in ipairs({ host, main }) do
         assert.is_true(f.close:GetFrameLevel() > f.NineSlice:GetFrameLevel())
         assert.is_true(f.close:GetFrameLevel() > f.body:GetFrameLevel())
       end
-      assert.are.same({}, ctx.env.errors)
-    end)
-  end)
-
-  -- HC-59: Blizzard's resize sets the label's width to exactly its string width; in game a label wider than the side
-  -- art's minimum then lost its last letters ("Character S...", "Diagnost..."). Labels are left unconstrained.
-  it("never pins a tab's label to its exact width, including when the tab shows again (HC-59)", function()
-    UI.with(function(ctx)
-      local HC, Win = ctx.HC, ctx.hc.Windows
-      -- PanelTemplates_TabResize as on the forever branch (1.60.1), without its absolute and maximum sizes
-      _G.PanelTemplates_TabResize = function(tab, padding, _, minWidth)
-        tab.Text:SetWidth(0)
-        local textWidth = tab.Text:GetStringWidth()
-        local width = textWidth + 20 + (padding or 0)
-        minWidth = minWidth or (tab.Left:GetWidth() + tab.Right:GetWidth())
-        if width < minWidth then width = minWidth; textWidth = width - 20 - (padding or 0) end
-        tab.Text:SetWidth(textWidth)
-        tab:SetWidth(width)
-      end
-      HC:RegisterWindow("t:long", counting({ title = "A rather long tab title" }))   -- a pack's: a bottom tab, no icon
-      Win.ShowMain(true)
-      local main = Win.Host("_main")
-      local long
-      for _, tab in ipairs(main.tabs) do
-        tab.Text.GetStringWidth = function() return 6 * #(tab:GetText() or "") end
-        if tab:GetText() == "A rather long tab title" then long = tab end
-      end
-      HC:ShowWindow("t:long", true)                      -- redraws the tabs, now with the measuring label
-      assert.truthy(long)
-      assert.are.equal(6 * 23 + 20 + 4, long:GetWidth())  -- Blizzard's width, plus a little room
-      for _, tab in ipairs(main.tabs) do
-        if tab:IsShown() then assert.are.equal(0, tab.Text:GetWidth(), tab:GetText()) end
-      end
-      long:Hide()
-      long:Show()                                        -- the template's OnShow resizes it again
-      assert.are.equal(0, long.Text:GetWidth())
-      long:GetScript("OnEvent")(long, "DISPLAY_SIZE_CHANGED")
-      assert.are.equal(0, long.Text:GetWidth())
       assert.are.same({}, ctx.env.errors)
     end)
   end)
@@ -237,9 +230,14 @@ describe("windows", function()
       local main = Win.Host("_main")
       assert.is_nil(main.panel)
       assert.truthy(main.bg)
-      assert.is_true(#main.tabs > 0)
+      -- the list needs no template: the same one, and the body starts after it, as wide as it was (820 with no border)
+      assert.are.same({ "boards" }, lit(main))
+      local _, _, _, bx, by = main.body:GetPoint(1)
+      assert.are.same({ 150, -52 }, { bx, by })
+      assert.are.same({ 820 + 150, 660, 820, 608 }, { main:GetWidth(), main:GetHeight(), main.bodyW, main.bodyH })
       HC:ShowWindow("hcdiag:console", true)
       assert.is_true(HC:IsWindowShown("hcdiag:console"))
+      assert.are.same({ "hcdiag:console" }, lit(main))
       assert.are.same({}, ctx.env.errors)
     end, { client = { templates = false } })
   end)
@@ -302,7 +300,8 @@ describe("windows", function()
 
   -- user, 2026-11-23: the Hard Counters window is not resizable
   -- and keeps one size for every tab: one panel, visually consistent
-  -- HC-69 (DESIGN §17.2): the size is a design size, 820 x 660 since 0.5.0 (780 x 640 before); a wider tab widens it, a taller one scrolls inside
+  -- HC-69 (DESIGN §17.2): the size is a design size, 820 x 660 since 0.5.0 (780 x 640 before) and the list of tabs' 150
+  -- on top of the width since 0.7.2; a wider tab widens it, a taller one scrolls inside
   it("keeps the shared frame one size for every tab: the design size, wider for a wide tab, a tall tab scrolls", function()
     local sv = { profiles = { Default = { windows = { _main = { width = 1333, height = 1151, scale = 0.9 } } } } }
     UI.with(function(ctx)
@@ -312,7 +311,8 @@ describe("windows", function()
       HC:ShowWindow("timeline", true)
       local main = Win.Host("_main")
       assert.is_nil(main.grip)
-      assert.are.same({ 820, 660 }, { main:GetWidth(), main:GetHeight() })
+      assert.are.same({ 970, 660 }, { main:GetWidth(), main:GetHeight() })
+      assert.are.same({ 802, 588 }, { main.bodyW, main.bodyH })     -- what a tab gets: the same as before the list (0.7.1)
       assert.are.equal(0.9, main:GetScale())                     -- a scale the player chose stays (0.5.0)
       assert.is_false(main.scrollBar:IsShown())                   -- nothing to scroll
       if ctx.charstats then                                         -- the 640 was chosen so every stat row fits (660 since 0.5.0)
@@ -354,104 +354,257 @@ describe("windows", function()
     end, { settings = sv })
   end)
 
-  -- HC-69 (DESIGN §17.2): Hard Counters' own windows along the bottom in a fixed order, packs and Diagnostics as
-  -- icon tabs down the right edge (Diagnostics last), the clamp reaching over both, labels as the player chose
-  it("puts packs' windows along the bottom and its own down the right edge, with icons and the label option (swapped 2026-11-24)", function()
+  -- (2026-12-24, the user: "i agree with your plan"; DESIGN §25) one list down the left, grouped by what the player does.
+  -- Before it: two strips, Hard Counters' own as icons down the right edge, the packs' windows along the bottom (HC-69,
+  -- swapped 2026-11-24)
+  it("lists the tabs down the left: its own at the top and at the foot, the packs' windows between, Diagnostics last", function()
     UI.with(function(ctx)
       local HC, ns = ctx.HC, ctx.hc
-      local Win = ns.Windows
+      local Win, K = ns.Windows, ns.Kit
+      local untipped = K.untipped
       Win.ShowMain(true)
       local main = Win.Host("_main")
-      local function bottomIds()
-        local out = {}
-        for _, b in ipairs(main.tabs) do if b:IsShown() then out[#out + 1] = b.hcId or b.hcTitle end end
-        return out
-      end
-      local function bottomTitles()
-        local out = {}
-        for _, b in ipairs(main.tabs) do if b:IsShown() then out[#out + 1] = b.hcTitle end end
-        return out
-      end
-      local function sideIds()
-        local out = {}
-        for _, t in ipairs(main.sideTabs) do if t:IsShown() then out[#out + 1] = t.hcId end end
-        return out
-      end
-      assert.are.same({ "boards", "explorer", "packs", "timeline", "guide", "changelog" }, sideIds())   -- (0.4.0; What's new 0.6)
-      local bottom = bottomTitles()
-      assert.are.equal("Overview", bottom[1])                       -- (0.4.0) Hard Counters' summary first
-      assert.are.equal("Options", bottom[#bottom - 2])              -- then Options,
-      assert.are.equal("Problems & Feedback", bottom[#bottom - 1])  -- (0.5.0) Problems & Feedback, there with or without Diagnostics
-      assert.are.equal("Diagnostics", bottom[#bottom])              -- Diagnostics always last
-      if ctx.farmer then assert.truthy(table.concat(bottom, " "):find("Ledger", 1, true)) end
-      -- the open tab's name is in the title (its tab is an icon now)
-      assert.truthy(main.hcTitleText:find("^Hard Counters: "))
-      -- a window of ours sorts by its tabOrder down the side; a pack's window joins the bottom row before Diagnostics
-      Win.Register("t:ours", counting({ title = "Ours", tabOrder = 2.7, icon = "Interface\\Icons\\INV_Misc_Map_01" }))
-      HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400 }))
-      assert.are.same({ "boards", "explorer", "t:ours", "packs", "timeline", "guide", "changelog" }, sideIds())
-      bottom = bottomTitles()
-      assert.are.equal("Diagnostics", bottom[#bottom])
-      assert.are.equal("Options", bottom[#bottom - 2])
-      assert.are.equal("Pack", bottom[#bottom - 3])                 -- (a pack's window: after the others, before Options)
-      assert.are.same(Win.PackWindows()[#Win.PackWindows()], "hcdiag:console")
-      local ours = main.sideTabs[3]                        -- (after Boards and Explorer)
-      assert.are.equal("LargeSideTabButtonTemplate", ours._template)
-      assert.are.equal("Ours", ours.tooltipText)
-      assert.is_true(ours._fill)
-      -- a click on a side tab (its mouse-up handler) opens that window and checks only its tab
-      ours._onUp(ours, "LeftButton", true)
+      local rail = main.rail
+      local up, foot = rows(main)
+      assert.are.same({ "overview", "boards", "explorer", "timeline" }, { up[1], up[2], up[3], up[4] })
+      assert.are.same({ "packs", "options", "guide", "report", "hcdiag:console" }, foot)
+      -- between them the packs' windows, in load order; what the tutorial calls the packs' tabs has Diagnostics, last
+      local packs = Win.PackWindows()
+      assert.are.equal("hcdiag:console", packs[#packs])
+      assert.are.equal(4 + #packs - 1, #up)
+      for i = 1, #packs - 1 do assert.are.equal(packs[i], up[4 + i]) end
+      if ctx.farmer then assert.is_true(inList(up, "hcfarm:ledger")) end
+      -- a first opening is on Boards (the tutorial ends there), though Overview is the first row
+      assert.are.same({ "boards" }, lit(main))
+      assert.are.equal("Hard Counters: Boards", main.hcTitleText)
+      -- a window of ours goes where its def.group and def.order say; a pack's under From your packs, whatever its says
+      Win.Register("t:ours", counting({ title = "Ours", group = "top", order = 2.5, icon = "Interface\\Icons\\INV_Misc_Map_01" }))
+      HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400, group = "foot", order = 1, rail = false }))
+      up, foot = rows(main)
+      assert.are.same({ "overview", "boards", "t:ours", "explorer", "timeline" }, { up[1], up[2], up[3], up[4], up[5] })
+      assert.are.equal("t:pack", up[#up])
+      assert.are.equal(5, #foot)
+      assert.are.equal("FROM YOUR PACKS", rail.caps[1]:GetText())
+      assert.is_true(rail.caps[1]:IsShown())
+      -- a click opens that window and fills its row only
+      local ours = rail.rows["t:ours"]
+      click(ours)
       assert.is_true(HC:IsWindowShown("t:ours"))
-      assert.is_true(ours._checked)
-      local checked = 0
-      for _, t in ipairs(main.sideTabs) do if t._checked then checked = checked + 1 end end
-      assert.are.equal(1, checked)
-      for _, b in ipairs(main.tabs) do assert.is_false(b._selected and true or false) end
+      assert.are.same({ "t:ours" }, lit(main))
       assert.are.equal("Hard Counters: Ours", main.hcTitleText)
-      -- the clamp reaches over the side column and under the bottom tabs (HC-65)
-      assert.are.same({ 0, 55, 0, -30 }, main._clamp)
-      -- labels (the bottom tabs): icon and title by default; icon only leaves the title to the tooltip
-      local pack
-      for _, b in ipairs(main.tabs) do if b.hcTitle == "Pack" then pack = b end end
-      assert.are.equal("Pack", pack:GetText())
-      assert.is_true(pack.hcIcon:IsShown())
-      assert.are.equal((16 + 3) / 2, pack.selectedTextX)
-      ns.settings.tabLabels = "icon"
-      Win.Show("t:pack", true)
-      assert.are.equal("", pack:GetText())
-      assert.is_true(pack.hcIcon:IsShown())
-      assert.are.equal(0, pack.selectedTextX)
-      ns.settings.tabLabels = "title"
-      Win.Show("t:pack", true)
-      assert.are.equal("Pack", pack:GetText())
-      assert.is_false(pack.hcIcon:IsShown())
-      ns.settings.tabLabels = nil
-      assert.truthy(bottomIds())
+      click(rail.rows["hcdiag:console"])                              -- (one at the foot: the same)
+      assert.are.same({ "hcdiag:console" }, lit(main))
+      -- every row says what it is: the title in full, what the tab is for, what a click does
+      local tip = rail.rows.boards.kitTip(rail.rows.boards)
+      assert.are.same({ "Boards", "Tab", "Click: open it. Right-click: its menu." }, { tip.title, tip.kind, tip.click })
+      assert.truthy(tip.text:find("Your boards", 1, true))
+      assert.is_nil(ours.kitTip(ours).text)                            -- (no about: no line)
+      assert.are.equal(untipped, K.untipped)
+      -- Problems & Feedback changes its icon while a playtest quest is accepted: its row follows
+      Win.Def("report").icon = "Interface\\GossipFrame\\ActiveQuestIcon"
+      Win.RefreshTabs()
+      assert.are.equal("Interface\\GossipFrame\\ActiveQuestIcon", rail.rows.report.kitIcon)
       -- a bad icon is refused
       assert.is_false((HC:RegisterWindow("t:badicon", counting({ icon = {} }))))
       assert.are.same({}, ctx.env.errors)
     end)
   end)
 
-  -- more side tabs than fit beside the frame: arrows and the mouse wheel scroll the column, the selected one shows
-  it("scrolls a side column too long for the frame and keeps the selected tab in view", function()
+  it("opens a row's menu on a right-click: open, its help and tutorial, and Tab labels on every tab (2026-12-24)", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Win = ns.Windows
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      local realShow, anchor, items = ns.Menu.Show, nil, nil
+      ns.Menu.Show = function(a, it) anchor, items = a, it end
+      for _, id in ipairs({ "explorer", "guide" }) do                 -- (one at the top, one at the foot)
+        local row, title = main.rail.rows[id], Win.Def(id).title
+        click(row, "RightButton")
+        assert.are.equal(row, anchor)
+        local texts = {}
+        for i, it in ipairs(items) do texts[i] = it.text end
+        assert.are.same({ title, "Open", 'Help for "' .. title .. '"', 'Tutorial for "' .. title .. '"', "Tab labels" }, texts)
+      end
+      ns.Menu.Show = realShow
+      assert.are.same({ "boards" }, lit(main))                        -- a right-click opens nothing
+      local sub = items[5].sub
+      assert.are.same({ "Icon and title", "Title only", "Icon only" }, { sub[1].text, sub[2].text, sub[3].text })
+      assert.are.same({ true, false, false }, { sub[1].checked, sub[2].checked, sub[3].checked })
+      items[2].func()
+      assert.are.same({ "guide" }, lit(main))
+      sub[3].func()                                                   -- the choice is the setting, and it shows at once
+      assert.are.equal("icon", ns.settings.tabLabels)
+      assert.are.equal(864, main:GetWidth())
+      assert.is_true(Win.TabMenuItems("guide")[5].sub[3].checked)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("labels the list as the player chose: icons only makes it and the frame narrower, the top left and the body stay", function()
+    UI.with(function(ctx)
+      local HC, ns = ctx.HC, ctx.hc
+      local Win = ns.Windows
+      HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400 }))
+      HC:RegisterWindow("t:bare", counting({ title = "Bare" }))          -- (a pack that gave no icon)
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      local rail = main.rail
+      local pack, bare = rail.rows["t:pack"], rail.rows["t:bare"]
+      local function look()
+        return { frame = main:GetWidth(), body = main.bodyW, inset = (select(4, main.Inset:GetPoint(1))), row = pack:GetWidth(),
+          label = pack.label:IsShown(), icon = pack.icon:IsShown(), caption = rail.caps[1]:IsShown() }
+      end
+      local wide = { frame = 970, body = 802, inset = 154, row = 146, label = true, icon = true, caption = true }
+      assert.are.same(wide, look())
+      assert.are.equal("Pack", pack:GetText())
+      assert.are.same({ true, false }, { bare.label:IsShown(), bare.icon:IsShown() })
+      assert.is_nil(ns.settings.windows._main.pos)                      -- (never moved: placed by its centre)
+      -- titles only: the same room, no icons
+      ns.settings.tabLabels = "title"
+      Win.RefreshTabs()
+      wide.icon = false
+      assert.are.same(wide, look())
+      assert.is_nil(ns.settings.windows._main.pos)
+      -- icons only: narrow. The frame is held by its top left while its width changes, and the place is kept
+      ns.settings.tabLabels = "icon"
+      Win.RefreshTabs()
+      assert.are.same({ frame = 864, body = 802, inset = 48, row = 40, label = false, icon = true, caption = false }, look())
+      assert.are.same({ "TOPLEFT", _G.UIParent, "BOTTOMLEFT", 100, 500 }, { main:GetPoint(1) })
+      assert.are.same({ "TOPLEFT", 100, 500, "BOTTOMLEFT" }, ns.settings.windows._main.pos)
+      assert.are.same({ true, false }, { bare.icon:IsShown(), bare.label:IsShown() })
+      assert.are.equal(ns.ICON, bare.kitIcon)                           -- a tab with no icon wears the addon's
+      assert.are.equal("Pack", pack.kitTip(pack).title)                 -- the title is in the tooltip
+      -- and back, by the option's default; a choice that means nothing is the default too
+      ns.settings.tabLabels = nil
+      Win.RefreshTabs()
+      wide.icon = true
+      assert.are.same(wide, look())
+      ns.settings.tabLabels = "no such choice"
+      Win.Show("t:pack", true)
+      assert.are.same(wide, look())
+      assert.are.same({ "t:pack" }, lit(main))
+      ns.settings.tabLabels = nil
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  -- more tabs than the list has room for (before: the side column's arrows; the bottom row had nothing)
+  it("scrolls a list longer than its room above the foot, and brings the tab you open into view", function()
     UI.with(function(ctx)
       local HC, Win = ctx.HC, ctx.hc.Windows
-      for i = 1, 14 do Win.Register("t:p" .. i, counting({ title = "P" .. i })) end   -- (ours: the side column)
-      HC:ShowWindow("t:p1", true)
+      Win.ShowMain(true)
       local main = Win.Host("_main")
-      local fit = main.sideFit
-      assert.is_true(fit < #main.sideList)
-      assert.is_true(main.sideArrows:IsShown())
-      local shown = 0
-      for _, t in ipairs(main.sideTabs) do if t:IsShown() then shown = shown + 1 end end
-      assert.are.equal(fit, shown)
-      HC:ShowWindow("t:p14", true)                                 -- the selected tab scrolls into view
-      local last
-      for _, t in ipairs(main.sideTabs) do if t:IsShown() then last = t end end
-      assert.are.equal("t:p14", last.hcId)
-      main.sideTabs[1]:GetScript("OnMouseWheel")(main.sideTabs[1], 100)   -- back to the top
-      assert.are.equal(0, main.sideOff)
+      local rail = main.rail
+      -- they fit: nothing scrolls, and the wheel is not taken from the game
+      assert.are.same({ 0, false, false, false }, { rail.range, rail._wheel, rail.up:IsShown(), rail.down:IsShown() })
+      for i = 1, 30 do HC:RegisterWindow("t:p" .. i, counting({ title = "P" .. i })) end
+      HC:ShowWindow("t:p1", true)
+      assert.is_true(rail.range > 0)
+      assert.are.same({ 0, true, false, true }, { rail.off, rail._wheel, rail.up:IsShown(), rail.down:IsShown() })
+      assert.are.equal(5, #(select(2, rows(main))))                    -- the foot is all there, whatever is above it
+      HC:ShowWindow("t:p30", true)                                     -- the open tab scrolls into view
+      local last = rail.rows["t:p30"]
+      assert.are.equal(rail.range, rail.off)
+      assert.are.equal(rail.off + rail.view, last.kitEnd)
+      assert.are.equal(rail.off, rail.scroll._vscroll)
+      assert.are.same({ true, false }, { rail.up:IsShown(), rail.down:IsShown() })
+      -- the wheel, over the list or a row of it: never past an end; a redraw leaves the player where they looked
+      last:GetScript("OnMouseWheel")(last, 100)
+      assert.are.equal(0, rail.off)
+      rail:GetScript("OnMouseWheel")(rail, -1)
+      assert.are.equal(48, rail.off)
+      Win.RefreshTabs()
+      assert.are.equal(48, rail.off)
+      -- a caret is a button too
+      click(rail.up)
+      assert.are.equal(0, rail.off)
+      -- closed and opened again: on the open tab's row
+      Win.ShowMain(false)
+      Win.ShowMain(true)
+      assert.are.equal(rail.range, rail.off)
+      HC:ShowWindow("overview", true)
+      assert.are.equal(0, rail.off)
+      assert.are.same({ "overview" }, lit(main))
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("gives What's new no row: the Help menu and the Overview's top line open it, and no row is filled (2026-12-24)", function()
+    UI.with(function(ctx)
+      local ns = ctx.hc
+      local Win = ns.Windows
+      ns.ShowOverview(true)
+      local main = Win.Host("_main")
+      assert.are.same({ "overview" }, lit(main))
+      assert.is_nil(main.rail.rows.changelog)
+      local link = Win.Content("overview").news
+      assert.are.same({ "link", "What's new" }, { link.kitKind, link:GetText() })
+      click(link)
+      assert.is_true(Win.IsShown("changelog"))
+      assert.are.same({}, lit(main))
+      assert.are.equal("Hard Counters: What's new", main.hcTitleText)
+      local function helpItem()
+        local items = Win.HelpItems()
+        return items[#items], items[#items - 1]
+      end
+      local news, guide = helpItem()
+      assert.are.same({ "What's new", true, "Open the Guide" }, { news.text, news.disabled, guide.text })
+      -- it is a tab like the others all the same: it is the open one the next time
+      Win.ShowMain(false)
+      _G.SlashCmdList.HARDCOUNTERS("")
+      assert.is_true(Win.IsShown("changelog"))
+      ns.ShowBoards(true)
+      assert.are.same({ "boards" }, lit(main))
+      news = helpItem()
+      assert.is_false(news.disabled)
+      news.func()
+      assert.are.equal("changelog", Win.Selected())
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  -- a /reload into this version from before 0.7: the game reads an addon's list of files only when it starts, so
+  -- Kit.lua was never read
+  it("lists the same tabs as plain buttons without the kit, every one in reach", function()
+    UI.with(function(ctx)
+      local HC, ns = ctx.HC, ctx.hc
+      local Win = ns.Windows
+      ns.Kit = nil
+      HC:RegisterWindow("t:pack", counting({ title = "Pack", icon = 134400 }))
+      ns.settings.tabLabels = "icon"                                   -- (it has no icons: it keeps its words and its width)
+      Win.ShowMain(true)
+      local main = Win.Host("_main")
+      assert.is_nil(main.rail)
+      assert.are.same({ 970, 660 }, { main:GetWidth(), main:GetHeight() })
+      local function column()
+        local ids, picked = {}, {}
+        for _, b in ipairs(main.plain) do
+          if b:IsShown() then
+            ids[#ids + 1] = b.hcId
+            if b.hcSelected then picked[#picked + 1] = b.hcId end
+          end
+        end
+        return ids, picked
+      end
+      local want = { "overview", "boards", "explorer", "timeline" }
+      for _, id in ipairs(Win.PackWindows()) do if id ~= "hcdiag:console" then want[#want + 1] = id end end
+      for _, id in ipairs({ "packs", "options", "guide", "report", "hcdiag:console" }) do want[#want + 1] = id end
+      local ids, picked = column()
+      assert.are.same(want, ids)
+      assert.are.same({ "boards" }, picked)
+      assert.are.equal("Overview", main.plain[1]:GetText())
+      click(main.plain[1])
+      assert.is_true(HC:IsWindowShown("overview"))
+      assert.are.same({ "overview" }, (select(2, column())))
+      assert.truthy(Win.MarkTabs(true))                                -- (the tutorial's box goes round it too)
+      -- many: closer together, and the last one still inside the frame
+      for i = 1, 30 do HC:RegisterWindow("t:p" .. i, counting({ title = "P" .. i })) end
+      local n = #column()
+      assert.are.equal(#want + 30, n)
+      local bottom = main.plain[n]
+      local y = select(5, bottom:GetPoint(1))
+      assert.is_true(-y + bottom:GetHeight() <= main.band:GetHeight())
       assert.are.same({}, ctx.env.errors)
     end)
   end)
@@ -473,18 +626,49 @@ describe("windows", function()
     end)
   end)
 
-  it("marks the two kinds of tab apart for the tutorial: the bookmarks down the right edge, the row along the bottom", function()
+  it("fades by the chosen strength, 70% see-through unless chosen, kept to 10..90 (2026-12-24)", function()
     UI.with(function(ctx)
       local Win = ctx.hc.Windows
       Win.ShowMain(true)
-      local side = Win.MarkTabs("side", true)
-      local bottom = Win.MarkTabs("bottom", true)
-      assert.truthy(side and bottom)
-      assert.are_not.equal(side, bottom)
-      assert.is_true(side:IsShown() and bottom:IsShown())
-      assert.are_not.equal(side.caption:GetText(), bottom.caption:GetText())
-      Win.MarkTabs(nil, false)                            -- nil: both off
-      assert.is_false(side:IsShown() or bottom:IsShown())
+      Win.SetMoving(true)
+      local function target(strength, want)
+        ctx.hc.settings.fadeStrength = strength
+        local got = Win.FadeTarget()
+        assert.is_true(math.abs(got - want) < 1e-9, tostring(strength) .. " gave " .. tostring(got))
+      end
+      assert.are.equal(70, ctx.hc.settings.fadeStrength)           -- the default
+      target(70, 0.3)
+      target(40, 0.6)
+      target(5, 0.9)
+      target(200, 0.1)
+      target("much", 0.3)
+      target(nil, 0.3)
+      ctx.hc.settings.fadeMoving = false
+      assert.are.equal(1, Win.FadeTarget())
+      ctx.hc.settings.fadeMoving = nil
+      ctx.hc.settings.fadeStrength = 70
+      Win.SetMoving(false)
+      assert.are.equal(1, Win.FadeTarget())
+    end)
+  end)
+
+  -- (2026-12-19: two boxes in two colours, one round each strip of tabs; one list since 2026-12-24, so one box)
+  it("boxes the list of tabs for the tutorial: one box, no caption, never in the way of a click", function()
+    UI.with(function(ctx)
+      local Win = ctx.hc.Windows
+      assert.is_nil(Win.MarkTabs(true))                   -- the window was never built: nothing to box
+      assert.is_nil(Win.MarkTabs(false))
+      Win.ShowMain(true)
+      local m = Win.MarkTabs(true)
+      assert.is_true(m:IsShown())
+      assert.is_nil(m.caption)
+      assert.is_false(m:IsMouseEnabled())
+      assert.is_true(m:GetFrameLevel() > Win.Host("_main"):GetFrameLevel())
+      assert.are.equal(m, Win.MarkTabs(false))
+      assert.is_false(m:IsShown())
+      assert.are.equal(m, Win.MarkTabs(true))             -- the same box again
+      assert.is_true(m:IsShown())
+      assert.are.same({}, ctx.env.errors)
     end)
   end)
 

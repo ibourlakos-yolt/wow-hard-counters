@@ -5,9 +5,11 @@
 -- inset), drag to move, Escape, BlizzMove (Ctrl+mouse wheel scales), raise on click, and its position and scale
 -- saved under settings.windows[id]. The shared frame is not resizable and keeps one size for every tab (user,
 -- 2026-11-23): its design size (DESIGN §17.2), wider only for a tab whose minimum width needs it, capped at the
--- screen; a tab taller than it scrolls. Hard Counters' own windows are icon tabs down the right edge, a pack's window (and
--- Diagnostics) a tab along the bottom (HC-69, swapped by the user 2026-11-24). A frame of its own keeps a resize grip and its saved size. A
--- HUD window (chrome = "hud") gets a plain dark frame instead.
+-- screen; a tab taller than it scrolls. The tabs are one labelled list inside the frame's left edge, the "rail"
+-- (2026-12-24, the user: "i agree with your plan"; DESIGN §25): what you do at the top, the packs' windows under a
+-- caption, the rest at the foot. Until 0.7.1 they were two strips, icons down the right edge and a row along the
+-- bottom. A frame of its own keeps a resize grip and its saved size. A HUD window (chrome = "hud") gets a plain dark
+-- frame instead.
 --
 -- Content never shows or hides itself: the host shows the content frame exactly while the window is on screen and
 -- calls def.onShow / def.onHide on those changes, so a refresh ticker can follow them.
@@ -23,14 +25,15 @@ local MAX_W, MAX_H = 1600, 1200
 -- 640 high so Character Stats (a 566-high body: every stat row) fits without scrolling. A tab taller than that scrolls; a wider one widens the panel.
 -- (0.5.0, the user: the window and its text "should grow about 5-15%") 820 x 660, drawn at MAIN_SCALE by default:
 -- about 13% wider and 11% taller on screen, every font 8% bigger, and 40 x 20 more room inside for details.
+-- (0.7.2) The width is without the list of tabs, which adds its own: every tab keeps the 802 x 588 it had.
 local MAIN_W, MAIN_H = 820, 660
 local MAIN_SCALE = 1.08
--- Side tabs (LargeSideTabButtonTemplate on Forever, measured by the HC-65 probe): 55 square, the first 60 down,
--- 2 apart, hanging off the right edge. The plain fallback is smaller. Bottom tabs hang 30 under the frame.
-local SIDE_W, SIDE_TOP, SIDE_GAP, SIDE_PLAIN = 55, 60, 2, 40
-local ARROWS_H, TAB_HANG, SB_W = 26, 30, 12
-local TAB_ICON, TAB_GAP = 16, 3
--- Tab labels (DESIGN §17.2): the player's choice for the bottom tabs; side tabs are always icons
+-- The band the list of tabs sits on, left of the inset: with labels, with icons only, and the air around the list
+local RAIL_W, RAIL_ICON_W, RAIL_PAD = 150, 44, 2
+-- (without the kit, the plain column's: a button's height at most and at least, the air between two groups)
+local PLAIN_H, PLAIN_MIN, PLAIN_GAP = 22, 8, 8
+local SB_W = 12
+-- Tab labels (DESIGN §17.2, §25): the player's choice for the list of tabs; "icon" is the narrow one
 local LABEL_MODES = { both = true, title = true, icon = true }
 -- The addon's own icon (tools/draw-icon.py; same path as ## IconTexture): minimap button, compartment, Broker, portrait.
 local ICON = "Interface\\AddOns\\HardCounters\\Media\\Icon"
@@ -44,7 +47,7 @@ local INSET_L, INSET_R, INSET_B, PAD = 4, 6, 4, 4
 local FLAT_TITLE, HEADER_H = 26, 26
 
 local defs, order = {}, {}
-local packIds = {}     -- id -> true: a pack's window (registered through the public API): a tab along the bottom
+local packIds = {}     -- id -> true: a pack's window (registered through the public API): under From your packs
 local entries = {}     -- id -> { content, host, body (current parent), visible }
 local main
 local Win = {}
@@ -101,53 +104,71 @@ local function dockedIds()
   return out
 end
 
--- (the user, 2026-11-24) the tabs swapped places: packs' windows along the bottom, Hard Counters' own down the
--- right edge. (0.4.0) Two of Hard Counters' own go along the bottom too, as "secondary" tabs (the user: the summary
--- "should be one of the secondary tabs at the bottom", and Options): def.place = "bottom", ordered by
--- def.bottomOrder: Overview (-100) first, the packs' windows (0) in load order, Options (900), Diagnostics (1000) last.
+-- (2026-12-24, the user: "i agree with your plan") The tabs are one list, grouped by what the player does and not by
+-- who wrote the window: Hard Counters' own at the top (def.group = "top", what a def without one means) and at the
+-- foot ("foot"), each by def.order; the packs' windows between them, in load order; Diagnostics at the foot, after
+-- everything. def.rail = false on one of Hard Counters' own: a tab with no row (What's new: the Help menu, the
+-- Overview's top line and /hc news open it).
+local GROUP_ORDER = { "top", "packs", "foot" }
 
-local function isBottom(id) return packIds[id] or (defs[id] and defs[id].place == "bottom") or false end
+local function isDiag(id) return id:match("^hcdiag:") ~= nil end
 
-local function bottomOrder(id)
+--- The group a tab's row is in and its place there; nil for a tab with no row.
+local function rowPlace(id)
+  if isDiag(id) then return "foot", math.huge end
+  if packIds[id] then return "packs", 0 end
   local def = defs[id]
-  if def and def.place == "bottom" and type(def.bottomOrder) == "number" then return def.bottomOrder end
-  if id:match("^hcdiag:") then return 1000 end
-  return 0
+  if def.rail == false then return nil end
+  return def.group == "foot" and "foot" or "top", type(def.order) == "number" and def.order or 100
 end
 
---- The tabs along the bottom: Overview, the packs' windows in load order, Options, Diagnostics last.
-local function bottomIds()
-  local out = {}
+local function byPlace(a, b)
+  if a.place ~= b.place then return a.place < b.place end
+  return a.i < b.i
+end
+
+--- The list of tabs: the one place that decides its groups and their order. { { ids, caption, foot }, ... }, the empty
+--- ones left out. The kit's rail and the plain column both draw from it.
+local function tabGroups()
+  local by = { top = {}, packs = {}, foot = {} }
   for i, id in ipairs(order) do
-    if isDocked(id) and isBottom(id) then out[#out + 1] = { id = id, i = i } end
+    local group, place
+    if isDocked(id) then group, place = rowPlace(id) end
+    if group then
+      local list = by[group]
+      list[#list + 1] = { id = id, place = place, i = i }
+    end
   end
-  table.sort(out, function(a, b)
-    local oa, ob = bottomOrder(a.id), bottomOrder(b.id)
-    if oa ~= ob then return oa < ob end
-    return a.i < b.i
-  end)
-  for i, e in ipairs(out) do out[i] = e.id end
+  local out = {}
+  for _, key in ipairs(GROUP_ORDER) do
+    local list = by[key]
+    if #list > 0 then
+      table.sort(list, byPlace)
+      local ids = {}
+      for i, e in ipairs(list) do ids[i] = e.id end
+      out[#out + 1] = { ids = ids, foot = key == "foot", caption = key == "packs" and L["FROM YOUR PACKS"] or nil }
+    end
+  end
   return out
 end
 
 --- The packs' windows only (Diagnostics last): what the tutorial and the Guide call the packs' tabs.
 local function packWindowIds()
-  local out = {}
-  for _, id in ipairs(bottomIds()) do if packIds[id] then out[#out + 1] = id end end
+  local out, last = {}, {}
+  for _, id in ipairs(order) do
+    if packIds[id] and isDocked(id) then
+      local list = isDiag(id) and last or out
+      list[#list + 1] = id
+    end
+  end
+  for _, id in ipairs(last) do out[#out + 1] = id end
   return out
 end
 
---- Hard Counters' own tabs down the right edge, in their fixed order (def.tabOrder: Boards, Explorer, Packs, Stints, Guide).
-local function sideList()
-  local out = {}
-  for i, id in ipairs(order) do if isDocked(id) and not isBottom(id) then out[#out + 1] = { id = id, i = i } end end
-  table.sort(out, function(a, b)
-    local oa, ob = defs[a.id].tabOrder or 100, defs[b.id].tabOrder or 100
-    if oa ~= ob then return oa < ob end
-    return a.i < b.i
-  end)
-  for i, e in ipairs(out) do out[i] = e.id end
-  return out
+--- The tab a first opening shows: Boards, where the tutorial ends, though Overview is the first row; else that row.
+local function firstTab(groups)
+  if isDocked("boards") then return "boards" end
+  return groups[1] and groups[1].ids[1] or dockedIds()[1]
 end
 
 ---------------------------------------------------------------------------
@@ -234,7 +255,7 @@ local function panelFrame(name)
 end
 
 local function setTitle(f, text)
-  f.hcTitleText = text                           -- (what it says, for tests and the tab tooltips)
+  f.hcTitleText = text                           -- (what it says, for tests)
   if try(f, "SetTitle", text) then return end
   local tc = f.TitleContainer
   local t = (widget(tc) and tc.TitleText) or f.TitleText
@@ -253,7 +274,23 @@ local function setPortrait(f, show)
   return false
 end
 
---- opts = { title, portrait, hud, header, strata, fixedSize (no grip: layout alone sizes it), onSized(host) }
+--- Where the body starts: `left` further in than the chrome alone puts it (the band of the shared frame's list of
+--- tabs). f.padW follows, so sizes stay the body's.
+local function placeBody(f, left)
+  if f.panel then
+    f.Inset:ClearAllPoints()
+    f.Inset:SetPoint("TOPLEFT", INSET_L + left, -f.chromeT)
+    f.Inset:SetPoint("BOTTOMRIGHT", -INSET_R, INSET_B)
+  else
+    f.body:ClearAllPoints()
+    f.body:SetPoint("TOPLEFT", left, -f.chromeT)
+    f.body:SetPoint("BOTTOMRIGHT", 0, 0)
+  end
+  f.padW = f.chromeW + left
+end
+
+--- opts = { title, portrait, hud, header, strata, fixedSize (no grip: layout alone sizes it), onSized(host) }.
+--- host.chromeT, host.chromeW: what the chrome takes over the body, and at its two sides together.
 local function newHost(name, key, opts)
   local f = not opts.hud and panelFrame(name)
   local top
@@ -264,13 +301,11 @@ local function newHost(name, key, opts)
     setTitle(f, opts.title or "")
     top = portrait and PANEL_TOP_PORTRAIT or PANEL_TOP
     if opts.header and not portrait then top = top + HEADER_H end
-    f.Inset:ClearAllPoints()
-    f.Inset:SetPoint("TOPLEFT", INSET_L, -top)
-    f.Inset:SetPoint("BOTTOMRIGHT", -INSET_R, INSET_B)
+    f.chromeT, f.chromeW, f.padH = top, INSET_L + INSET_R + 2 * PAD, top + INSET_B + 2 * PAD
     f.body = CreateFrame("Frame", nil, f)
     f.body:SetPoint("TOPLEFT", f.Inset, "TOPLEFT", PAD, -PAD)
     f.body:SetPoint("BOTTOMRIGHT", f.Inset, "BOTTOMRIGHT", -PAD, PAD)
-    f.padW, f.padH = INSET_L + INSET_R + 2 * PAD, top + INSET_B + 2 * PAD
+    placeBody(f, 0)
     f.headerY = -(PANEL_TOP + 6)
   else
     f = CreateFrame("Frame", name, UIParent)
@@ -285,12 +320,11 @@ local function newHost(name, key, opts)
       f.title:SetText(opts.title)
     end
     if opts.header then top = top + HEADER_H end
+    f.chromeT, f.chromeW, f.padH = top, 0, top
     f.body = CreateFrame("Frame", nil, f)
-    f.body:SetPoint("TOPLEFT", 0, -top)
-    f.body:SetPoint("BOTTOMRIGHT", 0, 0)
+    placeBody(f, 0)
     f.close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
     f.close:SetPoint("TOPRIGHT", 2, 2)
-    f.padW, f.padH = 0, top
     f.headerY = -(FLAT_TITLE + 3)
   end
   f:Hide()
@@ -393,11 +427,11 @@ local function ensureHost(id)
 end
 
 ---------------------------------------------------------------------------
--- The shared frame (DESIGN §17.2, swapped 2026-11-24): every pack's window, Diagnostics, and (0.4.0) Overview and
--- Options as tabs along the bottom (labelled as the player chose), Hard Counters' own (Boards, Explorer, Packs,
--- Stints, Guide) as icon tabs down the right edge (they hang off it and take no width; a column too long for the frame
--- scrolls), a header row (the open tab's one line, its help and tour, the Grand tour; a button per window that asks
--- for one, def.mainButton), and a body that scrolls a tab taller than the panel.
+-- The shared frame (DESIGN §17.2, §25): the list of tabs inside its left edge (tabGroups, labelled as the player
+-- chose), a header row (the open tab's one line, Help; a button per window that asks for one, def.mainButton), and a
+-- body that scrolls a tab taller than the panel. The list stands on the frame's own dark band, left of the inset: the
+-- frame is wider by it and no tab loses room, and nothing hangs outside the frame, so its own rect is what the screen
+-- clamps.
 ---------------------------------------------------------------------------
 
 local function labelMode()
@@ -405,12 +439,113 @@ local function labelMode()
   return LABEL_MODES[m] and m or "both"
 end
 
---- The clamp rect reaches over the side column and under the bottom tabs, so neither leaves the screen (HC-65:
---- SetClampRectInsets clamps both SetPoint and drags).
-local function setClamp()
-  local side = main.sideList and #main.sideList > 0
-  local w = side and (main.sidePlain and SIDE_PLAIN + 2 or SIDE_W) or 0
-  try(main, "SetClampRectInsets", 0, w, 0, (main.tabCount or 0) > 0 and -TAB_HANG or 0)
+--- The band's width: narrow with icons only (the plain column has no icons: always wide).
+local function railWidth()
+  return main.rail and labelMode() == "icon" and RAIL_ICON_W or RAIL_W
+end
+
+--- The band left of the body and the list on it: the kit's rail (main.rail), or the plain column's buttons
+--- (main.plain, filled by drawPlain) on a client that never read Kit.lua.
+local function buildRail()
+  local K = ns.Kit
+  main.band = CreateFrame("Frame", nil, main)
+  main.band:SetPoint("TOPLEFT", main, "TOPLEFT", main.panel and INSET_L or 0, -main.chromeT)
+  if not K then main.plain = {}; return end
+  main.rail = K.Rail(main.band, { ground = "leather", width = RAIL_W - 2 * RAIL_PAD, narrow = RAIL_ICON_W - 2 * RAIL_PAD,
+    onPick = function(id) Win.Show(id, true) end, onMenu = function(id, row) Win.TabMenu(row, id) end })
+  main.rail:SetPoint("TOPLEFT", main.band, "TOPLEFT", RAIL_PAD, -RAIL_PAD)
+end
+
+local rowTips = {}             -- id -> the tooltip of its row (made once: the list is drawn at every opening)
+
+local function rowTip(id)
+  local tip = rowTips[id]
+  if not tip then
+    tip = function()
+      local def = defs[id]
+      return { title = def.title or id, kind = L["Tab"], text = type(def.about) == "string" and L[def.about] or nil,
+        click = L["Click: open it. Right-click: its menu."], anchor = "ANCHOR_RIGHT" }
+    end
+    rowTips[id] = tip
+  end
+  return tip
+end
+
+--- A row's icon as the player's Tab labels ask: none with titles only; a tab without one has its title alone, and
+--- wears the addon's icon where there are icons only.
+local function rowIcon(def, mode)
+  if mode == "title" then return nil end
+  return def.icon or (mode == "icon" and ICON) or nil
+end
+
+local function drawRail(groups, selected)
+  local mode, out = labelMode(), {}
+  for g, group in ipairs(groups) do
+    local items = {}
+    for i, id in ipairs(group.ids) do
+      local def = defs[id]
+      items[i] = { id = id, label = def.title or id, icon = rowIcon(def, mode), tip = rowTip(id) }
+    end
+    out[g] = { caption = group.caption, foot = group.foot, items = items }
+  end
+  main.rail:SetGroups(out)
+  main.rail:Select(selected)
+  -- (the window opens again on the tab it had: its row is in view, wherever the list was scrolled to before)
+  if selected and not main:IsShown() then main.rail:Reveal(selected) end
+end
+
+--- The same list without the kit (a /reload into this version from before 0.7: the game reads the list of an addon's
+--- files only when it starts): text buttons one under the other, closer together when there are many, so that every
+--- tab can be reached and says "quit the game fully" in its own place.
+local function drawPlain(groups, selected)
+  local count = 0
+  for _, group in ipairs(groups) do count = count + #group.ids end
+  local room = (main.railH or 0) - PLAIN_GAP * max(#groups - 1, 0)
+  local step = clamp(floor(room / max(count, 1)), PLAIN_MIN, PLAIN_H)
+  local n, y = 0, 0
+  for g, group in ipairs(groups) do
+    if g > 1 then y = y + PLAIN_GAP end
+    for _, id in ipairs(group.ids) do
+      n = n + 1
+      local b = main.plain[n]
+      if not b then
+        b = Wd.Button(main.band, "", RAIL_W - 2 * RAIL_PAD, function(self) Win.Show(self.hcId, true) end)
+        Wd.RightMenu(b, function(self) return Win.TabMenuItems(self.hcId) end)
+        main.plain[n] = b
+      end
+      b.hcId, b.hcSelected = id, id == selected
+      b:SetText(defs[id].title or id)
+      b:SetEnabled(id ~= selected)
+      b:SetHeight(step)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", main.band, "TOPLEFT", RAIL_PAD, -(RAIL_PAD + y))
+      b:Show()
+      y = y + step
+    end
+  end
+  for i = n + 1, #main.plain do main.plain[i]:Hide() end
+end
+
+--- Draw the list of tabs as things are now, the open one filled (none for a tab with no row).
+local function drawTabs(groups)
+  groups = groups or tabGroups()
+  local sel = conf(MAIN).selected
+  if main.rail then drawRail(groups, sel) else drawPlain(groups, sel) end
+end
+
+--- Give the band the width its labels ask for, and start the body after it. The frame's top left stays where it is
+--- when that changes: the frame grows or shrinks on its right (layoutMain sizes it next).
+local function fitRail()
+  local w = railWidth()
+  if main.railW == w then return end
+  if main.railW then                                      -- (not at its first drawing: the frame is placed already)
+    Wd.PinTopLeft(main)
+    conf(MAIN).pos = Wd.SavedPoint(main)
+  end
+  main.railW = w
+  placeBody(main, w)
+  main.band:SetWidth(w)
+  if main.rail then main.rail:SetCompact(w == RAIL_ICON_W) end
 end
 
 local function setScroll(off)
@@ -442,11 +577,12 @@ end
 
 --- Not resizable, and one size whatever the tab (user, 2026-11-23: one panel, visually consistent): the design
 --- size, wider only when a tab's minimum width needs it (width never scrolls), capped at the screen. A tab taller
---- than the body scrolls inside it.
+--- than the body scrolls inside it. The list of tabs is on top of that width (main.padW has it in).
 local function layoutMain()
   if not main then return end
+  fitRail()
   local sel = conf(MAIN).selected
-  local w, h = MAIN_W - main.padW, MAIN_H - main.padH
+  local w, h = MAIN_W - main.chromeW, MAIN_H - main.padH
   for _, id in ipairs(dockedIds()) do w = max(w, (bodyMin(id))) end
   local pw, ph = main.padW, main.padH
   w, h = screenMax(main, w, h, 0, 0)
@@ -455,238 +591,33 @@ local function layoutMain()
   Wd.SetResizeBounds(main, w + pw, h + ph, w + pw, h + ph)
   main:SetSize(w + pw, h + ph)
   main.bodyW, main.bodyH = w, h
+  -- the list is as tall as the band: from under the header row to the bottom
+  local bandH = h + ph - main.chromeT - (main.panel and INSET_B or 0)
+  if main.railH ~= bandH - 2 * RAIL_PAD then
+    main.railH = bandH - 2 * RAIL_PAD
+    main.band:SetHeight(bandH)
+    if main.rail then
+      main.rail:SetHeight(main.railH)
+      main.rail:Layout()
+    else
+      drawTabs()
+    end
+  end
   layoutCanvas()
 end
 
-local SELECT, DESELECT, RESIZE = "PanelTemplates_SelectTab", "PanelTemplates_DeselectTab", "PanelTemplates_TabResize"
-local TAB_ROOM = 4
-
--- room for the icon beside the label (HC-65: the icon sits TAB_GAP left of the label, both centred)
-local function tabPad(b)
-  local pad = TAB_ROOM
-  if b.hcIconOn then pad = pad + TAB_ICON + ((b.hcText or "") ~= "" and TAB_GAP or 0) end
-  return pad
-end
-
--- Blizzard's PanelTemplates_TabResize (forever branch, 1.60.1) sets the label's width to exactly its
--- GetStringWidth(): in game a label wider than the side art's minimum lost its last letters to "..." (HC-59:
--- "Character S...", "Diagnost..."). Keep its sizing, add a little room (and the icon's), then leave the label
--- unconstrained (width 0, the template's own default). The tab's OnShow and OnEvent (DISPLAY_SIZE_CHANGED) resize it
--- again with no padding, so it is hooked.
-local function sizeTab(b)
-  pcall(G(RESIZE), b, tabPad(b))
-  if type(b.Text) == "table" then b.Text:SetWidth(0) end
-end
-
--- an icon-only tab's title as its tooltip (the template shows one only for a truncated label)
-local function tabTip(self)
-  if (self.hcText or "") ~= "" or not GameTooltip then return end
-  GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  GameTooltip:SetText(self.hcTitle or "", 1, 1, 1)
-  GameTooltip:Show()
-  self.hcTipShown = true
-end
-
-local function tabTipOff(self)
-  if self.hcTipShown and GameTooltip then GameTooltip:Hide() end
-  self.hcTipShown = nil
-end
-
-local function newTab(i)
-  local b
-  if type(G(SELECT)) == "function" then
-    local ok, t = pcall(CreateFrame, "Button", MAIN_NAME .. "Tab" .. i, main, "PanelTabButtonTemplate")
-    if ok and widget(t) then
-      b, t.blizzard = t, true
-      b.hcIcon = b:CreateTexture(nil, "ARTWORK")
-      b.hcIcon:SetSize(TAB_ICON, TAB_ICON)
-      b.hcIcon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-      b:HookScript("OnShow", sizeTab)
-      b:HookScript("OnEvent", sizeTab)
-      b:HookScript("OnEnter", tabTip)
-      b:HookScript("OnLeave", tabTipOff)
-    end
-  end
-  if b then Wd.RightMenu(b, function(self) return self.hcId and Win.TabMenuItems(self.hcId, true) end) end
-  if not b then
-    b = Wd.Button(main, "", 80, nil)
-    b:SetHeight(22)
-  end
-  return b
-end
-
---- A bottom tab labelled as the player chose: icon and title, title only, or icon only (the title as its tooltip).
---- A window without an icon always shows its title; the plain fallback button shows titles only.
-local function dressTab(b, id, selected)
-  local def = defs[id]
-  local title = def.title or id
-  local mode = labelMode()
-  local iconOn = b.blizzard and def.icon ~= nil and mode ~= "title" or false
-  local text = (iconOn and mode == "icon") and "" or title
-  b.hcTitle, b.hcText, b.hcIconOn = title, text, iconOn
-  b:SetText(text)
-  if not b.blizzard then
-    local fs = b:GetFontString()
-    b:SetWidth(max(floor((fs and fs:GetStringWidth() or 50) + 24), 60))
-    b:SetEnabled(not selected)
-    return
-  end
-  local shift = 0
-  b.hcIcon:SetShown(iconOn)
-  if iconOn then
-    b.hcIcon:SetTexture(def.icon)
-    b.hcIcon:ClearAllPoints()
-    if text ~= "" then
-      -- the label moves right by half the icon so both stay centred; Blizzard's select and deselect read these
-      b.hcIcon:SetPoint("RIGHT", b.Text, "LEFT", -TAB_GAP, 0)
-      shift = (TAB_ICON + TAB_GAP) / 2
-    else
-      b.hcIcon:SetPoint("CENTER", b, "CENTER", 0, selected and -3 or 2)    -- the label's own offsets
-    end
-  end
-  b.selectedTextX, b.deselectedTextX = shift, shift
-  sizeTab(b)
-  pcall(G(selected and SELECT or DESELECT), b)
-end
-
-local layoutSide
-
-local function sideTip(self)
-  if self.blizzard or not GameTooltip then return end     -- the template shows its tooltipText itself
-  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(self.tooltipText or "", 1, 1, 1)
-  GameTooltip:Show()
-end
-
-local function sideWheel(_, delta)
-  main.sideOff = (main.sideOff or 0) - (delta or 0)
-  layoutSide(false)
-end
-
---- A side tab: Blizzard's LargeSideTabButtonTemplate (a Frame on Forever: clicks come through its mouse-up handler,
---- SetChecked shows the selected art; HC-65), or a plain icon button where the template is missing.
-local function newSideTab(i)
-  local ok, t = pcall(CreateFrame, "Frame", MAIN_NAME .. "Side" .. i, main, "LargeSideTabButtonTemplate")
-  if ok and widget(t) and widget(t.Icon) and type(t.SetChecked) == "function" then
-    t.blizzard = true
-    try(t, "SetFillToInterior", true)            -- as the profession window's tabs
-    if not t:IsMouseEnabled() then t:EnableMouse(true) end
-    local function onUp(self, button, upInside)
-      if button == "LeftButton" and upInside ~= false and self.hcId then Win.Show(self.hcId, true) end
-      if button == "RightButton" and self.hcId then Win.TabMenu(self, self.hcId) end       -- (D0)
-    end
-    if type(t.SetCustomOnMouseUpHandler) == "function" then t:SetCustomOnMouseUpHandler(onUp)
-    else t:HookScript("OnMouseUp", onUp) end
-  else
-    if ok and widget(t) then t:Hide() end
-    t = CreateFrame("Button", nil, main)
-    t:SetSize(SIDE_PLAIN, SIDE_PLAIN)
-    local bg = t:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.05, 0.05, 0.07, 0.92)
-    t.Icon = t:CreateTexture(nil, "ARTWORK")
-    t.Icon:SetPoint("TOPLEFT", 4, -4)
-    t.Icon:SetPoint("BOTTOMRIGHT", -4, 4)
-    t.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-    t.sel = t:CreateTexture(nil, "OVERLAY")
-    t.sel:SetAllPoints()
-    t.sel:SetColorTexture(1, 0.82, 0, 0.25)
-    local hl = t:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.15)
-    t:SetScript("OnClick", function(self) if self.hcId then Win.Show(self.hcId, true) end end)
-    Wd.RightMenu(t, function(self) return self.hcId and Win.TabMenuItems(self.hcId) end)
-    t:SetScript("OnEnter", sideTip)
-    t:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    main.sidePlain = true
-  end
-  t:EnableMouseWheel(true)
-  t:SetScript("OnMouseWheel", sideWheel)
-  return t
-end
-
---- Place the side column: as many tabs as fit beside the frame; more than that and two arrows (and the mouse wheel
---- over the column) scroll it. reveal: scroll the selected tab into view.
-function layoutSide(reveal)
-  local ids = main.sideList or {}
-  local plain = main.sidePlain
-  local step = (plain and SIDE_PLAIN or SIDE_W) + SIDE_GAP
-  local frameH = (main.bodyH or 0) + main.padH
-  local n = #ids
-  local fit = max(1, floor((frameH - SIDE_TOP + SIDE_GAP) / step))
-  local over = n > fit
-  if over then fit = max(1, floor((frameH - SIDE_TOP - ARROWS_H + SIDE_GAP) / step)) end
-  local off = main.sideOff or 0
-  local s = main.sideSelected
-  if reveal and s then
-    if s <= off then off = s - 1 elseif s > off + fit then off = s - fit end
-  end
-  off = clamp(off, 0, max(0, n - fit))
-  main.sideOff, main.sideFit = off, fit
-  for i, t in ipairs(main.sideTabs) do
-    local slot = i - off
-    if i <= n and slot >= 1 and slot <= fit then
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", main, "TOPRIGHT", plain and 2 or 0, -(SIDE_TOP + (slot - 1) * step))
-      t:Show()
-    else
-      t:Hide()
-    end
-  end
-  local a = main.sideArrows
-  a:SetShown(over)
-  if over then
-    a:ClearAllPoints()
-    a:SetPoint("TOPLEFT", main, "TOPRIGHT", 4, -(SIDE_TOP + fit * step))
-    a.up:SetEnabled(off > 0)
-    a.down:SetEnabled(off < n - fit)
-  end
-end
-
+--- The list of tabs, the header's line and the frame's title follow the open tab, the registered windows and the
+--- player's Tab labels. Called at every opening; calling it again changes nothing.
 local function refreshTabs()
   if not main then return end
-  local ids = dockedIds()
   local c = conf(MAIN)
-  local bottom, side = bottomIds(), sideList()
-  local found = false
-  for _, id in ipairs(ids) do if id == c.selected then found = true end end
-  if not found then c.selected = side[1] or bottom[1] end    -- (Boards first: Hard Counters' own, on the side since 2026-11-24)
-  local prev
-  for i, id in ipairs(bottom) do
-    local b = main.tabs[i]
-    if not b then
-      b = newTab(i)
-      main.tabs[i] = b
-    end
-    dressTab(b, id, id == c.selected)
-    b:ClearAllPoints()
-    if prev then b:SetPoint("LEFT", prev, "RIGHT", b.blizzard and 3 or 2, 0)
-    else b:SetPoint("TOPLEFT", main, "BOTTOMLEFT", b.blizzard and 11 or 8, b.blizzard and 2 or 0) end
-    b:SetScript("OnClick", function() Win.Show(id, true) end)
-    b:Show()
-    prev = b
-  end
-  for i = #bottom + 1, #main.tabs do main.tabs[i]:Hide() end
-  main.tabCount = #bottom
-  main.sideList, main.sideSelected = side, nil
-  for i, id in ipairs(side) do
-    local t = main.sideTabs[i]
-    if not t then
-      t = newSideTab(i)
-      main.sideTabs[i] = t
-    end
-    local def = defs[id]
-    t.hcId = id
-    t.tooltipText = def.title or id
-    t.Icon:SetTexture(def.icon or ICON)
-    if t.blizzard then t:SetChecked(id == c.selected) else t.sel:SetShown(id == c.selected) end
-    if id == c.selected then main.sideSelected = i end
-  end
-  layoutSide(true)
+  local groups = tabGroups()
+  if not (c.selected and isDocked(c.selected)) then c.selected = firstTab(groups) end
+  if main.railW ~= railWidth() then layoutMain() end      -- (icons only, or no longer: the frame's width changes)
+  drawTabs(groups)
   refreshHelpButtons()
-  setClamp()
-  main.empty:SetShown(#ids == 0)
-  -- (2026-11-24) Hard Counters' own tabs are icons now: the title says which one is open
+  main.empty:SetShown(#dockedIds() == 0)
+  -- the title says which tab is open: it is all that does on one with no row (What's new)
   local sel = defs[c.selected]
   setTitle(main, sel and sel.title and format("%s: %s", L["Hard Counters"], sel.title) or L["Hard Counters"])
 end
@@ -709,37 +640,33 @@ function refreshHelpButtons()
 end
 Win.RefreshHelpButtons = refreshHelpButtons
 
---- (D0) right-click on a tab: its help and tutorial; on a bottom tab also how the bottom tabs are labelled.
-function Win.TabMenuItems(id, bottom)
+--- (D0) right-click on a tab: open it, its help and tutorial, and how the list of tabs is labelled.
+function Win.TabMenuItems(id)
   local def = defs[id]
   if not def then return nil end
   local has = ns.Help and ns.Help.For(id) ~= nil
-  local items = {
+  local cur, sub = labelMode(), {}
+  for _, m in ipairs({ { "both", "Icon and title" }, { "title", "Title only" }, { "icon", "Icon only" } }) do
+    sub[#sub + 1] = { text = L[m[2]], checked = cur == m[1], func = function() ns.settings.tabLabels = m[1]; refreshTabs() end }
+  end
+  return {
     { text = def.title or id, title = true },
     { text = L["Open"], func = function() Win.Show(id, true) end },
     { text = format(L['Help for "%s"'], def.title or id), disabled = not has,
       func = function() Win.Show(id, true); ns.Help.Show(id) end },
     { text = format(L['Tutorial for "%s"'], def.title or id), disabled = not has,
       func = function() Win.Show(id, true); ns.Help.Tour(id, 1) end },
+    { text = L["Tab labels"], sub = sub },
   }
-  if bottom then
-    local cur = labelMode()
-    local sub = {}
-    for _, m in ipairs({ { "both", "Icon and title" }, { "title", "Title only" }, { "icon", "Icon only" } }) do
-      sub[#sub + 1] = { text = L[m[2]], checked = cur == m[1], func = function() ns.settings.tabLabels = m[1]; refreshTabs() end }
-    end
-    items[#items + 1] = { text = L["Tab labels"], sub = sub }
-  end
-  return items
 end
 
 function Win.TabMenu(anchor, id)
-  local items = Win.TabMenuItems(id, false)
+  local items = Win.TabMenuItems(id)
   if items then ns.Menu.Show(anchor, items) end
 end
 
 --- The Help button's menu: this tab's page and tutorial (greyed on a tab with no help: a pack that brought none),
---- the full tutorial, the Guide.
+--- the full tutorial, the Guide, What's new (2026-12-24: it has no row in the list of tabs).
 function Win.HelpItems()
   local sel = conf(MAIN).selected
   local has = ns.Help and ns.Help.For(sel) ~= nil
@@ -758,6 +685,10 @@ function Win.HelpItems()
     items[#items + 1] = { text = L["Open the Guide"], disabled = sel == "guide", func = function() Win.Show("guide", true) end,
       tip = L["Everything the tutorials say, to read at your own pace."] }
   end
+  if defs.changelog then
+    items[#items + 1] = { text = L["What's new"], disabled = sel == "changelog", func = function() Win.Show("changelog", true) end,
+      tip = L["What changed in this version and the ones before it, newest first."] }
+  end
   return items
 end
 
@@ -770,7 +701,7 @@ function refreshHeader()
   end
 end
 
--- (Sword Coast step 14) The header row sits on the frame's own dark band, above the tabs: leather-ground controls
+-- (Sword Coast step 14) The header row sits on the frame's own dark band, above the open tab: leather-ground controls
 -- (the kit's "leather" is the dark ground). Help is a menu button: it opens a list, and says so with its caret. A
 -- client that never read Kit.lua gets no header: its tabs ask for a full restart.
 local function buildHeader()
@@ -780,7 +711,7 @@ local function buildHeader()
   if not main.help and (ns.Help or ns.Tutorial) then
     local function open(self) ns.Menu.Show(self, Win.HelpItems()) end
     main.help = K.MenuButton(main, L["Help"], function() return { title = L["Help"], kind = L["Menu"],
-      text = format(L["The open tab's help page and tutorial (%s), the full tutorial, and the Guide."], selTitle()),
+      text = format(L["The open tab's help page and tutorial (%s), the full tutorial, the Guide, and what's new."], selTitle()),
       click = L["Click: choose one."] } end, open, { ground = "leather", width = 70 })
     main.help:SetPoint("TOPRIGHT", main.panel and -10 or -8, main.headerY)
     -- the open tab's one line, left of the button (0.4.0): two lines at most
@@ -810,18 +741,6 @@ local function buildHeader()
   refreshHeader()
 end
 
-local function arrowButton(parent, dir, onClick)
-  local b = CreateFrame("Button", nil, parent)
-  b:SetSize(24, 24)
-  local path = "Interface\\Buttons\\UI-ScrollBar-Scroll" .. dir .. "Button-"
-  b:SetNormalTexture(path .. "Up")
-  b:SetPushedTexture(path .. "Down")
-  b:SetDisabledTexture(path .. "Disabled")
-  b:SetHighlightTexture(path .. "Highlight", "ADD")
-  b:SetScript("OnClick", onClick)
-  return b
-end
-
 -- (0.5.0, A3; the user: "when ctrl+k is entered the control should jump to search box") the window listens to keys
 -- and passes every one on to the game, except Ctrl+K when the open tab has a search box. Out of combat only: the game
 -- blocks both keyboard calls in a fight (BugGrabber, 2026-12-06: the window built for the first time in a dungeon
@@ -847,21 +766,30 @@ end
 -- what questlog + map does") While your character moves, the window is seen through, as the game's map is; standing
 -- still brings it back. (2026-12-19, the user: it "doesn't do so when mouse is over it": the pointer no longer
 -- keeps it solid; a pointer resting on the window while you steer with the keys is the usual case, not a wish to
--- read it.) Options, Windows turns it off. The game says when you start
+-- read it.) (2026-12-24, the user: "increase the default transparency and make it an option for further player
+-- adjustment") How see-through it gets is a percent, 70 unless chosen (the window keeps 30%; it kept 50%).
+-- Options, Windows turns it off or sets how far it fades. The game says when you start
 -- and stop moving with two events; a client without them never fades (the registration is tried, not assumed).
 -- The same watcher notices a change of the window's scale (the Options slider, BlizzMove's Ctrl+wheel, the game's
 -- UI scale) and has the kit cut its hairlines to one pixel again.
 ---------------------------------------------------------------------------
 
-local FADE_ALPHA, FADE_S = 0.5, 0.2
+local FADE_DEFAULT, FADE_S = 70, 0.2    -- percent see-through unless chosen; seconds for the whole swing
 local moving, mover, watcher = false, nil, nil
 
 function Win.FadeOn() return not (ns.settings and ns.settings.fadeMoving == false) end
 
---- How solid the window should be now: 1, or FADE_ALPHA while the character moves (wherever the pointer is).
+--- How see-through the window gets while the character moves, percent: the chosen one kept to 10..90, else 70.
+function Win.FadeStrength()
+  local v = ns.settings and ns.settings.fadeStrength
+  if type(v) ~= "number" then return FADE_DEFAULT end
+  return clamp(v, 10, 90)
+end
+
+--- How solid the window should be now: 1, or less while the character moves (wherever the pointer is).
 function Win.FadeTarget()
   if not (main and moving and Win.FadeOn()) then return 1 end
-  return FADE_ALPHA
+  return 1 - Win.FadeStrength() / 100
 end
 
 --- (tests, and the two events) The character started or stopped moving.
@@ -881,7 +809,7 @@ local function watchMain()
     local target = Win.FadeTarget()
     local alpha = main:GetAlpha()
     if type(alpha) == "number" and alpha ~= target then
-      local step = dt / FADE_S * (1 - FADE_ALPHA)
+      local step = dt / FADE_S * (Win.FadeStrength() / 100)    -- (read each frame: a change shows at once)
       if alpha < target then alpha = min(target, alpha + step) else alpha = max(target, alpha - step) end
       main:SetAlpha(alpha)
     end
@@ -903,91 +831,45 @@ end
 
 ---------------------------------------------------------------------------
 -- (2026-12-19, the user: the tutorial "should visually indicate the bookmark vertical tabs separately from the
--- horizontal tabs") A box around each kind of tab, in a colour of its own with a caption: gold round the bookmark
--- tabs down the right edge (Hard Counters' own), blue round the row along the bottom (Overview, the packs, Options,
--- Problems & Feedback). The tutorial's step says them in the same two colours. Drawn above the tabs, never takes a
--- click (a mark is a frame with the mouse off).
+-- horizontal tabs") A box around the tabs while the tutorial's step about them is open. Two boxes in two colours until
+-- 0.7.1; since the tabs are one list (2026-12-24) one gold box round it, with no caption: the step says what it is.
+-- Drawn above the rows, never takes a click (a frame with the mouse off).
 ---------------------------------------------------------------------------
 
-local MARK = {
-  side = { color = { 1, 0.82, 0 }, caption = "Bookmarks: Hard Counters' own" },
-  bottom = { color = { 0.25, 0.65, 1 }, caption = "Along the bottom: Overview, packs, Options" },
-}
-Win.MARK_COLORS = { side = MARK.side.color, bottom = MARK.bottom.color }
-local marks = {}
+local mark
 
-local function markSpan(which)
-  local first, last
-  if which == "side" then
-    for _, t in ipairs(main.sideTabs or {}) do
-      if t:IsShown() then first = first or t; last = t end
-    end
-  else
-    for i = 1, main.tabCount or 0 do
-      local b = main.tabs[i]
-      if b and b:IsShown() then first = first or b; last = b end
-    end
-  end
-  return first, last
-end
-
---- Mark one kind of tab ("side" or "bottom"; nil: both) on or off. Returns the mark (tests), or nil when the
---- window is not built or that kind has no tab showing.
-function Win.MarkTabs(which, on)
-  if which == nil then
-    Win.MarkTabs("side", on)
-    Win.MarkTabs("bottom", on)
-    return nil
-  end
-  local spec = MARK[which]
-  if not spec then return nil end
-  local m = marks[which]
-  if not on then
-    if m then m:Hide() end
-    return m
-  end
+--- Box the list of tabs, or take the box off. Returns the box (tests; nil before it was ever made), or nil when the
+--- window is not built.
+function Win.MarkTabs(on)
   if not main then return nil end
-  local first, last = markSpan(which)
-  if not first then
-    if m then m:Hide() end
-    return nil
+  if not on then
+    if mark then mark:Hide() end
+    return mark
   end
-  if not m then
-    m = CreateFrame("Frame", nil, main)
-    m:EnableMouse(false)
-    local r, g, b = spec.color[1], spec.color[2], spec.color[3]
-    m.wash = m:CreateTexture(nil, "BACKGROUND")
-    m.wash:SetAllPoints()
-    m.wash:SetColorTexture(r, g, b, 0.16)
-    m.edges = {}
+  if not mark then
+    local r, g, b = 1, 0.82, 0
+    if ns.Kit then r, g, b = ns.Kit.Color("heading", "leather") end
+    mark = CreateFrame("Frame", nil, main)
+    mark:EnableMouse(false)
+    mark:SetAllPoints(main.band)
+    mark.wash = mark:CreateTexture(nil, "BACKGROUND")
+    mark.wash:SetAllPoints()
+    mark.wash:SetColorTexture(r, g, b, 0.16)
+    mark.edges = {}
     for i = 1, 4 do
-      local t = m:CreateTexture(nil, "OVERLAY")
+      local t = mark:CreateTexture(nil, "OVERLAY")
       t:SetColorTexture(r, g, b, 0.95)
-      m.edges[i] = t
+      mark.edges[i] = t
     end
-    local e = m.edges
+    local e = mark.edges
     e[1]:SetPoint("TOPLEFT"); e[1]:SetPoint("TOPRIGHT"); e[1]:SetHeight(2)
     e[2]:SetPoint("BOTTOMLEFT"); e[2]:SetPoint("BOTTOMRIGHT"); e[2]:SetHeight(2)
     e[3]:SetPoint("TOPLEFT"); e[3]:SetPoint("BOTTOMLEFT"); e[3]:SetWidth(2)
     e[4]:SetPoint("TOPRIGHT"); e[4]:SetPoint("BOTTOMRIGHT"); e[4]:SetWidth(2)
-    m.caption = m:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    m.caption:SetTextColor(r, g, b)
-    m.caption:SetText(L[spec.caption])
-    if which == "side" then
-      m.caption:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 0, -4)
-      m.caption:SetWidth(SIDE_W + 30)
-      m.caption:SetJustifyH("LEFT")
-    else
-      m.caption:SetPoint("TOPLEFT", m, "BOTTOMLEFT", 2, -3)
-    end
-    marks[which] = m
   end
-  m:SetFrameLevel((main:GetFrameLevel() or 0) + 30)
-  m:ClearAllPoints()
-  m:SetPoint("TOPLEFT", first, "TOPLEFT", -4, 4)
-  m:SetPoint("BOTTOMRIGHT", last, "BOTTOMRIGHT", 4, -4)
-  m:Show()
-  return m
+  mark:SetFrameLevel((main:GetFrameLevel() or 0) + 30)
+  mark:Show()
+  return mark
 end
 
 --- The ground of a tab (nil: the open one): "parchment" or "leather"; a tab in the Blizzard theme (Options,
@@ -1012,7 +894,6 @@ local function ensureMain()
   main = newHost(MAIN_NAME, MAIN, {
     title = L["Hard Counters"], portrait = true, header = true, fixedSize = true,
   })
-  main.tabs, main.sideTabs = {}, {}
   -- content sits on a canvas in a scroll frame: a tab taller than the body scrolls (DESIGN §17.2)
   main.scroll = CreateFrame("ScrollFrame", nil, main.body)
   main.canvas = CreateFrame("Frame", nil, main.scroll)
@@ -1022,13 +903,6 @@ local function ensureMain()
   main.scrollBar = Wd.VScroll(main.body, function(off) setScroll(off) end)
   main.scrollBar:SetPoint("TOPRIGHT", main.body, "TOPRIGHT", 0, 0)
   main.scrollBar:SetPoint("BOTTOMRIGHT", main.body, "BOTTOMRIGHT", 0, 0)
-  main.sideArrows = CreateFrame("Frame", nil, main)
-  main.sideArrows:SetSize(50, 24)
-  main.sideArrows.up = arrowButton(main.sideArrows, "Up", function() sideWheel(nil, 1) end)
-  main.sideArrows.up:SetPoint("LEFT", 0, 0)
-  main.sideArrows.down = arrowButton(main.sideArrows, "Down", function() sideWheel(nil, -1) end)
-  main.sideArrows.down:SetPoint("LEFT", main.sideArrows.up, "RIGHT", 2, 0)
-  main.sideArrows:Hide()
   main.empty = Wd.Text(main.body, "GameFontDisable", "TOPLEFT", 12, -12, 280)
   main.empty:SetText(L["No windows yet."])
   main.close:SetScript("OnClick", function()
@@ -1037,6 +911,7 @@ local function ensureMain()
     main:Hide()
   end)
   buildHeader()
+  buildRail()
   layoutMain()
   refreshTabs()
   hookKeys()
@@ -1106,10 +981,11 @@ end
 --- def = { title, build(content), onShow(content), onHide(content), onClose(), width, height, minWidth, minHeight,
 ---   minSize() -> w, h, fixedHeight() -> h|nil, maxWidth, maxHeight, dockable (false: a frame of its own, never a tab), mainButton, remember, escape,
 ---   chrome ("panel" | "hud"), strata, frameName, migrate(conf, settings), icon (texture path or file id: the tab's
----   icon), tabOrder (Hard Counters' own side tabs' order), about (one line on what happens in this tab, shown in the
----   header; 0.4.0), place ("bottom": one of Hard Counters' own along the bottom) and bottomOrder }. Sizes are the
----   content's (the host adds its chrome). side: a pack's window (HC:RegisterWindow): a tab along the bottom.
-function Win.Register(id, def, side)
+---   icon), about (one line on what happens in this tab, shown in the header; 0.4.0) }. Sizes are the content's (the
+---   host adds its chrome). On Hard Counters' own windows only (0.7.2): group ("top" or "foot" of the list of tabs)
+---   and order (its place there), or rail = false (a tab with no row in the list).
+--- pack: a pack's window (HC:RegisterWindow): its row is under From your packs, whatever its def says.
+function Win.Register(id, def, pack)
   if defs[id] then return false, "window already registered: " .. tostring(id) end
   if type(def) ~= "table" or type(def.build) ~= "function" then return false, "def.build(content) is required" end
   if def.icon ~= nil and type(def.icon) ~= "string" and type(def.icon) ~= "number" then
@@ -1119,7 +995,7 @@ function Win.Register(id, def, side)
   defs[id] = def
   order[#order + 1] = id
   entries[id] = {}
-  packIds[id] = side and true or nil
+  packIds[id] = pack and true or nil
   if main then
     if def.mainButton then
       for _, b in pairs(main.header) do b:Hide() end
@@ -1222,10 +1098,8 @@ function Win.HasDocked() return #dockedIds() > 0 end
 function Win.RefreshTabs()
   if main then refreshTabs() end
 end
---- The packs' windows (and Diagnostics, last): the tabs along the bottom, in order. The tutorial and the Guide name them.
+--- The packs' windows in the order of the list (and Diagnostics, last). The tutorial and the Guide name them.
 function Win.PackWindows() return packWindowIds() end
---- Every tab along the bottom, in order (Overview, the packs' windows, Options, Diagnostics).
-function Win.BottomTabs() return bottomIds() end
 --- The open tab of the shared window (its id), or nil before the window was ever built.
 function Win.Selected() return main and conf(MAIN).selected or nil end
 function Win.List() local out = {} for i, id in ipairs(order) do out[i] = id end return out end
@@ -1284,7 +1158,7 @@ function HC:RegisterWindow(id, def)
   if type(id) ~= "string" or not id:match("^[%w_]+:[%w_.%-]+$") then
     return false, "window id must be namespaced, e.g. \"mypack:main\""
   end
-  return Win.Register(id, def, true)          -- a pack's window: a tab along the bottom (swapped 2026-11-24)
+  return Win.Register(id, def, true)          -- (true: a pack's window, under From your packs in the list of tabs)
 end
 function HC:ShowWindow(id, show) return Win.Show(id, show) end
 function HC:ToggleWindow(id) return Win.Show(id, nil) end
@@ -1292,13 +1166,14 @@ function HC:IsWindowShown(id) return Win.IsShown(id) end
 function HC:RelayoutWindow(id) return Win.Relayout(id) end
 
 ---------------------------------------------------------------------------
--- Options: the shared frame's scale (its size is fixed) and how its bottom tabs are labelled
+-- Options: the shared frame's scale (its size is fixed), how its list of tabs is labelled, its fade while you move
 ---------------------------------------------------------------------------
 
 ns.AddOptions("windows", function()
   local args = {}
   args.tabLabels = { type = "select", order = 80, name = L["Tab labels"],
-    desc = L["The tabs along the bottom of the Hard Counters window. With icons only, hover a tab for its name."],
+    desc = L["The list of tabs down the left of the Hard Counters window. With icons only, the list and the window are "
+      .. "narrower: hover a tab for its name."],
     values = { both = L["Icon and title"], title = L["Title only"], icon = L["Icon only"] },
     get = function() return labelMode() end,
     set = function(_, v) ns.settings.tabLabels = v; refreshTabs() end }
@@ -1308,10 +1183,19 @@ ns.AddOptions("windows", function()
     get = function() return ns.Browser and ns.Browser.SearchKeyOn() end,
     set = function(_, v) if v then ns.settings.searchKey = nil else ns.settings.searchKey = false end end }
   args.fadeMoving = { type = "toggle", order = 87, width = "full", name = L["See through the window while you move"],
-    desc = L["While your character moves, the Hard Counters window fades to half, as the game's map does, so you see "
-      .. "where you are going, even with the pointer over it. Standing still brings it back."],
+    desc = L["While your character moves, the Hard Counters window fades, as the game's map does, so you see "
+      .. "where you are going, even with the pointer over it. Standing still brings it back. "
+      .. "How far it fades is the next option."],
     get = function() return Win.FadeOn() end,
     set = function(_, v) if v then ns.settings.fadeMoving = nil else ns.settings.fadeMoving = false end end }
+  -- (the slider shows 10% to 90%: it works in fractions, the setting is kept as the percent)
+  args.fadeStrength = { type = "range", order = 88, name = L["How see-through"], min = 0.1, max = 0.9, step = 0.05,
+    isPercent = true,
+    desc = L["How far the window fades while you move: the higher the number, the more of the world shows "
+      .. "through it."],
+    disabled = function() return not Win.FadeOn() end,
+    get = function() return Win.FadeStrength() / 100 end,
+    set = function(_, v) ns.settings.fadeStrength = floor((tonumber(v) or 0.7) * 100 + 0.5) end }
   args.scale = { type = "range", order = 90, name = L["Scale of the Hard Counters window"], min = 0.5, max = 2, step = 0.05,
     get = function() return (main and main:GetScale()) or conf(MAIN).scale or 1 end,
     set = function(_, v) conf(MAIN).scale = v; if main then main:SetScale(v); layoutMain() end end }

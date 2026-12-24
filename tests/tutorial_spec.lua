@@ -55,13 +55,12 @@ describe("the tutorial", function()
         assert.are.equal("New board...", f.act:GetText())
       end
       -- 4 to 9: the window, opened by the tour on each of Hard Counters' own tabs (0.4.0: Boards, Explorer, Packs,
-      -- Timeline (Stints before 0.6), then Overview and Options along the bottom)
+      -- Timeline (Stints before 0.6), then Overview and Options)
       for i, tab in ipairs({ "boards", "boards", "explorer", "packs", "timeline", "overview" }) do
         click(f.next)
         assert.is_true(Win.IsShown(tab), tab)
         assert.is_false(f.act:IsShown())
-        -- (2026-12-19) step 4, the window: the bookmark tabs and the bottom row each boxed in a colour of its own,
-        -- and only on that step
+        -- (2026-12-19; 0.7.2) step 4, the window: the list of tabs boxed in gold, and only on that step
         assert.are.equal(i == 1, f.marked == true, tab)
       end
       assert.are.equal(Win.Host("_main"), (select(2, f:GetPoint(1))))        -- beside the window
@@ -203,13 +202,14 @@ describe("the tutorial", function()
 end)
 
 describe("the Guide tab", function()
-  it("is the last of Hard Counters' own tabs but What's new, with a page for each subject", function()
+  it("is at the foot of the list of tabs, after Packs and Options, with a page for each subject", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local G, Win = ns.Guide, ns.Windows
       ns.ShowGuide(true)
       assert.is_true(Win.IsShown("guide"))
-      assert.are.equal(5, Win.Def("guide").tabOrder)
+      assert.are.equal("foot", Win.Def("guide").group)
+      assert.are.equal(3, Win.Def("guide").order)
       local f = G.Content()
       assert.are.equal("start", G.Page())
       local keys = {}

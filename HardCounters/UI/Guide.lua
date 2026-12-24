@@ -1,4 +1,4 @@
--- The Guide tab (the user, 2026-11-24): the last of Hard Counters' own tabs, the manual inside the game. Pages down
+-- The Guide tab (the user, 2026-11-24): the manual inside the game, a tab at the foot of the window's list. Pages down
 -- the left (Start here, Concepts, Boards, Tiles, The window, Trackers and history, Timeline, Packs, Commands, Problems
 -- & Feedback, For addon authors), the chosen page's text on the right in a scroll frame of its own. (0.4.0: its Run the tutorial
 -- button went; the window's Help button, its Full tutorial, is on every tab.) The Commands page is built from the live /hc
@@ -91,12 +91,12 @@ local PAGES = {
       item(L["Hover a board on screen: Edit above its right corner changes it, Move above its left corner drags it."]),
       item(L["Packs tab: tick the packs you want, then reload."]),
       item(L["Explorer tab: every board, tile, reading and tracker, by kind on the left (a + opens one); pick one and act on it below."]),
-      item(L["Overview tab (along the bottom): where everything stands, and what needs a look."]),
+      item(L["Overview tab (at the top of the list down the left): where everything stands, and what needs a look."]),
       head(L["Good to know"]),
       item(L["Found a bug, or something felt off? Tell us: the Problems & Feedback page of this Guide says how, in a minute."]),
-      item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (along the bottom, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
+      item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (at the foot of the list, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
       item(L["In combat the game hides many character stats from addons. Single-value stats keep updating; the rest show their last value, marked in combat, until the fight ends."]),
-      item(L["This is a pilot release, experimental: not everything in it has been played in game yet, and players help test it. Until 1.0.0 every version is a pilot. A pilot keeps your saved data; if a version ever has to reset it, its changelog (the What's new tab, /hc news) says so."]),
+      item(L["This is a pilot release, experimental: not everything in it has been played in game yet, and players help test it. Until 1.0.0 every version is a pilot. A pilot keeps your saved data; if a version ever has to reset it, its changelog (What's new, in the Help menu, or /hc news) says so."]),
     })
   end },
 
@@ -163,7 +163,7 @@ local PAGES = {
       item(L["New board... (the Boards tab, a right-click on Boards in the Explorer or on the minimap button, /hc board new) starts from a ready-made board, an empty one, or a copy. Tick Put it on my HUD there, or leave it for later."]),
       item(L["Ready-made boards come grouped: Activity (Apprentice's and Journeyman's pockets, Leveling, Farming, Trip...), Your class, Other classes, Your professions (with Farmer: a board for each one you have, from the Herb satchel to the Fishing basket), Other professions."]),
       item(L["A board you like can be saved as a preset of your own (Explorer tab, a board, More...), to make others from, on any character."]),
-      item(L["Each character has its own boards. Explorer tab, the other character's name at the bottom of the list: copy one over."]),
+      item(L["Each character has its own boards. Explorer tab, the other character's name at the bottom of its own list: copy one over."]),
       head(L["Lost a board?"]),
       item(L["Explorer tab, Boards: hover its row and it shows on screen (faintly if it is not on your HUD). Show now shows it whatever its rules; Reset position brings it back to the centre. The Overview tab lists a board that seems lost."]),
     })
@@ -205,26 +205,27 @@ local PAGES = {
     for _, id in ipairs(Win.PackWindows()) do packs[#packs + 1] = Win.Def(id).title or id end
     return join({
       title(L["The Hard Counters window"]),
-      format(L["%s, the minimap button and the game's AddOns menu open it. It is one window with tabs; Escape closes it, its title bar drags it."], named("/hc")),
-      head(L["Hard Counters' own tabs (the icons down the right edge)"]),
+      format(L["%s, the minimap button and the game's AddOns menu open it. It is one window, its tabs in a list down the left; Escape closes it, its title bar drags it."], named("/hc")),
+      item(L["Tab labels (Options, Windows, or a right-click on a tab): icon and title, title only, or icon only. With icons only the list and the window get narrower; hover a tab for its name."]),
+      head(L["At the top of the list"]),
+      term(L["Overview"], L["where everything stands for this character, and what needs a look."]),
       term(L["Boards"], L["your boards as panels, their tiles as cards with their numbers now. Make boards and tiles here; put them on or off your HUD; pause or reset their clocks."]),
       term(L["Explorer"], L["everything in one place: boards, tiles, ready-made boards, readings, displays, trackers and their history, other characters' boards."]),
-      term(L["Packs"], L["choose the packs you want."]),
       term(L["Timeline"], L["your lines, any span between two of them, and the bookmarks you kept, newest first. Click one for its details."]),
-      term(L["Guide"], L["this."]),
-      term(L["What's new"], L["what changed in each version, newest first (also /hc news). After an update the login line says so, once."]),
-      head(L["Along the bottom"]),
-      term(L["Overview"], L["where everything stands for this character, and what needs a look."]),
-      term(L["Options"], L["every setting (also /hc options)."]),
-      term(L["Problems & Feedback"], L["the report to copy when something breaks, with what is in it, and the address of our feedback site (also /hc report)."]),
-      head(L["The packs' tabs (along the bottom too)"]),
+      head(L["From your packs"]),
       #packs > 0 and item(format(L["Here now: %s."], table.concat(packs, ", "))) or item(faint(L["(none loaded)"])),
-      item(L["Options has Tab labels for them: icon and title, title only, or icon only."]),
+      head(L["At the foot of the list"]),
+      term(L["Packs"], L["choose the packs you want."]),
+      term(L["Options"], L["every setting (also /hc options)."]),
+      term(L["Guide"], L["this."]),
+      term(L["Problems & Feedback"], L["the report to copy when something breaks, with what is in it, and the address of our feedback site (also /hc report)."]),
+      term(L["Diagnostics"], L["a console for finding problems, listed here when it is on."]),
       head(L["The top of the window"]),
       item(L["Under the title, one line says what the open tab is for."]),
-      item(L["Help, at the top right, opens a list: Help for the open tab (one page: what it is, what you can do there, how it changes your play), Tutorial for the open tab (a few steps through it alone), the Full tutorial of all of Hard Counters, and this Guide. /hc tutorial <tab> starts a tab's tutorial from chat."]),
+      item(L["Help, at the top right, opens a list: Help for the open tab (one page: what it is, what you can do there, how it changes your play), Tutorial for the open tab (a few steps through it alone), the Full tutorial of all of Hard Counters, this Guide and What's new. /hc tutorial <tab> starts a tab's tutorial from chat."]),
+      item(L["What's new says what changed in each version, newest first. It is in the Help menu; /hc news opens it too, and so does the link on the Overview's top line. After an update the login line says so, once."]),
       item(L["Ctrl+K puts the cursor in the open tab's search box (Options, Windows, turns it off; in combat the key stays the game's)."]),
-      item(L["While your character moves, the window is seen through, as the game's map is, so you see where you are going, even with the pointer over it. Standing still brings it back (Options, Windows, turns it off)."]),
+      item(L["While your character moves, the window is seen through, as the game's map is, so you see where you are going, even with the pointer over it. Standing still brings it back (Options, Windows turns it off or sets how far it fades)."]),
       item(L["A window that opens from another takes its look: a menu, a Help page or a note is on paper over a paper tab, dark brown over a list, dark and seen through over a board on your screen."]),
       head(L["Buttons and switches"]),
       item(L["Controls tell you what they are by their shape. A filled plate does something (Select all, Turn on all). A box with a label is a switch or a tick: a tick in it is on, an empty box is off. A small square beside a word is a lamp, for a state you can only read: lit green is on, hollow is off. A field with a small arrow opens a list. Joined tabs switch a page, the open one filled. Underlined words ending in \194\187 take you to another tab."]),
@@ -301,7 +302,7 @@ local PAGES = {
       head(L["Diagnostics"]),
       item(L["A companion for finding problems: a log, live values, storage use and checks of the game's API. With it loaded, the report (the Problems & Feedback tab) carries those checks, which helps most in a bug report. Untick it in the Packs tab if you don't want it."]),
       head(L["What a pack adds"]),
-      item(L["Trackers and readings (Explorer tab), ready-made boards (New board...), sometimes a tab along the bottom of this window and a /hc command."]),
+      item(L["Trackers and readings (Explorer tab), ready-made boards (New board...), sometimes a tab of its own, listed under From your packs, and a /hc command."]),
       item(L["Tiles from a pack that isn't loaded are left out, not lost: they come back with the pack."]),
     })
     return join(out)
@@ -343,7 +344,7 @@ local PAGES = {
       "",
       code(named(ns.FEEDBACK_SITE or ("https://" .. REPO))),
       "",
-      L["Addons can't open a browser: the Problems & Feedback tab (along the bottom, or /hc report) has the address in a box. Select link, Ctrl+C, and paste it in your browser."],
+      L["Addons can't open a browser: the Problems & Feedback tab (at the foot of the list, or /hc report) has the address in a box. Select link, Ctrl+C, and paste it in your browser."],
       head(L["Something broke"]),
       item(L["Open the Problems & Feedback tab. Write a line on what went wrong, then Select all and Ctrl+C under the report."]),
       item(L["On the site, Check a report: paste it, and it shows what the report holds before anyone else sees it. It never leaves your browser. Then it opens the bug form with your line filled in: paste the report there."]),
@@ -379,7 +380,7 @@ local PAGES = {
       term("RegisterTracker", L["a group of your counters with one on switch and one history choice."]),
       term("RegisterReading", L["one number for boards, with its periods, formatter, optional target and choice."]),
       term("RegisterBoardPreset", L["a ready-made board of your readings, under Activity, Classes or Professions."]),
-      term("RegisterWindow", L["a tab along the bottom of this window; Hard Counters gives it the frame, Escape, the saved place."]),
+      term("RegisterWindow", L["a tab under From your packs; Hard Counters gives it the frame, Escape, the saved place."]),
       term("Query, Reading", L["read totals back: by period, by member, for a character or the account."]),
       term("Marks, Span, KeepSpan, Bookmarks", L["your timeline: its lines, the numbers of any span, bookmarks kept."]),
       term(L["Callbacks"], L["events such as HC_MARK, HC_BOOKMARK_ADDED or HC_TRACKERS_CHANGED."]),
@@ -467,7 +468,7 @@ local function build(f)
   show(current or 1)
 end
 ns.Windows.Register(ID, {
-  title = L["Guide"], icon = "Interface\\Icons\\INV_Misc_QuestionMark", tabOrder = 5,
+  title = L["Guide"], icon = "Interface\\Icons\\INV_Misc_QuestionMark", group = "foot", order = 3,
   about = "The long read: how Hard Counters works, its words, its commands.",
   width = 720, height = 440, minWidth = 600, minHeight = 384,          -- (0.5.0) 11 pages down the left
   build = build,
@@ -499,13 +500,13 @@ end, L["the Guide tab: concepts, how-tos, every command (add a page: /hc guide c
 local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Guide is the manual: the words Hard Counters uses, boards and tiles in depth, trackers and history, the timeline, the packs, every /hc command, how to report a problem or tell us how it plays, and where addon authors start.",
   can = {
-    "Pick a page on the left; scroll the text with the mouse wheel.",
+    "Pick a page in the Guide's own column; scroll the text with the mouse wheel.",
     "{Help} (top right of the window, on every tab) has the {Full tutorial}, from its first step, and each tab's own.",
     "Open a page straight from chat: /hc guide commands.",
   },
   effect = "Nothing here changes your game: it is for reading. The {Commands} page is built from what is loaded, so it also lists the commands of your packs.",
   tour = {
-    { title = "Pages on the left", text = "Each entry on the left is a page. {Concepts} is the place to start; {Boards} and {Tiles} go into every choice a board and a tile have." },
+    { title = "Its pages, in its own column", text = "Each entry in the Guide's own column, beside the text, is a page. {Concepts} is the place to start; {Boards} and {Tiles} go into every choice a board and a tile have." },
     { title = "Three kinds of help", text = "The {Help} button (top right, on every tab) opens the {Full tutorial}, and two named after the open tab: its tutorial walks through that tab only, its help sums it up on one page. The Guide is the long form of all three." },
   },
 })
