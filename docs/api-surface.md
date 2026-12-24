@@ -107,7 +107,7 @@ What Farmer's profession boards (0.7.1) stand on. Checked in play by the probe "
 | `C_TradeSkillUI.GetTradeSkillLineForRecipe`, `GetProfessionInfoByRecipeID`, `GetAllRecipeIDs`, `GetRecipeInfo`, `GetChild/BaseProfessionInfo` | ✅ exist, in use | All are functions. **The first also names a profession for the spell that opens its window** (Artisan Alchemy, 11611), so an answer is no proof of a recipe. In Forever's own UI source (the modern Professions window; no `TradeSkillFrame`, no `CraftFrame`). A recipe id is its spell id. Farmer asks the first two per cast, the rest while the window is open |
 | `TRADE_SKILL_SHOW`, `TRADE_SKILL_LIST_UPDATE`, `TRADE_SKILL_ITEM_CRAFTED_RESULT`, `NEW_RECIPE_LEARNED` | ✅ | Fires 22, 415, 55 and 1, never secret, in dungeons too. The crafted result passes a table |
 | Gathering spell ids | ✅ Herbalism, 🟡 the rest | 2366, 2575, 8613 and 13262 are named Herbalism, Mining, Skinning and Disenchant here; 2656 is Smelting. Herb gathers counted in play; Mining, Skinning and Disenchant not played yet |
-| Auction addons | 🟡 | "FM-7 auction addons": Auctionator present, `TSM_API` nil on the test account. Not used yet |
+| Auction addons (prices, 0.7.3) | 🟡 | Until 0.7.2 the probe "FM-7 auction addons" said only: Auctionator present, `TSM_API` nil on the test account. In use since 0.7.3 (`Core/Prices.lua`; the calls: `WOW_API.md`, "Other addons' calls"). Auctionator's calls were read in its source; TradeSkillMaster, OribosExchange, Auctioneer and auxForever come from documentation, unseen here. The probe "HC-116 price sources" answers per source: available, and how many of six common items have a price |
 
 ## Character stats (CS-1)
 

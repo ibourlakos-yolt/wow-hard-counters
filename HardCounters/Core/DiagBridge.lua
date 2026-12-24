@@ -28,6 +28,8 @@ D.OnTabOpened = function(fn) if ns.Windows and ns.Windows.SetTabTimer then ns.Wi
 -- (0.4.0) the automatic field notes: Diagnostics runs its probes at some of these moments (fn(moment, note))
 D.OnFieldNote = function(fn) if ns.FieldNotes then ns.FieldNotes.Listen(fn) end end
 D.PreRelease = function() return ns.FieldNotes and ns.FieldNotes.PreRelease() or false end
+-- (0.7.3) the player's choice of auction prices, "auto", "none" or a source's key (the probe HC-116)
+D.PriceChoice = function() return ns.PriceChoice() end
 
 --- Storage diagnostics (LibGranaryDB db:Stats()), or nil before ADDON_LOADED.
 D.StorageStats = function()

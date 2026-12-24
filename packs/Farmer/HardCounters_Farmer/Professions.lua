@@ -655,6 +655,10 @@ if HC.RegisterBoardPreset and HC:Supports("professionBoards") then
     if p.kind == GATHER then
       add({ reading = "hcfarm:gathers", arg = s, size = "half" })
       add({ reading = "hcfarm:gathers", arg = s, calc = "perHour", size = "half" })
+      -- (0.7.3) what the loot is worth (Farmer.lua's Loot value): everything looted while the board's timer runs, not
+      -- the profession's items alone. Not on the crafting boards: what you make is no income until reagents come off
+      add({ reading = "hcfarm:value", size = "half" })
+      add({ reading = "hcfarm:value", calc = "perHour", size = "half" })
     else
       add({ reading = "hcfarm:crafts", arg = s, size = "half" })
       add({ reading = "hcfarm:skilling", arg = s, scope = "now", size = "half" })
@@ -667,6 +671,7 @@ if HC.RegisterBoardPreset and HC:Supports("professionBoards") then
     if p.kind == GATHER or p.key == "enchanting" then add({ reading = p.bagsReading, scope = "now", display = "mix" }) end
     HC:RegisterBoardPreset("hcfarm:" .. p.key, { name = p.board, category = "profession", skill = s, tiles = tiles,
       tip = p.name .. ": what you " .. (p.kind == GATHER and "gather" or "make") .. " in a run (Reset starts it over), item by"
-        .. " item with each one's share, what you carry, your skill-ups, skill-up rate and the time to your skill cap." })
+        .. " item with each one's share, what you carry, " .. (p.kind == GATHER and "what all your loot is worth, " or "")
+        .. "your skill-ups, skill-up rate and the time to your skill cap." })
   end
 end

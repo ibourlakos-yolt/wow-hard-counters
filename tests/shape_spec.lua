@@ -341,7 +341,8 @@ describe("history by shape", function()
       local keepsLine
       for _, l in ipairs(d.lines) do if l:find("By week:", 1, true) then keepsLine = l end end
       assert.truthy(keepsLine)
-      assert.truthy(keepsLine:find("By day: totals, quality, category, zone.", 1, true))
+      -- (0.7.3) Loot value's `priced` and Take's `from` are small dimensions too: kept by day
+      assert.are.equal("By day: totals, quality, category, zone, priced, from.", keepsLine:match("By day: [^.]*%."))
       assert.truthy(keepsLine:find("By week: item, category + zone.", 1, true))
       local chips, coarser = T.ScopeChips(ns.readings["hcfarm:looted"])
       assert.truthy(chips:find("today*", 1, true))

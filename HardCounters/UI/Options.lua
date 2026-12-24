@@ -70,6 +70,27 @@ local function setKeep(key, v)
   if (key == "keepDays" or key == "keepCoarse") and c < f then s.keepFine = atMost(FINE_CHOICES, c) end
 end
 
+--- (0.7.3) The choices of "Auction prices from": Automatic (with the source it takes now), each source by its order,
+--- None. Returns { [key] = text } and the keys in order; asked each time the panel is drawn, so an addon loaded since
+--- shows. A chosen source whose pack isn't loaded is listed by its key: the choice is still the player's.
+local function priceChoices()
+  local text, keys, auto = {}, { "auto" }, nil
+  for _, src in ipairs(ns.HC:PriceSources()) do
+    keys[#keys + 1] = src.key
+    text[src.key] = src.available and src.title or format(L["%s (not loaded)"], src.title)
+    if src.available and not auto then auto = src.title end
+  end
+  text.auto = auto and format(L["Automatic (now: %s)"], auto) or L["Automatic (none found)"]
+  text.none = L["None: vendor prices only"]
+  local chosen = ns.PriceChoice()
+  if not text[chosen] then
+    keys[#keys + 1] = chosen
+    text[chosen] = format(L["%s (not loaded)"], chosen)
+  end
+  keys[#keys + 1] = "none"
+  return text, keys
+end
+
 local function options()
   local s = function() return ns.settings end
   local args = {
@@ -94,6 +115,16 @@ local function options()
             .. "tab (5 active minutes or more). Off: its lines are still there, to pick and Keep by hand."],
           get = function() return s().autoBookmarks ~= false end,
           set = function(_, v) s().autoBookmarks = v and true or false end,
+        },
+        priceSource = {
+          type = "select", order = 4, name = L["Auction prices from"], width = "double",
+          desc = L["Where Loot auction value, Loot value and Take get an item's auction price: an auction addon you "
+            .. "already run. Hard Counters scans nothing itself. An item is valued at the price that addon had when you "
+            .. "looted it."],
+          values = function() return (priceChoices()) end,
+          sorting = function() return (select(2, priceChoices())) end,
+          get = function() return ns.PriceChoice() end,
+          set = function(_, v) if v ~= ns.PriceChoice() then ns.HC:SetPriceSource(v) end end,
         },
       },
     },

@@ -77,21 +77,23 @@ local ctx = {}            -- reused: zone comes from the dimension
 local overbooked = 0
 
 local function emit(id, amount, source)
-  if id == XP then HC:Emit(id, amount, source, HC:ZoneKey())
-  else HC:EmitCtx(id, amount, ctx, source, HC:ZoneKey()) end
+  if id == XP then return HC:Emit(id, amount, source, HC:ZoneKey()) end
+  return HC:EmitCtx(id, amount, ctx, source, HC:ZoneKey())
 end
 
+--- The attributor's book(amount, source). (0.7.3) It answers with what it counted, 0 when it counted none (nothing
+--- left to book, or the tracker went off in between), so a pack can mirror a booked amount exactly (Farmer's Take).
 local function makeBook(id)
   local p = pending[id]
   return function(amount, source)
-    if type(amount) ~= "number" or amount <= 0 then return end
+    if type(amount) ~= "number" or amount <= 0 then return 0 end
     if amount > p.amount then
       overbooked = overbooked + (amount - p.amount)   -- an attributor booking more than it was given: never count it
       amount = p.amount
     end
-    if amount <= 0 then return end
+    if amount <= 0 then return 0 end
     p.amount = p.amount - amount
-    emit(id, amount, type(source) == "string" and source ~= "" and source or "none")
+    return emit(id, amount, type(source) == "string" and source ~= "" and source or "none") and amount or 0
   end
 end
 local book = { [IN] = makeBook(IN), [OUT] = makeBook(OUT), [XP] = makeBook(XP) }

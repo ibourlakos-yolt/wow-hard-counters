@@ -72,7 +72,7 @@ Statuses below are **desk research only** (🟡 reported, ❓ unverified) until 
 | Gold per hour | derived (rate window + per active time) | derived | rate | source | A, F (MoneyLooter) | 🟡. The speedometer showcase. |
 | Grey items vendored (value) | merchant sale (`MERCHANT_SHOW` + bag diffs) | flow | sum, count | — | I | ❓ |
 | AH sales, purchases, lost deposits | mail and AH events | flow | sum, count | — | A | ❓. Partly overlaps with Auctionator. |
-| Item value looted (via Auctionator price API) | loot + price lookup | flow | sum | quality | A (Haul, MoneyLooter) | ❓. Optional dependency **behind an adapter**. |
+| Item value looted (via Auctionator price API) | loot + price lookup | flow | sum | quality | A (Haul, MoneyLooter) | Built in 0.7.3, not seen in game yet: Hard Counters' price sources, five adapters ([API.md](API.md) §4.3). |
 
 ### 2.2 Travel (`HardCounters_Travel`)
 

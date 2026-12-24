@@ -203,7 +203,8 @@ day of a comparable counter; marked "about").
 - **Migration:** Farmer's `hcfarm:money.*` and `hcfarm:xp` become orphans (only the developer's own test data); they
   show under "Not loaded" with a Delete button once LG-17 exists.
 - **What Farmer keeps:** the Ledger (needs daily history), Loot (items, vendor value, best drop), Reputation, the
-  money and XP attributors, and its later tools (Spot compare, Goals, Hunt, Alerts, price bridges).
+  money and XP attributors, and its later tools (Spot compare, Goals, Hunt, Alerts, price bridges; the price bridges
+  came in 0.7.3, [API.md](API.md) §4.3).
 
 ## 5. Readings: one API instead of two
 
@@ -471,7 +472,7 @@ as "needs Farmer". Cheap word of mouth ("my Deadmines farming board" pasted in D
 - **Compared with the previous period:** "+12 % vs yesterday" beside Net; Yesterday / Last week buttons
   (LibGranaryDB `change`). Needs Daily history, which the Ledger requires anyway. **FM-13.**
 - **Gold by character** with the account total (`hc:money.owned` at account scope, grouped by entity). **FM-13.**
-- **Goals** with an ETA: FM-3 / HC-3, as tiles. **Market value from Auctionator:** FM-7.
+- **Goals** with an ETA: FM-3 / HC-3, as tiles. **Market value from Auctionator:** FM-7 (built in 0.7.3, with four more auction addons).
 
 ### 9.4 Everyday comfort
 

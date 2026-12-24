@@ -33,6 +33,25 @@ Status: first in-game run read 2026-11-14 (outdoors only): Farmer's events and s
 | `CreateFrame` (`Core/Events.lua`) | the one event frame |
 | Events | `ADDON_LOADED`, `PLAYER_ENTERING_WORLD` (login vs reload), `PLAYER_LOGOUT`, `LOADING_SCREEN_ENABLED/DISABLED`, `PLAYER_FLAGS_CHANGED`, `ZONE_CHANGED`, `ZONE_CHANGED_NEW_AREA`, `ZONE_CHANGED_INDOORS` |
 
+### Other addons' calls (`Core/Prices.lua`, auction prices, 0.7.3)
+
+Not the game's: the public calls of auction addons the player may run, read at each call with `rawget(_G, name)`,
+under `pcall`, every answer checked for type and secrecy (`docs/API.md` §4.3). None is needed. **✅ read** means the
+call was read in the addon's own source (the copy on the test client, whose TOC lists 16001); ❓ means documentation
+and public mirrors only (the survey of 2026-12-25), never run here. Diagnostics' probe "HC-116 price sources" says in a
+saved file what each one answers.
+
+| Addon | Calls | Status |
+|---|---|---|
+| Auctionator | `Auctionator.API.v1.GetAuctionPriceByItemID("HardCounters", itemID)`, `.GetAuctionPriceByItemLink("HardCounters", link)`, `.GetAuctionAgeByItemID`, `.GetAuctionAgeByItemLink` (days), `.RegisterForDBUpdate("HardCounters", fn)` | ✅ read: a caller id that is not a string throws, an item id that is not a number throws, no database yet answers nil. Never its `GetVendorPrice*`: that is what a merchant charges |
+| TradeSkillMaster | `TSM_API.GetCustomPriceValue("dbmarket" \| "dbminbuyout", itemString)`, `TSM_API.ToItemString(link)` (else `"i:<itemID>"`) | ❓ throws on a bad item string; `nil, err` for no value |
+| OribosExchange | `OEMarketInfo(link or itemID, t)` fills `t.market`, `t.region`, `t.days`; `OEMarketInfo(0)` is true once its data is loaded | ❓ `days` 251 and 252 are marks, not ages |
+| Auctioneer (the Forever rewrite) | `Auctioneer:ItemKeyFromLink(link)`, `Auctioneer:Statistics(key)` → `stats["Stats:OverTime"]` or `stats[1]`, `:Best()` | ❓ the key must be a string (a number runs into an error there) |
+| Auctioneer (the older suite) | `AucAdvanced.API.GetMarketValue(link or itemID)` | ❓ |
+| auxForever | `AuxForeverAPI.IsReady()`, `.GetUsualPrice(link or itemID)`, `.GetLatestPrice(link or itemID)`: both `price, ageDays` | ❓ |
+
+The global `GetAuctionBuyout` is never read: several addons overwrite it.
+
 ## UI (`HardCounters/UI/`)
 
 `CreateFrame` (templates `UIPanelButtonTemplate`, `UIPanelCloseButton`, `UIPanelScrollFrameTemplate`), `UIParent`,
@@ -115,10 +134,11 @@ read through `_G` like the rest:
   `GetNumAuctionItems`, `GetInventoryItemCount("player", 0)`, `GetInventorySlotInfo("AmmoSlot")`. Events
   `BAG_UPDATE_COOLDOWN`, `UPDATE_INSTANCE_INFO`, `MAIL_INBOX_UPDATE`, `PLAYER_UPDATE_RESTING`, `UPDATE_EXHAUSTION`,
   `UPDATE_PENDING_MAIL`.
-- Farmer: `GetNumLootItems` with `GetLootSourceInfo(1)` (FM-5, types only), the globals `Auctionator`, `TSM_API`,
-  `AUCTIONATOR_SAVEDVARS` (FM-7, type only); `UI_ERROR_MESSAGE`'s message type counted (at most 60 values); event
-  `CHAT_MSG_SKILL`; strings `ERR_SKILL_UP_SI`, `INSTANCE_RESET_SUCCESS`, `INSTANCE_RESET_FAILED`,
-  `INSTANCE_RESET_FAILED_OFFLINE`, `INSTANCE_RESET_FAILED_ZONING`.
+- Farmer: `GetNumLootItems` with `GetLootSourceInfo(1)` (FM-5, types only); the auction addons' globals (FM-7 until
+  0.7.2, "HC-116 price sources" since 0.7.3: "Other addons' calls" above; types, and how many of six common items have
+  a price); `UI_ERROR_MESSAGE`'s message type counted (at most 60 values); event `CHAT_MSG_SKILL`; strings
+  `ERR_SKILL_UP_SI`, `INSTANCE_RESET_SUCCESS`, `INSTANCE_RESET_FAILED`, `INSTANCE_RESET_FAILED_OFFLINE`,
+  `INSTANCE_RESET_FAILED_ZONING`.
 
 Since HC-42 the launcher (`UI/Broker.lua`) also reads `CreateFrame`, `UIParent` and `GetCursorPosition`: its
 right-click menu opens at the cursor.

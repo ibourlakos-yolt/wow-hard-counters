@@ -27,7 +27,8 @@ function P.build(G, patternFrom)
   return t
 end
 
---- Own loot: "You receive loot: [item]x3." -> itemID, quantity. nil for anything else (others' loot, pushes).
+--- Own loot: "You receive loot: [item]x3." -> itemID, quantity, link. nil for anything else (others' loot, pushes).
+--- (0.7.3) The link is for the price sources: a random suffix ("of the Whale") is in it, not in the item ID.
 function P.loot(t, msg)
   if type(msg) ~= "string" then return nil end
   local link, n
@@ -36,7 +37,7 @@ function P.loot(t, msg)
   if not link then return nil end
   local id = tonumber(link:match("item:(%d+)"))
   if not id then return nil end
-  return id, tonumber(n) or 1
+  return id, tonumber(n) or 1, link
 end
 
 --- "1 Gold, 2 Silver, 3 Copper" (in the client's language) -> copper.

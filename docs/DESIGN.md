@@ -3065,3 +3065,40 @@ tabs down the left" and "the list"), grouped by what the player does, drawn with
 
 Not in 0.7.2: count badges on rows, a Back for cross-tab links, a second level in the list, hover-to-expand,
 reordering or pinning, a frame of our own.
+
+## 26. Auction prices from the addons players run (0.7.3, 2026-12-25; not seen in game yet)
+
+The user, 2026-12-25: gold income readings and tiles "similar to loot vendor value but based on AH metrics", on the
+existing gold counters too where they are not literal coin, with the three to five auction addons that keep prices.
+Closes Farmer FM-7 (price bridges) and FM-18 (best value). The API is in [API.md](API.md) §4.3, the counters and
+readings in [Farmer's DESIGN](../packs/Farmer/docs/DESIGN.md) §4.5.
+
+- **The engine owns one price service; packs ask it** (`Core/Prices.lua`): an adapter per addon, so the next pack does
+  not write its own, and a pack can register a source.
+- **Hard Counters scans nothing** and keeps no prices: it asks an addon the player already runs.
+- **Built in:** Auctionator, TradeSkillMaster, OribosExchange, Auctioneer, auxForever. Only Auctionator's calls were
+  read from the addon itself; the other four are from public sources and documentation. A wrong one reads "no price".
+- **Automatic takes the first available in that order; the player may choose one, or none** (Options, General,
+  account-wide). A chosen addon that isn't loaded gives no price and does not fall through: the player chose.
+- **Another addon's code is not ours:** every call runs under `pcall`, an answer is taken only as a plain number in a
+  sane range, and three throws in a row bench a source for the session.
+- **At loot time, stored** (the user, 2026-12-13): an item keeps the price it had when looted, so every scope, calc,
+  bookmark and history preset works with no new machinery, and a price that changes tomorrow does not rewrite
+  yesterday. The cost: loot from before 0.7.3 has a vendor value only.
+- **Best value is the higher of the two prices**, per looted item (the user, 2026-11-23). Soulbound and quest items
+  count at vendor price only. Prices are raw: no auction house cut, no deposit.
+- **Take is one mixed counter** (`hcfarm:take`): looted coin, quest gold and the loot at its better price. The coin
+  part mirrors the money attributor to the copper (`book` now answers with what it counted). Gold from selling is left
+  out: the items are already in it.
+- **Basic's gold counters are untouched** (Gold in, Gold out, Net gold, Gold owned) and so is the Ledger: they are
+  literal coin, and the Ledger's sum (in less out is the change in gold owned) depends on it. Loot vendor value and
+  Best drop (vendor price) stay beside the new readings.
+- **"~" marks an estimate.** Loot auction value is an estimate as a counter. Loot value and Take mark their auction
+  writes (`HC:EmitEstimate`, `HC:EmitEstimateCtx`), which only the clock scopes remember: over stored periods they
+  show no "~", as for any marked write.
+- **Boards:** new Farming boards and Journeyman's pockets show Take or Loot value at the best price; the gathering
+  boards and the Fishing basket gain Loot value. Saved boards are copies and do not change.
+
+Left out: **AHledger** (its terms ask for a credit line wherever its prices show, and a tile has no place for one: the
+user's call), **RECrystallize** (retail only), AHDB (no price call), and **professions' profit** (FM-19: reagents are
+not counted yet, so what a crafter makes is not income).

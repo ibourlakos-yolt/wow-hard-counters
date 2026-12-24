@@ -18,8 +18,10 @@ describe("Parse", function()
       local function fmt(key, ...) return G[key]:format(...) end
 
       it("parses own loot, single and stacked", function()
-        assert.are.same({ 2589, 1 }, { P.loot(t, fmt("LOOT_ITEM_SELF", S.link(2589, "Linen Cloth"))) })
-        assert.are.same({ 2589, 7 }, { P.loot(t, fmt("LOOT_ITEM_SELF_MULTIPLE", S.link(2589, "Linen Cloth"), 7)) })
+        -- (0.7.3) and the link, whole: a price source reads the suffix from it
+        local link = S.link(2589, "Linen Cloth")
+        assert.are.same({ 2589, 1, link }, { P.loot(t, fmt("LOOT_ITEM_SELF", link)) })
+        assert.are.same({ 2589, 7, link }, { P.loot(t, fmt("LOOT_ITEM_SELF_MULTIPLE", link, 7)) })
         assert.is_nil(P.loot(t, "Someone receives loot: " .. S.link(1, "x") .. "."))
         assert.is_nil(P.loot(t, nil))
       end)

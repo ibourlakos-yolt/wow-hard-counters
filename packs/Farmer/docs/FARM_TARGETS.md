@@ -41,7 +41,7 @@ Every "per hour" number is `sum / farming time`, so **active time is not optiona
 | Costs: repairs, ammo, reagents, food, training, travel | Turns gross into **net** gold per hour | money diff with the merchant open after `RepairAllItems`, taxi, trainer | 🟡 inferred | sink dimension |
 | Gold owned (stock) | "Most gold ever", net worth over time | `GetMoney()` → `Observe` | 🟡 | account sum across alts comes free |
 | **Vendor value of loot** | "What did this farm make if I vendor it all?" | items acquired × `GetItemInfo` sell price | 🟡 | sell price can be nil until the item is cached; retry |
-| **Market value of loot** | The number farmers actually care about | items acquired × Auctionator / TSM price | ❓ | optional dependency **behind an adapter**; prices change, so store the value at loot time |
+| **Market value of loot** | The number farmers actually care about | items acquired × Auctionator / TSM price | ❓ | built in 0.7.3, not seen in game yet: an optional dependency **behind an adapter**, the value stored at loot time (DESIGN §4.5) |
 | Gold per hour (gross, net, by value) | The speedometer showcase | derived: money / farming time | 🟡 | three flavours; label which |
 
 ## 2. Experience and leveling

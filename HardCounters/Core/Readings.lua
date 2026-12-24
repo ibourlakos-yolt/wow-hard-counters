@@ -1537,7 +1537,8 @@ end
 --   a reading's own `parts`          what only its pack knows (an attribute's base and its gear-and-buffs bonus)
 --   a computed reading               its inputs with their values (not its formula)
 --   "A less B"                       both counters
---   a set of members                 the five largest, then the rest as one row
+--   a set of members                 the five largest, then the rest as one row; (0.7.3) with none picked, a
+--                                    reading's fixed list of members, while they add up to the whole
 --   a rate (per hour)                the amount, then the active time it is over
 --   a level's change                 the level at the start and now
 --   a trend                          the pace now against the average
@@ -1663,17 +1664,31 @@ local function fillParts(rows, r, scope, w, arg, who, calc, fmt)
     return
   end
   local any = false
-  if set and #set > 1 then
-    local list = {}
-    for i = 1, #set do
-      local x = counterValue(r.counter, measure, scope, w, dim, set[i])
+  -- (0.7.3) everything of a reading with a fixed list of members (Take's four parts, Gold in's sources) has parts
+  -- too: its list, shown only when it adds up to the whole (a write under a member the list doesn't name would
+  -- make the rows a lie)
+  local whole = p and p.multi and not set and p.members and #p.members > 1 and p.members or nil
+  local members = set and #set > 1 and set or whole
+  if members then
+    local mdim = p.dim
+    local list, sum = {}, 0
+    for i = 1, #members do
+      local x = counterValue(r.counter, measure, scope, w, mdim, members[i])
       if type(x) == "number" and r.minus then
-        local m = counterValue(r.minus, measure, scope, w, dim, set[i])
+        local m = counterValue(r.minus, measure, scope, w, mdim, members[i])
         x = x - (type(m) == "number" and m or 0)
       end
-      if type(x) == "number" and x ~= 0 then list[#list + 1] = { label = ns.MemberLabel(r, set[i]), value = x } end
+      if type(x) == "number" and x ~= 0 then
+        list[#list + 1] = { label = ns.MemberLabel(r, members[i]), value = x }
+        sum = sum + x
+      end
     end
-    if #list > 1 then addLargest(rows, list, fmt); any = true end
+    local adds = true
+    if whole then
+      local tv = readInner(r, scope, w, arg, "total")
+      adds = type(tv) == "number" and math.abs(tv - sum) < 0.5
+    end
+    if #list > 1 and adds then addLargest(rows, list, fmt); any = true end
   elseif r.minus then
     local a = counterValue(r.counter, measure, scope, w, dim, arg)
     local b = counterValue(r.minus, measure, scope, w, dim, arg)

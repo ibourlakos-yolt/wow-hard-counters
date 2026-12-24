@@ -11,7 +11,7 @@ local GetItemInfoInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfo
 local GetTime = GetTime
 local tonumber, type, pairs = tonumber, type, pairs
 
-ns.VERSION = "0.7.2"
+ns.VERSION = "0.7.3"
 local pack = HC:RegisterPack("Farmer", { namespace = "hcfarm", version = ns.VERSION, title = "Farmer" })
 ns.pack = pack
 
@@ -21,6 +21,7 @@ ns.pack = pack
 ns.ID = {
   moneyIn = "hc:money.in", moneyOut = "hc:money.out", owned = "hc:money.owned", xp = "hc:xp",
   items = "hcfarm:loot.items", vendor = "hcfarm:loot.vendorvalue", rep = "hcfarm:rep",
+  auction = "hcfarm:loot.auctionvalue", value = "hcfarm:loot.value", take = "hcfarm:take",
   fish = "hcfarm:fish.caught",
   casts = "hcfarm:fish.casts", missed = "hcfarm:fish.missed", wait = "hcfarm:fish.wait",
 }
@@ -44,6 +45,32 @@ HC:RegisterCounter({ id = ID.vendor, version = 1, kind = "flow", unit = "copper"
   context = { max = { "zone", "item", "qty" } }, title = "Looted items, vendor value", category = "Loot",
   formatter = "money", accuracy = "exact", capture = { mode = "push-delta", source = "quantity x vendor price at loot time" },
   feasibility = CHAT, best = true })
+
+-- (0.7.3, FM-18) What the loot is worth with auction prices, from an auction addon the player already runs (Hard
+-- Counters' price sources). Written at loot time, as the vendor value is: a price that changes tomorrow does not
+-- rewrite yesterday (the user, 2026-12-13). Three counters:
+--   auctionvalue  quantity x auction price, only for what can be auctioned and has a price: all of it an estimate
+--   value         quantity x the higher of the two prices (the user, 2026-11-23), under the member whose price it was;
+--                 only the auction-priced writes are estimates, so the counter itself stays "exact"
+--   take          literal coin (looted, quest rewards) and that same item value, in one mixed counter
+HC:RegisterCounter({ id = ID.auction, version = 1, kind = "flow", unit = "copper", measures = { "sum", "max" },
+  dimensions = { { name = "category", cap = 32 }, zone() }, aggregations = { {}, { "category" }, { "zone" } },
+  context = { max = { "zone", "item", "qty" } }, title = "Looted items, auction value", category = "Loot",
+  formatter = "money", accuracy = "estimate",
+  capture = { mode = "push-delta", source = "quantity x your auction addon's price at loot time" },
+  feasibility = CHAT, best = true })
+HC:RegisterCounter({ id = ID.value, version = 1, kind = "flow", unit = "copper", measures = { "sum", "max" },
+  dimensions = { { name = "priced", cap = 8 }, { name = "category", cap = 32 }, zone() },
+  aggregations = { {}, { "priced" }, { "category" }, { "zone" } },
+  context = { max = { "zone", "item", "qty" } }, title = "Looted items, value", category = "Loot",
+  formatter = "money", accuracy = "exact",
+  capture = { mode = "push-delta", source = "quantity x the higher of auction and vendor price at loot time" },
+  feasibility = CHAT, best = true })
+HC:RegisterCounter({ id = ID.take, version = 1, kind = "flow", unit = "copper", measures = { "sum", "count" },
+  dimensions = { { name = "from", cap = 8 }, zone() }, aggregations = { {}, { "from" }, { "zone" } },
+  title = "Take", category = "Loot", formatter = "money", accuracy = "exact",
+  capture = { mode = "push-delta", source = "looted coin and quest gold as booked, and looted items at their better price" },
+  feasibility = CHAT })
 
 -- (2026-11-25) The Fishing basket: what you fished up, by item. `fish` is a small dimension (cap 200, every member
 -- kept per character), so a board's timer can split it per catch (the mix) and "Fish in bags" knows every catch.
@@ -82,8 +109,8 @@ HC:RegisterTracker("hcfarm:ledger", { title = "Ledger", category = "Farming", ic
   counters = { ID.moneyIn, ID.moneyOut, ID.owned }, default = "on", needsHistory = "daily",
   description = "Income by source and spending by sink, for today, this week, month, year or lifetime." })
 HC:RegisterTracker("hcfarm:loot", { title = "Loot", category = "Farming", icon = 133639,
-  counters = { ID.items, ID.vendor }, default = "on",
-  description = "Items looted, their vendor value and your best drop." })
+  counters = { ID.items, ID.vendor, ID.auction, ID.value, ID.take }, default = "on",
+  description = "Items looted, what they are worth at a vendor and at auction, your take and your best drop." })
 HC:RegisterTracker("hcfarm:fishing", { title = "Fishing", category = "Farming", icon = 136245,
   counters = { ID.fish, ID.casts, ID.missed, ID.wait }, default = "on",
   description = "What you fish up, item by item (fish, junk, clams, chests): your catch, its mix and the fish in your bags;"
@@ -113,9 +140,22 @@ local pat, Parse = ns.pat, ns.Parse
 ---------------------------------------------------------------------------
 
 local bookIn, bookOut, bookXP
+-- (0.7.3) The money that is also Take: coin you looted and quest gold. Not vendor sales or auction income (the items
+-- were in Take when they were looted), nor mail, trades and the rest (not what this stretch of play made).
+local TAKE_FROM = { loot = "coin", quest = "quest" }
 local money = ns.NewMoneyAttributor(function(dir, amount, source)
-  local book = dir == "in" and bookIn or bookOut
-  if book then book(amount, source) end
+  if dir ~= "in" then
+    if bookOut then bookOut(amount, source) end
+    return
+  end
+  if not bookIn then return end
+  -- `book` answers with the copper it counted, so Take holds what Gold in holds, to the copper; an engine before
+  -- 0.7.3 answers nothing: then what it was handed
+  local counted = bookIn(amount, source)
+  local from = TAKE_FROM[source]
+  if not from then return end
+  if type(counted) ~= "number" then counted = amount end
+  if counted > 0 then HC:Emit(ID.take, counted, from, HC:ZoneKey()) end
 end)
 ns.money = money
 
@@ -253,41 +293,67 @@ end
 ---------------------------------------------------------------------------
 
 ns.categoryOverrides = {}       -- versioned content data (FM-6) goes here: [itemID] = category
-local ctxItem = {}               -- reused context for the vendor-value record
+local ctxItem = {}               -- reused context for the value counters' records (vendor, auction, Loot value)
 local pendingItems, pendingCount = {}, 0
 local PENDING_CAP = 200
 
-local function emitItem(id, n, quality, classID, subclassID, sellPrice, z)
+-- (0.7.3) What cannot be auctioned: an item that binds when picked up, and a quest item, by its bind type or by its
+-- class. It counts at vendor price only, whatever an auction addon says of its item ID.
+local BIND_PICKUP, BIND_QUEST, CLASS_QUEST = 1, 4, 12
+
+--- What one of this item sells for at auction, in copper; 0 when it can't be auctioned, no auction addon is loaded or
+--- it has no price (and on a Hard Counters before 0.7.3, which has no price sources). An unknown bind type does not
+--- block the price.
+local function auctionPrice(id, link, bindType, classID)
+  if not HC.AuctionPrice or classID == CLASS_QUEST then return 0 end
+  if type(bindType) == "number" and HC:Readable(bindType) and (bindType == BIND_PICKUP or bindType == BIND_QUEST) then return 0 end
+  local price = HC:AuctionPrice(id, link)
+  if type(price) == "number" and price > 0 then return price end
+  return 0
+end
+
+local function emitItem(id, n, quality, classID, subclassID, sellPrice, z, bindType, link)
   local cat = Parse.category(classID, subclassID, quality, ns.categoryOverrides, id)
   HC:Emit(ID.items, n, id, quality, cat, z)
-  if type(sellPrice) == "number" and sellPrice > 0 then
-    ctxItem.item, ctxItem.qty = id, n
-    HC:EmitCtx(ID.vendor, n * sellPrice, ctxItem, cat, z)
+  ctxItem.item, ctxItem.qty = id, n
+  local vendor = type(sellPrice) == "number" and sellPrice > 0 and sellPrice or 0
+  if vendor > 0 then HC:EmitCtx(ID.vendor, n * vendor, ctxItem, cat, z) end
+  local auction = auctionPrice(id, link, bindType, classID)       -- asked once a loot line
+  if auction > 0 then HC:EmitCtx(ID.auction, n * auction, ctxItem, cat, z) end
+  -- Loot value and Take: the higher price (the vendor's when they are equal: it is certain)
+  if auction > vendor then
+    local worth = n * auction
+    if HC.EmitEstimateCtx then HC:EmitEstimateCtx(ID.value, worth, ctxItem, "auction", cat, z)
+    else HC:EmitCtx(ID.value, worth, ctxItem, "auction", cat, z) end
+    HC:EmitEstimate(ID.take, worth, "auction", z)
+  elseif vendor > 0 then
+    HC:EmitCtx(ID.value, n * vendor, ctxItem, "vendor", cat, z)
+    HC:Emit(ID.take, n * vendor, "vendor", z)
   end
 end
 
-local function lootItem(id, n, z)
+local function lootItem(id, n, z, link)
   local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(id)
-  local _, _, quality, _, _, _, _, _, _, _, sellPrice = GetItemInfo(id)
+  local _, _, quality, _, _, _, _, _, _, _, sellPrice, _, _, bindType = GetItemInfo(id)
   if quality == nil then
-    -- not cached yet: wait for GET_ITEM_INFO_RECEIVED (bounded)
+    -- not cached yet: wait for GET_ITEM_INFO_RECEIVED (bounded); the first line's link prices them all
     local p = pendingItems[id]
     if p then p.n = p.n + n; return end
     if pendingCount >= PENDING_CAP then pack:Count("itemInfoDropped"); return end
-    pendingItems[id] = { n = n, zone = z }
+    pendingItems[id] = { n = n, zone = z, link = link }
     pendingCount = pendingCount + 1
     pack:Count("itemInfoWaits")
     return
   end
-  emitItem(id, n, quality, classID, subclassID, sellPrice, z)
+  emitItem(id, n, quality, classID, subclassID, sellPrice, z, bindType, link)
 end
 
 HC:RegisterSource("hcfarm:loot", { mode = "event", events = { "CHAT_MSG_LOOT", "GET_ITEM_INFO_RECEIVED" },
-  feeds = { ID.items, ID.vendor }, handler = function(event, a1, a2)
+  feeds = { ID.items, ID.vendor, ID.auction, ID.value, ID.take }, handler = function(event, a1, a2)
   if event == "CHAT_MSG_LOOT" then
     if not HC:Readable(a1) then return end
-    local id, n = Parse.loot(pat, a1)
-    if id then lootItem(id, n, HC:ZoneKey()) end
+    local id, n, link = Parse.loot(pat, a1)
+    if id then lootItem(id, n, HC:ZoneKey(), link) end
   else
     local id = tonumber(a1)
     local p = id and pendingItems[id]
@@ -296,8 +362,8 @@ HC:RegisterSource("hcfarm:loot", { mode = "event", events = { "CHAT_MSG_LOOT", "
     pendingCount = pendingCount - 1
     if a2 == false then pack:Count("itemInfoFailed"); return end
     local _, _, _, _, _, classID, subclassID = GetItemInfoInstant(id)
-    local _, _, quality, _, _, _, _, _, _, _, sellPrice = GetItemInfo(id)
-    emitItem(id, p.n, quality or 1, classID, subclassID, sellPrice, p.zone)
+    local _, _, quality, _, _, _, _, _, _, _, sellPrice, _, _, bindType = GetItemInfo(id)
+    emitItem(id, p.n, quality or 1, classID, subclassID, sellPrice, p.zone, bindType, p.link)
   end
 end })
 
@@ -512,6 +578,29 @@ HC:RegisterReading("hcfarm:inbags", { title = "In bags: %s", pickTitle = "In bag
   refresh = { "BAG_UPDATE" },
   description = "How many of one item you carry right now (bags only, not the bank). Set a target on the tile and show it as a bar for a goal.",
   compute = function(_, _, arg) return inBags(arg) end })
+
+--- (0.7.3) Is there an auction addon to price things with? The readings that are nothing but auction prices read "n/a"
+--- without one, rather than 0 (their `applies`: asked at every read, and HC:PriceSource is a table read).
+local function hasPrices() return HC.PriceSource ~= nil and HC:PriceSource() ~= nil end
+
+--- What one item sells for at auction now. One value only: the source and the price's age come after it, and a
+--- compute's second value means "settled".
+local function priceNow(key)
+  if type(key) ~= "number" or not HC.AuctionPrice then return nil end
+  local price = HC:AuctionPrice(key)
+  if type(price) ~= "number" then return nil end
+  return price
+end
+HC:RegisterReading("hcfarm:price", { title = "Auction price: %s", pickTitle = "Auction price: pick an item", tracker = "hcfarm:loot",
+  counter = ID.items, param = { dim = "item", type = "item", label = itemLabel }, scopes = { "now" }, formatter = "money",
+  order = 30.7, applies = hasPrices,
+  description = "What one item sells for at auction, as your auction addon last saw it.",
+  compute = function(_, _, arg) return priceNow(arg) end })
+-- no game event says a price changed: Hard Counters does (another source, or a scan of the auction addon's)
+if HC.RegisterCallback and HC.ReadingsChanged then
+  HC.RegisterCallback(ns, "HC_PRICES_CHANGED", function() HC:ReadingsChanged() end)
+end
+
 -- A bar toward the next standing (Hard Counters HC-33). `counter` only supplies the list of factions seen.
 -- (2026-11-24) "Standing progress", not "standing": it is the rep inside your current standing, not the standing
 HC:RegisterReading("hcfarm:standing", { title = "Standing progress: %s", pickTitle = "Standing progress: pick a faction",
@@ -533,6 +622,25 @@ HC:RegisterReading("hcfarm:standing", { title = "Standing progress: %s", pickTit
 ---------------------------------------------------------------------------
 
 local ALL = { "run", "session", "today", "week", "month", "year", "lifetime" }
+-- (0.7.3) Take: literal coin and valued loot in one reading, the parts the tile's choice. As a mix it shows the four
+-- shares; the auction part is an estimate, so the tile says "~" once there is any.
+local TAKE_LABEL = { coin = "Coin looted", quest = "Quest gold", auction = "Loot at auction price", vendor = "Loot at vendor price" }
+HC:RegisterReading("hcfarm:take", { title = "Take", rateTitle = "Take/h", tracker = "hcfarm:loot", counter = ID.take,
+  param = { dim = "from", multi = true, members = { "coin", "quest", "auction", "vendor" },
+    label = function(k) return TAKE_LABEL[k] end, presets = {
+      { name = "Loot only", members = { "coin", "auction", "vendor" } },
+      { name = "Items only", members = { "auction", "vendor" } } } },
+  scopes = ALL, formatter = "money", order = 24.7,
+  description = "What this stretch of play is worth: the coin you looted and your quest gold, plus your loot at its better"
+    .. " price, auction or vendor. Gold from selling is left out: the items are already counted. Pick the parts on the"
+    .. " tile (default: all). Coin and quest gold need the Gold tracker on." })
+-- (0.7.3, FM-18) with no auction addon every item is at its vendor price: the same number as Loot vendor value
+local PRICED_LABEL = { auction = "At auction price", vendor = "At vendor price" }
+HC:RegisterReading("hcfarm:value", { title = "Loot value", rateTitle = "Loot value/h", tracker = "hcfarm:loot", counter = ID.value,
+  param = { dim = "priced", multi = true, members = { "auction", "vendor" }, label = function(k) return PRICED_LABEL[k] end },
+  scopes = ALL, formatter = "money", order = 24.8,
+  description = "What your loot is worth: each item at its auction price or its vendor price, whichever is higher. Without an"
+    .. " auction addon it is the vendor value. Pick on the tile which of the two to count (default: both)." })
 -- (2026-11-24) "Loot vendor value": "Vendor value" read like gold from vendors
 HC:RegisterReading("hcfarm:vendor", { title = "Loot vendor value", rateTitle = "Loot vendor value/h", tracker = "hcfarm:loot",
   counter = ID.vendor, scopes = ALL, formatter = "money", order = 25,
@@ -540,6 +648,11 @@ HC:RegisterReading("hcfarm:vendor", { title = "Loot vendor value", rateTitle = "
 -- the per-hour twin before FM-17: a hidden alias, so its tiles and HC:Reading("hcfarm:vendorph", ...) keep their value
 HC:RegisterReading("hcfarm:vendorph", { aliasOf = "hcfarm:vendor", calc = "perHour", order = 14,
   description = "What the items you looted would sell for at a vendor, per active hour." })
+HC:RegisterReading("hcfarm:auction", { title = "Loot auction value", rateTitle = "Loot auction value/h", tracker = "hcfarm:loot",
+  counter = ID.auction, scopes = ALL, formatter = "money", order = 25.1, applies = hasPrices,
+  description = "What the items you looted would sell for at auction, at the price your auction addon had when you looted each"
+    .. " one, before the auction house's cut. Only items it had a price for; soulbound and quest items are left out. Needs"
+    .. " an auction addon (Auctionator, TradeSkillMaster...)." })
 -- (2026-11-24) the item and the faction are the tile's choice, none for every one together (the merges above)
 HC:RegisterReading("hcfarm:items", { title = "Items looted", rateTitle = "Items/h", tracker = "hcfarm:loot", counter = ID.items,
   param = { dim = "item", type = "item", label = itemLabel, optional = true, anyLabel = "Any item" },
@@ -548,6 +661,12 @@ HC:RegisterReading("hcfarm:items", { title = "Items looted", rateTitle = "Items/
     .. " One item counts from when its tile is placed; with history, the periods count everything stored." })
 HC:RegisterReading("hcfarm:best", { title = "Best drop (vendor price)", tracker = "hcfarm:loot", counter = ID.vendor, best = true,
   scopes = { "run" }, formatter = "money", order = 27, description = "The run's most valuable single drop, by vendor price." })
+HC:RegisterReading("hcfarm:bestvalue", { title = "Best drop (best price)", tracker = "hcfarm:loot", counter = ID.value, best = true,
+  scopes = { "run" }, formatter = "money", order = 27.1,
+  description = "The run's most valuable single drop, at its auction or vendor price, whichever is higher." })
+HC:RegisterReading("hcfarm:bestauction", { title = "Best drop (auction price)", tracker = "hcfarm:loot", counter = ID.auction, best = true,
+  scopes = { "run" }, formatter = "money", order = 27.2, applies = hasPrices,
+  description = "The run's most valuable single drop, by auction price." })
 HC:RegisterReading("hcfarm:rep", { title = "Reputation gained", rateTitle = "Rep/h", tracker = "hcfarm:rep", counter = ID.rep,
   param = { dim = "faction", type = "faction", label = factionLabel, optional = true, anyLabel = "Any faction" },
   scopes = ALL, formatter = "number", order = 28,
@@ -625,13 +744,17 @@ if HC.RegisterBoardPreset then
   HC:RegisterBoardPreset("hcfarm:fishing", { name = "Fishing basket",
     category = professions and "profession" or "activity", skill = professions and FISHING or nil,
     tip = "What you fish in a run (Reset empties the basket), each catch's count and share, your casts, catch rate"
-      .. " and waits, the fish in your bags, your skill-ups and the time to your skill cap. Needs the Fishing tracker on.",
+      .. " and waits, what all your loot is worth, the fish in your bags, your skill-ups and the time to your skill cap."
+      .. " Needs the Fishing tracker on.",
     tiles = {
       { reading = "hcfarm:fished", size = "large", extras = { "sparkline" } },
       { reading = "hcfarm:fished", calc = "perHour", size = "half" },
       { reading = "hcfarm:fishbags", scope = "now", size = "half" },
       { reading = "hcfarm:fishcasts", size = "half" },
       { reading = "hcfarm:fishmissed", size = "half" },
+      -- (0.7.3) everything looted while the timer runs, not the catch alone: the title says Loot value
+      { reading = "hcfarm:value", size = "half" },
+      { reading = "hcfarm:value", calc = "perHour", size = "half" },
       { reading = "hcfarm:fishrate", size = "half" },
       { reading = "hcfarm:fishwait", size = "half" },
       { reading = "hcfarm:fishwaitmax", size = "line" },

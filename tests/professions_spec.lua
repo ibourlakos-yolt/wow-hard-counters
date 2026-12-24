@@ -46,6 +46,30 @@ describe("profession boards (0.7.1)", function()
         end
         assert.is_true(folded, key)
       end
+      -- (0.7.3) Loot value and Loot value/h on the gathering boards and the Fishing basket, side by side (halves go two to
+      -- a row, so an even number of them comes before), right after the gathers or the casts; none on a crafting board
+      local AFTER = { ["hcfarm:herbalism"] = "hcfarm:gathers", ["hcfarm:mining"] = "hcfarm:gathers",
+        ["hcfarm:skinning"] = "hcfarm:gathers", ["hcfarm:fishing"] = "hcfarm:fishmissed", ["hcfarm:alchemy"] = false }
+      for key, after in pairs(AFTER) do
+        local tiles = M.Preset(key).tiles
+        local at, halves = nil, 0
+        for i, t in ipairs(tiles) do
+          if t.reading == "hcfarm:value" then at = i; break end
+          if t.size == "half" then halves = halves + 1 end
+        end
+        if after then
+          assert.truthy(at, key)
+          assert.are.equal(0, halves % 2, key)
+          assert.are.equal(after, tiles[at - 1].reading, key)
+          assert.are.equal("half", tiles[at].size, key)
+          assert.is_nil(tiles[at].calc, key)
+          assert.are.equal("hcfarm:value", tiles[at + 1].reading, key)
+          assert.are.equal("perHour", tiles[at + 1].calc, key)
+          assert.are.equal("half", tiles[at + 1].size, key)
+        else
+          assert.is_nil(at, key)
+        end
+      end
       -- the menus that list the groups draw them
       local items = ns.Boards.NewBoardItems()
       local seen = {}

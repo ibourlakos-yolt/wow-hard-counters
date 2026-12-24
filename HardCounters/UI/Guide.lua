@@ -58,7 +58,7 @@ end
 
 local PACK_WORDS = {
   hc = "Gold in and out (by source, if you like), net gold, gold owned, XP gained, XP this level, rested XP, time to level, Journey's End (the time to the level cap), your level. Always on. The Apprentice's pocket (levelling), the Journeyman's pocket (at the level cap), Leveling and Farming boards.",
-  hcfarm = "What you farm: the money Ledger by source, items looted (all, or one item) and their vendor value, your best drop, reputation gained (all, or one faction), In bags: an item, Standing progress: a faction, what you fish (each catch, its share, the fish in your bags, your casts, the ones that got away, the catch rate and the wait for a bite), and every other profession: what each herb, vein or beast gave you, what you make, your gathers and crafts, skill-ups, the skill-up rate, the time to your skill cap and the recipes that still give skill. A board for each profession: the Fishing basket, Herb satchel, Ore cart, Hide bundle, Alembic, Anvil, Enchanter's pouch, Workbench, Tanning rack, Loom, Cookpot and Field kit.",
+  hcfarm = "What you farm: the money Ledger by source, items looted (all, or one item) and what they are worth at a vendor and at auction, your take (coin, quest gold and loot together), your best drop, reputation gained (all, or one faction), In bags: an item, Standing progress: a faction, what you fish (each catch, its share, the fish in your bags, your casts, the ones that got away, the catch rate and the wait for a bite), and every other profession: what each herb, vein or beast gave you, what you make, your gathers and crafts, skill-ups, the skill-up rate, the time to your skill cap and the recipes that still give skill. A board for each profession: the Fishing basket, Herb satchel, Ore cart, Hide bundle, Alembic, Anvil, Enchanter's pouch, Workbench, Tanning rack, Loom, Cookpot and Field kit.",
   hcstats = "Your character sheet, three pages of it: attributes, melee, ranged, spell and defense stats, weapon damage, speed and skills, resistances, what you wear, professions, proficiencies and reputations. Every stat is a reading for your boards, a profession's skill too. A board for each class and role.",
   hctravel = "How you travel: distance on foot, mounted, swimming, by flight and by boat, time moving, average and top speed, speed now, jumps, falls, corpse runs, flights. The Trip and Flight log boards.",
 }
@@ -96,6 +96,7 @@ local PAGES = {
       item(L["Found a bug, or something felt off? Tell us: the Problems & Feedback page of this Guide says how, in a minute."]),
       item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (at the foot of the list, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
       item(L["In combat the game hides many character stats from addons. Single-value stats keep updating; the rest show their last value, marked in combat, until the fight ends."]),
+      item(L["Auction prices come from an auction addon you run (Auctionator, TradeSkillMaster and others): Hard Counters scans nothing itself. Options, General, Auction prices from chooses which. An item is valued at the price it had when you looted it, and \"~\" before a number marks an estimate."]),
       item(L["This is a pilot release, experimental: not everything in it has been played in game yet, and players help test it. Until 1.0.0 every version is a pilot. A pilot keeps your saved data; if a version ever has to reset it, its changelog (What's new, in the Help menu, or /hc news) says so."]),
     })
   end },
@@ -190,7 +191,7 @@ local PAGES = {
       item(L["n/a means the reading doesn't apply to this character (a mana stat on a warrior)."]),
       item(L["A few readings are experimental: we don't trust their number yet. They are off until you turn one on (Explorer, Readings, Experimental, which says why). A tile of one that is off stays saved on its board and isn't drawn."]),
       item(L["(since 14:02) after an item or a faction means it was first counted then, later than the board's period began."]),
-      item(L["~ before a number means part of it is estimated (Traveler's distance inside a dungeon, where the game gives no position). Alt+click says how much."]),
+      item(L["~ before a number means part of it is estimated (a value at auction prices; Traveler's distance inside a dungeon, where the game gives no position). Alt+click says more."]),
       item(L["\"as of 2 h ago\" after a tile's name means a level read at an earlier login and not seen since."]),
       head(L["Other things a board can hold"]),
       item(L["Heading: a line of text to group tiles."]),

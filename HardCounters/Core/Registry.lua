@@ -622,6 +622,17 @@ function HC:EmitCtx(id, v, ctx, ...)
   return true
 end
 
+--- (0.7.3) EmitCtx whose amount is an estimate (Farmer's Loot value: an item at its auction price, with the item for
+--- the best drop): counted as EmitCtx counts it, and the estimated part kept as EmitEstimate keeps it.
+function HC:EmitEstimateCtx(id, v, ctx, ...)
+  local ok = HC.EmitCtx(self, id, v, ctx, ...)
+  if ok then
+    local o = ns.totals[id]
+    if o then o.e = (o.e or 0) + v end
+  end
+  return ok
+end
+
 --- Observe the current level of a stock counter (e.g. gold owned).
 function HC:Observe(id, v, ...)
   return HC.ObserveCtx(self, id, v, nil, ...)
@@ -733,7 +744,8 @@ local attributors = {}
 
 --- fn(amount, t, book): called by the counter's capturing module (Basics for hc:money.in, hc:money.out, hc:xp) at
 --- each change; call book(amount, source) for all or part of `amount`, now or within a few seconds (Basics books
---- whatever is left after 5 s as "none"). One attributor per counter: the last one set wins. nil clears it.
+--- whatever is left after 5 s as "none"); (0.7.3) it answers with the copper (or XP) it counted, 0 when none. One
+--- attributor per counter: the last one set wins. nil clears it.
 function HC:SetAttributor(counterId, fn)
   if type(counterId) ~= "string" then misuse(2, "SetAttributor(counterId, fn): counterId must be a counter id") end
   if fn ~= nil and type(fn) ~= "function" then misuse(2, "SetAttributor('%s', fn): fn must be a function", counterId) end

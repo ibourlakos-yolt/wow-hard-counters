@@ -94,6 +94,27 @@ describe("where a number comes from", function()
     assert.are.equal(300, rows[6].value)
   end)
 
+  it("lists a fixed list's members for the whole total, only while they add up to it (0.7.3)", function()
+    local env = boot()
+    local HC = env.HC
+    HC:RegisterReading("t:fixed", { title = "Fixed", tracker = "t:all", counter = "t:in", scopes = { "run", "session" },
+      param = { dim = "source", multi = true, members = { "loot", "quest" } } })
+    HC:Emit("t:in", 500, "loot")
+    HC:Emit("t:in", 200, "quest")
+    local rows = HC:ReadingParts("t:fixed", "session")
+    assert.are.same({ "part", "part", "total" }, kinds(rows))
+    assert.are.equal(500, rows[1].value)
+    assert.are.equal(200, rows[2].value)
+    assert.are.equal(700, rows[3].value)
+    -- per hour: the members, then the time they are over
+    env:advance(600)
+    assert.are.same({ "part", "part", "over", "total" }, kinds(HC:ReadingParts("t:fixed", "session", { calc = "perHour" })))
+    -- a write under a member the list doesn't name: the rows would not add up, so there are none
+    HC:Emit("t:in", 50, "mail")
+    assert.is_nil(HC:ReadingParts("t:fixed", "session"))
+    assert.are.same({}, env.errors)
+  end)
+
   it("lists a computed reading's inputs with their values, not its formula", function()
     local env = boot()
     local HC = env.HC

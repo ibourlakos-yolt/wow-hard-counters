@@ -125,6 +125,9 @@ The full per-item list is kept in the record (a run is small), so market value c
 | `hcfarm:money.owned` | stock | last, min, max, twa | — | {} | `GetMoney()` |
 | `hcfarm:loot.items` — **"Looted items"** | flow | sum (quantity), count (loot events) | `item` (numeric item ID) 4096 (LibGranaryDB r2), `quality` 8, `category` 32, `zone` 64 | {}, {item}, {quality}, {category}, {zone}, {category, zone} | `CHAT_MSG_LOOT` own loot, cross-checked with bag diffs |
 | `hcfarm:loot.vendorvalue` — "Looted items, vendor value" | flow | sum (copper), max (+ctx) | `category` 32, `zone` 64 | {}, {category}, {zone} | quantity × `GetItemInfo` sell price, at loot time |
+| `hcfarm:loot.auctionvalue` — "Looted items, auction value" (0.7.3) | flow, `accuracy = "estimate"` | sum (copper), max (+ctx: zone, item, qty) | `category` 32, `zone` 64 | {}, {category}, {zone} | quantity × the auction addon's price at loot time, for an item that can be auctioned and has a price (§4.5) |
+| `hcfarm:loot.value` — "Looted items, value" (0.7.3) | flow | sum (copper), max (+ctx: zone, item, qty) | `priced` 8 (`auction`, `vendor`), `category` 32, `zone` 64 | {}, {priced}, {category}, {zone} | quantity × the higher of the two prices, under the member whose price it was; an auction-priced write is an estimate |
+| `hcfarm:take` — "Take" (0.7.3) | flow | sum (copper), count | `from` 8 (`coin`, `quest`, `auction`, `vendor`), `zone` 64 | {}, {from}, {zone} | the item value above, and the coin and quest gold the money attributor books |
 | `hcfarm:xp` | flow | sum, count | `source` 8, `zone` 64 | {}, {source}, {zone} | `CHAT_MSG_COMBAT_XP_GAIN`, `QUEST_TURNED_IN`, `PLAYER_XP_UPDATE` diff |
 | `hcfarm:rep` | flow | sum, count | `faction` 64, `zone` 64 | {}, {faction} | `CHAT_MSG_COMBAT_FACTION_CHANGE`, `UPDATE_FACTION` diff |
 | `hc:time.active` *(Hard Counters core)* | flow | sum (seconds) | `zone` 64 | {}, {zone} | state-duration while not AFK; the denominator of every rate |
@@ -137,7 +140,7 @@ Grains for all: hour, day, week, resetweek, month, year, lifetime. Run-tracked: 
 - **`quality` and `category` are also stored as their own dimensions on purpose.** They duplicate what the item ID implies, but they keep exact totals and zone crosses even if `item` overflows to `other`, and they're cheap (8 and 32 members).
 - **The cap is the cost of uniformity, and it's measured** ([`../LibGranaryDB/docs/BENCHMARKS.md`](../../../../LibGranaryDB/docs/BENCHMARKS.md) §7): a farmer keying every item passes 1,024 within the first month (about 2,000–2,600 distinct items a year in the model). **LibGranaryDB r2 raised the limit to 4,096** (about +0.3 MB a year in game, nothing at login), so Farmer embeds r2 or later and checks `API_VERSION >= 2`.
 - **Zone is a number**: `HC:ZoneKey()` (a map ID outdoors, 100000 + the instance ID inside, 0 when unknown; Hard Counters HC-13, HC-25), labelled at display time with `HC:ZoneName`, so it survives language changes. Never the zone text.
-- **Stored value = vendor price**, a stable fact recorded at loot time. Market prices are **not stored**; they're computed at query time (§4.5).
+- **Stored value = the price at loot time**, the vendor's and (since 0.7.3) the auction addon's, each in its own counter. The first plan stored the vendor price only and computed market value at query time; the user decided against that (§4.5).
 
 ### 4.4 Later tools: what they will need
 
@@ -146,14 +149,58 @@ Grains for all: hour, day, week, resetweek, month, year, lifetime. Run-tracked: 
 - **Hunt:** a user watch list and attempt counting (loot events from gathering, containers, kills looted). New capture.
 - **Alerts:** callbacks (`OnNewExtreme`, goal reached, `UI_ERROR_MESSAGE` bags full). Small.
 
-### 4.5 Prices: a bridge to price addons
+### 4.5 Prices: what the loot is worth at auction (0.7.3; FM-7, FM-18; tests written, not run or seen in game yet)
 
-- **One price interface, several providers.** `price(itemKey) → copper or nil`, with a provider name and a "how fresh" hint.
-  - Built in: **vendor** (`GetItemInfo` sell price), always available.
-  - Bridges (optional, each behind its own adapter, loaded only if that addon is present): **Auctionator** first (installed here, and it has a public price API), then TSM and others as users ask.
-  - The user picks the provider for "market value"; a fallback chain is allowed (Auctionator → vendor).
-- **Market value is computed, never stored.** Because every looted item is keyed (§4.3), "what is this week's loot worth at today's prices" is `Σ quantity(item) × price(item)` at query time. Changing the provider changes every number consistently, with no data rewrite. The cost: values for items past the cap (`other`) are unknown, so the display says "≥".
-- **Runs** keep their full item list, so a run's market value can be shown at today's prices, and optionally frozen at stop ("worth at the time").
+**Where a price comes from.** Hard Counters owns the price sources (`HC:AuctionPrice(itemID, link)`, its
+`Core/Prices.lua`): an adapter per auction addon, Automatic or the player's choice in Options, General. Farmer asks it
+and never touches another addon. Nothing is scanned. The vendor price is `GetItemInfo`'s sell price, as before.
+
+**At loot time** (`emitItem` in `Farmer.lua`), per loot line:
+1. Items and vendor value are written exactly as before.
+2. The auction price is asked once, with the link of the loot line (`Parse.loot`'s third value: a random suffix is in
+   the link, not in the item ID). An item whose data isn't cached waits with its link; several lines of one item that
+   wait together are priced by the first line's link.
+3. With a price: `hcfarm:loot.auctionvalue`.
+4. `hcfarm:loot.value` and `hcfarm:take` get quantity × the higher price, under `auction` (an estimate:
+   `HC:EmitEstimateCtx`, `HC:EmitEstimate`) or `vendor`. Equal prices count as the vendor's, which is certain. With
+   neither price, nothing.
+
+**Decisions:**
+- **At loot time, stored** (the user, 2026-12-13, FM-18). An item is valued at the price it had when it was looted, so
+  the value works with every scope, calc, bookmark and history preset with no new machinery, and a price that changes
+  tomorrow does not rewrite yesterday. This replaces the first plan of this section ("market value is computed, never
+  stored"). Its cost: loot from before 0.7.3 has a vendor value only, and choosing another source changes what comes
+  after, not what was counted.
+- **Best value is the higher of the two** prices, per looted item (the user, 2026-11-23, FM-18).
+- **What cannot be auctioned** counts at vendor price only: bind type 1 (binds when picked up) or 4 (quest), or item
+  class 12 (quest). An auction addon can hold a price for such an ID all the same, so it is not asked. A bind type the
+  client doesn't give does not block the price.
+- **Raw prices**, as the auction addon shows them: the auction house's cut and the deposit are not taken off.
+- **Take** (coin looted, quest gold, and the loot at its better price) leaves out what selling brings, at a vendor or at
+  auction: the items are already in it. It leaves out mail, trades and unexplained gold too. Its coin and quest gold are what the
+  money attributor books as `loot` and `quest`, to the copper (`book` answers with what it counted; before 0.7.3 it
+  answered nothing, then the amount handed is used). With nothing keeping the money counters (Gold and the Ledger off)
+  those two parts stay empty.
+- **Without an auction addon** Loot value equals Loot vendor value, and the readings that are only auction prices say
+  "n/a" (`applies`), also over periods that have data.
+
+**Readings** (tracker Loot):
+
+| Id | Title | Notes |
+|---|---|---|
+| `hcfarm:take` | Take, Take/h | every period; a set of parts: Coin looted, Quest gold, Loot at auction price, Loot at vendor price; presets "Loot only" and "Items only" |
+| `hcfarm:value` | Loot value, Loot value/h | every period; a set: At auction price, At vendor price |
+| `hcfarm:auction` | Loot auction value, /h | every period; needs a price source |
+| `hcfarm:bestvalue` | Best drop (best price) | the windows with a clock |
+| `hcfarm:bestauction` | Best drop (auction price) | the same; needs a price source |
+| `hcfarm:price` | Auction price: %s | now; one item, picked as for In bags; needs a price source; redrawn on `HC_PRICES_CHANGED` |
+
+`hcfarm:vendor`, `hcfarm:vendorph` and `hcfarm:best` are unchanged. Loot value and Loot value/h are on the gathering
+boards and the Fishing basket: they count everything looted while the board's timer runs, not the profession's items
+alone.
+
+**Not built:** prices for the professions (FM-19: a craft's profit, disenchant or sell), what the bags are worth,
+re-pricing the past, an auction column in the Ledger (it is literal gold).
 
 ### 4.6 Item attributes: one key, many classifiers
 
@@ -210,8 +257,7 @@ stopwatch's numbers are declared as data. Where it differs from the plan above, 
   are dropped rather than guessed.
 - **Reputation:** increases only ("Reputation gained"); faction keyed by ID when the faction list knows the name,
   else by its (localized) name. Collapsed faction headers may hide IDs.
-- **Prices:** vendor value is stored at loot time; the price interface and the Auctionator bridge (FM-7) are not
-  built yet. The item catalog cache (§4.6) is not built: Farmer has no SavedVariables, and HC-11 keeps it out of
+- **Prices:** vendor value is stored at loot time; auction prices (FM-7) came in 0.7.3 (§4.5). The item catalog cache (§4.6) is not built: Farmer has no SavedVariables, and HC-11 keeps it out of
   Hard Counters until a second pack needs it (FM-12).
 - **Item categories:** retail item class/subclass numbers mapped to 21 stable keys (`Parse.CATEGORIES`), plus an
   override table for FM-6 content data.
@@ -224,7 +270,8 @@ Hard Counters v2 changed what Farmer owns ([`../../../docs/TRACKERS_AND_BOARDS.m
   **Farmer supplies the sources as attributors** (`HardCounters:SetAttributor`): `Attribution.lua` is unchanged and
   its spec still passes; Basics books what an attributor hasn't answered after 5 s as `none`. Gold/h, Net gold/h,
   Gold earned and XP/h are Basics' readings now.
-- **Farmer keeps** `hcfarm:loot.items`, `hcfarm:loot.vendorvalue`, `hcfarm:rep`, the Ledger window, the source hints
+- **Farmer keeps** `hcfarm:loot.items`, `hcfarm:loot.vendorvalue` (0.7.3 adds three value counters and six readings
+  beside it, §4.5), `hcfarm:rep`, the Ledger window, the source hints
   (windows, chat money lines, quest turn-ins, repair and mail hooks) and its readings Vendor value, Items looted,
   Best drop and Reputation gained (since FM-17, 2026-11-19, per hour, recent and trend are the tile's "Show as",
   Hard Counters DESIGN §16.9: "Vendor value/h" is Vendor value per hour, and `hcfarm:vendorph` a hidden alias of
@@ -353,7 +400,8 @@ welcome; auction-house work only noted (FM-7, FM-18, FM-19), not built. Code: `H
   Field kit; the Fishing basket moved from Activity. Tiles: the yield (large, sparkline), per hour, in bags; gathers
   and gathers/h, or crafts and recipes still giving skill; skill-ups and the skill-up rate; the skill as a bar; the
   time to the cap; the yield's mix; for gathering and Enchanting, the bags' mix. The Fishing basket gained the four
-  skill tiles.
+  skill tiles. (0.7.3) Loot value and Loot value/h follow the gathers pair on the three gathering boards, and Got away
+  on the Fishing basket (§4.5).
 - **Not built, noted:** profession cooldowns (transmutes, Mooncloth, Salt Shaker: `C_TradeSkillUI.GetRecipeCooldown`,
   the Countdowns vision's), the cost of reagents and the profit of a craft (auction prices: FM-19), first crafts,
   Pick Lock and lockboxes, failed gathers ("Failed attempt": `SPELL_FAILED_TRY_AGAIN`, unprobed).
@@ -380,6 +428,6 @@ Follow `../../docs/DEV_SETUP.md`:
 2. ~~Farming runs?~~ Decided: manual runs, in Hard Counters, as a time range with snapshot diffs (§4.2).
 3. ~~Does an open run survive logout?~~ It survives `/reload` (decided). Logout: proposed **pause at logout, ask at next login** ("Resume run X or stop it?"); the user isn't sold on runs spanning logouts, so judge it once it can be tried (`../../docs/DESIGN.md` §5.1).
 4. How many past runs to keep (proposed: 200; review queued as HC-10), and whether a run can be exported as a string.
-5. ~~Market value?~~ Decided: a price interface with optional bridges, Auctionator first; market value computed at query time (§4.5).
+5. ~~Market value?~~ Decided and built in 0.7.3: Hard Counters' price sources, Auctionator first; an item is valued at loot time and stored (the user, 2026-12-13; §4.5).
 6. Item cardinality: all items keyed uniformly (§4.3) with the r2 cap of 4,096. Check `Stats()` overflow counts on real loot (FM-2).
 7. Splits: manual only, or also automatic on zone change and instance reset?

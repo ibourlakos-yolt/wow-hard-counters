@@ -78,6 +78,32 @@ describe("Basics", function()
     assert.are.equal(1307, login(env, "hc:money.in"))
   end)
 
+  it("answers an attributor's book with what it counted, so a pack can mirror it to the copper (0.7.3)", function()
+    local env = boot()
+    local HC = env.HC
+    local book
+    HC:SetAttributor("hc:money.in", function(_, _, b) book = b end)
+    money(env, 1000)
+    assert.are.equal(300, book(300, "loot"))
+    assert.are.equal(0, book(0, "loot"))
+    assert.are.equal(0, book(-5, "loot"))
+    assert.are.equal(0, book("300", "loot"))
+    assert.are.equal(700, book(999, "quest"))         -- more than was left: what was left
+    assert.are.equal(0, book(1, "quest"))             -- nothing left
+    assert.are.equal(1000, login(env, "hc:money.in"))
+    -- the tracker went off before the answer: nothing counted, and it says so
+    money(env, 50)
+    HC:SetTrackerOn("hc:goldph", false)
+    assert.are.equal(0, book(50, "loot"))
+    -- XP is booked the same way
+    local bookXP
+    HC:SetAttributor("hc:xp", function(_, _, b) bookXP = b end)
+    env.game.xp = 150
+    env:fire("PLAYER_XP_UPDATE", "player")
+    assert.are.equal(50, bookXP(50, "kill"))
+    assert.are.equal(0, bookXP(50, "kill"))
+  end)
+
   it("is the Basic pack, and reads Gold in and Gold out by source as the tile's filter (2026-11-24)", function()
     local env = boot()
     local HC, ns = env.HC, env.ns

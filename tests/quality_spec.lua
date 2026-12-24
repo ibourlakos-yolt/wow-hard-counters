@@ -115,6 +115,42 @@ describe("a value's quality (HC-88)", function()
     assert.are.equal(20, HC:Span("run").totals["t:dist"].est)
   end)
 
+  it("keeps the estimated part and the best single value's context together (HC:EmitEstimateCtx, 0.7.3)", function()
+    local env = Env.new({ guid = MAIN })
+    env:load()
+    local HC = env.HC
+    assert.is_true(HC:Supports("estimateCtx"))
+    HC:RegisterPack("Test", { namespace = "t" })
+    HC:RegisterCounter({ id = "t:worth", version = 1, measures = { "sum", "max" }, best = true,
+      dimensions = { { name = "priced", cap = 4 } }, aggregations = { {}, { "priced" } },
+      context = { max = { "item", "qty" } } })
+    Env.trackAll(env, "t:all", { "t:worth", "hc:time.active" }, "daily")
+    HC:RegisterReading("t:worth", { title = "Worth", tracker = "t:all", counter = "t:worth", scopes = { "session" } })
+    HC:RegisterReading("t:bestworth", { title = "Best", tracker = "t:all", counter = "t:worth", best = true,
+      scopes = { "session" } })
+    env:fire("ADDON_LOADED", "HardCounters")
+    env.sv.HardCountersDB = _G.HardCountersDB
+    env:fire("PLAYER_ENTERING_WORLD", true, false)
+    local line = HC:DrawLine("Loot")
+    local ctx = { item = 2770, qty = 3 }                                    -- one table, reused: read, never kept
+    assert.is_true(HC:EmitCtx("t:worth", 300, ctx, "vendor"))
+    ctx.item, ctx.qty = 2589, 5
+    assert.is_true(HC:EmitEstimateCtx("t:worth", 900, ctx, "auction"))
+    ctx.item, ctx.qty = 2447, 1
+    assert.are.equal(1200, (HC:Reading("t:worth", "session")))
+    local q = quality(HC, "t:worth", "session")
+    assert.are.same({ true, "writes", 0.75 }, { q.estimate, q.estimateWhy, q.estimateShare })
+    assert.are.equal(900, (HC:Reading("t:bestworth", "session")))
+    local best = HC:Span(line).best["t:worth"]
+    assert.are.same({ 900, 2589, 5 }, { best.v, best.item, best.qty })
+    assert.are.same({ vendor = 300, auction = 900 }, HC:Span(line).totals["t:worth"].by.priced)
+    -- refused as EmitCtx refuses it: nothing counted, nothing estimated
+    assert.is_false(HC:EmitEstimateCtx("t:worth", env:secretValue(), ctx, "auction"))
+    assert.is_false(HC:EmitEstimateCtx("t:nope", 5, ctx))
+    assert.are.equal(0.75, quality(HC, "t:worth", "session").estimateShare)
+    assert.are.same({}, env.errors)
+  end)
+
   it("marks settling, stale (with its word), late, partial and asOf", function()
     local env = start(Env.new({ guid = MAIN }))
     local HC, M = env.HC, env.M

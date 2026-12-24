@@ -1,6 +1,7 @@
 -- Diagnostics probes for the planned packs (2026-12-16): Adventurer (AD-1), Soldier (SO-1), Abilities (AB-1),
--- Countdowns (CD-1) and Farmer's leftovers (FM-5, FM-7). They run under the fake client without an error (a missing
--- API is "missing"), the AB-1 sampler pairs casts with their outcomes, and nothing they keep names anyone.
+-- Countdowns (CD-1), Farmer's leftovers (FM-5), and the auction prices (HC-116, 0.7.3). They run under the fake client
+-- without an error (a missing API is "missing"), the AB-1 sampler pairs casts with their outcomes, and nothing they
+-- keep names anyone.
 local UI = require("ui_boot")
 
 local LABELS = {
@@ -8,7 +9,7 @@ local LABELS = {
   "SO-1 honor API", "SO-1 target identity",
   "AB-1 spell info", "AB-1 cooldown API", "AB-1 spellbook walk", "AB-1 damage meter",
   "CD-1 item cooldown", "CD-1 aura timing", "CD-1 duration objects", "CD-1 resets and lockouts", "CD-1 rested and mail",
-  "CD-1 ammo", "FM-5 loot source", "FM-7 auction addons", "FM-20 profession calls",
+  "CD-1 ammo", "FM-5 loot source", "HC-116 price sources", "FM-20 profession calls",
 }
 local EVENTS = {
   AD1 = { "QUEST_LOG_UPDATE", "QUEST_LOG_CRITERIA_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_DETAIL", "UI_INFO_MESSAGE",
@@ -108,6 +109,40 @@ describe("planned-pack probes", function()
       assert.are.equal(1, _G.HardCountersDiagDB.probes.ab1.petSucceeded)
       assert.truthy(_G.HardCountersDiagDB.probes.cs15.outcomes.player)
       assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("says which auction addons answer and how many common items have a price, never a price (HC-116, 0.7.3)", function()
+    withGlobals({ "Auctionator" }, function(ctx)
+      local env, D, HC = ctx.env, ctx.diag, ctx.HC
+      local LABEL = "HC-116 price sources"
+      -- no auction addon: nothing to ask, still an answer
+      assert.are.equal("ok", D.RunProbe(LABEL))
+      local d = last(LABEL).detail
+      assert.truthy(d:find("Auctionator=nil", 1, true), d)
+      assert.truthy(d:find("auctionator=false tsm=false oribos=false auctioneer=false aux=false", 1, true), d)
+      assert.truthy(d:find("active=nil setting=auto", 1, true), d)
+      assert.is_nil(d:find("priced=", 1, true))
+      -- Auctionator with a price for four of the six
+      local prices = { [2589] = 71234, [2592] = 71234, [2447] = 71234, [2770] = 71234 }
+      rawset(_G, "Auctionator", { API = { v1 = {
+        GetAuctionPriceByItemID = function(_, id) return prices[id] end,
+        GetAuctionAgeByItemID = function() return 3 end,
+      } } })
+      env:fire("ADDON_LOADED", "Auctionator")
+      assert.are.equal("ok", D.RunProbe(LABEL))
+      d = last(LABEL).detail
+      assert.truthy(d:find("Auctionator=table", 1, true), d)
+      assert.truthy(d:find("auctionator=true tsm=false", 1, true), d)
+      assert.truthy(d:find("active=auctionator setting=auto", 1, true), d)
+      assert.truthy(d:find("priced=4/6 age=number", 1, true), d)
+      assert.truthy(d:find("priceErrors=0 priceBenched=0", 1, true), d)
+      assert.is_nil(d:find("71234", 1, true), d)
+      -- an engine from before 0.7.3
+      HC.PriceSources = nil
+      assert.are.equal("missing", D.RunProbe(LABEL))
+      assert.truthy(last(LABEL).detail:find("HC:PriceSources=nil", 1, true))
+      assert.are.same({}, env.errors)
     end)
   end)
 

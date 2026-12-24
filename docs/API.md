@@ -57,7 +57,7 @@ small dimension is kept per member anyway, and a bookmark lists every member of 
 or an expiry; its counter total keeps it with the time it was observed, `HC:ObservedAt`, and storage keeps no history
 of it unless the counter names its own `grains`).
 `accuracy = "estimate"` marks every value of the counter as an estimate (HC-88: tiles put "~" before it); when only
-some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate`.
+some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate` (or `HC:EmitEstimateCtx`).
 
 ## 3. Writing
 
@@ -66,6 +66,7 @@ some writes are estimates, keep `"exact"` and write those with `HC:EmitEstimate`
 | `HC:Emit(id, value, dim1, ..., dim6)` | `true` counted; `false` refused (secret or invalid value, unknown counter, storage not ready). Dimensions in declared order. When storage is read-only the value still counts live (counter totals, windows, boards) and only history misses it (counted as `storageRefused`, one warning per session). Same for `EmitCtx` and `Observe`. |
 | `HC:EmitCtx(id, value, ctx, dims...)` | Same, with a context table for records (read, never kept: reuse one table). |
 | `HC:EmitEstimate(id, value, dims...)` | (HC-88, `HC:Supports("quality")`, DESIGN §19.6) `HC:Emit` whose amount is an estimate (Traveler's yards inside a dungeon, where the map gives no position). The counter total keeps the estimated part beside the sum, so a window knows how much of its number is estimated ("about 12%"); tiles put "~" before it. Storage keeps the sum only. |
+| `HC:EmitEstimateCtx(id, value, ctx, dims...)` | (0.7.3, `HC:Supports("estimateCtx")`) `HC:EmitCtx` whose amount is an estimate: the estimated part is kept as `HC:EmitEstimate` keeps it, the context as `HC:EmitCtx` does (Farmer's Loot value: an item at its auction price, and which item for the best drop). |
 | `HC:Observe(id, value, dims...)` | Stocks (levels such as gold owned). |
 | `HC:ObserveCtx(id, value, ctx, dims...)` | Stocks, with a context table for records (HC-26): storage keeps it with a new lowest or highest value, if the counter declares `context = { max = { ... } }` (or `min`). Read, never kept: reuse one table. Query rows give it back as `row.ctx`, values as text. |
 
@@ -271,10 +272,55 @@ unless a pack names it:
 
 | Call | Notes |
 |---|---|
-| `HC:SetAttributor(counterId, fn)` | `fn(amount, t, book)` is called at each change of `hc:money.in`, `hc:money.out` or `hc:xp` (`amount` > 0, `t` = `GetTime()`). Call `book(amount, source)` for all or part of it, now or later; whatever isn't booked within **5 s** is booked as `"none"`. `book` never counts more than it was handed. One attributor per counter (the last set wins; `nil` clears). An attributor that errors books the whole change as `"none"` |
+| `HC:SetAttributor(counterId, fn)` | `fn(amount, t, book)` is called at each change of `hc:money.in`, `hc:money.out` or `hc:xp` (`amount` > 0, `t` = `GetTime()`). Call `book(amount, source)` for all or part of it, now or later; whatever isn't booked within **5 s** is booked as `"none"`. `book` never counts more than it was handed, and (0.7.3; it returned nothing before) answers with what it counted, 0 when it counted none: a pack that mirrors a booked amount in a counter of its own (Farmer's Take) adds exactly that. One attributor per counter (the last set wins; `nil` clears). An attributor that errors books the whole change as `"none"` |
 | `HC:GetAttributor(counterId)` | The function, or nil |
 
 Switching Gold or Experience back on takes a fresh reading: what changed while it was off is a gap, never a gain.
+
+## 4.3 Auction prices (0.7.3; `HC:Supports("prices")`)
+
+What an item sells for at auction, asked of an auction addon the player already runs. Hard Counters scans nothing and
+keeps no prices: `Core/Prices.lua` is one small service with an adapter per addon (a **source**), and packs ask it.
+Value an item when it is looted and store the value: a price that changes tomorrow does not rewrite yesterday. A price
+is an estimate: write it with `HC:EmitEstimate` or `HC:EmitEstimateCtx`, or give the counter `accuracy = "estimate"`.
+
+```lua
+local copper, source, days = HC:AuctionPrice(2589, link)          -- nil: no source, or no price for this item
+if copper then HC:EmitEstimate("mypack:worth", n * copper) end
+```
+
+| Call | Notes |
+|---|---|
+| `HC:AuctionPrice(itemID[, link])` → copper, key, ageDays \| nil | One item's price in whole copper, the source that gave it, and the price's age in days (nil when the source doesn't say). Pass the link where you have it: an item with a random suffix is priced by it where the source can. Never errors; makes no table and no closure |
+| `HC:PriceSource()` → key, title \| nil | The source prices come from now. A table read: a reading's `applies` may ask it every time |
+| `HC:PriceSources()` → list | `{ key, title, order, available, active, chosen }` each, by order (copies). `active`: prices come from it; `chosen`: the player picked it by name. Asks every source again, so one that became ready since is taken up |
+| `HC:SetPriceSource(key)` → ok | The player's choice, account-wide: a source's key, `"auto"` or `"none"` (an error for anything else). The control is Options ▸ General ▸ **Auction prices from**; false before the saved settings are read |
+| `HC:RegisterPriceSource(key, def)` → key | A source of your own: `def = { title, order, available = function() return bool end, price = function(itemID, link) return copper end, age = function(itemID, link) return days end, onUpdate = function(notify) end }`. `age` and `onUpdate` are optional. `link` is nil when the caller has none. `age` is asked right after `price`, for the same item. `onUpdate` is called once a session; call `notify()` whenever the addon's prices change. Namespace the key (`"mypack:ahledger"`); a taken key or a bad definition is an error |
+
+Rules:
+- **Automatic** (the default) takes the available source with the lowest `order`. A source the player chose that isn't
+  available gives no price: it does not fall through to another. `"none"` gives no price.
+- The source is worked out once and kept; again when any addon loads, at `PLAYER_ENTERING_WORLD`, at a registration,
+  at a change of the choice, and when `HC:PriceSources()` is called.
+- Every call into the other addon runs under `pcall`. A throw counts in the health counter `priceErrors`; three throws
+  of `price` in a row bench the source for the session (`priceBenched`, one warning), and Automatic moves to the next.
+  A throw of `available` reads as "not there yet" (counted once), a throw of `age` as no age.
+- A price is taken only when it is a plain number (never a secret one), 1 copper or more and under 1e11; it is floored.
+- `HC_PRICES_CHANGED` (§6) fires when the source changed or its prices did, and shown boards redraw.
+
+The built-in sources, in automatic order. Each reads the other addon's globals at the call with `rawget(_G, name)`:
+
+| Order | Key | Addon | Its price | Age |
+|---|---|---|---|---|
+| 10 | `auctionator` | Auctionator | Its last known price, by link when there is one, else by item id. It says when its prices change | days |
+| 20 | `tsm` | TradeSkillMaster | `dbmarket`, else `dbminbuyout` | none |
+| 30 | `oribos` | OribosExchange | The realm's market price, else the region's; available once its data is loaded | days |
+| 40 | `auctioneer` | Auctioneer | The Forever rewrite's `Stats:OverTime` (else its first statistic), else the older suite's market value | none |
+| 50 | `aux` | auxForever | The usual price, else the latest; available once it says it is ready | days |
+
+**Only Auctionator's calls were read from the addon itself.** The other four are written from documentation and
+public sources and have not run on Forever yet: a wrong one reads "no price". Diagnostics' probe "HC-116 price
+sources" says what each answers; the calls are listed in [`WOW_API.md`](WOW_API.md).
 
 ## 5.1 Readings (one number for boards, tooltips and windows; HC-17)
 
@@ -421,7 +467,7 @@ before it, the amounts behind it, from what is already kept and nothing more:
 | Its own `parts` (above) | The pack's rows, instead of all of the below |
 | A `compute` | Each of its `inputs` with its value over the same scope (`"part"`); not its formula |
 | `minus` | The counter (`"part"`) and the counter taken off (`"less"`), by their titles |
-| A set of members (`param.multi`) | Each member's amount, largest first: five, then the rest as one row ("3 more") |
+| A set of members (`param.multi`) | Each member's amount, largest first: five, then the rest as one row ("3 more"). (0.7.3) With no set picked, a reading that declares its `members` lists those the same way, as long as they add up to the whole (Farmer's Take: coin, quest gold, loot at auction price, loot at vendor price); when a write sits under a member the list doesn't name, there are no rows |
 | Per hour | The amount (or the rows above), then the active time it is over (`"over"`; in that zone, for a zone member) |
 | `change` | The level at the start (`"base"`) and now |
 | `trend` | The pace now and the average pace (`"base"`) |
@@ -462,11 +508,12 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 | `HC_ZONE_CHANGED` | zone key |
 | `HC_MARK` | kind, line id (a line drawn on the timeline, §5.2; `enter` and `leave` start and end the dungeon run) |
 | `HC_FEASIBILITY_CHANGED` | id, status, note |
+| `HC_PRICES_CHANGED` | none (0.7.3, §4.3): the source of auction prices changed, or its prices did (at most once a second). Ask `HC:PriceSource()` |
 
 ## 7. Helpers
 
 `HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6; 2026-12-11: `"facts"`, `"ticks"`,
-`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
+`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21; 0.7.3: `"prices"`, §4.3, and `"estimateCtx"`, §3), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
 survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c[, coins])` (`coins = true`: the game's coin icons in place of g, s, c, for text the game draws; `HC:Supports("coins")`), `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.

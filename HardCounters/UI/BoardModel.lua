@@ -832,12 +832,16 @@ local PH = "perHour"
 M.PRESETS = {
   -- (2026-11-25) "Farming": it was called "Run", a word that meant a saved stretch of play (a dungeon run since
   -- HC-101 P4); its key stays "run" (saved boards name it, /hc panel)
+  -- (0.7.3) its loot at the better of auction and vendor price: Take (the coin, quest gold and loot together) per hour
+  -- and split by what it came from, Loot value per hour, the best drop at either price. Without an auction addon they
+  -- read vendor prices, as Loot vendor value/h and Best drop (vendor price) did here before.
   run = { name = "Farming", mini = false, category = "activity", pack = "hc", tiles = {
     reading("hc:gold", "timer", "large", PH),
     reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
-    reading("hc:gold", "timer", "half"), reading("hcfarm:items", "timer", "half"),
-    reading("hcfarm:vendorph", "timer", "half"), reading("hc:ttl", "timer", "half"),
-    reading("hcfarm:best", "timer", "line"),
+    reading("hcfarm:take", "timer", "half", PH), reading("hcfarm:items", "timer", "half"),
+    reading("hcfarm:value", "timer", "half", PH), reading("hc:ttl", "timer", "half"),
+    reading("hcfarm:bestvalue", "timer", "line"),
+    reading("hcfarm:take", "timer", "line", nil, "mix"),
   } },
   -- (2026-12-19) the old Pocket: no longer offered (not in PRESET_ORDER), still made by its key: a player from before
   -- boards gets it (M.Seed), and boards made from it keep their name and tiles. Its successors are the two below.
@@ -856,8 +860,8 @@ M.PRESETS = {
   journeyman = { name = "Journeyman's pocket", mini = true, category = "activity", pack = "hc", tiles = {
     reading("hc:gold", "timer", "large", PH),
     reading("hc:net", "timer", "half", PH), reading("hc:owned", "now", "half"),
-    reading("hcfarm:vendorph", "timer", "half"), reading("hcfarm:rep", "timer", "half", PH),
-    reading("hcfarm:best", "timer", "line"),
+    reading("hcfarm:value", "timer", "half", PH), reading("hcfarm:rep", "timer", "half", PH),
+    reading("hcfarm:bestvalue", "timer", "line"),
   } },
   leveling = { name = "Leveling", mini = false, category = "activity", pack = "hc", tiles = {
     reading("hc:xpgained", "timer", "large", PH), reading("hc:xplevel", "now", "line", nil, "bar"),

@@ -109,6 +109,19 @@ describe("boards", function()
     for _, t in ipairs(run.tiles) do assert.is_nil(t.reading and t.reading:match("^hcfarm")) end
   end)
 
+  it("offer Farming and the Journeyman's pocket with loot at its better price, auction or vendor (0.7.3)", function()
+    local M = boot().M
+    assert.same({ "hc:gold@timer:perHour:number:large",
+      "hc:xpgained@timer:perHour:number:half", "hc:net@timer:perHour:number:half",
+      "hcfarm:take@timer:perHour:number:half", "hcfarm:items@timer:-:number:half",
+      "hcfarm:value@timer:perHour:number:half", "hc:ttl@timer:-:number:half",
+      "hcfarm:bestvalue@timer:-:number:line", "hcfarm:take@timer:-:mix:line" }, ids(M.PRESETS.run))
+    assert.same({ "hc:gold@timer:perHour:number:large",
+      "hc:net@timer:perHour:number:half", "hc:owned@now:-:number:half",
+      "hcfarm:value@timer:perHour:number:half", "hcfarm:rep@timer:perHour:number:half",
+      "hcfarm:bestvalue@timer:-:number:line" }, ids(M.PRESETS.journeyman))
+  end)
+
   it("seed the Run board from the old run panel, once: shown, compact as mini, width, place, headline", function()
     local settings = { runPanel = { compact = true, headline = "hcfarm:netph" },
       windows = { runPanel = { shown = true, width = 320, pos = { "TOPLEFT", 10, -20, "BOTTOMLEFT" }, scale = 1.2 } },
@@ -154,8 +167,9 @@ describe("boards", function()
     local rows, h = M.Layout(b)
     local kinds = {}
     for _, r in ipairs(rows) do kinds[#kinds + 1] = r.kind .. #r.tiles end
-    -- the control row first (no tile: drawn by itself), then XP/h+Net, Gold+time to level (HC-101 P4: no splits row)
-    assert.same({ "run0", "hero1", "grid2", "grid2" }, kinds)
+    -- the control row first (no tile: drawn by itself), then XP/h+Net, and time to level alone (HC-101 P4: no splits
+    -- row; 0.7.3: Gold in's total gave way to Farmer's Take/h, left out here with the rest of Farmer's tiles)
+    assert.same({ "run0", "hero1", "grid2", "grid1" }, kinds)
     -- (0.5.0) a header row starts 2 under the top (6 before), and Big is as tall as what it draws
     local sum = M.PAD_HEAD + M.PAD
     for _, r in ipairs(rows) do sum = sum + r.h end

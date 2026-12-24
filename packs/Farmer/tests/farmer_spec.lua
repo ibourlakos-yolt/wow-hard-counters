@@ -16,6 +16,12 @@ local ITEMS = {
   [118] = { name = "Minor Healing Potion", quality = 1, class = 0, sub = 1, price = 5 },
   [10940] = { name = "Strange Dust", quality = 1, class = 7, sub = 12, price = 10 },
   [2840] = { name = "Copper Bar", quality = 1, class = 7, sub = 7, price = 10 },
+  -- (0.7.3) what an auction house refuses (binds when picked up, a quest item by bind type or by class), and an item
+  -- no vendor buys. bind: GetItemInfo's 14th return (1 when picked up, 2 when equipped, 4 quest)
+  [1121] = { name = "Feet of the Lynx", quality = 3, class = 4, sub = 2, price = 500, bind = 1 },
+  [5359] = { name = "Sealed Letter", quality = 1, class = 15, sub = 4, price = 20, bind = 4 },
+  [725] = { name = "Gnoll Paw", quality = 1, class = 12, sub = 0, price = 30, bind = 0 },
+  [3300] = { name = "Rabbit's Foot", quality = 1, class = 15, sub = 4, price = 0 },
 }
 
 local function boot(opts)
@@ -44,7 +50,7 @@ local function boot(opts)
   _G.GetItemInfo = function(id)
     local it = ITEMS[id]
     if not it or game.cached[id] == false then return nil end
-    return it.name, nil, it.quality, nil, nil, nil, nil, nil, nil, nil, it.price
+    return it.name, nil, it.quality, nil, nil, nil, nil, nil, nil, nil, it.price, it.class, it.sub, it.bind
   end
   _G.GetInboxInvoiceInfo = function() return "seller" end
   _G.Enum = { PlayerInteractionType = { TradePartner = 1, Merchant = 5, TaxiNode = 6, Trainer = 7, MailInfo = 17,
@@ -90,15 +96,16 @@ describe("Farmer on Hard Counters", function()
   it("registers its pack, three counters, trackers, readings and views through the public API", function()
     local env = boot()
     local ids = env.HC:Counters()
-    assert.are.equal(28, #ids)                        -- hc:time.active, Basics' 4, Farmer's 7, the professions' 16
+    assert.are.equal(31, #ids)                        -- hc:time.active, Basics' 4, Farmer's 10, the professions' 16
     assert.truthy(env.HC:GetCounter("hcfarm:loot.items"))
-    -- with the run scope, aliases included: Basics' 9 (Gold out: 2026-11-24; Journey's End: 2026-12-19), Farmer's 12 (vendorph: an alias), of
+    -- with the run scope, aliases included: Basics' 9 (Gold out: 2026-11-24; Journey's End: 2026-12-19), Farmer's 17 (vendorph: an alias;
+    -- 0.7.3: Take, Loot value, Loot auction value and two best drops), of
     -- which 7 are experimental (Hard Counters 0.5: Reputation gained and the six of casts, off until turned on)
-    assert.are.equal(25, #env.ns.readingOrder)    -- + the eleven profession yields (0.7.1)
+    assert.are.equal(30, #env.ns.readingOrder)    -- + the eleven profession yields (0.7.1)
     local x = env.HC:ExperimentalReadings()
     assert.are.equal(8, #x)                           -- and Standing progress (no run scope)
     for _, r in ipairs(x) do env.HC:SetExperimentalOn(r.id, true) end
-    assert.are.equal(32, #env.ns.readingOrder)
+    assert.are.equal(37, #env.ns.readingOrder)
     assert.truthy(env.HC:GetView("hcfarm:ledger.in"))
     assert.is_true(env.HC:Supports("bigDimensions"))
     assert.are.equal(100000, total(env, "hc:money.owned", { measure = "last" }))
@@ -308,6 +315,266 @@ describe("Farmer on Hard Counters", function()
     env:fire("PLAYER_MONEY")
     assert.is_nil(total(env, "hcfarm:loot.items"))
     assert.is_true(env.ns.health.session.secretsRejected >= 3)
+  end)
+end)
+
+describe("auction prices (0.7.3)", function()
+  -- a price source of the test's own: copper by item id, and what it was asked
+  local function priceSource(env, prices)
+    local asked = {}
+    env.HC:RegisterPriceSource("test", { title = "Test", order = 1, available = function() return true end,
+      price = function(id, link) asked[#asked + 1] = { id = id, link = link }; return prices[id] end })
+    return asked
+  end
+  local function loot(env, id, n)
+    local link = S.link(id, ITEMS[id].name)
+    if n and n > 1 then env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_SELF_MULTIPLE:format(link, n))
+    else env:fire("CHAT_MSG_LOOT", S.enUS.LOOT_ITEM_SELF:format(link)) end
+  end
+  local function read(env, id, opts, scope) return (env.HC:Reading(id, scope or "session", opts)) end
+  local function state(env, id, scope, arg) return (select(4, env.HC:Reading(id, scope, arg))) end
+  local function quality(env, id) return (select(6, env.HC:Reading(id, "session", { quality = true }))) end
+  local function near(a, b) assert.is_true(type(a) == "number" and math.abs(a - b) < 1e-9) end
+
+  -- linen sells for more at auction, an aquamarine at a vendor; the next three can't be auctioned, whatever the addon
+  -- says of their ids; junk has no auction price; a rabbit's foot has no price at all
+  local PRICES = { [2589] = 300, [7909] = 900, [1121] = 99999, [5359] = 7000, [725] = 7000 }
+  local AUCTION, VENDOR = 4 * 300, 1000 + 500 + 20 + 30 + 5
+  local function lootAll(env)
+    loot(env, 2589, 4)
+    for _, id in ipairs({ 7909, 1121, 5359, 725, 1234, 3300 }) do loot(env, id) end
+  end
+
+  it("writes auction value, Loot value at the higher price and Take, each item once", function()
+    local env = boot()
+    local asked = priceSource(env, PRICES)
+    lootAll(env)
+    -- vendor value as before
+    assert.are.equal(4 * 13 + VENDOR, total(env, "hcfarm:loot.vendorvalue"))
+    -- auction value: only what can be auctioned and has a price; the quantity multiplies
+    assert.are.equal(4 * 300 + 900, total(env, "hcfarm:loot.auctionvalue"))
+    assert.are.same({ cloth = 1200, gem = 900 }, bySource(env, "hcfarm:loot.auctionvalue", "category"))
+    -- Loot value: the higher of the two, under the member whose price it was
+    assert.are.same({ auction = AUCTION, vendor = VENDOR }, bySource(env, "hcfarm:loot.value", "priced"))
+    assert.are.equal(AUCTION + VENDOR, total(env, "hcfarm:loot.value"))
+    assert.are.same({ [env.HC:ZoneKey()] = AUCTION + VENDOR }, bySource(env, "hcfarm:loot.value", "zone"))
+    assert.are.same({ auction = AUCTION, vendor = VENDOR }, bySource(env, "hcfarm:take", "from"))
+    -- the item with neither price wrote nothing: six writes for seven lines
+    assert.are.equal(6, total(env, "hcfarm:take", { measure = "count" }))
+    assert.are.equal(10, total(env, "hcfarm:loot.items"))
+    -- asked once a loot line, with the link, and never for what can't be auctioned
+    local ids = {}
+    for i, a in ipairs(asked) do ids[i] = a.id end
+    assert.are.same({ 2589, 7909, 1234, 3300 }, ids)
+    assert.are.equal(S.link(2589, "Linen Cloth"), asked[1].link)
+    assert.are.same({}, env.errors)
+  end)
+
+  it("an equal price counts as the vendor's, which is certain", function()
+    local env = boot()
+    priceSource(env, { [2589] = 13 })
+    loot(env, 2589, 2)
+    assert.are.same({ vendor = 26 }, bySource(env, "hcfarm:loot.value", "priced"))
+    assert.are.equal(26, total(env, "hcfarm:loot.auctionvalue"))
+  end)
+
+  it("keeps the best single drop of each counter with its item, quantity and zone", function()
+    local env = boot()
+    priceSource(env, PRICES)
+    lootAll(env)
+    local zone = env.HC:ZoneKey()
+    for id, want in pairs({ ["hcfarm:loot.vendorvalue"] = { 1000, 7909, 1 }, ["hcfarm:loot.auctionvalue"] = { 1200, 2589, 4 },
+      ["hcfarm:loot.value"] = { 1200, 2589, 4 } }) do
+      local best = assert(env.HC:Query({ counter = id, grain = "lifetime", measure = "max" }))
+      assert.are.equal(want[1], best.total, id)
+      -- (storage gives a context back as text, the zone aside)
+      assert.are.equal(want[2], tonumber(best[1].ctx.item), id)
+      assert.are.equal(want[3], tonumber(best[1].ctx.qty), id)
+      assert.are.equal(zone, best[1].ctx.zone, id)
+      local m = env.ns.Session().max[id]
+      assert.are.same({ want[1], want[2], want[3] }, { m.v, m.item, m.qty }, id)
+    end
+    assert.are.equal(1000, read(env, "hcfarm:best"))
+    assert.are.equal(1200, read(env, "hcfarm:bestauction"))
+    assert.are.equal(1200, read(env, "hcfarm:bestvalue"))
+  end)
+
+  it("Take adds looted coin and quest gold, to the copper Gold in counted; not sales, mail or auction income", function()
+    local env = boot()
+    priceSource(env, PRICES)
+    env:fire("CHAT_MSG_MONEY", "You loot 1 Gold, 5 Silver")      -- the line first, then the money
+    gainMoney(env, 10500)
+    gainMoney(env, 300)                                          -- the money first, then the line
+    env:fire("CHAT_MSG_MONEY", "You loot 3 Silver")
+    env:fire("QUEST_TURNED_IN", 123, 0, 5000)
+    gainMoney(env, 5000)
+    env:fire("MERCHANT_SHOW")
+    gainMoney(env, 2000)
+    gainMoney(env, -700)
+    env:fire("MERCHANT_CLOSED")
+    env:callHook("TakeInboxMoney", 1)                            -- a seller's invoice
+    gainMoney(env, 90000)
+    _G.GetInboxInvoiceInfo = function() return nil end
+    env:callHook("TakeInboxMoney", 2)
+    gainMoney(env, 400)
+    gainMoney(env, 77)                                           -- nothing explains it
+    env:advance(3)
+    assert.are.same({ loot = 10800, quest = 5000, vendor = 2000, ah = 90000, mail = 400, other = 77 },
+      bySource(env, "hc:money.in", "source"))
+    assert.are.same({ coin = 10800, quest = 5000 }, bySource(env, "hcfarm:take", "from"))
+    -- and the loot beside it, in one reading, its parts the tile's choice
+    loot(env, 2589, 4)
+    loot(env, 7909)
+    assert.are.equal(10800 + 5000 + 1200 + 1000, read(env, "hcfarm:take"))
+    assert.are.equal(10800, read(env, "hcfarm:take", { arg = { "coin" } }))
+    assert.are.equal(2200, read(env, "hcfarm:take", { arg = { "auction", "vendor" } }))
+    assert.are.same({}, env.errors)
+  end)
+
+  it("with nothing keeping the money counters, Take holds the loot alone", function()
+    local env = boot()
+    env.HC:SetTrackerOn("hc:goldph", false)
+    env.HC:SetTrackerOn("hcfarm:ledger", false)
+    env:fire("CHAT_MSG_MONEY", "You loot 5 Silver")
+    gainMoney(env, 500)
+    loot(env, 7909)
+    env:advance(3)
+    assert.are.same({ vendor = 1000 }, bySource(env, "hcfarm:take", "from"))
+  end)
+
+  it("reads Take and Loot value whole, by part, per hour and part by part", function()
+    local env = boot()
+    local HC = env.HC
+    priceSource(env, PRICES)
+    env:enterDungeon()
+    env:fire("CHAT_MSG_MONEY", "You loot 50 Silver")
+    gainMoney(env, 5000)
+    lootAll(env)
+    env:advance(1800)
+    local items = AUCTION + VENDOR
+    assert.are.equal(5000 + items, read(env, "hcfarm:take", nil, "run"))
+    assert.are.equal((5000 + items) * 2, read(env, "hcfarm:take", { calc = "perHour" }, "run"))
+    assert.are.equal(items, read(env, "hcfarm:value", nil, "run"))
+    assert.are.equal(items * 2, read(env, "hcfarm:value", { calc = "perHour" }, "run"))
+    assert.are.equal(AUCTION, read(env, "hcfarm:value", { arg = { "auction" } }, "run"))
+    assert.are.equal(VENDOR, read(env, "hcfarm:value", { arg = { "vendor" } }, "run"))
+    assert.are.equal(2100, read(env, "hcfarm:auction", nil, "run"))
+    assert.are.equal(1200, read(env, "hcfarm:bestvalue", nil, "run"))
+    -- the parts behind a set, largest first, then the whole; nothing from quests: left out
+    local rows = assert(HC:ReadingParts("hcfarm:take", "session", { arg = { "coin", "quest", "auction", "vendor" } }))
+    local got = {}
+    for i, r in ipairs(rows) do got[i] = r.kind == "total" and { "total", r.value } or { r.label, r.value } end
+    assert.are.same({ { "Coin looted", 5000 }, { "Loot at vendor price", VENDOR }, { "Loot at auction price", AUCTION },
+      { "total", 5000 + items } }, got)
+    -- with nothing picked on the tile the same rows: the list of parts is fixed and adds up to the whole
+    rows = assert(HC:ReadingParts("hcfarm:take", "session"))
+    assert.are.equal(4, #rows)
+    assert.are.equal("Coin looted", rows[1].label)
+    assert.are.equal(5000 + items, rows[4].value)
+    -- the words
+    local R = env.ns.readings
+    assert.are.equal("Take", env.ns.ReadingTitle(R["hcfarm:take"], nil))
+    assert.are.equal("Take/h", env.ns.ReadingTitle(R["hcfarm:take"], nil, "perHour"))
+    assert.are.equal("Take: Items only", env.ns.ReadingTitle(R["hcfarm:take"], { "auction", "vendor" }))
+    assert.are.equal("Loot value/h", env.ns.ReadingTitle(R["hcfarm:value"], nil, "perHour"))
+    assert.are.equal("Loot value: At vendor price", env.ns.ReadingTitle(R["hcfarm:value"], { "vendor" }))
+    -- the visit's bookmark keeps the best drop with its item
+    env:leaveDungeon()
+    assert.are.equal(2589, HC:Bookmarks()[1].live["hcfarm:loot.value"].max.item)
+    assert.are.same({}, env.errors)
+  end)
+
+  it("marks what is estimated: all of the auction value, the auction part of Loot value and Take", function()
+    local env = boot()
+    priceSource(env, PRICES)
+    loot(env, 7909)                                              -- a vendor pays more: nothing estimated yet
+    assert.is_nil(quality(env, "hcfarm:value").estimate)
+    assert.is_nil(quality(env, "hcfarm:take").estimate)
+    loot(env, 2589, 4)
+    local q = quality(env, "hcfarm:auction")
+    assert.is_true(q.estimate)
+    assert.are.equal("counter", q.estimateWhy)
+    for _, id in ipairs({ "hcfarm:value", "hcfarm:take" }) do
+      q = quality(env, id)
+      assert.is_true(q.estimate, id)
+      assert.are.equal("writes", q.estimateWhy, id)
+      near(q.estimateShare, 1200 / 2200)
+    end
+    assert.is_nil(quality(env, "hcfarm:vendor").estimate)
+  end)
+
+  it("without an auction addon Loot value is the vendor value, and the auction readings say n/a", function()
+    local env = boot()
+    local HC = env.HC
+    assert.is_nil(HC:PriceSource())
+    lootAll(env)
+    assert.are.equal(4 * 13 + VENDOR, read(env, "hcfarm:vendor"))
+    assert.are.equal(read(env, "hcfarm:vendor"), read(env, "hcfarm:value"))
+    assert.are.equal(read(env, "hcfarm:vendor"), read(env, "hcfarm:take"))
+    assert.are.equal(1000, read(env, "hcfarm:bestvalue"))
+    assert.is_nil(quality(env, "hcfarm:value").estimate)
+    assert.is_nil(total(env, "hcfarm:loot.auctionvalue"))
+    assert.are.equal("inapplicable", state(env, "hcfarm:auction", "session"))
+    assert.are.equal("inapplicable", state(env, "hcfarm:bestauction", "session"))
+    assert.are.equal("inapplicable", state(env, "hcfarm:price", "now", 2589))
+    assert.are.equal("n/a", (select(2, HC:Reading("hcfarm:auction", "session"))))
+    assert.is_nil(state(env, "hcfarm:value", "session"))
+    -- one comes along, then the player chooses none
+    priceSource(env, PRICES)
+    assert.is_nil(state(env, "hcfarm:auction", "session"))
+    HC:SetPriceSource("none")
+    assert.are.equal("inapplicable", state(env, "hcfarm:auction", "session"))
+    loot(env, 2589)
+    assert.are.same({ vendor = 5 * 13 + VENDOR }, bySource(env, "hcfarm:loot.value", "priced"))
+    assert.are.same({}, env.errors)
+  end)
+
+  it("reads one item's auction price now, and redraws when prices change", function()
+    local env = boot()
+    local HC = env.HC
+    local prices = { [2589] = 300 }
+    priceSource(env, prices)
+    assert.are.equal(300, read(env, "hcfarm:price", 2589, "now"))
+    prices[2589] = 450
+    assert.are.equal(450, read(env, "hcfarm:price", 2589, "now"))
+    local v, _, settled, why = HC:Reading("hcfarm:price", "now", 7909)     -- no price for it: no value, not 0
+    assert.is_nil(v)
+    assert.is_true(settled)
+    assert.is_nil(why)
+    local r = env.ns.readings["hcfarm:price"]
+    assert.are.equal("Auction price: Linen Cloth", env.ns.ReadingTitle(r, 2589))
+    assert.are.equal("Auction price: pick an item", env.ns.ReadingTitle(r, nil))
+    env.ns.dirty = false
+    env.ns.Fire("HC_PRICES_CHANGED")
+    assert.is_true(env.ns.dirty)
+  end)
+
+  it("prices an item whose data came late by the link its loot line had", function()
+    local env = boot()
+    local asked = priceSource(env, { [4306] = 700, [1121] = 99999 })
+    env.game.cached[4306], env.game.cached[1121] = false, false
+    loot(env, 4306, 2)
+    loot(env, 4306)
+    loot(env, 1121)
+    assert.are.equal(0, #asked)
+    assert.is_nil(total(env, "hcfarm:loot.value"))
+    env.game.cached[4306], env.game.cached[1121] = nil, nil
+    env:fire("GET_ITEM_INFO_RECEIVED", 4306, true)
+    env:fire("GET_ITEM_INFO_RECEIVED", 1121, true)
+    assert.are.same({ { id = 4306, link = S.link(4306, "Silk Cloth") } }, asked)
+    assert.are.equal(2100, total(env, "hcfarm:loot.auctionvalue"))
+    assert.are.same({ auction = 2100, vendor = 500 }, bySource(env, "hcfarm:loot.value", "priced"))
+  end)
+
+  it("counts at vendor price on a Hard Counters without price sources", function()
+    local env = boot()
+    local HC = env.HC
+    HC.AuctionPrice, HC.PriceSource, HC.EmitEstimateCtx = nil, nil, nil
+    loot(env, 2589, 4)
+    assert.are.same({ vendor = 52 }, bySource(env, "hcfarm:loot.value", "priced"))
+    assert.are.same({ vendor = 52 }, bySource(env, "hcfarm:take", "from"))
+    assert.are.equal("inapplicable", state(env, "hcfarm:auction", "session"))
+    assert.are.same({}, env.errors)
   end)
 end)
 
