@@ -6,8 +6,9 @@ its entry says so at the top. Developer notes (pack API changes) are at the end 
 
 ## 0.7.2 (2026-12-24)
 
-**One list of tabs, down the left of the window.** A pilot, like all of 0.7: it has not been seen in game yet, so tell
-us what is off (`/hc report`). It keeps your saved data. **A `/reload` is enough**: there is no new file.
+**One list of tabs, down the left of the window.** A pilot, like all of 0.7: it has had one look in game and no long
+play yet, so tell us what is off (`/hc report`). It keeps your saved data. **A `/reload` is enough**: there is no new
+file.
 
 ### The window
 - **All the tabs are in one list down the left side of the window**, each with its icon and its name, and the open

@@ -8,7 +8,7 @@ ns.ChangelogData = {
   source = 23,   -- versions in CHANGELOG.md; the ones below are its first 6
   { version = "0.7.2", date = "2026-12-24",
     intro = {
-      { p = "|cffffd100One list of tabs, down the left of the window.|r A pilot, like all of 0.7: it has not been seen in game yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100A /reload is enough|r: there is no new file." },
+      { p = "|cffffd100One list of tabs, down the left of the window.|r A pilot, like all of 0.7: it has had one look in game and no long play yet, so tell us what is off (/hc report). It keeps your saved data. |cffffd100A /reload is enough|r: there is no new file." },
     },
     sections = {
       { title = "The window", items = {
