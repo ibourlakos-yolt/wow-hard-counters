@@ -114,12 +114,55 @@ describe("boards", function()
     assert.same({ "hc:gold@timer:perHour:number:large",
       "hc:xpgained@timer:perHour:number:half", "hc:net@timer:perHour:number:half",
       "hcfarm:take@timer:perHour:number:half", "hcfarm:items@timer:-:number:half",
+      "hcfarm:auction@timer:perHour:number:half", "hcfarm:vendor@timer:perHour:number:half",
       "hcfarm:value@timer:perHour:number:half", "hc:ttl@timer:-:number:half",
       "hcfarm:bestvalue@timer:-:number:line", "hcfarm:take@timer:-:mix:line" }, ids(M.PRESETS.run))
     assert.same({ "hc:gold@timer:perHour:number:large",
       "hc:net@timer:perHour:number:half", "hc:owned@now:-:number:half",
       "hcfarm:value@timer:perHour:number:half", "hcfarm:rep@timer:perHour:number:half",
       "hcfarm:bestvalue@timer:-:number:line" }, ids(M.PRESETS.journeyman))
+    -- AH value/h is the one tile that may be left out (tests/prices_spec.lua makes the board with Farmer, both ways)
+    local may = {}
+    for _, t in ipairs(M.PRESETS.run.tiles) do if t.optional then may[#may + 1] = t.reading end end
+    assert.same({ "hcfarm:auction" }, may)
+    assert.same({ "hc:gold@timer:perHour:number:large", "hc:xpgained@timer:perHour:number:half",
+      "hc:net@timer:perHour:number:half", "hc:xpgained@timer:toTarget:number:half" }, ids(M.Create("run")))   -- no Farmer here
+  end)
+
+  it("leave an optional preset tile out when its reading does not apply as the board is made (0.7.3)", function()
+    local env = boot()
+    local M, HC = env.M, env.HC
+    assert.is_true(HC:Supports("optionalTiles"))
+    HC:RegisterPack("TestOptional", { namespace = "to" })
+    local yes = false
+    local function one() return 1 end
+    HC:RegisterReading("to:maybe", { title = "Maybe", scopes = { "now" }, compute = one, applies = function() return yes end })
+    HC:RegisterReading("to:always", { title = "Always", scopes = { "now" }, compute = one })
+    HC:RegisterBoardPreset("to:b", { name = "Optional", tiles = {
+      { reading = "to:maybe", scope = "now", size = "half", optional = true },
+      { reading = "to:always", scope = "now", size = "half", optional = true },
+      { reading = "to:maybe", scope = "now" },                             -- no flag: made whatever `applies` says
+      { reading = "to:always", scope = "now", optional = false },
+      { reading = "to:missing", scope = "now", optional = true },          -- not registered: left out as ever
+    } })
+    local kept = { "to:always@now:-:number:half", "to:maybe@now:-:number:line", "to:always@now:-:number:line" }
+    assert.same(kept, ids(M.Create("to:b")))
+    -- asked each time a board is made, not when the preset is registered
+    yes = true
+    table.insert(kept, 1, "to:maybe@now:-:number:half")
+    local b = M.Create("to:b")
+    assert.same(kept, ids(b))
+    yes = false
+    assert.are.equal(4, #b.tiles)                                          -- a made board keeps its tiles
+    -- the flag stays with the preset: nothing of it is saved
+    assert.is_true(M.PRESETS["to:b"].tiles[1].optional)
+    for _, t in pairs(M.Store().tiles) do assert.is_nil(t.optional) end
+    for _, bad in ipairs({ "yes", 1, {} }) do
+      local ok, err = pcall(HC.RegisterBoardPreset, HC, "to:bad", { tiles = { { reading = "to:always", optional = bad } } })
+      assert.is_false(ok)
+      assert.truthy(tostring(err):find("optional must be true or false", 1, true))
+    end
+    assert.is_nil(M.PRESETS["to:bad"])
   end)
 
   it("seed the Run board from the old run panel, once: shown, compact as mini, width, place, headline", function()

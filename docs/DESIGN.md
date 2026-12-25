@@ -3093,11 +3093,15 @@ readings in [Farmer's DESIGN](../packs/Farmer/docs/DESIGN.md) §4.5.
 - **Basic's gold counters are untouched** (Gold in, Gold out, Net gold, Gold owned) and so is the Ledger: they are
   literal coin, and the Ledger's sum (in less out is the change in gold owned) depends on it. Loot vendor value and
   Best drop (vendor price) stay beside the new readings.
-- **"~" marks an estimate.** Loot auction value is an estimate as a counter. Loot value and Take mark their auction
+- **"~" marks an estimate.** AH value is an estimate as a counter. Loot value and Take mark their auction
   writes (`HC:EmitEstimate`, `HC:EmitEstimateCtx`), which only the clock scopes remember: over stored periods they
   show no "~", as for any marked write.
 - **Boards:** new Farming boards and Journeyman's pockets show Take or Loot value at the best price; the gathering
   boards and the Fishing basket gain Loot value. Saved boards are copies and do not change.
+- **Second pass, the same day:** the plain number is named **AH value** in the player's own word (the user, 2026-12-25:
+  "we could have a simpler reading like 'AH value'"); ids are unchanged. It has a board of its own, Farmer's Auction
+  block, and Farming shows AH value/h beside Loot vendor value/h as an `optional` preset tile, left out of a new board
+  when its reading does not apply.
 
 Left out: **AHledger** (its terms ask for a credit line wherever its prices show, and a tile has no place for one: the
 user's call), **RECrystallize** (retail only), AHDB (no price call), and **professions' profit** (FM-19: reagents are

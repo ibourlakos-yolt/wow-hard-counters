@@ -40,6 +40,7 @@ local FEATURES = {
   professionBoards = true,        -- (0.7.1) a preset's category "profession" with its `skill` line id
   prices = true,                  -- (0.7.3) HC:AuctionPrice, PriceSource, PriceSources, SetPriceSource, RegisterPriceSource
   estimateCtx = true,             -- (0.7.3) HC:EmitEstimateCtx (an estimate with a context for records)
+  optionalTiles = true,           -- (0.7.3) a preset tile's `optional`: left out of a new board when its reading does not apply
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,

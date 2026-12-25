@@ -162,7 +162,7 @@ local PAGES = {
       item(format(L["%s puts one on your HUD or takes it off, from the chat line."], named("/hc board <name>"))),
       head(L["More boards"]),
       item(L["New board... (the Boards tab, a right-click on Boards in the Explorer or on the minimap button, /hc board new) starts from a ready-made board, an empty one, or a copy. Tick Put it on my HUD there, or leave it for later."]),
-      item(L["Ready-made boards come grouped: Activity (Apprentice's and Journeyman's pockets, Leveling, Farming, Trip...), Your class, Other classes, Your professions (with Farmer: a board for each one you have, from the Herb satchel to the Fishing basket), Other professions."]),
+      item(L["Ready-made boards come grouped: Activity (Apprentice's and Journeyman's pockets, Leveling, Farming, Trip...; with Farmer, the Auction block for what your loot is worth at auction), Your class, Other classes, Your professions (with Farmer: a board for each one you have, from the Herb satchel to the Fishing basket), Other professions."]),
       item(L["A board you like can be saved as a preset of your own (Explorer tab, a board, More...), to make others from, on any character."]),
       item(L["Each character has its own boards. Explorer tab, the other character's name at the bottom of its own list: copy one over."]),
       head(L["Lost a board?"]),

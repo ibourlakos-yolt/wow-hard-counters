@@ -55,7 +55,7 @@ HC:RegisterCounter({ id = ID.vendor, version = 1, kind = "flow", unit = "copper"
 --   take          literal coin (looted, quest rewards) and that same item value, in one mixed counter
 HC:RegisterCounter({ id = ID.auction, version = 1, kind = "flow", unit = "copper", measures = { "sum", "max" },
   dimensions = { { name = "category", cap = 32 }, zone() }, aggregations = { {}, { "category" }, { "zone" } },
-  context = { max = { "zone", "item", "qty" } }, title = "Looted items, auction value", category = "Loot",
+  context = { max = { "zone", "item", "qty" } }, title = "Looted items, AH value", category = "Loot",
   formatter = "money", accuracy = "estimate",
   capture = { mode = "push-delta", source = "quantity x your auction addon's price at loot time" },
   feasibility = CHAT, best = true })
@@ -591,10 +591,10 @@ local function priceNow(key)
   if type(price) ~= "number" then return nil end
   return price
 end
-HC:RegisterReading("hcfarm:price", { title = "Auction price: %s", pickTitle = "Auction price: pick an item", tracker = "hcfarm:loot",
+HC:RegisterReading("hcfarm:price", { title = "AH price: %s", pickTitle = "AH price: pick an item", tracker = "hcfarm:loot",
   counter = ID.items, param = { dim = "item", type = "item", label = itemLabel }, scopes = { "now" }, formatter = "money",
   order = 30.7, applies = hasPrices,
-  description = "What one item sells for at auction, as your auction addon last saw it.",
+  description = "What one item sells for at the auction house (AH), as your auction addon last saw it.",
   compute = function(_, _, arg) return priceNow(arg) end })
 -- no game event says a price changed: Hard Counters does (another source, or a scan of the auction addon's)
 if HC.RegisterCallback and HC.ReadingsChanged then
@@ -624,7 +624,7 @@ HC:RegisterReading("hcfarm:standing", { title = "Standing progress: %s", pickTit
 local ALL = { "run", "session", "today", "week", "month", "year", "lifetime" }
 -- (0.7.3) Take: literal coin and valued loot in one reading, the parts the tile's choice. As a mix it shows the four
 -- shares; the auction part is an estimate, so the tile says "~" once there is any.
-local TAKE_LABEL = { coin = "Coin looted", quest = "Quest gold", auction = "Loot at auction price", vendor = "Loot at vendor price" }
+local TAKE_LABEL = { coin = "Coin looted", quest = "Quest gold", auction = "Loot at AH price", vendor = "Loot at vendor price" }
 HC:RegisterReading("hcfarm:take", { title = "Take", rateTitle = "Take/h", tracker = "hcfarm:loot", counter = ID.take,
   param = { dim = "from", multi = true, members = { "coin", "quest", "auction", "vendor" },
     label = function(k) return TAKE_LABEL[k] end, presets = {
@@ -635,7 +635,7 @@ HC:RegisterReading("hcfarm:take", { title = "Take", rateTitle = "Take/h", tracke
     .. " price, auction or vendor. Gold from selling is left out: the items are already counted. Pick the parts on the"
     .. " tile (default: all). Coin and quest gold need the Gold tracker on." })
 -- (0.7.3, FM-18) with no auction addon every item is at its vendor price: the same number as Loot vendor value
-local PRICED_LABEL = { auction = "At auction price", vendor = "At vendor price" }
+local PRICED_LABEL = { auction = "At AH price", vendor = "At vendor price" }
 HC:RegisterReading("hcfarm:value", { title = "Loot value", rateTitle = "Loot value/h", tracker = "hcfarm:loot", counter = ID.value,
   param = { dim = "priced", multi = true, members = { "auction", "vendor" }, label = function(k) return PRICED_LABEL[k] end },
   scopes = ALL, formatter = "money", order = 24.8,
@@ -648,11 +648,12 @@ HC:RegisterReading("hcfarm:vendor", { title = "Loot vendor value", rateTitle = "
 -- the per-hour twin before FM-17: a hidden alias, so its tiles and HC:Reading("hcfarm:vendorph", ...) keep their value
 HC:RegisterReading("hcfarm:vendorph", { aliasOf = "hcfarm:vendor", calc = "perHour", order = 14,
   description = "What the items you looted would sell for at a vendor, per active hour." })
-HC:RegisterReading("hcfarm:auction", { title = "Loot auction value", rateTitle = "Loot auction value/h", tracker = "hcfarm:loot",
+-- (0.7.3) titles say AH, as players do (short on a tile); the sentences keep "auction"
+HC:RegisterReading("hcfarm:auction", { title = "AH value", rateTitle = "AH value/h", tracker = "hcfarm:loot",
   counter = ID.auction, scopes = ALL, formatter = "money", order = 25.1, applies = hasPrices,
-  description = "What the items you looted would sell for at auction, at the price your auction addon had when you looted each"
-    .. " one, before the auction house's cut. Only items it had a price for; soulbound and quest items are left out. Needs"
-    .. " an auction addon (Auctionator, TradeSkillMaster...)." })
+  description = "What the items you looted would sell for at the auction house (AH), at the price your auction addon had when"
+    .. " you looted each one, before the auction house's cut. Only items it had a price for; soulbound and quest items are"
+    .. " left out. Needs an auction addon (Auctionator, TradeSkillMaster...)." })
 -- (2026-11-24) the item and the faction are the tile's choice, none for every one together (the merges above)
 HC:RegisterReading("hcfarm:items", { title = "Items looted", rateTitle = "Items/h", tracker = "hcfarm:loot", counter = ID.items,
   param = { dim = "item", type = "item", label = itemLabel, optional = true, anyLabel = "Any item" },
@@ -664,9 +665,9 @@ HC:RegisterReading("hcfarm:best", { title = "Best drop (vendor price)", tracker 
 HC:RegisterReading("hcfarm:bestvalue", { title = "Best drop (best price)", tracker = "hcfarm:loot", counter = ID.value, best = true,
   scopes = { "run" }, formatter = "money", order = 27.1,
   description = "The run's most valuable single drop, at its auction or vendor price, whichever is higher." })
-HC:RegisterReading("hcfarm:bestauction", { title = "Best drop (auction price)", tracker = "hcfarm:loot", counter = ID.auction, best = true,
+HC:RegisterReading("hcfarm:bestauction", { title = "Best drop (AH price)", tracker = "hcfarm:loot", counter = ID.auction, best = true,
   scopes = { "run" }, formatter = "money", order = 27.2, applies = hasPrices,
-  description = "The run's most valuable single drop, by auction price." })
+  description = "The run's most valuable single drop, by AH price." })
 HC:RegisterReading("hcfarm:rep", { title = "Reputation gained", rateTitle = "Rep/h", tracker = "hcfarm:rep", counter = ID.rep,
   param = { dim = "faction", type = "faction", label = factionLabel, optional = true, anyLabel = "Any faction" },
   scopes = ALL, formatter = "number", order = 28,
@@ -764,5 +765,21 @@ if HC.RegisterBoardPreset then
       { reading = "hcfarm:ttskill", arg = FISHING, size = "line" },
       { reading = "hcfarm:fished", display = "mix" },
       { reading = "hcfarm:fishbags", scope = "now", display = "mix" },
+    } })
+  -- (0.7.3) the plain auction numbers on a board of their own, beside the vendor's and the mixed ones. No tile is
+  -- `optional`: the board is about auction prices, and its tip says what it needs
+  HC:RegisterBoardPreset("hcfarm:auctionblock", { name = "Auction block", category = "activity",
+    tip = "What your loot is worth at the auction house (AH), per hour and in all, next to its vendor value, your take and"
+      .. " your best drop. Needs an auction addon (Auctionator, TradeSkillMaster...) and the Loot tracker on.",
+    tiles = {
+      { reading = "hcfarm:auction", calc = "perHour", size = "large" },
+      { reading = "hcfarm:auction", size = "half" },
+      { reading = "hcfarm:vendor", size = "half" },
+      { reading = "hcfarm:value", calc = "perHour", size = "half" },
+      { reading = "hcfarm:take", calc = "perHour", size = "half" },
+      { reading = "hcfarm:items", size = "half" },
+      { reading = "hc:gold", calc = "perHour", size = "half" },
+      { reading = "hcfarm:bestauction", size = "line" },
+      { reading = "hcfarm:value", display = "mix" },           -- how much of the loot's worth is at AH price
     } })
 end

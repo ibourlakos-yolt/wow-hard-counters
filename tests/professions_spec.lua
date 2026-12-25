@@ -32,7 +32,10 @@ describe("profession boards (0.7.1)", function()
       assert.is_true(other["hcfarm:fishing"])                -- the Fishing basket left Activity for the professions
       assert.is_true(other["hcfarm:mining"])
       assert.is_true(by["Other professions"].more)
-      for _, k in ipairs(by.Activity.keys) do assert.is_nil(k:find("^hcfarm:")) end
+      -- (0.7.3) of Farmer's, Activity has the Auction block alone
+      local activity = {}
+      for _, k in ipairs(by.Activity.keys) do if k:find("^hcfarm:") then activity[#activity + 1] = k end end
+      assert.are.same({ "hcfarm:auctionblock" }, activity)
       -- a board made from one keeps every tile: none of its readings is missing; the time to the cap is the
       -- skill-ups' toTarget (an alias folded into its reading)
       for _, key in ipairs({ "hcfarm:herbalism", "hcfarm:alchemy", "hcfarm:enchanting", "hcfarm:fishing" }) do

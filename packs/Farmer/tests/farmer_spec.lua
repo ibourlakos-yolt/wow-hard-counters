@@ -99,7 +99,7 @@ describe("Farmer on Hard Counters", function()
     assert.are.equal(31, #ids)                        -- hc:time.active, Basics' 4, Farmer's 10, the professions' 16
     assert.truthy(env.HC:GetCounter("hcfarm:loot.items"))
     -- with the run scope, aliases included: Basics' 9 (Gold out: 2026-11-24; Journey's End: 2026-12-19), Farmer's 17 (vendorph: an alias;
-    -- 0.7.3: Take, Loot value, Loot auction value and two best drops), of
+    -- 0.7.3: Take, Loot value, AH value and two best drops), of
     -- which 7 are experimental (Hard Counters 0.5: Reputation gained and the six of casts, off until turned on)
     assert.are.equal(30, #env.ns.readingOrder)    -- + the eleven profession yields (0.7.1)
     local x = env.HC:ExperimentalReadings()
@@ -345,13 +345,13 @@ describe("auction prices (0.7.3)", function()
     for _, id in ipairs({ 7909, 1121, 5359, 725, 1234, 3300 }) do loot(env, id) end
   end
 
-  it("writes auction value, Loot value at the higher price and Take, each item once", function()
+  it("writes AH value, Loot value at the higher price and Take, each item once", function()
     local env = boot()
     local asked = priceSource(env, PRICES)
     lootAll(env)
     -- vendor value as before
     assert.are.equal(4 * 13 + VENDOR, total(env, "hcfarm:loot.vendorvalue"))
-    -- auction value: only what can be auctioned and has a price; the quantity multiplies
+    -- AH value: only what can be auctioned and has a price; the quantity multiplies
     assert.are.equal(4 * 300 + 900, total(env, "hcfarm:loot.auctionvalue"))
     assert.are.same({ cloth = 1200, gem = 900 }, bySource(env, "hcfarm:loot.auctionvalue", "category"))
     -- Loot value: the higher of the two, under the member whose price it was
@@ -464,7 +464,7 @@ describe("auction prices (0.7.3)", function()
     local rows = assert(HC:ReadingParts("hcfarm:take", "session", { arg = { "coin", "quest", "auction", "vendor" } }))
     local got = {}
     for i, r in ipairs(rows) do got[i] = r.kind == "total" and { "total", r.value } or { r.label, r.value } end
-    assert.are.same({ { "Coin looted", 5000 }, { "Loot at vendor price", VENDOR }, { "Loot at auction price", AUCTION },
+    assert.are.same({ { "Coin looted", 5000 }, { "Loot at vendor price", VENDOR }, { "Loot at AH price", AUCTION },
       { "total", 5000 + items } }, got)
     -- with nothing picked on the tile the same rows: the list of parts is fixed and adds up to the whole
     rows = assert(HC:ReadingParts("hcfarm:take", "session"))
@@ -478,13 +478,18 @@ describe("auction prices (0.7.3)", function()
     assert.are.equal("Take: Items only", env.ns.ReadingTitle(R["hcfarm:take"], { "auction", "vendor" }))
     assert.are.equal("Loot value/h", env.ns.ReadingTitle(R["hcfarm:value"], nil, "perHour"))
     assert.are.equal("Loot value: At vendor price", env.ns.ReadingTitle(R["hcfarm:value"], { "vendor" }))
+    assert.are.equal("Loot value: At AH price", env.ns.ReadingTitle(R["hcfarm:value"], { "auction" }))
+    assert.are.equal("AH value", env.ns.ReadingTitle(R["hcfarm:auction"], nil))
+    assert.are.equal("AH value/h", env.ns.ReadingTitle(R["hcfarm:auction"], nil, "perHour"))
+    assert.are.equal("Best drop (AH price)", env.ns.ReadingTitle(R["hcfarm:bestauction"], nil))
+    assert.are.equal("Looted items, AH value", HC:GetCounter("hcfarm:loot.auctionvalue").title)
     -- the visit's bookmark keeps the best drop with its item
     env:leaveDungeon()
     assert.are.equal(2589, HC:Bookmarks()[1].live["hcfarm:loot.value"].max.item)
     assert.are.same({}, env.errors)
   end)
 
-  it("marks what is estimated: all of the auction value, the auction part of Loot value and Take", function()
+  it("marks what is estimated: all of the AH value, the auction part of Loot value and Take", function()
     local env = boot()
     priceSource(env, PRICES)
     loot(env, 7909)                                              -- a vendor pays more: nothing estimated yet
@@ -542,8 +547,8 @@ describe("auction prices (0.7.3)", function()
     assert.is_true(settled)
     assert.is_nil(why)
     local r = env.ns.readings["hcfarm:price"]
-    assert.are.equal("Auction price: Linen Cloth", env.ns.ReadingTitle(r, 2589))
-    assert.are.equal("Auction price: pick an item", env.ns.ReadingTitle(r, nil))
+    assert.are.equal("AH price: Linen Cloth", env.ns.ReadingTitle(r, 2589))
+    assert.are.equal("AH price: pick an item", env.ns.ReadingTitle(r, nil))
     env.ns.dirty = false
     env.ns.Fire("HC_PRICES_CHANGED")
     assert.is_true(env.ns.dirty)

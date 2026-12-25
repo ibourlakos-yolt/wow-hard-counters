@@ -125,7 +125,7 @@ The full per-item list is kept in the record (a run is small), so market value c
 | `hcfarm:money.owned` | stock | last, min, max, twa | — | {} | `GetMoney()` |
 | `hcfarm:loot.items` — **"Looted items"** | flow | sum (quantity), count (loot events) | `item` (numeric item ID) 4096 (LibGranaryDB r2), `quality` 8, `category` 32, `zone` 64 | {}, {item}, {quality}, {category}, {zone}, {category, zone} | `CHAT_MSG_LOOT` own loot, cross-checked with bag diffs |
 | `hcfarm:loot.vendorvalue` — "Looted items, vendor value" | flow | sum (copper), max (+ctx) | `category` 32, `zone` 64 | {}, {category}, {zone} | quantity × `GetItemInfo` sell price, at loot time |
-| `hcfarm:loot.auctionvalue` — "Looted items, auction value" (0.7.3) | flow, `accuracy = "estimate"` | sum (copper), max (+ctx: zone, item, qty) | `category` 32, `zone` 64 | {}, {category}, {zone} | quantity × the auction addon's price at loot time, for an item that can be auctioned and has a price (§4.5) |
+| `hcfarm:loot.auctionvalue` — "Looted items, AH value" (0.7.3) | flow, `accuracy = "estimate"` | sum (copper), max (+ctx: zone, item, qty) | `category` 32, `zone` 64 | {}, {category}, {zone} | quantity × the auction addon's price at loot time, for an item that can be auctioned and has a price (§4.5) |
 | `hcfarm:loot.value` — "Looted items, value" (0.7.3) | flow | sum (copper), max (+ctx: zone, item, qty) | `priced` 8 (`auction`, `vendor`), `category` 32, `zone` 64 | {}, {priced}, {category}, {zone} | quantity × the higher of the two prices, under the member whose price it was; an auction-priced write is an estimate |
 | `hcfarm:take` — "Take" (0.7.3) | flow | sum (copper), count | `from` 8 (`coin`, `quest`, `auction`, `vendor`), `zone` 64 | {}, {from}, {zone} | the item value above, and the coin and quest gold the money attributor books |
 | `hcfarm:xp` | flow | sum, count | `source` 8, `zone` 64 | {}, {source}, {zone} | `CHAT_MSG_COMBAT_XP_GAIN`, `QUEST_TURNED_IN`, `PLAYER_XP_UPDATE` diff |
@@ -188,16 +188,21 @@ and never touches another addon. Nothing is scanned. The vendor price is `GetIte
 
 | Id | Title | Notes |
 |---|---|---|
-| `hcfarm:take` | Take, Take/h | every period; a set of parts: Coin looted, Quest gold, Loot at auction price, Loot at vendor price; presets "Loot only" and "Items only" |
-| `hcfarm:value` | Loot value, Loot value/h | every period; a set: At auction price, At vendor price |
-| `hcfarm:auction` | Loot auction value, /h | every period; needs a price source |
+| `hcfarm:take` | Take, Take/h | every period; a set of parts: Coin looted, Quest gold, Loot at AH price, Loot at vendor price; presets "Loot only" and "Items only" |
+| `hcfarm:value` | Loot value, Loot value/h | every period; a set: At AH price, At vendor price |
+| `hcfarm:auction` | AH value, AH value/h | every period; needs a price source |
 | `hcfarm:bestvalue` | Best drop (best price) | the windows with a clock |
-| `hcfarm:bestauction` | Best drop (auction price) | the same; needs a price source |
-| `hcfarm:price` | Auction price: %s | now; one item, picked as for In bags; needs a price source; redrawn on `HC_PRICES_CHANGED` |
+| `hcfarm:bestauction` | Best drop (AH price) | the same; needs a price source |
+| `hcfarm:price` | AH price: %s | now; one item, picked as for In bags; needs a price source; redrawn on `HC_PRICES_CHANGED` |
 
 `hcfarm:vendor`, `hcfarm:vendorph` and `hcfarm:best` are unchanged. Loot value and Loot value/h are on the gathering
 boards and the Fishing basket: they count everything looted while the board's timer runs, not the profession's items
 alone.
+
+**Second pass (2026-12-25):** the plain number is named AH value in the player's own word (the user: "we could have a
+simpler reading like 'AH value'"); ids are unchanged. It has a board of its own, the Auction block
+(`hcfarm:auctionblock`, under Activity). The engine's Farming board shows AH value/h beside Loot vendor value/h as an
+`optional` tile, left out of a new board when there is no auction addon.
 
 **Not built:** prices for the professions (FM-19: a craft's profit, disenchant or sell), what the bags are worth,
 re-pricing the past, an auction column in the Ledger (it is literal gold).

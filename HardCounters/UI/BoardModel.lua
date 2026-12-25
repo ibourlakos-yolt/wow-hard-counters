@@ -828,17 +828,26 @@ local function reading(id, scope, size, calc, display)
   return t
 end
 
+--- (0.7.3) A preset tile left out when the board is made and its reading does not apply (no auction addon for AH value).
+local function optional(t)
+  t.optional = true
+  return t
+end
+
 local PH = "perHour"
 M.PRESETS = {
   -- (2026-11-25) "Farming": it was called "Run", a word that meant a saved stretch of play (a dungeon run since
   -- HC-101 P4); its key stays "run" (saved boards name it, /hc panel)
   -- (0.7.3) its loot at the better of auction and vendor price: Take (the coin, quest gold and loot together) per hour
   -- and split by what it came from, Loot value per hour, the best drop at either price. Without an auction addon they
-  -- read vendor prices, as Loot vendor value/h and Best drop (vendor price) did here before.
+  -- read vendor prices, as Loot vendor value/h and Best drop (vendor price) did here before. The two plain numbers sit
+  -- side by side too: AH value/h (optional: a board made without an auction addon has no such tile, rather than one
+  -- that says n/a) and Loot vendor value/h.
   run = { name = "Farming", mini = false, category = "activity", pack = "hc", tiles = {
     reading("hc:gold", "timer", "large", PH),
     reading("hc:xpgained", "timer", "half", PH), reading("hc:net", "timer", "half", PH),
     reading("hcfarm:take", "timer", "half", PH), reading("hcfarm:items", "timer", "half"),
+    optional(reading("hcfarm:auction", "timer", "half", PH)), reading("hcfarm:vendor", "timer", "half", PH),
     reading("hcfarm:value", "timer", "half", PH), reading("hc:ttl", "timer", "half"),
     reading("hcfarm:bestvalue", "timer", "line"),
     reading("hcfarm:take", "timer", "line", nil, "mix"),
@@ -880,7 +889,8 @@ M.PRESET_ORDER = { "run", "apprentice", "journeyman", "leveling" }
 --- run: a board made from it can follow the run, by its menu's Scope). A tile's `style` (before HC-51: hero, grid,
 --- row, bar, gauge) is still read, through M.STYLE_MAP. A large number gets the sparkline and "vs your average here".
 --- It is offered under New board after Hard Counters' own; tiles whose reading isn't registered are left out when
---- a board is made. Registering the same key again replaces it.
+--- a board is made, and (0.7.3) so is a tile with `optional = true` whose reading does not apply at that moment (its
+--- `applies`). Registering the same key again replaces it.
 function HC:RegisterBoardPreset(key, def)
   if not U.validId(key) then error("HardCounters: RegisterBoardPreset: key must be \"namespace:name\", got " .. tostring(key), 2) end
   if type(def) ~= "table" or type(def.tiles) ~= "table" or #def.tiles == 0 then
@@ -919,6 +929,10 @@ function HC:RegisterBoardPreset(key, def)
       if not M.COLORS[t.color] then bad("color") end
       tile.color = t.color
     end
+    if t.optional ~= nil and type(t.optional) ~= "boolean" then
+      error("HardCounters: RegisterBoardPreset('" .. key .. "'): tile " .. i .. ": optional must be true or false", 2)
+    end
+    if t.optional then optional(tile) end
     tiles[i] = tile
   end
   if def.category ~= nil and not M.CATEGORY_TITLE[def.category] then
@@ -1183,14 +1197,18 @@ function M.Create(presetKey, opts)
     for _, t in ipairs(p.tiles) do
       if t.kind ~= "reading" or ns.readings[t.reading] then
         local c = U.copy(t)
+        c.optional = nil                              -- (0.7.3) the preset's word only: a board's tiles are saved data
         -- (the preset's own tables stay its own: two boards made from it must not share them)
         if type(c.extras) == "table" then c.extras = U.copy(c.extras) end
         if type(c.arg) == "table" then c.arg = U.copy(c.arg) end
         M.FoldAlias(c)                                -- a pack's preset may name an alias
-        if c.kind == "reading" and c.scope == "timer" then c.follow = true end   -- (HC-55) all but `now` follow the board
-        -- (HC-67) a reading tile goes into the collection
-        if c.kind == "reading" then c = adopt(B, c) end
-        b.tiles[#b.tiles + 1] = c
+        -- (0.7.3) an optional tile whose reading does not apply now is left out (asked of the alias's target)
+        if not t.optional or ns.ReadingApplies(ns.readings[c.reading]) then
+          if c.kind == "reading" and c.scope == "timer" then c.follow = true end   -- (HC-55) all but `now` follow the board
+          -- (HC-67) a reading tile goes into the collection
+          if c.kind == "reading" then c = adopt(B, c) end
+          b.tiles[#b.tiles + 1] = c
+        end
       end
     end
   end

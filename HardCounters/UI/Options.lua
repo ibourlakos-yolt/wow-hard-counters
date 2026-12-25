@@ -73,7 +73,9 @@ end
 --- (0.7.3) The choices of "Auction prices from": Automatic (with the source it takes now), each source by its order,
 --- None. Returns { [key] = text } and the keys in order; asked each time the panel is drawn, so an addon loaded since
 --- shows. A chosen source whose pack isn't loaded is listed by its key: the choice is still the player's.
+--- Nothing at all while the price service is missing (the select is hidden then, below).
 local function priceChoices()
+  if not (ns.PriceChoice and ns.HC.PriceSources) then return {}, {} end
   local text, keys, auto = {}, { "auto" }, nil
   for _, src in ipairs(ns.HC:PriceSources()) do
     keys[#keys + 1] = src.key
@@ -118,13 +120,17 @@ local function options()
         },
         priceSource = {
           type = "select", order = 4, name = L["Auction prices from"], width = "double",
-          desc = L["Where Loot auction value, Loot value and Take get an item's auction price: an auction addon you "
-            .. "already run. Hard Counters scans nothing itself. An item is valued at the price that addon had when you "
-            .. "looted it."],
+          desc = L["Where AH value, Loot value and Take get an item's auction price: an auction addon you already run. "
+            .. "Hard Counters scans nothing itself. An item is valued at the price that addon had when you looted it."],
+          -- Core/Prices.lua came with 0.7.3, and a new file is read only at a full start of the game: after the update
+          -- and a /reload the price service is missing until then, so there is nothing to choose
+          hidden = function() return ns.HC.PriceSources == nil end,
           values = function() return (priceChoices()) end,
           sorting = function() return (select(2, priceChoices())) end,
-          get = function() return ns.PriceChoice() end,
-          set = function(_, v) if v ~= ns.PriceChoice() then ns.HC:SetPriceSource(v) end end,
+          get = function() return ns.PriceChoice and ns.PriceChoice() or "auto" end,
+          set = function(_, v)
+            if ns.PriceChoice and ns.HC.SetPriceSource and v ~= ns.PriceChoice() then ns.HC:SetPriceSource(v) end
+          end,
         },
       },
     },

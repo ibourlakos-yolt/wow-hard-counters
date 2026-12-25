@@ -467,7 +467,7 @@ before it, the amounts behind it, from what is already kept and nothing more:
 | Its own `parts` (above) | The pack's rows, instead of all of the below |
 | A `compute` | Each of its `inputs` with its value over the same scope (`"part"`); not its formula |
 | `minus` | The counter (`"part"`) and the counter taken off (`"less"`), by their titles |
-| A set of members (`param.multi`) | Each member's amount, largest first: five, then the rest as one row ("3 more"). (0.7.3) With no set picked, a reading that declares its `members` lists those the same way, as long as they add up to the whole (Farmer's Take: coin, quest gold, loot at auction price, loot at vendor price); when a write sits under a member the list doesn't name, there are no rows |
+| A set of members (`param.multi`) | Each member's amount, largest first: five, then the rest as one row ("3 more"). (0.7.3) With no set picked, a reading that declares its `members` lists those the same way, as long as they add up to the whole (Farmer's Take: coin, quest gold, loot at AH price, loot at vendor price); when a write sits under a member the list doesn't name, there are no rows |
 | Per hour | The amount (or the rows above), then the active time it is over (`"over"`; in that zone, for a zone member) |
 | `change` | The level at the start (`"base"`) and now |
 | `trend` | The pace now and the average pace (`"base"`) |
@@ -513,14 +513,14 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 ## 7. Helpers
 
 `HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6; 2026-12-11: `"facts"`, `"ticks"`,
-`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21; 0.7.3: `"prices"`, §4.3, and `"estimateCtx"`, §3), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
+`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21; 0.7.3: `"prices"`, §4.3, `"estimateCtx"`, §3, and `"optionalTiles"`, below), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
 survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c[, coins])` (`coins = true`: the game's coin icons in place of g, s, c, for text the game draws; `HC:Supports("coins")`), `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.
 
 **Board presets (packs, 2026-11-19).** `HC:RegisterBoardPreset(key, def)` (check `HC:Supports("boardPresets")`): `key`
 namespaced (`"hcstats:mage.caster"`), `def = { name, mini, category, class, role, tip, tiles = { { reading, scope, calc, display,
-size, extras, arg }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to the board's timer, `"timer"`; a preset's `"run"` is read as `"timer"` too, as before HC-91 (so a preset can't name the dungeon run; a board made from it can follow the run through its menu's Scope); `calc` to the reading's default;
+size, extras, arg, optional }, ... } }` (HC-51, DESIGN §16.9): `scope` defaults to the board's timer, `"timer"`; a preset's `"run"` is read as `"timer"` too, as before HC-91 (so a preset can't name the dungeon run; a board made from it can follow the run through its menu's Scope); `calc` to the reading's default;
 `display` (`"number"`, `"bar"`, `"gauge"`, `"odometer"` for a count or distance total, `"mix"` for a reading with a small `enum` parameter: HC-63) to `"number"`; `size` (`"large"`, `"half"`, `"line"`) to `"line"`; a large
 number gets `extras = { sparkline = true, vsUsual = true }` unless the tile lists its own (`{ "sparkline" }`). Bars and
 gauges are drawn as lines whatever the size; a gauge with `calc = "trend"` is a pace dial and needs no target (HC-96,
@@ -540,7 +540,9 @@ The New board dialog, the Boards tab and the New board menu group the presets: *
 boards whose `class` is this character's), **Other classes** (a submenu, in registration order, a title row per
 class), **Roles** (0.5.0: last, and only when a pack still registers one), then presets with no category under their
 pack's title, then **Your presets**. Also `/hc board new <key>`; tiles whose reading isn't registered are left out
-when a board is made.
+when a board is made. (0.7.3, `HC:Supports("optionalTiles")`) A tile with `optional = true` is also left out when its
+reading's `applies` says no at that moment (the Farming board's AH value/h, with no auction addon); without it the tile
+is made and reads "n/a". The flag is the preset's only, never saved with the board; anything but a boolean is an error.
 
 **For a pack's own window (0.5.0, check `HC:Supports("packMenus")`).** `HC:ShowMenu(anchor, items)`: Hard Counters'
 popup menu under a frame; `items = { { text, func, disabled, checked, title, danger, tip, sub }, ... }`, the same as

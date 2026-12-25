@@ -501,4 +501,90 @@ describe("auction prices: the option", function()
       assert.are.same({}, env.errors)
     end)
   end)
+
+  -- Core/Prices.lua is a new file in 0.7.3: after the update a /reload runs without it until the game is restarted
+  it("is hidden while the price service is missing, and harmless if asked all the same", function()
+    UI.with(function(ctx)
+      local ns, HC = ctx.hc, ctx.HC
+      local o = ns.OptionsTable().args.main.args.general.args.priceSource
+      assert.is_false(o.hidden())
+      HC.PriceSources, HC.PriceSource, HC.SetPriceSource, HC.AuctionPrice, ns.PriceChoice = nil, nil, nil, nil, nil
+      o = ns.OptionsTable().args.main.args.general.args.priceSource
+      assert.is_true(o.hidden())
+      assert.are.same({}, o.values())
+      assert.are.same({}, o.sorting())
+      assert.are.equal("auto", o.get())
+      o.set(nil, "none")
+      assert.is_nil(ns.globalSettings.priceSource)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+end)
+
+describe("auction prices: the ready-made boards", function()
+  before_each(clear)
+  after_each(clear)
+
+  --- A preset's or a board's tiles as "reading:calc:display:size".
+  local function rows(board)
+    local out = {}
+    for i, t in ipairs(board.tiles) do
+      out[i] = t.reading .. ":" .. (t.calc or "-") .. ":" .. t.display .. ":" .. t.size
+    end
+    return out
+  end
+
+  it("Farmer offers the Auction block, under Activity, and a board made from it has every tile", function()
+    UI.with(function(ctx)
+      if not ctx.farmer then pending("Farmer not present"); return end
+      local M = ctx.hc.BoardModel
+      local p = M.Preset("hcfarm:auctionblock")
+      assert.truthy(p)
+      assert.are.equal("Auction block", p.name)
+      assert.are.equal("activity", p.category)
+      assert.truthy(p.tip:find("Needs an auction addon", 1, true))
+      local want = { "hcfarm:auction:perHour:number:large",
+        "hcfarm:auction:-:number:half", "hcfarm:vendor:-:number:half",
+        "hcfarm:value:perHour:number:half", "hcfarm:take:perHour:number:half",
+        "hcfarm:items:-:number:half", "hc:gold:perHour:number:half",
+        "hcfarm:bestauction:-:number:line", "hcfarm:value:-:mix:line" }
+      assert.are.same(want, rows(p))
+      for _, t in ipairs(p.tiles) do
+        assert.is_nil(t.optional, t.reading)
+        assert.are.equal("timer", t.scope, t.reading)
+      end
+      -- without an auction addon too: the board is about auction prices, its tip says what it needs
+      assert.is_nil((ctx.HC:PriceSource()))
+      assert.are.same(want, rows(M.Create("hcfarm:auctionblock")))
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("a Farming board has AH value/h only when it is made with an auction addon, Loot vendor value/h either way", function()
+    UI.with(function(ctx)
+      if not ctx.farmer then pending("Farmer not present"); return end
+      local M, HC = ctx.hc.BoardModel, ctx.HC
+      local want = { "hc:gold:perHour:number:large",
+        "hc:xpgained:perHour:number:half", "hc:net:perHour:number:half",
+        "hcfarm:take:perHour:number:half", "hcfarm:items:-:number:half",
+        "hcfarm:vendor:perHour:number:half",
+        "hcfarm:value:perHour:number:half", "hc:xpgained:toTarget:number:half",
+        "hcfarm:bestvalue:-:number:line", "hcfarm:take:-:mix:line" }
+      assert.is_nil((HC:PriceSource()))
+      local without = M.Create("run")
+      assert.are.same(want, rows(without))
+      fake(HC, "test", 1)
+      assert.are.equal("test", (HC:PriceSource()))
+      local with = M.Create("run")
+      table.insert(want, 6, "hcfarm:auction:perHour:number:half")
+      assert.are.same(want, rows(with))
+      assert.are.equal(#want - 1, #without.tiles)                -- the board made before stays as it was made
+      -- the flag is the preset's, never a made tile's
+      for _, b in ipairs({ without, with }) do
+        for _, t in ipairs(b.tiles) do assert.is_nil(t.optional, t.reading) end
+      end
+      for _, t in pairs(M.Store().tiles) do assert.is_nil(t.optional) end
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
 end)

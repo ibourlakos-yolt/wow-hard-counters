@@ -47,6 +47,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
 
 - **Auction prices:** with Farmer, your loot can be valued at auction prices, taken from an auction addon you already
   run (Auctionator, TradeSkillMaster, OribosExchange, Auctioneer or auxForever). Hard Counters scans nothing.
+  The ready-made **Auction block** board shows **AH value** and AH value/h beside vendor value.
 - **Add a board:** right-click the minimap button, then *New board* (blank or from a ready-made one).
 - **Edit a board:** hover it and click its *Edit* tab, or open Blizzard's Edit Mode to edit them all.
   - `+` adds a reading: pick from the list, an item from your bags, a recent loot or a faction.
