@@ -57,7 +57,7 @@ HC:RegisterCounter({ id = ID.auction, version = 1, kind = "flow", unit = "copper
   dimensions = { { name = "category", cap = 32 }, zone() }, aggregations = { {}, { "category" }, { "zone" } },
   context = { max = { "zone", "item", "qty" } }, title = "Looted items, AH value", category = "Loot",
   formatter = "money", accuracy = "estimate",
-  capture = { mode = "push-delta", source = "quantity x your auction addon's price at loot time" },
+  capture = { mode = "push-delta", source = "quantity x the auction price at loot time" },
   feasibility = CHAT, best = true })
 HC:RegisterCounter({ id = ID.value, version = 1, kind = "flow", unit = "copper", measures = { "sum", "max" },
   dimensions = { { name = "priced", cap = 8 }, { name = "category", cap = 32 }, zone() },
@@ -583,7 +583,7 @@ HC:RegisterReading("hcfarm:inbags", { title = "In bags: %s", pickTitle = "In bag
 --- without one, rather than 0 (their `applies`: asked at every read, and HC:PriceSource is a table read).
 local function hasPrices() return HC.PriceSource ~= nil and HC:PriceSource() ~= nil end
 
---- What one item sells for at auction now. One value only: the source and the price's age come after it, and a
+--- What one item sells for at auction now. One value only: where the price is from and its age come after it, and a
 --- compute's second value means "settled".
 local function priceNow(key)
   if type(key) ~= "number" or not HC.AuctionPrice then return nil end
@@ -591,12 +591,32 @@ local function priceNow(key)
   if type(price) ~= "number" then return nil end
   return price
 end
+
+local function agoText(days)
+  if days < 1 then return "today" end
+  local n = math.floor(days)
+  return n == 1 and "1 day ago" or n .. " days ago"
+end
+--- The rows behind that price (Alt+click): each auction addon that has one, with its age where it says, the addon that
+--- counts most first. nil on a Hard Counters that doesn't blend prices.
+local function priceParts(key)
+  if type(key) ~= "number" or not HC.AuctionPrices then return nil end
+  local list = HC:AuctionPrices(key)
+  if not list then return nil end
+  local rows = {}
+  for i, p in ipairs(list) do
+    rows[i] = { label = p.ageDays and p.title .. " (" .. agoText(p.ageDays) .. ")" or p.title, value = p.copper }
+  end
+  return rows
+end
 HC:RegisterReading("hcfarm:price", { title = "AH price: %s", pickTitle = "AH price: pick an item", tracker = "hcfarm:loot",
   counter = ID.items, param = { dim = "item", type = "item", label = itemLabel }, scopes = { "now" }, formatter = "money",
   order = 30.7, applies = hasPrices,
-  description = "What one item sells for at the auction house (AH), as your auction addon last saw it.",
-  compute = function(_, _, arg) return priceNow(arg) end })
--- no game event says a price changed: Hard Counters does (another source, or a scan of the auction addon's)
+  description = "What one item sells for at the auction house (AH), as your auction addons last saw it; with several, a blend"
+    .. " where the freshest counts most.",
+  compute = function(_, _, arg) return priceNow(arg) end,
+  parts = function(arg) return priceParts(arg) end })
+-- no game event says a price changed: Hard Counters does (other sources, or a scan of an auction addon's)
 if HC.RegisterCallback and HC.ReadingsChanged then
   HC.RegisterCallback(ns, "HC_PRICES_CHANGED", function() HC:ReadingsChanged() end)
 end
@@ -651,8 +671,8 @@ HC:RegisterReading("hcfarm:vendorph", { aliasOf = "hcfarm:vendor", calc = "perHo
 -- (0.7.3) titles say AH, as players do (short on a tile); the sentences keep "auction"
 HC:RegisterReading("hcfarm:auction", { title = "AH value", rateTitle = "AH value/h", tracker = "hcfarm:loot",
   counter = ID.auction, scopes = ALL, formatter = "money", order = 25.1, applies = hasPrices,
-  description = "What the items you looted would sell for at the auction house (AH), at the price your auction addon had when"
-    .. " you looted each one, before the auction house's cut. Only items it had a price for; soulbound and quest items are"
+  description = "What the items you looted would sell for at the auction house (AH), at the price your auction addons had when"
+    .. " you looted each one, before the auction house's cut. Only items they had a price for; soulbound and quest items are"
     .. " left out. Needs an auction addon (Auctionator, TradeSkillMaster...)." })
 -- (2026-11-24) the item and the faction are the tile's choice, none for every one together (the merges above)
 HC:RegisterReading("hcfarm:items", { title = "Items looted", rateTitle = "Items/h", tracker = "hcfarm:loot", counter = ID.items,

@@ -3075,11 +3075,12 @@ readings in [Farmer's DESIGN](../packs/Farmer/docs/DESIGN.md) §4.5.
 
 - **The engine owns one price service; packs ask it** (`Core/Prices.lua`): an adapter per addon, so the next pack does
   not write its own, and a pack can register a source.
-- **Hard Counters scans nothing** and keeps no prices: it asks an addon the player already runs.
+- **Hard Counters scans nothing** and keeps no prices: it asks the addons the player already runs.
 - **Built in:** Auctionator, TradeSkillMaster, OribosExchange, Auctioneer, auxForever. Only Auctionator's calls were
   read from the addon itself; the other four are from public sources and documentation. A wrong one reads "no price".
-- **Automatic takes the first available in that order; the player may choose one, or none** (Options, General,
-  account-wide). A chosen addon that isn't loaded gives no price and does not fall through: the player chose.
+- **Automatic blends every available one** (the third pass, below; at first it took the first in that order); **the
+  player may choose one, or none** (Options, General, account-wide). A chosen addon that isn't loaded gives no price and
+  does not fall through: the player chose.
 - **Another addon's code is not ours:** every call runs under `pcall`, an answer is taken only as a plain number in a
   sane range, and three throws in a row bench a source for the session.
 - **At loot time, stored** (the user, 2026-12-13): an item keeps the price it had when looted, so every scope, calc,
@@ -3102,6 +3103,12 @@ readings in [Farmer's DESIGN](../packs/Farmer/docs/DESIGN.md) §4.5.
   "we could have a simpler reading like 'AH value'"); ids are unchanged. It has a board of its own, Farmer's Auction
   block, and Farming shows AH value/h beside Loot vendor value/h as an `optional` preset tile, left out of a new board
   when its reading does not apply.
+- **Third pass, the same day: one price from every auction addon the player runs** (the user, 2026-12-25: "make sure the
+  AH price is combined by all of the available AH addons. combine them. the most recent value should be considered more
+  confident"). The blend is a weighted average, a price's weight halving with every three days of its age; an unknown
+  age counts as two days. An average, not the freshest price outright or a median, so that every addon is in it: the
+  cost is that one wild price pulls it, and with two sources nothing tells which is wrong, so none is thrown out. A
+  single named source stays a choice. The rules and the calls: [API.md](API.md) §4.3.
 
 Left out: **AHledger** (its terms ask for a credit line wherever its prices show, and a tile has no place for one: the
 user's call), **RECrystallize** (retail only), AHDB (no price call), and **professions' profit** (FM-19: reagents are

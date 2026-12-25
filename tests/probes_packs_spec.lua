@@ -113,7 +113,7 @@ describe("planned-pack probes", function()
   end)
 
   it("says which auction addons answer and how many common items have a price, never a price (HC-116, 0.7.3)", function()
-    withGlobals({ "Auctionator" }, function(ctx)
+    withGlobals({ "Auctionator", "TSM_API" }, function(ctx)
       local env, D, HC = ctx.env, ctx.diag, ctx.HC
       local LABEL = "HC-116 price sources"
       -- no auction addon: nothing to ask, still an answer
@@ -123,6 +123,7 @@ describe("planned-pack probes", function()
       assert.truthy(d:find("auctionator=false tsm=false oribos=false auctioneer=false aux=false", 1, true), d)
       assert.truthy(d:find("active=nil setting=auto", 1, true), d)
       assert.is_nil(d:find("priced=", 1, true))
+      assert.is_nil(d:find("blend=", 1, true))
       -- Auctionator with a price for four of the six
       local prices = { [2589] = 71234, [2592] = 71234, [2447] = 71234, [2770] = 71234 }
       rawset(_G, "Auctionator", { API = { v1 = {
@@ -137,7 +138,31 @@ describe("planned-pack probes", function()
       assert.truthy(d:find("active=auctionator setting=auto", 1, true), d)
       assert.truthy(d:find("priced=4/6 age=number", 1, true), d)
       assert.truthy(d:find("priceErrors=0 priceBenched=0", 1, true), d)
+      assert.truthy(d:find("; auctionator:4/6 blend=1; ", 1, true), d)   -- each source that is here, and only those
       assert.is_nil(d:find("71234", 1, true), d)
+      -- TradeSkillMaster beside it, with a price for two: one of them Auctionator has too
+      local market = { ["i:2589"] = 81234, ["i:2318"] = 81234 }
+      rawset(_G, "TSM_API", { GetCustomPriceValue = function(_, item) return market[item] end })
+      assert.are.equal("ok", D.RunProbe(LABEL))
+      d = last(LABEL).detail
+      assert.truthy(d:find("active=blend setting=auto", 1, true), d)
+      assert.truthy(d:find("priced=5/6 age=number", 1, true), d)
+      assert.truthy(d:find("; auctionator:4/6 tsm:2/6 blend=2; ", 1, true), d)
+      assert.is_nil(d:find("1234", 1, true), d)
+      assert.is_true(#d <= 900)
+      -- the player named one: the other is here and not asked, which is not "no price"
+      HC:SetPriceSource("tsm")
+      assert.are.equal("ok", D.RunProbe(LABEL))
+      d = last(LABEL).detail
+      assert.truthy(d:find("active=tsm setting=tsm", 1, true), d)
+      assert.truthy(d:find("; auctionator:unasked tsm:2/6 blend=1; ", 1, true), d)
+      HC:SetPriceSource("auto")
+      -- an engine from before the blend: as it said then
+      HC.AuctionPrices = nil
+      assert.are.equal("ok", D.RunProbe(LABEL))
+      d = last(LABEL).detail
+      assert.truthy(d:find("priced=5/6 age=number; priceErrors=0", 1, true), d)
+      assert.is_nil(d:find("blend=", 1, true), d)
       -- an engine from before 0.7.3
       HC.PriceSources = nil
       assert.are.equal("missing", D.RunProbe(LABEL))

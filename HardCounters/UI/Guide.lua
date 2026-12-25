@@ -96,7 +96,7 @@ local PAGES = {
       item(L["Found a bug, or something felt off? Tell us: the Problems & Feedback page of this Guide says how, in a minute."]),
       item(L["Nothing leaves your computer: addons have no network access. The Problems & Feedback tab (at the foot of the list, or /hc report) only shows text for you to copy. It lists what it holds; your class and your addon list are in it unless you untick them, your character's name and realm only if you tick the box."]),
       item(L["In combat the game hides many character stats from addons. Single-value stats keep updating; the rest show their last value, marked in combat, until the fight ends."]),
-      item(L["Auction prices come from an auction addon you run (Auctionator, TradeSkillMaster and others): Hard Counters scans nothing itself. Options, General, Auction prices from chooses which. An item is valued at the price it had when you looted it, and \"~\" before a number marks an estimate."]),
+      item(L["Auction prices come from the auction addons you run (Auctionator, TradeSkillMaster and others): Hard Counters scans nothing itself. With several, their prices are blended and the freshest counts most; Options, General, Auction prices from can name one to use alone. An item is valued at the price it had when you looted it, and \"~\" before a number marks an estimate."]),
       item(L["This is a pilot release, experimental: not everything in it has been played in game yet, and players help test it. Until 1.0.0 every version is a pilot. A pilot keeps your saved data; if a version ever has to reset it, its changelog (What's new, in the Help menu, or /hc news) says so."]),
     })
   end },

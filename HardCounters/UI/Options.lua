@@ -70,19 +70,20 @@ local function setKeep(key, v)
   if (key == "keepDays" or key == "keepCoarse") and c < f then s.keepFine = atMost(FINE_CHOICES, c) end
 end
 
---- (0.7.3) The choices of "Auction prices from": Automatic (with the source it takes now), each source by its order,
---- None. Returns { [key] = text } and the keys in order; asked each time the panel is drawn, so an addon loaded since
---- shows. A chosen source whose pack isn't loaded is listed by its key: the choice is still the player's.
+--- (0.7.3) The choices of "Auction prices from": all of them blended (with the ones it finds now), each source by its
+--- order, None. Returns { [key] = text } and the keys in order; asked each time the panel is drawn, so an addon loaded
+--- since shows. A chosen source whose pack isn't loaded is listed by its key: the choice is still the player's.
 --- Nothing at all while the price service is missing (the select is hidden then, below).
 local function priceChoices()
   if not (ns.PriceChoice and ns.HC.PriceSources) then return {}, {} end
-  local text, keys, auto = {}, { "auto" }, nil
+  local text, keys, found = {}, { "auto" }, {}
   for _, src in ipairs(ns.HC:PriceSources()) do
     keys[#keys + 1] = src.key
     text[src.key] = src.available and src.title or format(L["%s (not loaded)"], src.title)
-    if src.available and not auto then auto = src.title end
+    if src.available then found[#found + 1] = src.title end
   end
-  text.auto = auto and format(L["Automatic (now: %s)"], auto) or L["Automatic (none found)"]
+  text.auto = #found > 0 and format(L["All you run, blended (now: %s)"], table.concat(found, " + "))
+    or L["All you run, blended (none found)"]
   text.none = L["None: vendor prices only"]
   local chosen = ns.PriceChoice()
   if not text[chosen] then
@@ -120,8 +121,9 @@ local function options()
         },
         priceSource = {
           type = "select", order = 4, name = L["Auction prices from"], width = "double",
-          desc = L["Where AH value, Loot value and Take get an item's auction price: an auction addon you already run. "
-            .. "Hard Counters scans nothing itself. An item is valued at the price that addon had when you looted it."],
+          desc = L["Where AH value, Loot value and Take get an item's auction price: the auction addons you already run. "
+            .. "With several, their prices are blended and the freshest counts most. "
+            .. "Hard Counters scans nothing itself. An item keeps the price it had when you looted it."],
           -- Core/Prices.lua came with 0.7.3, and a new file is read only at a full start of the game: after the update
           -- and a /reload the price service is missing until then, so there is nothing to choose
           hidden = function() return ns.HC.PriceSources == nil end,

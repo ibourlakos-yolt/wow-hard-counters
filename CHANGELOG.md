@@ -6,22 +6,25 @@ its entry says so at the top. Developer notes (pack API changes) are at the end 
 
 ## 0.7.3 (2026-12-25)
 
-**What your loot is worth at auction, from the auction addon you already run.** A pilot, like all of 0.7: **none of
+**What your loot is worth at auction, from the auction addons you already run.** A pilot, like all of 0.7: **none of
 this has been played in game yet.** Of the five auction addons it can ask, only Auctionator's calls were read from the
 addon itself; the other four are written from their public documentation and sources. So tell us what is off
 (`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Hard Counters has a new file,
 and a `/reload` is not enough.
 
 ### Auction prices
-- **Hard Counters asks an addon you run** for the price: Auctionator, TradeSkillMaster, OribosExchange, Auctioneer or
-  auxForever. It scans nothing itself.
-- **Options, General, Auction prices from** says which. Automatic takes the first of those five that is ready, in that
-  order. You can name one, or choose None: vendor prices only. A named addon that isn't loaded gives no price: Hard
+- **Hard Counters asks the auction addons you run** for the price: Auctionator, TradeSkillMaster, OribosExchange,
+  Auctioneer and auxForever. It scans nothing itself.
+- **With several, their prices are blended into one, and the freshest counts most:** a price seen today counts fully,
+  one three days old half as much, one six days old a quarter. An addon that doesn't say how old its price is
+  (TradeSkillMaster, Auctioneer) counts as two days old. With one auction addon, the price is that addon's.
+- **Options, General, Auction prices from** starts at All you run, blended, and names the addons it found. You can name
+  one addon to use alone, or choose None: vendor prices only. A named addon that isn't loaded gives no price: Hard
   Counters does not fall back to another. The choice is for the whole account.
 
 ### New numbers (Farmer)
 - **AH value** and AH value/h: what your loot would sell for at the auction house (AH), per hour too, like Loot vendor
-  value. It counts only the items your auction addon had a price for.
+  value. It counts only the items that had an auction price.
 - **Take** and Take/h: the coin you looted and your quest gold, plus your loot at its better price, auction or vendor.
   Pick the parts on the tile: Loot only leaves out quest gold, Items only counts the items alone. Gold from selling is
   left out, because the items are already counted. Coin and quest gold need the Gold tracker on.
@@ -29,7 +32,9 @@ and a `/reload` is not enough.
   Without an auction addon it is the vendor value. On the tile you can count only the items that went at auction price,
   or only those at vendor price.
 - **Best drop (best price)** and **Best drop (AH price)**: the run's most valuable single drop.
-- **AH price: an item**: what one item sells for at auction now, as your auction addon last saw it.
+- **AH price: an item**: what one item sells for at auction now, as your auction addons last saw it. Alt+click the
+  tile to see what each addon says, with the price's age where the addon gives one, such as Auctionator (today) or
+  OribosExchange (3 days ago), behind the blended number.
 - Without an auction addon, AH value, Best drop (AH price) and AH price read n/a.
 - Loot vendor value and Best drop (vendor price) are still there, unchanged.
 
@@ -53,9 +58,11 @@ and a `/reload` is not enough.
 
 ### Good to know
 - **An item keeps the price it had when you looted it.** A price that changes later does not rewrite what was counted,
-  and choosing another addon changes only what comes after.
+  and changing Auction prices from changes only what comes after.
 - **Loot from before 0.7.3 has a vendor value only.** Loot value, Take and the auction numbers start with this version.
-- Prices are the ones your auction addon shows, before the auction house's cut and the deposit.
+- Prices are raw: the auction house's cut and the deposit are not taken off.
+- **A blend is an average**, so one addon's wild price pulls it. The addons don't measure the same thing either (one
+  gives the lowest price it last saw, another a market value over several days), and the blend sits between them.
 - Soulbound items (bound when picked up) and quest items count at vendor price only, and AH value leaves them out.
 - **"~" before a number means an estimate**, and an auction price is one. It is not on every such number: over today,
   this week and the longer periods, Take and Loot value show no "~", and AH price: an item shows none either.
@@ -65,6 +72,9 @@ and a `/reload` is not enough.
 - **Price sources** (`HC:Supports("prices")`, docs/API.md section 4.3): `HC:AuctionPrice`, `HC:PriceSource`,
   `HC:PriceSources`, `HC:SetPriceSource` and `HC:RegisterPriceSource` (bring your own source), and the callback
   `HC_PRICES_CHANGED`.
+- **The blend** (`HC:Supports("priceBlend")`): `HC:AuctionPrice` returns copper, key, ageDays and n, and the key is
+  "blend" when several sources are in the price. With several asked, `HC:PriceSource` answers "blend" and their titles
+  joined. New: `HC:AuctionPrices(itemID[, link])` gives each source's price, age and share.
 - `HC:EmitEstimateCtx` (`HC:Supports("estimateCtx")`): `HC:EmitCtx` for an amount that is an estimate.
 - An attributor's `book(amount, source)` now returns what it counted, 0 when it counted none.
 - `HC:ReadingParts`: a reading with a fixed list of members lists them with none picked, when they add up to the whole.

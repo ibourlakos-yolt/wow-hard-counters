@@ -279,8 +279,9 @@ Switching Gold or Experience back on takes a fresh reading: what changed while i
 
 ## 4.3 Auction prices (0.7.3; `HC:Supports("prices")`)
 
-What an item sells for at auction, asked of an auction addon the player already runs. Hard Counters scans nothing and
-keeps no prices: `Core/Prices.lua` is one small service with an adapter per addon (a **source**), and packs ask it.
+What an item sells for at auction, asked of the auction addons the player already runs. Hard Counters scans nothing and
+keeps no prices: `Core/Prices.lua` is one small service with an adapter per addon (a **source**), and packs ask it. With
+several, it blends their prices, the freshest counting most (`HC:Supports("priceBlend")`).
 Value an item when it is looted and store the value: a price that changes tomorrow does not rewrite yesterday. A price
 is an estimate: write it with `HC:EmitEstimate` or `HC:EmitEstimateCtx`, or give the counter `accuracy = "estimate"`.
 
@@ -291,24 +292,32 @@ if copper then HC:EmitEstimate("mypack:worth", n * copper) end
 
 | Call | Notes |
 |---|---|
-| `HC:AuctionPrice(itemID[, link])` → copper, key, ageDays \| nil | One item's price in whole copper, the source that gave it, and the price's age in days (nil when the source doesn't say). Pass the link where you have it: an item with a random suffix is priced by it where the source can. Never errors; makes no table and no closure |
-| `HC:PriceSource()` → key, title \| nil | The source prices come from now. A table read: a reading's `applies` may ask it every time |
-| `HC:PriceSources()` → list | `{ key, title, order, available, active, chosen }` each, by order (copies). `active`: prices come from it; `chosen`: the player picked it by name. Asks every source again, so one that became ready since is taken up |
-| `HC:SetPriceSource(key)` → ok | The player's choice, account-wide: a source's key, `"auto"` or `"none"` (an error for anything else). The control is Options ▸ General ▸ **Auction prices from**; false before the saved settings are read |
-| `HC:RegisterPriceSource(key, def)` → key | A source of your own: `def = { title, order, available = function() return bool end, price = function(itemID, link) return copper end, age = function(itemID, link) return days end, onUpdate = function(notify) end }`. `age` and `onUpdate` are optional. `link` is nil when the caller has none. `age` is asked right after `price`, for the same item. `onUpdate` is called once a session; call `notify()` whenever the addon's prices change. Namespace the key (`"mypack:ahledger"`); a taken key or a bad definition is an error |
+| `HC:AuctionPrice(itemID[, link])` → copper, key, ageDays, n \| nil | One item's price in whole copper: the blend of every source asked that has one (the rules are below). `key`: the source's when one answered, `"blend"` when several did. `ageDays`: the youngest age a source gave, in days (nil when none said). `n`: how many sources' prices are in it. Pass the link where you have it: an item with a random suffix is priced by it where the source can. Never errors; makes no table and no closure |
+| `HC:AuctionPrices(itemID[, link])` → list \| nil | What is behind that price: `{ key, title, copper, ageDays, share }` for each source asked that has one, the largest `share` first (equal ones by order). `share`: its part of the blend, 0 to 1; they add up to 1. nil when no source has a price. A new list each call: for a note or a probe, not for a handler |
+| `HC:PriceSource()` → key, title \| nil | Where prices come from now: the one source's key and title, or with several `"blend"` and their titles joined (`"Auctionator + TradeSkillMaster"`). A table read: a reading's `applies` may ask it every time |
+| `HC:PriceSources()` → list | `{ key, title, order, available, active, chosen }` each, by order (copies). `active`: prices are asked of it now (with Automatic, true for every available one); `chosen`: the player picked it by name. Asks every source again, so one that became ready since is taken up |
+| `HC:SetPriceSource(key)` → ok | The player's choice, account-wide: a source's key, `"auto"` (all of them, blended) or `"none"` (an error for anything else). The control is Options ▸ General ▸ **Auction prices from**; false before the saved settings are read |
+| `HC:RegisterPriceSource(key, def)` → key | A source of your own: `def = { title, order, available = function() return bool end, price = function(itemID, link) return copper end, age = function(itemID, link) return days end, onUpdate = function(notify) end }`. `age` and `onUpdate` are optional. `link` is nil when the caller has none. `age` is asked right after `price`, for the same item and before any other source is asked: give it where you can, a fresh price counts more. `onUpdate` is called once a session; call `notify()` whenever the addon's prices change. Namespace the key (`"mypack:ahledger"`); a taken key, a reserved one (`"auto"`, `"none"`, `"blend"`) or a bad definition is an error |
 
 Rules:
-- **Automatic** (the default) takes the available source with the lowest `order`. A source the player chose that isn't
-  available gives no price: it does not fall through to another. `"none"` gives no price.
-- The source is worked out once and kept; again when any addon loads, at `PLAYER_ENTERING_WORLD`, at a registration,
-  at a change of the choice, and when `HC:PriceSources()` is called.
-- Every call into the other addon runs under `pcall`. A throw counts in the health counter `priceErrors`; three throws
-  of `price` in a row bench the source for the session (`priceBenched`, one warning), and Automatic moves to the next.
-  A throw of `available` reads as "not there yet" (counted once), a throw of `age` as no age.
+- **Automatic** (the default) asks every available source, in `order`, and blends what they answer. A source the player
+  chose is asked alone, and gives no price when it isn't available: it does not fall through to another. `"none"` gives
+  no price.
+- **The blend** is a weighted average, rounded to a whole copper. A price's weight is `2 ^ (-ageDays / 3)`: seen today
+  1, three days old a half, six days old a quarter (`HALF_LIFE = 3`). A source that doesn't say how old its price is
+  counts as two days old (`UNKNOWN_AGE = 2`), an age below 0 as 0. A source without a price for the item is left out,
+  and one price alone is given as it is. Nothing is thrown out: one addon's wild price pulls the average.
+- The sources asked are worked out once and kept; again when any addon loads, at `PLAYER_ENTERING_WORLD`, at a
+  registration, at a change of the choice, when one is benched, and when `HC:PriceSources()` is called.
+- Every call into another addon runs under `pcall`. A throw costs only that source's answer and counts in the health
+  counter `priceErrors`; three throws of `price` in a row bench the source for the session (`priceBenched`, one
+  warning), and the others go on. A throw of `available` reads as "not there yet" (counted once), a throw of `age` as
+  no age.
 - A price is taken only when it is a plain number (never a secret one), 1 copper or more and under 1e11; it is floored.
-- `HC_PRICES_CHANGED` (§6) fires when the source changed or its prices did, and shown boards redraw.
+- `HC_PRICES_CHANGED` (§6) fires when the set of sources asked changed (once per change) or the prices of one of them
+  did, and shown boards redraw.
 
-The built-in sources, in automatic order. Each reads the other addon's globals at the call with `rawget(_G, name)`:
+The built-in sources, in the order they are asked. Each reads the other addon's globals at the call with `rawget(_G, name)`:
 
 | Order | Key | Addon | Its price | Age |
 |---|---|---|---|---|
@@ -508,7 +517,7 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 | `HC_ZONE_CHANGED` | zone key |
 | `HC_MARK` | kind, line id (a line drawn on the timeline, §5.2; `enter` and `leave` start and end the dungeon run) |
 | `HC_FEASIBILITY_CHANGED` | id, status, note |
-| `HC_PRICES_CHANGED` | none (0.7.3, §4.3): the source of auction prices changed, or its prices did (at most once a second). Ask `HC:PriceSource()` |
+| `HC_PRICES_CHANGED` | none (0.7.3, §4.3): the sources prices are asked of changed, or one of them has new data (at most once a second). Ask `HC:PriceSource()` |
 
 ## 7. Helpers
 

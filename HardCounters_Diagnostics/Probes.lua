@@ -2023,10 +2023,11 @@ FUNCS[#FUNCS + 1] = { "FM-5 loot source", function()
 end }
 
 -- HC-116 (0.7.3, auction prices; it replaced "FM-7 auction addons"): which auction addons are here, and what the price
--- service (Core/Prices.lua) makes of them: the sources and which can answer, the one in use, the player's choice, how
--- many of six common items it has a price for, the kind of value its age call gives, and the service's health
--- counters. Four of the five adapters were written from documentation: this is what says whether they work. Kinds,
--- counts and booleans only: never a price, never an item's name.
+-- service (Core/Prices.lua) makes of them: the sources and which can answer, what is in use, the player's choice, how
+-- many of six common items have a price, the kind of value an age call gives, how many of the six each source has a
+-- price for ("unasked": it is there, but the player named another), the most sources one price was blended from, and
+-- the service's health counters. Four of the five adapters were written from documentation: this is what says whether
+-- they work. Kinds, counts and booleans only: never a price, never an item's name.
 local PRICE_GLOBALS = { "Auctionator", "TSM_API", "OEMarketInfo", "Auctioneer", "AucAdvanced", "AuxForeverAPI" }
 local PRICE_ITEMS = { 2589, 2592, 2447, 2770, 2318, 6948 }     -- cloths, an herb, an ore, a leather; the last is no auction item
 FUNCS[#FUNCS + 1] = { "HC-116 price sources", function()
@@ -2048,16 +2049,31 @@ FUNCS[#FUNCS + 1] = { "HC-116 price sources", function()
   end
   local out = { addons, "sources " .. table.concat(parts, " "), format("active=%s setting=%s", tostring(key), setting) }
   if okKey and key ~= nil then
-    local priced, failed, age = 0, 0, "nil"
+    local priced, failed, age, blend = 0, 0, "nil", 0
     for _, id in ipairs(PRICE_ITEMS) do
-      local ok, copper, _, days = pcall(HC.AuctionPrice, HC, id)
+      local ok, copper, _, days, n = pcall(HC.AuctionPrice, HC, id)
       if not ok then failed = failed + 1
       elseif copper ~= nil then
         priced = priced + 1
         if days ~= nil then age = describe(days) end
+        if type(n) == "number" and n > blend then blend = n end
       end
     end
     out[#out + 1] = format("priced=%d/%d age=%s%s", priced, #PRICE_ITEMS, age, failed > 0 and " failed=" .. failed or "")
+    if type(HC.AuctionPrices) == "function" then                 -- (an engine from before the blend has none)
+      local count = {}
+      for _, id in ipairs(PRICE_ITEMS) do
+        local ok, rows = pcall(HC.AuctionPrices, HC, id)
+        for _, r in ipairs(ok and type(rows) == "table" and rows or {}) do count[r.key] = (count[r.key] or 0) + 1 end
+      end
+      local each = {}
+      for _, s in ipairs(list) do
+        if s.available then
+          each[#each + 1] = tostring(s.key) .. ":" .. (s.active and format("%d/%d", count[s.key] or 0, #PRICE_ITEMS) or "unasked")
+        end
+      end
+      out[#out + 1] = format("%s blend=%d", table.concat(each, " "), blend)
+    end
   end
   local okH, health = pcall(B.Health)
   health = okH and type(health) == "table" and health or {}

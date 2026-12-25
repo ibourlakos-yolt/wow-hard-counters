@@ -554,6 +554,49 @@ describe("auction prices (0.7.3)", function()
     assert.is_true(env.ns.dirty)
   end)
 
+  it("with two auction addons, values loot at their blend and lists each one's price behind AH price", function()
+    local env = boot()
+    local HC = env.HC
+    local days = { a = 0, b = 3 }
+    local function source(key, title, order, copper)
+      HC:RegisterPriceSource(key, { title = title, order = order, available = function() return true end,
+        price = function(id) return id == 2589 and copper or nil end, age = function() return days[key] end })
+    end
+    source("a", "Alpha", 1, 300)
+    source("b", "Beta", 2, 150)
+    loot(env, 2589, 4)                                           -- (300 + 150 / 2) / 1.5 = 250 each
+    assert.are.equal(1000, total(env, "hcfarm:loot.auctionvalue"))
+    assert.are.same({ auction = 1000 }, bySource(env, "hcfarm:loot.value", "priced"))
+    assert.are.equal(250, read(env, "hcfarm:price", 2589, "now"))
+    local function parts(id)
+      local rows = HC:ReadingParts("hcfarm:price", "now", { arg = id })
+      if not rows then return nil end
+      local got = {}
+      for i, r in ipairs(rows) do got[i] = { r.label, r.value, r.kind } end
+      return got
+    end
+    assert.are.same({ { "Alpha (today)", 300, "part" }, { "Beta (3 days ago)", 150, "part" },
+      { "AH price: Linen Cloth", 250, "total" } }, parts(2589))
+    -- whole days, "1 day" alone, and nothing when the addon doesn't say
+    days.a, days.b = 1.9, 0.9
+    local got = parts(2589)
+    assert.are.same({ "Beta (today)", "Alpha (1 day ago)" }, { got[1][1], got[2][1] })
+    days.a, days.b = nil, 4.5
+    got = parts(2589)
+    assert.are.same({ "Alpha", "Beta (4 days ago)" }, { got[1][1], got[2][1] })
+    assert.is_nil(parts(7909))                                   -- no price: nothing behind it
+    -- the words
+    local R = env.ns.readings
+    assert.truthy(R["hcfarm:price"].description:find("with several, a blend where the freshest counts most.", 1, true))
+    assert.truthy(R["hcfarm:auction"].description:find("your auction addons had", 1, true))
+    -- a Hard Counters from before the blend: the price, with nothing behind it
+    HC.AuctionPrices = nil
+    assert.is_nil(parts(2589))
+    assert.is_number(read(env, "hcfarm:price", 2589, "now"))
+    assert.is_nil(env.ns.health.session.readingErrors)
+    assert.are.same({}, env.errors)
+  end)
+
   it("prices an item whose data came late by the link its loot line had", function()
     local env = boot()
     local asked = priceSource(env, { [4306] = 700, [1121] = 99999 })
