@@ -570,7 +570,7 @@ local function buildRow(f, row, y)
     local i = tileAt(self)
     if Boards.DropItem(self, board, i) then return end
     if button ~= "RightButton" or not isEditing(f.board) then return end
-    if i then Boards.TileMenu(self, board, i) else Boards.BoardMenu(self, board) end
+    if i then Boards.TileMenu(self, board, i, { hud = true }) else Boards.BoardMenu(self, board) end
   end)
   w:EnableMouse(clickable(f))
   return w
@@ -1306,7 +1306,7 @@ local function ensureHandle(f)
   else
     Wd.Tip(h, function() return L["Edit this board: add, remove, restyle and move its numbers"] end)
   end
-  Wd.RightMenu(h, function() return Boards.BoardMenuItems(f.board) end)
+  Wd.RightMenu(h, function() return Boards.BoardMenuItems(f.board, { anchor = h }) end)
   f.handle = h
   -- (0.5.0, C2) Hide, beside Edit: takes the board off the HUD (the window's On HUD switch), and says how it comes back
   local x = handleTab(f, L["Hide"], HANDLE_W, "BOTTOMRIGHT", "TOPRIGHT")
@@ -1322,7 +1322,7 @@ local function ensureHandle(f)
       text = L["Take this board off your HUD. It keeps counting; the Hard Counters window (/hc) puts it back."],
       click = L["Click: take it off."] } end)
   end
-  Wd.RightMenu(x, function() return Boards.BoardMenuItems(f.board) end)
+  Wd.RightMenu(x, function() return Boards.BoardMenuItems(f.board, { anchor = x }) end)
   f.hideHandle = x
   -- the move handle, at the other corner: drag it and the board follows
   local m = handleTab(f, L["Move"], MOVE_W, "BOTTOMLEFT", "TOPLEFT")
@@ -1340,7 +1340,7 @@ local function ensureHandle(f)
   else
     Wd.Tip(m, moveWords)
   end
-  Wd.RightMenu(m, function() return Boards.BoardMenuItems(f.board) end)
+  Wd.RightMenu(m, function() return Boards.BoardMenuItems(f.board, { anchor = m }) end)
   f.moveHandle = m
   return h
 end
@@ -1420,7 +1420,7 @@ function Boards.InfoClick(f, button)
   if not f.infoArmed or f.board.mini then return false end
   local w, i = tileUnderCursor(f)
   if button == "RightButton" then
-    if i then Boards.TileMenu(w, f.board, i) else Boards.BoardMenu(w or f, f.board) end
+    if i then Boards.TileMenu(w, f.board, i, { hud = true }) else Boards.BoardMenu(w or f, f.board) end
     return true
   end
   if i and ns.Synopsis then ns.Synopsis.Show(w, f.board.tiles[i], f.board, "tip", true); return true end
@@ -2198,44 +2198,55 @@ function Boards.AddReadingMenu(anchor, board, look)
   ns.Menu.Show(anchor, items)
 end
 
---- "Move to": the other boards, then a new one (DESIGN §16.8). The tile keeps its settings; on the board's timer it
---- reads its new board's period.
-local function moveItems(board, i)
+-- (0.7.4, the user: "see why we don't re-use the same context menu for both on-HUD and in-panel boards and tiles. i
+-- can't think of a reason really") One menu for a tile and one for a board, wherever it opens: on the HUD, on a card
+-- or a board's name in the Boards tab, on a row of the Explorer. What an item does to the screen is the same too:
+-- menuDone redraws the board, the Boards tab, the Explorer and the edit form. ctx = { hud (opened on the HUD: Value
+-- details is a tooltip there, a panel in the window), anchor (the frame a list opens under), after() }.
+local menuDone
+
+-- a board in a list of boards: grey words after its name, never "here" (0.5.0, the user: "Only here" is a poor phrase
+-- on the HUD; since 0.7.4 the same list is in the window)
+local function boardNote(b, own)
+  if b == own then return "  |cff808080" .. L["(this board)"] .. "|r" end
+  return b.shown and "" or ("  |cff808080" .. L["(not on your HUD)"] .. "|r")
+end
+
+--- "Move to board": the other boards, then a new one (DESIGN §16.8). The tile keeps its settings; on the board's timer
+--- it reads its new board's period. A new board is on the HUD when the tile's board is (BoardModel.MoveTo).
+local function moveItems(board, i, ctx)
   local sub = {}
   local function go(target)
     return function()
-      local _, now = M.MoveTo(board, i, target)
-      Boards.Refresh(board.id, true)
-      if now then Boards.Reveal(now, now.tiles[#now.tiles]) end
+      local tile, now = M.MoveTo(board, i, target)
+      menuDone(board, ctx)
+      if now then Boards.Reveal(now, tile) end
     end
   end
-  -- (0.5.0, the user: "Only here" is a poor phrase on the HUD) a menu opened on the HUD never says "here"
   for _, b in ipairs(M.MoveTargets(board)) do
-    sub[#sub + 1] = { text = b.name .. (b.shown and "" or ("  |cff808080" .. L["(not on your HUD)"] .. "|r")), func = go(b) }
+    sub[#sub + 1] = { text = b.name .. boardNote(b), func = go(b) }
   end
-  sub[#sub + 1] = { text = L["New board"], tip = L["A board of its own, with its own timer: to pause this tile alone."],
-    func = go(nil) }
+  sub[#sub + 1] = { text = L["New board"], func = go(nil),
+    tip = L["A board of its own, named after the tile, with its own timer: to pause this tile alone. On your HUD when this board is."] }
   return sub
 end
+Boards.MoveItems = moveItems
 
 --- (0.5.0-beta2) "Copy to board": every board (this one first), then a new one. The original stays where it is.
-local function copyItems(board, i)
+local function copyItems(board, i, ctx)
   local sub = {}
   local function go(target)
     return function()
       local c, now = M.CopyTo(board, i, target)
-      Boards.Refresh(board.id, true)
-      if now and now ~= board then Boards.Refresh(now.id, true) end
+      menuDone(board, ctx)
       if now and c then Boards.Reveal(now, c) end
-      if ns.RefreshBoards then ns.RefreshBoards() end
     end
   end
   for _, b in ipairs(M.CopyTargets(board)) do
-    local note = b == board and ("  |cff808080" .. L["(this board)"] .. "|r")
-      or (b.shown and "" or ("  |cff808080" .. L["(not on your HUD)"] .. "|r"))
-    sub[#sub + 1] = { text = b.name .. note, func = go(b) }
+    sub[#sub + 1] = { text = b.name .. boardNote(b, board), func = go(b) }
   end
-  sub[#sub + 1] = { text = L["New board"], tip = L["A board of its own with the copy, named after the tile."], func = go(nil) }
+  sub[#sub + 1] = { text = L["New board"], func = go(nil),
+    tip = L["A board of its own with the copy, named after the tile. On your HUD when this board is."] }
   return sub
 end
 Boards.CopyItems = copyItems
@@ -2277,6 +2288,13 @@ local function redrawn(board, rebuild)
   if board then Boards.Refresh(board.id, rebuild) end
   if ns.RefreshBoards then ns.RefreshBoards() end
   Boards.RefreshForm()
+end
+
+-- after a menu's item did its work (board: nil once it is deleted)
+menuDone = function(board, ctx)
+  redrawn(board, true)
+  if ns.RefreshExplorer then ns.RefreshExplorer() end
+  if ctx and ctx.after then ctx.after() end
 end
 
 local function hexText(r, g, b, a) return M.ColorToHex({ r, g, b, a }, true) end
@@ -2632,14 +2650,12 @@ function Boards.EditBoardForm(board, tab)
     end })
 end
 
---- (0.7.4) A tile's place among its board's tiles: to the top, up, down, to the bottom. The same four on the HUD
---- (a tile's Move...) and on a card of the Boards tab. done(): after the move, for a caller with more to redraw.
-function Boards.TilePlaceItems(board, i, done)
+--- (0.7.4) A tile's place among its board's tiles: to the top, up, down, to the bottom.
+function Boards.TilePlaceItems(board, i, ctx)
   local function go(move, where)
     return function()
       move(board, i, where)
-      Boards.Refresh(board.id, true)
-      if done then done() end
+      menuDone(board, ctx)
     end
   end
   -- (a tile moves among the tiles of its own kind: past any tile kept off the HUD, which the screen does not draw)
@@ -2651,45 +2667,67 @@ function Boards.TilePlaceItems(board, i, done)
   }
 end
 
---- (0.7.4) A tile's quick menu: the form, its settings by group, then its place and its end.
-function Boards.TileMenu(anchor, board, i)
-  local tile = board.tiles[i]
-  if not tile then return end
+--- (0.7.4) A tile's menu, the one of the HUD, of its card in the Boards tab and of its row in the Explorer: what its
+--- number is made of; the form; its settings by group; whether it is drawn, its place and its copies; its end.
+--- ctx: see menuDone.
+function Boards.TileMenuItems(board, i, anchor, ctx)
+  local tile = board and board.tiles[i]
+  if not tile then return {} end
+  ctx = ctx or {}
   local reading = tile.kind == "reading"
   local label = M.TileLabel(tile, board)
   local items = { { text = label ~= "" and label or L["Heading"], title = true } }
-  items[#items + 1] = Edit.TileFormItem(tile)
-  items[#items + 1] = { separator = true }
-  for _, it in ipairs(Boards.TileSettingsItems(tile, board, anchor)) do items[#items + 1] = it end
-  items[#items + 1] = { separator = true }
-  -- (0.5.0-beta2, the user: "for on HUD tiles group move actions in the context menu in a Move... submenu")
-  local place = Boards.TilePlaceItems(board, i)
-  place[#place + 1] = { text = L["Move to"], sub = moveItems(board, i), tip = L["Another board, or a new one of its own. It keeps its settings."] }
-  items[#items + 1] = { text = L["Move..."], sub = place }
-  items[#items + 1] = { text = L["Copy to board"], sub = copyItems(board, i),
-    tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] }
-  -- (v8) a reading tile is taken off the HUD (it stays on this board in the Boards tab, counting) or deleted
+  local function add(item) if item then items[#items + 1] = item end end
+  local function rule() add({ separator = true }) end
   if reading then
-    items[#items + 1] = { text = L["Take this tile off the HUD"],
-      tip = L["It keeps counting. In the Hard Counters window (/hc), its switch on the Boards tab puts it back."],
+    add({ text = L["Value details"], tip = L["What it counts, over when, and how the number is worked out."],
       func = function()
-        M.SetTileOnHud(tile, false)
-        redrawn(board, true)
-      end }
+        if not ns.Synopsis then return end
+        if ctx.hud then ns.Synopsis.Show(anchor, tile, board, "tip", true) else ns.Synopsis.Show(anchor, tile, board, "panel") end
+      end })
   end
-  items[#items + 1] = { text = reading and L["Delete tile"] or L["Remove"], danger = true,
+  add(Edit.TileFormItem(tile))
+  rule()
+  for _, it in ipairs(Boards.TileSettingsItems(tile, board, anchor)) do add(it) end
+  rule()
+  -- (v8) a reading tile can stay on its board, counting, without being drawn: its own switch (its board has one too)
+  if reading then
+    local onHud = M.TileOnHud(tile)
+    add({ text = L["On HUD"], checked = onHud,
+      tip = board.shown and L["Unticked: the tile keeps counting and stays on its board in the Hard Counters window (/hc), but is not drawn on your screen."]
+        or L["Its board is not on your HUD yet: this decides whether the tile is drawn once it is."],
+      func = function()
+        M.SetTileOnHud(tile, not onHud)
+        menuDone(board, ctx)
+      end })
+  end
+  -- (0.5.0-beta2, the user: "for on HUD tiles group move actions in the context menu in a Move... submenu")
+  local place = Boards.TilePlaceItems(board, i, ctx)
+  place[#place + 1] = { text = L["Move to board"], sub = moveItems(board, i, ctx),
+    tip = L["Another board, or a new one of its own. It keeps its settings."] }
+  add({ text = L["Move..."], sub = place, tip = L["Its place among this board's tiles, or another board."] })
+  add({ text = L["Copy to board"], sub = copyItems(board, i, ctx),
+    tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] })
+  rule()
+  add({ text = reading and L["Delete tile"] or L["Remove"], danger = true,
     func = function()
       local function go()
         M.RemoveTile(board, i)
-        redrawn(board, true)
+        menuDone(board, ctx)
       end
       if reading then
-        confirm(format(L["Delete the tile %s? Your counts don't change."], M.TileLabel(tile, board)), go)
+        Boards.Confirm(format(L["Delete the tile %s? Your counts don't change."], label), go)
       else
         go()
       end
-    end }
-  ns.Menu.Show(anchor, items)
+    end })
+  return items
+end
+
+--- The tile's menu under `anchor` (ctx.hud: opened on the HUD).
+function Boards.TileMenu(anchor, board, i, ctx)
+  local items = Boards.TileMenuItems(board, i, anchor, ctx)
+  if #items > 0 then ns.Menu.Show(anchor, items) end
 end
 
 --- The board's timer: Pause / Resume / Start again, Stop, Reset, Bookmark this (empty when no tile is on it).
@@ -2698,14 +2736,14 @@ function Boards.AllItems(board)
   local st = M.BoardState(board)
   if not st then return items end
   if st == "running" then
-    items[#items + 1] = { text = L["Pause"], func = function() controlAll(board, "pause") end }
+    items[#items + 1] = { id = "clock", text = L["Pause"], func = function() controlAll(board, "pause") end }
   else
-    items[#items + 1] = { text = st == "paused" and L["Resume"] or L["Start again from zero"],
+    items[#items + 1] = { id = "clock", text = st == "paused" and L["Resume"] or L["Start again from zero"],
       func = function() controlAll(board, "start") end }
   end
   items[#items + 1] = { text = L["Stop (freeze the numbers)"], disabled = st == "stopped",
     func = function() controlAll(board, "stop") end }
-  items[#items + 1] = { text = L["Reset (from zero)"], func = function() controlAll(board, "reset") end }
+  items[#items + 1] = { id = "reset", text = L["Reset (from zero)"], func = function() controlAll(board, "reset") end }
   local which = M.BoardSavable(board)
   items[#items + 1] = { text = which == "prev" and L["Bookmark the last period"] or L["Bookmark this"],
     disabled = not which, tip = L["Keeps the stretch this board's clock counted as a bookmark on the Timeline tab: every counter, for good. "
@@ -2944,13 +2982,23 @@ function Boards.FormItem(board)
     func = function() Boards.EditBoardForm(board) end }
 end
 
---- The board's menu items (its header, its strip, the Hide, Move and Edit tabs). (0.7.4) By group: its clock; what it
---- shows; how it looks and when it shows; editing it; taking it away.
-function Boards.BoardMenuItems(board)
+--- (0.7.4) A board's menu, the one of the HUD (its header, its strip, the Hide, Move and Edit tabs), of its name in the
+--- Boards tab and of its row in the Explorer. By group: its clock; what it shows; how it looks and when it shows;
+--- editing it; where it is; copies of it; its end. What an item offers follows the board's state (a clock or none, on
+--- the HUD or not, being edited), never where the menu opened. ctx: see menuDone. An item's `id` names the ones the
+--- Explorer has as buttons ("clock", "reset", "tile", "screen", "hud"): its More... leaves them out.
+function Boards.BoardMenuItems(board, ctx)
+  ctx = ctx or {}
   local items = { { text = board.name, title = true } }
-  local function add(item) items[#items + 1] = item end
+  local function add(item) if item then items[#items + 1] = item end end
   local function rule() add({ separator = true }) end
-  for _, item in ipairs(Boards.AllItems(board)) do add(item) end
+  local function done() menuDone(board, ctx) end
+  local function gone() Boards.RefreshAll(); menuDone(nil, ctx) end
+  for _, item in ipairs(Boards.AllItems(board)) do
+    local act = item.func
+    item.func = function() act(); done() end
+    add(item)
+  end
   -- (HC-101 P3) a line on the timeline, now: to pick as From or To later (the board's clock doesn't change)
   add({ text = L["Mark in timeline"],
     tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
@@ -2958,31 +3006,86 @@ function Boards.BoardMenuItems(board)
     func = function() if ns.DrawLine then ns.DrawLine() end end })
   rule()
   add(Edit.View(board))
-  add({ text = L["Scope"], sub = Boards.ScopeItems(board) })
+  add({ text = L["Scope"], sub = Boards.ScopeItems(board),
+    tip = L["The period of the board: its tiles count over it, but for one set to a period of its own."] })
   rule()
-  add({ text = L["Appearance"], sub = Edit.BoardLook(board) })
-  add({ text = L["Behaviour"], sub = Edit.Behaviour(board) })
+  add({ text = L["Appearance"], sub = Edit.BoardLook(board), tip = L["Its opacity, its colours, its size."] })
+  add({ text = L["Behaviour"], sub = Edit.Behaviour(board), tip = L["When it shows on your HUD, and when it fades."] })
   rule()
   add(Boards.FormItem(board))
-  add({ text = L["Edit this board"], disabled = isEditing(board), func = function() Boards.EditBoard(board.id, true) end,
-    tip = L["On screen: move it, change its width, add, change and move its numbers. Done, or Escape, ends it."] })
-  add({ text = L["Rename"], func = function()
-    askText(L["Board name"], board.name, function(s) Boards.Rename(board, s) end)
+  local editing = isEditing(board)
+  add({ id = "screen", text = L["Edit on screen"], checked = editing,
+    tip = L["On your screen: move it, change its width, add, change and move its numbers. Done, or Escape, ends it. Not in combat."],
+    func = function()
+      if editing then Boards.Done(board) else Boards.EditBoard(board.id, true) end
+      done()
+    end })
+  add({ id = "tile", text = L["+ Tile"],
+    tip = L["Add a number to this board, picked by tracker. Its tracker starts counting, with history."],
+    func = function() Boards.AddReadingMenu(ctx.anchor or UIParent, board) end })
+  add({ text = L["Rename..."], func = function()
+    Boards.AskText(L["Board name"], board.name, function(name) Boards.Rename(board, name); done() end)
   end })
   rule()
-  add({ text = L["Take off the HUD"], tip = L["It keeps counting. The Hard Counters window (/hc) puts it back."],
-    func = function() Boards.TakeOff(board, true) end })
-  add({ text = L["Delete this board"], danger = true, func = function()
-    confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], board.name), function()
-      M.Delete(board.id)
-      Boards.RefreshAll()
-    end)
-  end })
+  add({ id = "hud", text = L["On HUD"], checked = board.shown and true or false,
+    tip = L["It counts either way; this only decides whether it is drawn on your screen. The Hard Counters window (/hc) has the same switch."],
+    func = function()
+      if board.shown then
+        Boards.TakeOff(board, true)
+      else
+        board.shown = true
+        Boards.Refresh(board.id, true)
+        Boards.Flash(board.id)
+      end
+      done()
+    end })
+  add({ text = L["Show now"], disabled = not board.shown,
+    tip = format(L["Shows it for %d seconds whatever its rules, with a flash: to find it."], Boards.SHOW_NOW),
+    func = function() Boards.ShowNow(board.id); done() end })
+  add({ text = L["Reset position"], disabled = not board.shown, tip = L["Back to the centre of the screen at its normal size."],
+    func = function() Boards.ResetPosition(board); done() end })
+  -- (2026-12-18) its place among your boards: the order of the Boards tab, the Explorer and every list of boards
+  local place, count = M.BoardPlace(board)
+  if place and count > 1 then
+    local function move(where)
+      return function() M.MoveBoard(board, where); done() end
+    end
+    add({ text = L["Move in the list"],
+      tip = L["Its place among your boards, in the Boards tab and the Explorer. Its place on your screen does not change."],
+      sub = {
+        { text = L["To the top"], disabled = place == 1, func = move("top") },
+        { text = L["Up"], disabled = place == 1, func = move(-1) },
+        { text = L["Down"], disabled = place == count, func = move(1) },
+        { text = L["To the bottom"], disabled = place == count, func = move("bottom") },
+      } })
+  end
+  rule()
+  add({ text = L["Duplicate"], tip = L["A copy with tiles of its own (the New board dialog)."],
+    func = function() Boards.OpenNewBoard({ copy = board }) end })
+  add({ text = L["Save as preset"], tip = L["Keep this board's tiles and rules as a ready-made board of yours, to make boards from."],
+    func = function()
+      Boards.AskText(L["Preset name"], board.name, function(name)
+        local key = M.SaveAsPreset(board, name)
+        if ns.Print then ns.Print(L["Saved as the preset %s (Explorer tab, Ready-made boards)."], M.Preset(key).name) end
+        done()
+      end)
+    end })
+  rule()
+  add({ text = L["Delete board"], danger = true, tip = L["Delete the board and its tiles; your counts don't change."],
+    func = function()
+      Boards.Confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], board.name), function()
+        M.Delete(board.id)
+        gone()
+      end)
+    end })
   return items
 end
 
-function Boards.BoardMenu(anchor, board)
-  ns.Menu.Show(anchor, Boards.BoardMenuItems(board))
+--- The board's menu under `anchor`.
+function Boards.BoardMenu(anchor, board, ctx)
+  ctx = ctx or {}
+  ctx.anchor = ctx.anchor or anchor
+  ns.Menu.Show(anchor, Boards.BoardMenuItems(board, ctx))
 end
 
 --- A folded board's menu, from its strip: the board's own (0.7.4; it had a short one).

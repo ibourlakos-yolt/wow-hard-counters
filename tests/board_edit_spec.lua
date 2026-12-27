@@ -56,7 +56,7 @@ local function watch(fs)
 end
 
 describe("a tile's quick menu", function()
-  it("has the form first, its settings under two captions, then its place and its end", function()
+  it("has its details and the form first, its settings under two captions, then its place and its end; the same in the window", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local M, B = ns.BoardModel, ns.Boards
@@ -65,12 +65,14 @@ describe("a tile's quick menu", function()
       local items = menuOf(ns, function() B.TileMenu(B.Frame(b.id), b, 1) end)
       local groups = B.TileGroups(gold, b)
       assert.are.same({ "value", "look" }, keys(groups))
-      local want = { "#" .. M.TileLabel(gold, b), "Edit in a form...", "-", "#VALUE" }
+      local want = { "#" .. M.TileLabel(gold, b), "Value details", "Edit in a form...", "-", "#VALUE" }
       for _, t in ipairs(texts(group(groups, "value").items)) do want[#want + 1] = t end
       want[#want + 1] = "#APPEARANCE"
       for _, t in ipairs(texts(group(groups, "look").items)) do want[#want + 1] = t end
-      for _, t in ipairs({ "-", "Move...", "Copy to board", "Take this tile off the HUD", "Delete tile" }) do want[#want + 1] = t end
+      for _, t in ipairs({ "-", "On HUD", "Move...", "Copy to board", "-", "Delete tile" }) do want[#want + 1] = t end
       assert.are.same(want, texts(items))
+      assert.is_true(pick(items, "On HUD").checked)
+      assert.are.same({ "Move to top", "Move up", "Move down", "Move to bottom", "Move to board" }, texts(pick(items, "Move...").sub))
       local value, look = texts(group(groups, "value").items), texts(group(groups, "look").items)
       assert.are.same({ "Counts", "Scope", "Show as", "Set a target..." }, { value[1], value[3], value[4], value[5] })
       assert.truthy(value[2]:find("^Includes: "))
@@ -83,12 +85,15 @@ describe("a tile's quick menu", function()
       -- a heading: its text is all it has
       M.AddTile(b, "label", { text = "Money" })
       items = menuOf(ns, function() B.TileMenu(B.Frame(b.id), b, 3) end)
-      assert.are.same({ "#Money", "Edit in a form...", "-", "#APPEARANCE", "Rename", "-", "Move...", "Copy to board", "Remove" }, texts(items))
-      -- the Boards tab's cards and the Explorer list the same, the form first
+      assert.are.same({ "#Money", "Edit in a form...", "-", "#APPEARANCE", "Rename", "-", "Move...", "Copy to board", "-", "Remove" },
+        texts(items))
+      -- (HC-118) one menu wherever it opens: a card of the Boards tab has the HUD's own, item for item
       local card
       for _, e in ipairs(M.CollectionTiles()) do if e.tile == gold then card = e end end
-      local sub = pick(menuOf(ns, function() ns.BoardsCardMenu(_G.UIParent, card) end), "Edit").sub
-      assert.are.same({ "Edit in a form...", "-", "#VALUE" }, { texts(sub)[1], texts(sub)[2], texts(sub)[3] })
+      assert.are.same(want, texts(menuOf(ns, function() ns.BoardsCardMenu(_G.UIParent, card) end)))
+      -- the Explorer's Edit... lists the settings, the form first
+      local edit = B.TileEditItems(gold, b)
+      assert.are.same({ "Edit in a form...", "-", "#VALUE" }, { texts(edit)[1], texts(edit)[2], texts(edit)[3] })
       -- before the game is started again there is no form (a new file): nothing offers it
       local Form = ns.Form
       ns.Form = nil
@@ -105,15 +110,18 @@ describe("a tile's quick menu", function()
 end)
 
 describe("a board's quick menu", function()
-  it("goes by group: its clock, what it shows, how and when, editing it, taking it away; the strip's is the same", function()
+  it("goes by group: its clock, what it shows, how and when, editing it, where it is, copies, its end; the same wherever it opens", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local B = ns.Boards
       local b = board(ctx)
       local f = B.Frame(b.id)
       local want = { "#Edits", "Pause", "Stop (freeze the numbers)", "Reset (from zero)", "Bookmark this", "Mark in timeline", "-",
-        "View", "Scope", "-", "Appearance", "Behaviour", "-", "Edit in a form...", "Edit this board", "Rename", "-",
-        "Take off the HUD", "Delete this board" }
+        "View", "Scope", "-", "Appearance", "Behaviour", "-", "Edit in a form...", "Edit on screen", "+ Tile", "Rename...", "-",
+        "On HUD", "Show now", "Reset position" }
+      local _, count = ns.BoardModel.BoardPlace(b)
+      if count > 1 then want[#want + 1] = "Move in the list" end
+      for _, t in ipairs({ "-", "Duplicate", "Save as preset", "-", "Delete board" }) do want[#want + 1] = t end
       local items = menuOf(ns, function() B.BoardMenu(f, b) end)
       assert.are.same(want, texts(items))
       assert.are.same(want, texts(menuOf(ns, function() B.StripMenu(f.strip, b) end)))
@@ -122,15 +130,32 @@ describe("a board's quick menu", function()
         texts(pick(items, "Appearance").sub))
       assert.are.same({ "In combat", "In instances", "Only during a dungeon run", "Faded until the mouse is over it" },
         texts(pick(items, "Behaviour").sub))
-      pick(items, "Edit this board").func()
+      -- what an item offers follows the board's state: on the HUD or not, being edited or not
+      assert.is_true(pick(items, "On HUD").checked)
+      assert.is_falsy(pick(items, "Show now").disabled)
+      assert.is_falsy(pick(items, "Edit on screen").checked)
+      pick(items, "Edit on screen").func()
       assert.is_true(B.IsEditing(b.id))
-      assert.is_true(pick(B.BoardMenuItems(b), "Edit this board").disabled)
-      B.EditBoard(b.id, false)
-      -- the Boards tab's own menu of a board
-      local tab = menuOf(ns, function() ns.BoardMenu(b, _G.UIParent) end)
-      for _, t in ipairs({ "Edit in a form...", "Appearance", "View" }) do assert.truthy(pick(tab, t), t) end
-      assert.is_nil(pick(tab, "Look"))
-      assert.are.equal(3, #pick(tab, "View").sub)
+      assert.is_true(pick(B.BoardMenuItems(b), "Edit on screen").checked)
+      pick(B.BoardMenuItems(b), "Edit on screen").func()
+      assert.is_falsy(B.IsEditing(b.id))
+      pick(B.BoardMenuItems(b), "On HUD").func()
+      assert.is_false(b.shown)
+      local off = B.BoardMenuItems(b)
+      assert.are.same(want, texts(off))
+      assert.are.same({ false, true, true }, { pick(off, "On HUD").checked, pick(off, "Show now").disabled, pick(off, "Reset position").disabled })
+      pick(off, "On HUD").func()
+      assert.are.same({ true, true }, { b.shown, B.Frame(b.id):IsShown() })
+      -- (HC-118) the Boards tab's and the Explorer's menu of a board is the HUD's own, item for item
+      assert.are.same(want, texts(menuOf(ns, function() ns.BoardsBoardMenu(_G.UIParent, b) end)))
+      assert.are.same(want, texts(menuOf(ns, function() ns.BoardMenu(b, _G.UIParent) end)))
+      -- the Explorer's More...: the same items, less the ones it has as buttons
+      local more
+      for _, a in ipairs(ns.BoardCatalog.BoardActions(b)) do if a.items then more = a.items(_G.UIParent) end end
+      for _, t in ipairs({ "Pause", "Reset (from zero)", "+ Tile", "Edit on screen", "On HUD" }) do assert.is_nil(pick(more, t), t) end
+      for _, t in ipairs({ "Stop (freeze the numbers)", "Scope", "Behaviour", "Show now", "Duplicate", "Delete board" }) do
+        assert.truthy(pick(more, t), t)
+      end
       assert.are.same({}, ctx.env.errors)
     end)
   end)
@@ -198,7 +223,7 @@ describe("the edit forms", function()
         assert.are.equal(key, (F.Tab()))
         assert.is_true(#F.Rows() > 0)
       end
-      pick(B.BoardMenuItems(b), "Delete this board").func()
+      pick(B.BoardMenuItems(b), "Delete board").func()
       _G.StaticPopupDialogs.HARDCOUNTERS_CONFIRM.OnAccept()
       assert.is_nil(M.Get(b.id))
       assert.is_nil(F.Frame())

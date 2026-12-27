@@ -106,7 +106,7 @@ local function tileRows(search, node)
   return out
 end
 
---- The Edit, On HUD, Move to and Delete of a tile (as a card's menu in the Boards tab).
+--- A tile's buttons: Edit..., On HUD, Value details, Move to board...; a right-click on its row is the tile's own menu.
 local function tileOnHud(e)
   local M = BM()
   local onHud = M.TileOnHud(e.tile)
@@ -123,56 +123,17 @@ local function tileOnHud(e)
       click = onHud and L["Click: keep it off the HUD."] or L["Click: draw it with its board."] } }
 end
 
-local function moveMenu(anchor, e)
-  local M = BM()
-  local items = { { text = L["Move to board"], title = true } }
-  for _, b in ipairs(M.MoveTargets(e.board)) do
-    items[#items + 1] = { text = b.shown and b.name or format(L["%s (Only here)"], b.name), func = function()
-      local from = e.board
-      local p = M.Place(e.raw, b)
-      Bo().Refresh(from.id, true)
-      if p then Bo().Reveal(b, p) end
-      refreshAll()
-    end }
-  end
-  items[#items + 1] = { text = L["New board"], tip = L["A board of its own, named after the tile; not on your HUD until you put it there."],
-    func = function()
-      local from, i = M.BoardOf(e.tile)
-      if from then
-        local shown = from.shown
-        from.shown = false                          -- (MoveTo gives a new board its old board's place on the HUD)
-        M.MoveTo(from, i, nil)
-        from.shown = shown
-        Bo().Refresh(from.id, true)
-      end
-      refreshAll()
-    end }
+-- (0.7.4) the two lists are the tile menu's own (Boards.MoveItems, Boards.CopyItems), under a caption
+local function boardList(anchor, e, title, list)
+  local board, i = BM().BoardOf(e.tile)
+  if not (board and Bo()) then return end
+  local items = Bo()[list](board, i)
+  table.insert(items, 1, { text = title, title = true })
   ns.Menu.Show(anchor, items)
 end
-
---- (0.5.0-beta2) "Copy to board...": every board (the tile's own first), then a new one, not on the HUD.
-local function copyMenu(anchor, e)
-  local M = BM()
-  local items = { { text = L["Copy to board"], title = true } }
-  local function go(target)
-    return function()
-      local from, i = M.BoardOf(e.tile)
-      if not from then return end
-      local c, now = M.CopyTo(from, i, target, false)
-      Bo().Refresh(from.id, true)
-      if now and now ~= from then Bo().Refresh(now.id, true) end
-      if now and target and c then Bo().Reveal(now, c) end
-      refreshAll()
-    end
-  end
-  for _, b in ipairs(M.CopyTargets(e.board)) do
-    local text = b == e.board and format(L["%s (this board)"], b.name) or (b.shown and b.name or format(L["%s (Only here)"], b.name))
-    items[#items + 1] = { text = text, func = go(b) }
-  end
-  items[#items + 1] = { text = L["New board"], tip = L["A board of its own with the copy, named after the tile; not on your HUD until you put it there."],
-    func = go(nil) }
-  ns.Menu.Show(anchor, items)
-end
+local function moveMenu(anchor, e) boardList(anchor, e, L["Move to board"], "MoveItems") end
+--- (0.5.0-beta2) "Copy to board...": every board (the tile's own first), then a new one.
+local function copyMenu(anchor, e) boardList(anchor, e, L["Copy to board"], "CopyItems") end
 
 local function tileDetail(row)
   local M, e = BM(), row.entry
@@ -683,6 +644,11 @@ end
 
 local function rowMenu(row, anchor)
   if row.board or row.other or row.preset then return BC().RowMenu(row, anchor) end
+  if row.entry then                                  -- (0.7.4) a tile's row: the tile's own menu, the one of the HUD
+    local board, i = BM().BoardOf(row.entry.tile)
+    if board and Bo() then Bo().TileMenu(anchor, board, i) end
+    return
+  end
   local items = {}
   for _, a in ipairs(actions(row)) do
     items[#items + 1] = { text = a.text, disabled = a.disabled, checked = a.status and (a.on == true) or nil,
@@ -732,7 +698,7 @@ local function rowTip(row)
   end
   local key = (row.entry or row.reading) and Bo() and Bo().InfoKeyWord() or nil
   return { title = name, kind = what, text = text,
-    hints = { L["Click: its details below, and what you can do with it."], L["Right-click: the same, as a menu."],
+    hints = { L["Click: its details below, and what you can do with it."], L["Right-click: its menu."],
       key and format(L["%s+click: how its number is made, with the amounts behind it."], key) or nil } }
 end
 
@@ -823,7 +789,7 @@ HC.RegisterCallback(owner, "HC_TRACKERS_CHANGED", function() refresh() end)
 local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Explorer lists everything Hard Counters can count and show, in one place: your boards and tiles, the ready-made boards, every reading, the five displays, and the trackers behind them. Pick a kind on the left, a row in the middle; its details and what you can do with it come below.",
   can = {
-    "{Boards} and {Tiles}: yours, with their status, clock and value now. Below a board: {+ Tile}, {Pause} or {Start}, {Reset}, its {On HUD} switch, {Edit on screen}, and {More...}.",
+    "{Boards} and {Tiles}: yours, with their status, clock and value now. Below a board: {+ Tile}, {Pause} or {Start}, {Reset}, its {On HUD} switch, {Edit on screen}, and {More...} for the rest of the board's menu. A right-click on a board's or a tile's row opens its whole menu, the same one as on your HUD.",
     "A board's details show its rules as switches, its {Appearance} and its {View}. {Edit in a form...} (under {More...} for a board, first under {Edit...} for a tile) opens every setting in one window.",
     "{Ready-made boards}, under {Boards}: pick one and {New board from it...}.",
     "A + beside a kind opens it, a - folds it; a right-click on a kind offers {Open all} and {Close all}.",

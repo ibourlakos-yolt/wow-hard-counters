@@ -2010,8 +2010,8 @@ The user's nine points (A to I), built in one round. What was decided on the way
   copies carry it. The board's timer still counts such a tile. **Call:** deleting a board deletes its tiles; the
   confirmation says so.
 - **Overview makes things** (A). Per board: the HUD switch, "+ Tile" (`Boards.AddReadingMenu`: the [+] menu's
-  reading picker), the tile count; top right "New board...". A card's menu: Edit, On HUD, Move...
-  (0.7.4: to top, up, down, to bottom, then Move to board), Copy to board, Delete tile.
+  reading picker), the tile count; top right "New board...". A card's menu: Edit, On HUD, Move to board,
+  Delete tile (0.7.4: the tile's own menu, section 27).
 - **The New board dialog**: "Start from" is `Widgets.Dropdown` (a field with an arrow); "Put it on my HUD" is off by
   default and greys the visibility rules under it.
 - **Moving a locked board** (D). `Boards.Hover` (ten times a second) shows two tabs above a hovered full board: Move
@@ -3149,6 +3149,17 @@ game's picker). The API is in [API.md](API.md) §5.6, §7 and §10.
   gained separators, slider rows and colour swatches (`UI/Menu.lua`); the kit gained `Slider` and `Swatch`.
 - **The scope word goes where there is no scope to choose** (`M.TileLabel`): a reading with one scope says none
   ("Strength", not "Strength · now"), and its menu has no Scope.
+- **One menu for a tile and one for a board, wherever it opens** (HC-118; the user, on the first look in game: "see
+  why we don't re-use the same context menu for both on-HUD and in-panel boards and tiles. i can't think of a reason
+  really"). There was none, only history: four builders had grown apart. Now `Boards.TileMenuItems(board, i, anchor,
+  ctx)` and `Boards.BoardMenuItems(board, ctx)` are the menus of the HUD, of the Boards tab (a card, a board's name)
+  and of the Explorer (a right-click on a row; a board's More... is the same list less the items that have a button
+  there, told by an item's `id`). What an item offers follows the thing's state (on the HUD or not, a clock or none,
+  edited or not, a reading or a heading), never the place. `ctx` carries only how to answer: `hud` (Value details is
+  a tooltip on the HUD, a panel in the window), `anchor` (where + Tile's list opens), `after()`. Every item ends in
+  `menuDone`: the board, the Boards tab, the Explorer and an open form redraw. The Explorer keeps its buttons; their
+  Move to board... and Copy to board... lists are the menu's own (`Boards.MoveItems`, `Boards.CopyItems`). This
+  replaces the menu descriptions of sections 16 and 17 where they differ.
 
 **Claude's calls, awaiting the user's word** (spec 2026-12-27, section 1):
 
@@ -3163,3 +3174,11 @@ game's picker). The API is in [API.md](API.md) §5.6, §7 and §10.
 - **T8.** `/hc board mini <n>` goes round full, synopsis, minified.
 - **T9.** A board made from 0.7.4 on gets a free spot the first time it shows, whichever way it got on the HUD; an older board that was never dragged does not move.
 - **T10.** The form has a colour code field beside the game's picker.
+- **T11.** (HC-118) Where the two menus named one thing twice, one name: On HUD as a tick (for Take off the HUD and
+  Take this tile off the HUD), Edit on screen (Edit this board), Rename..., Delete board (Delete this board, Delete),
+  Move to board (Move to), "(not on your HUD)" after a board's name in a list (never "Only here").
+- **T12.** (HC-118) A tile's settings are in the open under VALUE and APPEARANCE everywhere (T2); a card's Edit
+  submenu went. A board's menu is the long one everywhere: nothing was left out for the HUD.
+- **T13.** (HC-118) A new board made by Move to board or Copy to board is on the HUD when the tile's board is (from a
+  card it stayed off the HUD).
+- **T14.** (HC-118) Show now and Reset position are greyed for a board that is not on the HUD.

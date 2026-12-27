@@ -28,6 +28,7 @@
 --   detail(row) -> { title, lines = { text }, items = { { text, value, tip, grey, head,
 --                    button = { text, func(btn), tip, disabled }, status = { text, on, func(btn), tip } } } }
 --   actions(row) -> { { text, func(btn), disabled, tip, status (a pill: on = true/false/"warn"), more (under More...) } }
+--     (0.7.4) a `more` action may give `items(btn)` in place of text and func: menu items of its own, as they are
 --   header     { { text, func(btn), width, tip } }: buttons at the top right (e.g. New board...)
 --   footer()   -> text at the bottom left
 --   empty(nodeKey, search) -> the list's text when no row matches; noSelection: the detail pane's text then
@@ -1026,9 +1027,13 @@ function B:RowMenu(row, anchor)
   if #acts == 0 or not ns.Menu then return end
   local items = {}
   for _, a in ipairs(acts) do
-    items[#items + 1] = { text = a.text, disabled = a.disabled, checked = a.status and (a.on == true) or nil,
-      danger = a.danger,
-      tip = type(a.tip) == "string" and a.tip or nil, sub = a.sub, func = function() a.func(anchor) end }
+    if a.items then
+      for _, it in ipairs(a.items(anchor)) do items[#items + 1] = it end
+    else
+      items[#items + 1] = { text = a.text, disabled = a.disabled, checked = a.status and (a.on == true) or nil,
+        danger = a.danger,
+        tip = type(a.tip) == "string" and a.tip or nil, sub = a.sub, func = function() a.func(anchor) end }
+    end
   end
   ns.Menu.Show(anchor, items)
 end
@@ -1259,6 +1264,21 @@ local function takeCtl(self, kind)
   return c
 end
 
+-- More...'s menu: an item per action; an action with `items(btn)` gives menu items of its own, made when the menu
+-- opens (0.7.4: a board's own menu, Boards.BoardMenuItems, with its lines, ticks and sliders).
+local function moreItems(more, btn)
+  local items = {}
+  for _, a in ipairs(more) do
+    if a.items then
+      for _, it in ipairs(a.items(btn)) do items[#items + 1] = it end
+    else
+      items[#items + 1] = { text = a.text, disabled = a.disabled, tip = type(a.tip) == "string" and a.tip or nil,
+        danger = a.danger, sub = a.sub, func = function() a.func(btn) end }
+    end
+  end
+  return items
+end
+
 -- (Sword Coast) the action bar: a control per action, of the kind its job asks for. actionBtns and actionPills
 -- hold this draw's controls, right to left, as the Blizzard theme's lists do.
 local function swordActions(self, shown, more)
@@ -1274,11 +1294,7 @@ local function swordActions(self, shown, more)
     placeRight(m, nil, self.parent)
     m:SetScript("OnClick", function(btn)
       local items = {}
-      for _, a in ipairs(more) do
-        items[#items + 1] = { text = a.text, disabled = a.disabled, tip = type(a.tip) == "string" and a.tip or nil,
-          danger = a.danger, sub = a.sub, func = function() a.func(btn) end }
-      end
-      ns.Menu.Show(btn, items)
+      ns.Menu.Show(btn, moreItems(more, btn))
     end)
     m:Show()
     prev = m
@@ -1337,11 +1353,7 @@ function B:DrawActions()
     placeRight(m, nil, self.parent)
     m:SetScript("OnClick", function(btn)
       local items = {}
-      for _, a in ipairs(more) do
-        items[#items + 1] = { text = a.text, disabled = a.disabled, tip = type(a.tip) == "string" and a.tip or nil,
-          danger = a.danger, sub = a.sub, func = function() a.func(btn) end }
-      end
-      ns.Menu.Show(btn, items)
+      ns.Menu.Show(btn, moreItems(more, btn))
     end)
     m:Show()
     prev = m

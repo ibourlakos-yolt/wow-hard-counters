@@ -5,9 +5,8 @@
 -- (0.4.0: the same as on the HUD), and the On HUD / Only here switch (a status pill, not a button: 0.4.0). Its tiles
 -- are cards in the board's order: the tile's label, its number now (a bar or a gauge also as a thin strip toward its
 -- target), its period. A tile kept off the HUD (while its board may be on it) has a faint card.
--- Click a card: Edit (the same choices as on a board), On HUD (that tile), Move... (its place, another board),
--- Copy to board, Delete tile. Click a
--- board's name: every action of that board (UI/BoardCatalog.lua). New board... (top right) opens the New board dialog.
+-- Click a card: the tile's menu, the HUD's own (Boards.TileMenuItems, 0.7.4). Click a board's name: the board's
+-- menu, the HUD's own too (Boards.BoardMenuItems). New board... (top right) opens the New board dialog.
 -- Under the last board a faint panel says more boards can be made (0.4.0); a player who has chosen no packs is
 -- reminded at the top. Search: a tile's label or its board's name. Cards refresh once a second while the tab is on
 -- screen; the tab is as tall as its cards (the window scrolls it, HC-69). The panels' 1-pixel borders are drawn with
@@ -51,98 +50,15 @@ local refresh
 -- Menus
 ---------------------------------------------------------------------------
 
-local function confirm(text, fn) if Bo() and Bo().Confirm then Bo().Confirm(text, fn) else fn() end end
-
-local function redrawBoard(b)
-  if not (b and Bo()) then return end
-  Bo().Refresh(b.id, true)
-  Bo().RefreshForm()                                 -- (0.7.4: an edit form open on it, or on a tile that went)
-end
-
+-- (0.7.4) a card's menu is the tile's own, the one of the HUD (Boards.TileMenuItems)
 local function cardMenu(anchor, e)
-  local BM = M()
-  local label = BM.TileLabel(e.tile, e.board)
-  local items = { { text = label, title = true } }
-  -- (0.5.0, G2) first: how its number is made
-  items[#items + 1] = { text = L["Value details"], tip = L["What it counts, over when, and how the number is worked out."],
-    func = function() if ns.Synopsis then ns.Synopsis.Show(anchor, e.tile, e.board, "panel") end end }
-  local edit = Bo() and Bo().TileEditItems(e.tile, e.board, anchor) or {}     -- (0.7.4: Edit in a form... first)
-  if #edit > 0 then items[#items + 1] = { text = L["Edit"], sub = edit } end
-  -- on the HUD or only here: this tile's own switch (its board has one too)
-  local onHud = BM.TileOnHud(e.tile)
-  items[#items + 1] = { text = L["On HUD"], checked = onHud,
-    tip = e.board.shown and L["Off: this tile stays on its board here, still counting, but is not drawn on screen."]
-      or L["Its board is not on your HUD yet: this decides whether the tile is drawn once it is."],
-    func = function()
-      BM.SetTileOnHud(e.tile, not onHud)
-      redrawBoard(e.board)
-      refresh()
-    end }
-  local move = {}
-  for _, b in ipairs(BM.MoveTargets(e.board)) do
-    move[#move + 1] = { text = b.shown and b.name or format(L["%s (Only here)"], b.name), func = function()
-      local from = e.board
-      local p = BM.Place(e.raw, b)
-      redrawBoard(from)
-      if p and Bo() then Bo().Reveal(b, p) end
-      refresh()
-    end }
-  end
-  move[#move + 1] = { text = L["New board"], tip = L["A board of its own, named after the tile; not on your HUD until you put it there."],
-    func = function()
-      local from, i = BM.BoardOf(e.tile)
-      if from then
-        local shown = from.shown
-        from.shown = false                          -- (MoveTo gives a new board its old board's place on the HUD)
-        BM.MoveTo(from, i, nil)
-        from.shown = shown
-        redrawBoard(from)
-      end
-      refresh()
-    end }
-  -- (0.7.4, the user: "we lack the choice of moving a tile up/down/top/bottom for the in-panel tiles") as on the HUD:
-  -- Move... holds its place among the board's tiles, then the other boards
-  local home, at = BM.BoardOf(e.tile)
-  local place = home and Bo() and Bo().TilePlaceItems(home, at, refresh) or {}
-  place[#place + 1] = { text = L["Move to board"], sub = move,
-    tip = L["Another board, or a new one of its own. It keeps its settings."] }
-  items[#items + 1] = { text = L["Move..."], sub = place,
-    tip = L["Its place among this board's tiles, or another board."] }
-  -- (0.5.0-beta2) a copy, the original staying: every board (this one first), then a new one (not on the HUD)
-  local copy = {}
-  local function copyTo(target)
-    return function()
-      local from, i = BM.BoardOf(e.tile)
-      if not from then return end
-      local c, now = BM.CopyTo(from, i, target, false)
-      redrawBoard(from)
-      if now and now ~= from then redrawBoard(now) end
-      if now and target and c and Bo() then Bo().Reveal(now, c) end
-      refresh()
-    end
-  end
-  for _, b in ipairs(BM.CopyTargets(e.board)) do
-    local text = b == e.board and format(L["%s (this board)"], b.name) or (b.shown and b.name or format(L["%s (Only here)"], b.name))
-    copy[#copy + 1] = { text = text, func = copyTo(b) }
-  end
-  copy[#copy + 1] = { text = L["New board"], tip = L["A board of its own with the copy, named after the tile; not on your HUD until you put it there."],
-    func = copyTo(nil) }
-  items[#items + 1] = { text = L["Copy to board"], sub = copy,
-    tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] }
-  items[#items + 1] = { text = L["Delete tile"], danger = true, func = function()
-    confirm(format(L["Delete the tile %s? Your counts don't change."], label), function()
-      local b = e.board
-      BM.DeleteTile(e.id)
-      redrawBoard(b)
-      refresh()
-    end)
-  end }
-  ns.Menu.Show(anchor, items)
+  local board, i = M().BoardOf(e.tile)
+  if board and Bo() then Bo().TileMenu(anchor, board, i) end
 end
 
 --- A board's header, clicked: the board's own actions, as on its row in the Boards tab.
 local function boardMenu(anchor, board)
-  if ns.BoardMenu then ns.BoardMenu(board, anchor, function() refresh() end) end
+  if Bo() then Bo().BoardMenu(anchor, board) end                     -- (0.7.4: the board's own, the one of the HUD)
 end
 
 ---------------------------------------------------------------------------
@@ -672,9 +588,9 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{New board...} (top right, or the panel at the end): a ready-made board, an empty one, or a copy. It goes on your HUD too, in a free spot, unless you untick the HUD box.",
     "{+ Tile} on a board's panel: pick a number by tracker; it is added to that board at once, and its tracker starts counting.",
     "The switch at the right is a box with {On HUD} (ticked) or {Only here} (empty): click it to put the whole board on your screen or take it off.",
-    "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): {Edit in a form...} for every setting (when it shows included), {Appearance} and {View}, rename it, {Move in the list} to put your boards in the order you want, copy it, delete it.",
+    "The small arrow at the right end of a panel is the board's menu, the same one as on your HUD (a click on its name opens it too): its clock, {View} and {Scope}, {Appearance} and {Behaviour}, {Edit in a form...} for every setting, {Rename...}, {Move in the list} to put your boards in the order you want, {Duplicate}, {Save as preset}, {Delete board}.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",
-    "Click a card: {Edit} the tile ({Edit in a form...} first, then the quick settings for its value and its appearance), switch that one tile {On HUD} or off, {Move...} (to the top, up, down, to the bottom of its board, or {Move to board}), {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
+    "Click a card for the tile's menu, the same one as on your HUD: {Value details}, {Edit in a form...}, the quick settings for its value and its appearance, {On HUD} for that one tile, {Move...} (to the top, up, down, to the bottom of its board, or {Move to board}), {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
     "Alt+click a card (as on the HUD): how its number is made, with a table of the amounts behind it, in a tooltip any other click closes. Its menu has {Value details} too.",
   },
   effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card is faint and says {Only here}. In a panel the tiles on your HUD come first, in the order the board draws them, then the ones kept off it; moving a tile up or down moves it among its own kind, so it moves the same way on your screen. A bar or a gauge shows its strip here too.",

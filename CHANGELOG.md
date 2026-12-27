@@ -35,15 +35,28 @@ and a `/reload` is not enough (until then, Edit in a form... is simply missing).
   to 200 %. The fixed steps are gone.
 
 ### Menus and forms
-- **The right-click menus are grouped.** A tile's has VALUE and APPEARANCE with lines between. A board's has its
-  clock, then View and Scope, then Appearance (was Look) and Behaviour (was Visibility), then Edit in a form..., Edit
-  this board and Rename, then Take off the HUD and Delete this board. A board folded to one line has the same menu.
+- **A board and a tile each have one menu, the same wherever you open it**: on your HUD (a right-click), in the Boards
+  tab (a click on a board's name or a tile's card) and in the Explorer (a right-click on its row; a board's More... is
+  the same list less its buttons). Until now each place had its own, with different items under different names.
+- **The menus are grouped**, with lines between. A tile's: Value details and Edit in a form...; its settings under
+  VALUE and APPEARANCE; On HUD, Move... and Copy to board; Delete tile. A board's: its clock; View and Scope;
+  Appearance (was Look) and Behaviour (was Visibility); Edit in a form..., Edit on screen, + Tile and Rename...; On
+  HUD, Show now, Reset position and Move in the list; Duplicate and Save as preset; Delete board.
+- **So each place gained what it lacked.** On the HUD a board's menu now has Duplicate, Save as preset, Reset position,
+  Show now, Move in the list and + Tile; in the window it now has Scope, Behaviour, Stop and Mark in timeline. A tile's
+  card has Move... (to the top, up, down, to the bottom of its board), and a tile on the HUD has Value details.
+- **Some names are now one name.** On HUD is a tick in both menus (it was Take off the HUD, and Take this tile off the
+  HUD); Edit this board is Edit on screen; Delete this board is Delete board; a tile's Move to is Move to board. A
+  list of boards says "(not on your HUD)" after a name, never "Only here".
+- **A new board made by Move to board or Copy to board** is on your HUD when the tile's own board is. From a card in
+  the Boards tab it used to stay off the HUD.
 - **Edit in a form...** opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board,
   Value, Appearance and Behaviour. Each change is made at once, and Close closes it.
-- **The form is also in the window**: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.
+- **The form is in the window too**, since the menus are the same there; the Explorer also has it first under
+  Edit... .
 - **Two names changed.** Draw a line is now **Mark in timeline** (a board's menu, the minimap button's, the Overview,
   the Timeline tab); it still draws a line, and `/hc line` is the same. How it's made is now **Value details** (a
-  card's menu, the Explorer).
+  tile's menu, the Explorer).
 
 ### Three views
 - **A board on your HUD has three views** (its menu, View): Full board; Synopsis (one line), which is what Mini mode
@@ -55,8 +68,6 @@ and a `/reload` is not enough (until then, Edit in a form... is simply missing).
 ### Tiles
 - **A reading with only one period no longer says it.** A stat's tile reads Strength, without "now" after it, and its
   menu has no Scope.
-- **A tile's card in the Boards tab can be moved within its board.** Its menu has Move... now, as on the HUD: to the
-  top, up, down, to the bottom. Move to board is inside it.
 
 ### Developer notes
 - `HC:Supports("boardColors")`: a preset's `labelColor`, and a colour of a board or a tile as `{ r, g, b, a }`

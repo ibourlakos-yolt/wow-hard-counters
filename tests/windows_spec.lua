@@ -1434,9 +1434,13 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
         for _, it in ipairs(m) do if it.text == text then return it end end
       end
       local gold = all[1].raw
-      -- the card menu: Edit (the board's own settings), On HUD (the tile's switch), Move..., Delete tile
+      -- the card menu is the tile's own, the one of the HUD (HC-118): its details, the form, its settings in the
+      -- open, On HUD (the tile's switch), Move..., Copy to board, Delete tile
       local m = menuFor(gold)
-      for _, t in ipairs({ "Edit", "On HUD", "Move...", "Delete tile" }) do assert.truthy(pick(m, t), t) end
+      for _, t in ipairs({ "Value details", "Edit in a form...", "On HUD", "Move...", "Copy to board", "Delete tile" }) do
+        assert.truthy(pick(m, t), t)
+      end
+      assert.is_nil(pick(m, "Edit"))
       -- (0.7.4) Move...: its place among its board's tiles, as on the HUD, then the other boards
       assert.is_nil(pick(m, "Move to board"))
       local places = {}
@@ -1464,9 +1468,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       m = menuFor(gold)
       assert.is_nil(pick(m, "Take off HUD"))
       assert.is_true(pick(m, "On HUD").checked)
-      local edit = {}
-      for _, it in ipairs(pick(m, "Edit").sub) do edit[#edit + 1] = it.text end
-      assert.truthy(table.concat(edit, "|"):find("Scope", 1, true))
+      assert.truthy(pick(m, "Scope"))
       -- off the HUD: the tile stays on its board, its card dashed and marked; the HUD frame draws one row fewer
       n = #pocket.tiles
       local rowsBefore = #bf.rowFrames
@@ -1519,7 +1521,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       -- move a tile to it, and to a board of its own
       m = menuFor(gold)
       local function toBoard(menu) return pick(pick(menu, "Move...").sub, "Move to board") end
-      assert.are.equal("Spare (Only here)", toBoard(m).sub[1].text)
+      assert.truthy(toBoard(m).sub[1].text:find("^Spare.*%(not on your HUD%)"))     -- (never "here": the HUD lists it too)
       toBoard(m).sub[1].func()
       assert.are.equal(empty, (BM.BoardOf(gold)))
       assert.are.equal(n - 1, #pocket.tiles)
@@ -1528,7 +1530,7 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       pick(toBoard(m).sub, "New board").func()
       assert.are.equal(boards + 1, #BM.Store().list)
       local own = BM.BoardOf(gold)
-      assert.is_false(own.shown)
+      assert.is_false(own.shown)                               -- (on the HUD when the tile's board is: Spare is not)
       -- delete a tile for good; delete a board with its tiles
       local count = #BM.CollectionTiles()
       m = menuFor(gold)
@@ -1695,6 +1697,7 @@ describe("the Boards tab and the New board dialog", function()
       assert.are.equal("Full board", menuRow.text:GetText())
       menuRow:GetScript("OnClick")(menuRow)
       assert.is_false(pocket.mini)
+      -- (HC-118) More... is the board's own menu, less what has a button here
       -- Save as preset (under More...): it appears under Ready-made boards ▸ Your presets
       local realAsk, realConfirm, realShow = Bo.AskText, Bo.Confirm, ns.Menu.Show
       Bo.AskText = function(_, _, fn) fn("Mine") end
@@ -1721,7 +1724,7 @@ describe("the Boards tab and the New board dialog", function()
       ns.Menu.Show = function(_, items) more = items end
       br.moreBtn:GetScript("OnClick")(br.moreBtn)
       ns.Menu.Show = realShow
-      moreItem("Delete").func()
+      moreItem("Delete board").func()
       assert.is_nil(BM.Get(pocket.id))
       assert.are.equal(n, #BM.CollectionTiles())
       Bo.AskText, Bo.Confirm = realAsk, realConfirm

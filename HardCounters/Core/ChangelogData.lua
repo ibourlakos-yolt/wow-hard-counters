@@ -25,10 +25,14 @@ ns.ChangelogData = {
         "|cffffd100Opacity, Background opacity and Scale are sliders with a number field|r, in the menu and in the form: drag, use the mouse wheel, or type a number. Opacity goes from 20 to 100 %, Background opacity from 0 to 100 %, Scale from 50 to 200 %. The fixed steps are gone.",
       } },
       { title = "Menus and forms", items = {
-        "|cffffd100The right-click menus are grouped.|r A tile's has VALUE and APPEARANCE with lines between. A board's has its clock, then View and Scope, then Appearance (was Look) and Behaviour (was Visibility), then Edit in a form..., Edit this board and Rename, then Take off the HUD and Delete this board. A board folded to one line has the same menu.",
+        "|cffffd100A board and a tile each have one menu, the same wherever you open it|r: on your HUD (a right-click), in the Boards tab (a click on a board's name or a tile's card) and in the Explorer (a right-click on its row; a board's More... is the same list less its buttons). Until now each place had its own, with different items under different names.",
+        "|cffffd100The menus are grouped|r, with lines between. A tile's: Value details and Edit in a form...; its settings under VALUE and APPEARANCE; On HUD, Move... and Copy to board; Delete tile. A board's: its clock; View and Scope; Appearance (was Look) and Behaviour (was Visibility); Edit in a form..., Edit on screen, + Tile and Rename...; On HUD, Show now, Reset position and Move in the list; Duplicate and Save as preset; Delete board.",
+        "|cffffd100So each place gained what it lacked.|r On the HUD a board's menu now has Duplicate, Save as preset, Reset position, Show now, Move in the list and + Tile; in the window it now has Scope, Behaviour, Stop and Mark in timeline. A tile's card has Move... (to the top, up, down, to the bottom of its board), and a tile on the HUD has Value details.",
+        "|cffffd100Some names are now one name.|r On HUD is a tick in both menus (it was Take off the HUD, and Take this tile off the HUD); Edit this board is Edit on screen; Delete this board is Delete board; a tile's Move to is Move to board. A list of boards says \"(not on your HUD)\" after a name, never \"Only here\".",
+        "|cffffd100A new board made by Move to board or Copy to board|r is on your HUD when the tile's own board is. From a card in the Boards tab it used to stay off the HUD.",
         "|cffffd100Edit in a form...|r opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board, Value, Appearance and Behaviour. Each change is made at once, and Close closes it.",
-        "|cffffd100The form is also in the window|r: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.",
-        "|cffffd100Two names changed.|r Draw a line is now |cffffd100Mark in timeline|r (a board's menu, the minimap button's, the Overview, the Timeline tab); it still draws a line, and /hc line is the same. How it's made is now |cffffd100Value details|r (a card's menu, the Explorer).",
+        "|cffffd100The form is in the window too|r, since the menus are the same there; the Explorer also has it first under Edit... .",
+        "|cffffd100Two names changed.|r Draw a line is now |cffffd100Mark in timeline|r (a board's menu, the minimap button's, the Overview, the Timeline tab); it still draws a line, and /hc line is the same. How it's made is now |cffffd100Value details|r (a tile's menu, the Explorer).",
       } },
       { title = "Three views", items = {
         "|cffffd100A board on your HUD has three views|r (its menu, View): Full board; Synopsis (one line), which is what Mini mode was; and Minified (name only), which is new.",
@@ -37,7 +41,6 @@ ns.ChangelogData = {
       } },
       { title = "Tiles", items = {
         "|cffffd100A reading with only one period no longer says it.|r A stat's tile reads Strength, without \"now\" after it, and its menu has no Scope.",
-        "|cffffd100A tile's card in the Boards tab can be moved within its board.|r Its menu has Move... now, as on the HUD: to the top, up, down, to the bottom. Move to board is inside it.",
       } },
       { title = "Developer notes", items = {
         "HC:Supports(\"boardColors\"): a preset's labelColor, and a colour of a board or a tile as { r, g, b, a } (docs/API.md section 5.6).",

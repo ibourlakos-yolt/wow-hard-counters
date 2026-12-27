@@ -4,8 +4,8 @@
 --   * this character's boards: Name, Status (On HUD; On HUD, hidden: naming the rule; Only here; Off screen?),
 --     Tiles, Clock. Hovering a board's row shows it on screen (a board that is Only here only as a faint outline,
 --     UI/Boards.lua Highlight). Actions: + Tile, Pause or Start and Reset (on its own timer), the On HUD switch,
---     Edit on screen; More...: Edit in a form..., Show now, Reset position, Bookmark this, Appearance, View, Rename,
---     Duplicate, Save as preset, Delete.
+--     Edit on screen; More...: the rest of the board's own menu (Boards.BoardMenuItems, 0.7.4), which a right-click
+--     on the row opens whole.
 --   * ready-made boards ("Presets" before 0.4.0) by group: Hard Counters' own, each pack's, "Your presets".
 --   * "Other characters" (HC-74: every character has its own boards): each other character's boards and 0.2's shared
 --     ones, to look at and Copy to this character... (the New board dialog).
@@ -324,37 +324,16 @@ local function boardActions(b)
     tip = { title = L["Edit on screen"], state = editing and L["Now: open for changes on your screen"] or nil, on = editing,
       text = L["Opens the board on your screen for changes: move it, size it, add, remove and change tiles."],
       click = editing and L["Click: done editing."] or L["Click: edit it (not in combat)."] } }
-  local more = {
-    { text = L["Show now"], rule = true, tip = format(L["Shows it for %d seconds whatever its rules, with a flash: to find it."], Bo().SHOW_NOW),
-      func = function() Bo().ShowNow(b.id); refresh() end },
-    { text = L["Reset position"], tip = L["Back to the centre of the screen at its normal size."],
-      func = function() Bo().ResetPosition(b); refresh() end },
-    { text = L["Bookmark this"], tip = L["Keep what its clock counted so far as a bookmark (the Timeline tab)."],
-      func = function() Bo().SaveBoard(b); refresh() end, disabled = not st },
-    { text = L["Appearance"], rule = true, sub = Bo().LookItems(b), func = function() end, tip = LOOK_TIP },
-    { text = L["View"], sub = Bo().ViewItems(b), func = function() end, tip = VIEW_TIP },
-    { text = L["Rename..."], rule = true, func = function() askText(L["Board name"], b.name, function(s) Bo().Rename(b, s); refreshAll() end) end },
-    { text = L["Duplicate"], tip = L["A copy with tiles of its own (the New board dialog)."],
-      func = function() Bo().OpenNewBoard({ copy = b }) end },
-    { text = L["Save as preset"], tip = L["Keep this board's tiles and rules as a ready-made board of yours, to make boards from."],
-      func = function()
-        askText(L["Preset name"], b.name, function(s)
-          local key = BM().SaveAsPreset(b, s)
-          if ns.Print then ns.Print(L["Saved as the preset %s (Explorer tab, Ready-made boards)."], BM().Preset(key).name) end
-          refresh()
-        end)
-      end },
-    { text = L["Delete"], danger = true, rule = true, tip = L["Delete the board and its tiles; your counts don't change."], func = function()
-      confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], b.name), function()
-        BM().Delete(b.id)
-        Bo().RefreshAll()
-        refreshAll()
-      end)
-    end },
-  }
-  local form = Bo().FormItem(b)                       -- (0.7.4: the edit form; nil before the game was started again)
-  if form then table.insert(more, 1, form) end
-  for _, a in ipairs(more) do a.more = true; acts[#acts + 1] = a end
+  -- (0.7.4) More... is the board's own menu (Boards.BoardMenuItems, the one of the HUD and of the Boards tab), less
+  -- what has a button here
+  local BUTTON = { clock = true, reset = true, tile = true, screen = true, hud = true }
+  acts[#acts + 1] = { more = true, items = function(btn)
+    local items = {}
+    for _, it in ipairs(Bo().BoardMenuItems(b, { anchor = btn })) do
+      if not it.title and not BUTTON[it.id or ""] then items[#items + 1] = it end
+    end
+    return items
+  end }
   return acts
 end
 C.BoardActions = boardActions
@@ -384,42 +363,10 @@ function C.Actions(row)
   return acts
 end
 
---- A board's menu (right-click on its row, a click on a board's name in the Boards tab): every action, titled.
---- after: called once an action ran. (0.7.4) `rule` on an action: a line over it, between groups.
+--- A board's menu (right-click on its row): the board's own, the one of the HUD and of the Boards tab (0.7.4).
+--- after: called once an item ran.
 function ns.BoardMenu(b, anchor, after)
-  after = after or function() end
-  local items = { { text = b.name, title = true } }
-  for _, a in ipairs(boardActions(b)) do
-    -- (a switch is a box, ticked while on: the menu's own mark, in place of a word in green)
-    local ticked
-    if a.status then ticked = a.on == true end
-    if a.rule then items[#items + 1] = { separator = true } end
-    items[#items + 1] = { text = a.text, checked = ticked, danger = a.danger,
-      tip = type(a.tip) == "string" and a.tip or (type(a.tip) == "table" and a.tip.text) or nil,
-      disabled = a.disabled, sub = a.sub, func = function() a.func(anchor); after() end }
-  end
-  -- (2026-12-18) its place among your boards: the order of the Boards tab, the Explorer and every list of boards
-  local M = BM()
-  local place, count = M.BoardPlace(b)
-  if place and count > 1 then
-    local function move(where)
-      return function()
-        M.MoveBoard(b, where)
-        if ns.RefreshExplorer then ns.RefreshExplorer() end
-        after()
-      end
-    end
-    items[#items + 1] = { separator = true }
-    items[#items + 1] = { text = L["Move in the list"],
-      tip = L["Its place among your boards, here and in the Explorer. Its place on your screen does not change."],
-      sub = {
-        { text = L["To the top"], disabled = place == 1, func = move("top") },
-        { text = L["Up"], disabled = place == 1, func = move(-1) },
-        { text = L["Down"], disabled = place == count, func = move(1) },
-        { text = L["To the bottom"], disabled = place == count, func = move("bottom") },
-      } }
-  end
-  ns.Menu.Show(anchor, items)
+  Bo().BoardMenu(anchor, b, { after = after })
 end
 
 function C.RowMenu(row, anchor)

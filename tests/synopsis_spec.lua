@@ -271,9 +271,10 @@ describe("a HUD board in 0.5.0", function()
       pick(move.sub, "Move to top").func()
       assert.are.equal("hc:xpgained", b.tiles[1].reading)
       B.TileMenu(B.Frame(b.id), b, 1)
-      assert.truthy(pick(items, "Take this tile off the HUD"))
+      assert.is_true(pick(items, "On HUD").checked)                 -- (HC-118: a tick, it was Take this tile off the HUD)
+      assert.is_nil(pick(items, "Take this tile off the HUD"))
       assert.is_nil(pick(items, "Hide from HUD"))
-      local moveTo = pick(pick(items, "Move...").sub, "Move to")
+      local moveTo = pick(pick(items, "Move...").sub, "Move to board")
       local spareItem
       for _, it in ipairs(moveTo.sub) do if it.text:find("Spare", 1, true) then spareItem = it end end
       assert.truthy(spareItem.text:find("not on your HUD", 1, true))

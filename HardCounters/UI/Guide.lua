@@ -149,7 +149,8 @@ local PAGES = {
       item(L["Alt+click a number, on the HUD, on a card in the Boards tab, on a tile or a reading in the Explorer, or on a stat of a pack's page (the character sheet): a tooltip says how it is made (what it counts, over when, how it is worked out, anything estimated), and under it where it comes from: the amounts it adds up from, what is taken off, the active time a rate is over. Any other click closes it. Options, Boards: another key, or off."]),
       item(L["/hc edit edits every board at once. So does ctrl-click on the minimap button, and opening the game's own Edit Mode."]),
       item(L["While editing: drag the name bar to move it, drag its side grip for the width, [+] to add a tile, right-click a tile to change it. A folded board shows in full while it is edited."]),
-      item(L["Right-click the name bar, or a folded board, for the board's menu: its clock, View and Scope, Appearance and Behaviour, Edit in a form..., Edit this board, Rename, Take off the HUD, Delete this board."]),
+      item(L["Right-click the name bar, or a folded board, for the board's menu: its clock, View and Scope, Appearance and Behaviour, Edit in a form..., Edit on screen, + Tile, Rename..., On HUD, Show now, Reset position, Move in the list, Duplicate, Save as preset, Delete board."]),
+      item(L["A board and a tile each have one menu, the same wherever you open it: on your HUD, in the Boards tab (a click on a board's name or on a tile's card) and in the Explorer (a right-click on its row)."]),
       head(L["Quick edit, or a form"]),
       item(L["A right-click menu changes one thing at a time. Edit in a form... in it opens a window with every setting on tabs: Board, Value, Appearance and Behaviour for a board, Value and Appearance for a tile. Each change is made at once; Close closes it."]),
       item(L["The Boards tab has it too (under a card's Edit, and in a board's menu), and so does the Explorer (under a tile's Edit..., and a board's More...)."]),
@@ -215,7 +216,7 @@ local PAGES = {
       head(L["Other things a board can hold"]),
       item(L["Heading: a line of text to group tiles."]),
       head(L["Off the screen"]),
-      item(L["Every tile is on a board, but not every tile has to be on your screen. In the Boards tab, a tile's menu has On HUD: off, it stays on its board in the window, still counting. A whole board can be Only here the same way. On a board on your HUD, a tile's menu has Take this tile off the HUD."]),
+      item(L["Every tile is on a board, but not every tile has to be on your screen. A tile's menu has On HUD: unticked, the tile stays on its board in the window, still counting. A whole board can be kept off your HUD the same way: On HUD in its menu, or its switch in the Boards tab."]),
     })
   end },
 
