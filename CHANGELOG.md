@@ -52,6 +52,8 @@ and a `/reload` is not enough (until then, Edit in a form... is simply missing).
 ### Tiles
 - **A reading with only one period no longer says it.** A stat's tile reads Strength, without "now" after it, and its
   menu has no Scope.
+- **A tile's card in the Boards tab can be moved within its board.** Its menu has Move... now, as on the HUD: to the
+  top, up, down, to the bottom. Move to board is inside it.
 
 ### Developer notes
 - `HC:Supports("boardColors")`: a preset's `labelColor`, and a colour of a board or a tile as `{ r, g, b, a }`

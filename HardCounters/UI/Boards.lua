@@ -2632,6 +2632,25 @@ function Boards.EditBoardForm(board, tab)
     end })
 end
 
+--- (0.7.4) A tile's place among its board's tiles: to the top, up, down, to the bottom. The same four on the HUD
+--- (a tile's Move...) and on a card of the Boards tab. done(): after the move, for a caller with more to redraw.
+function Boards.TilePlaceItems(board, i, done)
+  local function go(move, where)
+    return function()
+      move(board, i, where)
+      Boards.Refresh(board.id, true)
+      if done then done() end
+    end
+  end
+  -- (a tile moves among the tiles of its own kind: past any tile kept off the HUD, which the screen does not draw)
+  return {
+    { text = L["Move to top"], disabled = M.TileAtEnd(board, i, "top"), func = go(M.MoveTileTo, "top") },
+    { text = L["Move up"], disabled = M.TileAtEnd(board, i, "top"), func = go(M.MoveTile, -1) },
+    { text = L["Move down"], disabled = M.TileAtEnd(board, i, "bottom"), func = go(M.MoveTile, 1) },
+    { text = L["Move to bottom"], disabled = M.TileAtEnd(board, i, "bottom"), func = go(M.MoveTileTo, "bottom") },
+  }
+end
+
 --- (0.7.4) A tile's quick menu: the form, its settings by group, then its place and its end.
 function Boards.TileMenu(anchor, board, i)
   local tile = board.tiles[i]
@@ -2644,18 +2663,9 @@ function Boards.TileMenu(anchor, board, i)
   for _, it in ipairs(Boards.TileSettingsItems(tile, board, anchor)) do items[#items + 1] = it end
   items[#items + 1] = { separator = true }
   -- (0.5.0-beta2, the user: "for on HUD tiles group move actions in the context menu in a Move... submenu")
-  items[#items + 1] = { text = L["Move..."], sub = {
-    -- (a tile moves among the tiles of its own kind: past any tile kept off the HUD, which the screen does not draw)
-    { text = L["Move to top"], disabled = M.TileAtEnd(board, i, "top"),
-      func = function() M.MoveTileTo(board, i, "top"); Boards.Refresh(board.id, true) end },
-    { text = L["Move up"], disabled = M.TileAtEnd(board, i, "top"),
-      func = function() M.MoveTile(board, i, -1); Boards.Refresh(board.id, true) end },
-    { text = L["Move down"], disabled = M.TileAtEnd(board, i, "bottom"),
-      func = function() M.MoveTile(board, i, 1); Boards.Refresh(board.id, true) end },
-    { text = L["Move to bottom"], disabled = M.TileAtEnd(board, i, "bottom"),
-      func = function() M.MoveTileTo(board, i, "bottom"); Boards.Refresh(board.id, true) end },
-    { text = L["Move to"], sub = moveItems(board, i), tip = L["Another board, or a new one of its own. It keeps its settings."] },
-  } }
+  local place = Boards.TilePlaceItems(board, i)
+  place[#place + 1] = { text = L["Move to"], sub = moveItems(board, i), tip = L["Another board, or a new one of its own. It keeps its settings."] }
+  items[#items + 1] = { text = L["Move..."], sub = place }
   items[#items + 1] = { text = L["Copy to board"], sub = copyItems(board, i),
     tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] }
   -- (v8) a reading tile is taken off the HUD (it stays on this board in the Boards tab, counting) or deleted

@@ -1434,9 +1434,34 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
         for _, it in ipairs(m) do if it.text == text then return it end end
       end
       local gold = all[1].raw
-      -- the card menu: Edit (the board's own settings), On HUD (the tile's switch), Move to board, Delete tile
+      -- the card menu: Edit (the board's own settings), On HUD (the tile's switch), Move..., Delete tile
       local m = menuFor(gold)
-      for _, t in ipairs({ "Edit", "On HUD", "Move to board", "Delete tile" }) do assert.truthy(pick(m, t), t) end
+      for _, t in ipairs({ "Edit", "On HUD", "Move...", "Delete tile" }) do assert.truthy(pick(m, t), t) end
+      -- (0.7.4) Move...: its place among its board's tiles, as on the HUD, then the other boards
+      assert.is_nil(pick(m, "Move to board"))
+      local places = {}
+      for _, it in ipairs(pick(m, "Move...").sub) do places[#places + 1] = it.text end
+      assert.are.same({ "Move to top", "Move up", "Move down", "Move to bottom", "Move to board" }, places)
+      local function at(raw) local _, i = BM.BoardOf(raw); return i end
+      local function place(text) return pick(pick(menuFor(gold), "Move...").sub, text) end
+      local order0 = {}
+      for i, t in ipairs(pocket.tiles) do order0[i] = t end
+      BM.MoveTileTo(pocket, at(gold), "top")
+      assert.is_true(place("Move to top").disabled)
+      assert.is_true(place("Move up").disabled)
+      assert.is_falsy(place("Move down").disabled)
+      place("Move down").func()
+      assert.are.equal(2, at(gold))
+      place("Move to bottom").func()
+      assert.are.equal(#pocket.tiles, at(gold))
+      assert.is_true(place("Move to bottom").disabled)
+      place("Move up").func()
+      assert.are.equal(#pocket.tiles - 1, at(gold))
+      place("Move to top").func()
+      assert.are.equal(1, at(gold))
+      for i, t in ipairs(order0) do pocket.tiles[i] = t end        -- (the board's order as it was, for what follows)
+      Bo.Refresh(pocket.id, true)
+      m = menuFor(gold)
       assert.is_nil(pick(m, "Take off HUD"))
       assert.is_true(pick(m, "On HUD").checked)
       local edit = {}
@@ -1493,13 +1518,14 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       assert.are.equal("Only here", ns.BoardsPanels[2].hud:GetText())
       -- move a tile to it, and to a board of its own
       m = menuFor(gold)
-      assert.are.equal("Spare (Only here)", pick(m, "Move to board").sub[1].text)
-      pick(m, "Move to board").sub[1].func()
+      local function toBoard(menu) return pick(pick(menu, "Move...").sub, "Move to board") end
+      assert.are.equal("Spare (Only here)", toBoard(m).sub[1].text)
+      toBoard(m).sub[1].func()
       assert.are.equal(empty, (BM.BoardOf(gold)))
       assert.are.equal(n - 1, #pocket.tiles)
       m = menuFor(gold)
       local boards = #BM.Store().list
-      pick(pick(m, "Move to board").sub, "New board").func()
+      pick(toBoard(m).sub, "New board").func()
       assert.are.equal(boards + 1, #BM.Store().list)
       local own = BM.BoardOf(gold)
       assert.is_false(own.shown)

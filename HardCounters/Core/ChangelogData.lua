@@ -36,6 +36,7 @@ ns.ChangelogData = {
       } },
       { title = "Tiles", items = {
         "|cffffd100A reading with only one period no longer says it.|r A stat's tile reads Strength, without \"now\" after it, and its menu has no Scope.",
+        "|cffffd100A tile's card in the Boards tab can be moved within its board.|r Its menu has Move... now, as on the HUD: to the top, up, down, to the bottom. Move to board is inside it.",
       } },
       { title = "Developer notes", items = {
         "HC:Supports(\"boardColors\"): a preset's labelColor, and a colour of a board or a tile as { r, g, b, a } (docs/API.md section 5.6).",

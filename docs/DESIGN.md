@@ -2010,7 +2010,8 @@ The user's nine points (A to I), built in one round. What was decided on the way
   copies carry it. The board's timer still counts such a tile. **Call:** deleting a board deletes its tiles; the
   confirmation says so.
 - **Overview makes things** (A). Per board: the HUD switch, "+ Tile" (`Boards.AddReadingMenu`: the [+] menu's
-  reading picker), the tile count; top right "New board...". A card's menu: Edit, On HUD, Move to board, Delete tile.
+  reading picker), the tile count; top right "New board...". A card's menu: Edit, On HUD, Move...
+  (0.7.4: to top, up, down, to bottom, then Move to board), Copy to board, Delete tile.
 - **The New board dialog**: "Start from" is `Widgets.Dropdown` (a field with an arrow); "Put it on my HUD" is off by
   default and greys the visibility rules under it.
 - **Moving a locked board** (D). `Boards.Hover` (ten times a second) shows two tabs above a hovered full board: Move
