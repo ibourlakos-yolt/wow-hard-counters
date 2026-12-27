@@ -1391,7 +1391,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   },
   effect = "Bookmarks are your yardstick: a big per-hour tile on a board compares what you do now with your bookmarks in the same place. Lines expire after a while (Options, History); a bookmark never does. Deleting one only removes that bookmark; your counters and history are untouched.",
   tour = {
-    { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {Lines} on the left lists them; {Lines shown}, under {Filters}, picks which kinds. {Draw a line} adds one of yours: a moment to measure from." },
+    { title = "Your lines", text = "Hard Counters draws lines by itself: logins, a dungeon's doors, level ups, bosses, groups, midnight. {Lines} on the left lists them; {Lines shown}, under {Filters}, picks which kinds. {Mark in timeline} adds one of yours: a moment to measure from." },
     { title = "Any span, after the fact", text = "Pick {From} (and {To}, or it ends now), at the top or with {From here} in the Lines list: the span's numbers show as the first row under Bookmarks, without starting anything first. {Keep...} turns it into a bookmark." },
     { title = "Read from your lines", text = "Nothing to start or stop: the list on the left reads your sessions, dungeon runs, boss fights, levels and the laps between your own lines straight off the timeline. They last as long as their lines; {Keep...} makes one a bookmark for good." },
     { title = "Bookmarks", text = "A dungeon keeps its own bookmark as you leave it (5 active minutes or more), and a board's menu keeps what its clock counted. Click one and its numbers fill the bottom of the tab; {Copy as text} shows all of it there to paste anywhere." },

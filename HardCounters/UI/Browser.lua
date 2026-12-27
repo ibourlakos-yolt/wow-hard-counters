@@ -1293,7 +1293,6 @@ local function swordActions(self, shown, more)
     local m = self.moreBtn
     placeRight(m, nil, self.parent)
     m:SetScript("OnClick", function(btn)
-      local items = {}
       ns.Menu.Show(btn, moreItems(more, btn))
     end)
     m:Show()
@@ -1352,7 +1351,6 @@ function B:DrawActions()
     local m = self.moreBtn
     placeRight(m, nil, self.parent)
     m:SetScript("OnClick", function(btn)
-      local items = {}
       ns.Menu.Show(btn, moreItems(more, btn))
     end)
     m:Show()
