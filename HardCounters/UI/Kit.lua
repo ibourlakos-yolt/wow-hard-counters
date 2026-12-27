@@ -1566,8 +1566,8 @@ function Slide:GetValue() return self.value end
 
 --- Move it by n steps, as the mouse wheel does: to the next step up or down.
 function Slide:Nudge(n)
-  local at = (self.value - self.min) / self.step
-  local to = n > 0 and floor(at + 0.001) + n or ceil(at - 0.001) + n
+  local now = (self.value - self.min) / self.step
+  local to = n > 0 and floor(now + 0.001) + n or ceil(now - 0.001) + n
   slideTo(self, self.min + to * self.step, true)
 end
 
