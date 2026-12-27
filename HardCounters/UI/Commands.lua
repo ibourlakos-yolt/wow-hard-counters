@@ -5,7 +5,7 @@ local ADDON, ns = ...
 
 local HC, L, U = ns.HC, ns.L, ns.U
 
---- Draw a line now and say so (the Timeline tab's and the Overview's Draw a line, /hc line). Returns the line id.
+--- Draw a line now and say so (the Timeline tab's and the Overview's Mark in timeline, /hc line). Returns the line id.
 function ns.DrawLine(name)
   local id = HC:DrawLine(name)
   if not id then ns.Print("|cffff6060%s|r", L["not ready yet: try again in a moment"]); return nil end

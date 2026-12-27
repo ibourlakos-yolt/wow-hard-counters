@@ -141,7 +141,7 @@ S.Register("day", { title = "Day", plural = "Days", open = "day", chain = true,
 S.Register("lap", { title = "Lap", plural = "Your laps", open = "line", chain = true,
   accept = function(m) return not tx(m).keep end,
   info = function(a, b) return { n = tx(a).n, to = b and tx(b).n or nil } end,
-  tip = "From one line you drew to the next: Draw a line (or /hc line) works as a lap button." })
+  tip = "From one line you drew to the next: Mark in timeline (or /hc line) works as a lap button." })
 S.Register("quest", { title = "Quest", plural = "Quests", open = "quest", close = "questdone",
   key = function(m) return type(m.x) == "number" and m.x or nil end,
   info = function(a) return { q = type(a.x) == "number" and a.x or nil } end, noTail = true,

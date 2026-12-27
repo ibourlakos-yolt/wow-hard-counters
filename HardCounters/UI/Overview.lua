@@ -11,7 +11,7 @@
 -- (2026-12-18, Sword Coast step 7; the marks since the first look) On parchment, drawn with the kit. A state is a lamp and a word: lit is
 -- on, hollow is off, the caution colour needs a look. One you can switch (a board's On HUD) is a tick box in an outline;
 -- one you can only read has none. The control at the end of a line says what it is by its shape: a plate does
--- something here (Reload now, Reset position, Draw a line), an underlined name takes you to another tab.
+-- something here (Reload now, Reset position, Mark in timeline), an underlined name takes you to another tab.
 -- Everything here is also somewhere else: this page only gathers it.
 -- luacheck: no max line length (prose: one sentence, one string)
 local ADDON, ns = ...
@@ -221,8 +221,8 @@ local function entries()
   local drawn = ns.Marks and ns.Marks.LastDrawn()
   row({ label = L["Your last line"], value = drawn and ((drawn.name and (drawn.name .. "  ") or "") .. ns.wow.date("%Y-%m-%d %H:%M", drawn.t))
       or L["none yet"],
-    action = { text = L["Draw a line"], func = function() if ns.DrawLine then ns.DrawLine() end end,
-      tip = L["Draw a line on your timeline now: later, Keep from it to any other line as a bookmark."] } })
+    action = { text = L["Mark in timeline"], func = function() if ns.DrawLine then ns.DrawLine() end end,
+      tip = L["A line on your timeline, now: later, Keep from it to any other line as a bookmark."] } })
   -- (0.6) what the timeline reads by itself: its lines, and the spans found between them
   local clock = HC.Clock and HC:Clock()
   if clock and ns.Spans then
@@ -400,7 +400,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "The top line says which version you run, which character this is and which profile. {What's new}, at its end, lists what changed in each version.",
     "Read {Needs a look} first: it appears only when something is off, each line with the click that fixes it.",
     "A small lamp tells each state: lit green is on, hollow is off, brass needs a look. A board's is a box to tick instead, because it is also its switch: click it to put that board on your HUD or take it off.",
-    "An underlined name at the end of a line takes you to the tab where that is changed: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}. A filled button does the thing here: {Reload now}, {Reset position}, {Draw a line}.",
+    "An underlined name at the end of a line takes you to the tab where that is changed: {Packs}, {Explorer}, {Boards}, {Timeline}, {Options}. A filled button does the thing here: {Reload now}, {Reset position}, {Mark in timeline}.",
   },
   effect = "Nothing here works differently from the other tabs: this page only gathers what they say, so a quick look tells you whether Hard Counters is counting what you expect.",
   tour = {

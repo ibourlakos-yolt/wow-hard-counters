@@ -2952,7 +2952,7 @@ function Boards.BoardMenuItems(board)
   local function rule() add({ separator = true }) end
   for _, item in ipairs(Boards.AllItems(board)) do add(item) end
   -- (HC-101 P3) a line on the timeline, now: to pick as From or To later (the board's clock doesn't change)
-  add({ text = L["Draw a line"],
+  add({ text = L["Mark in timeline"],
     tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
       .. "as the start or the end of a span. The board's clock doesn't change."],
     func = function() if ns.DrawLine then ns.DrawLine() end end })
@@ -3053,7 +3053,7 @@ function Boards.LauncherItems()
     items[#items + 1] = { text = L["Edit every board"], func = function() Boards.SetEditing(true) end }
   end
   -- (HC-101 P3) the timeline from the bar feed and the minimap button
-  items[#items + 1] = { text = L["Draw a line"],
+  items[#items + 1] = { text = L["Mark in timeline"],
     tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
       .. "as the start or the end of a span."],
     func = function() if ns.DrawLine then ns.DrawLine() end end }

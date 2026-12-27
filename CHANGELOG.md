@@ -41,6 +41,9 @@ and a `/reload` is not enough (until then, Edit in a form... is simply missing).
 - **Edit in a form...** opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board,
   Value, Appearance and Behaviour. Each change is made at once, and Close closes it.
 - **The form is also in the window**: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.
+- **Two names changed.** Draw a line is now **Mark in timeline** (a board's menu, the minimap button's, the Overview,
+  the Timeline tab); it still draws a line, and `/hc line` is the same. How it's made is now **Value details** (a
+  card's menu, the Explorer).
 
 ### Three views
 - **A board on your HUD has three views** (its menu, View): Full board; Synopsis (one line), which is what Mini mode

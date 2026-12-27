@@ -64,7 +64,7 @@ local function cardMenu(anchor, e)
   local label = BM.TileLabel(e.tile, e.board)
   local items = { { text = label, title = true } }
   -- (0.5.0, G2) first: how its number is made
-  items[#items + 1] = { text = L["How it's made"], tip = L["What it counts, over when, and how the number is worked out."],
+  items[#items + 1] = { text = L["Value details"], tip = L["What it counts, over when, and how the number is worked out."],
     func = function() if ns.Synopsis then ns.Synopsis.Show(anchor, e.tile, e.board, "panel") end end }
   local edit = Bo() and Bo().TileEditItems(e.tile, e.board, anchor) or {}     -- (0.7.4: Edit in a form... first)
   if #edit > 0 then items[#items + 1] = { text = L["Edit"], sub = edit } end
@@ -675,7 +675,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): {Edit in a form...} for every setting (when it shows included), {Appearance} and {View}, rename it, {Move in the list} to put your boards in the order you want, copy it, delete it.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",
     "Click a card: {Edit} the tile ({Edit in a form...} first, then the quick settings for its value and its appearance), switch that one tile {On HUD} or off, {Move...} (to the top, up, down, to the bottom of its board, or {Move to board}), {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
-    "Alt+click a card (as on the HUD): how its number is made, with a table of the amounts behind it, in a tooltip any other click closes. Its menu has {How it's made} too.",
+    "Alt+click a card (as on the HUD): how its number is made, with a table of the amounts behind it, in a tooltip any other click closes. Its menu has {Value details} too.",
   },
   effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card is faint and says {Only here}. In a panel the tiles on your HUD come first, in the order the board draws them, then the ones kept off it; moving a tile up or down moves it among its own kind, so it moves the same way on your screen. A bar or a gauge shows its strip here too.",
   tour = {

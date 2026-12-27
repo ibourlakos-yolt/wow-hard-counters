@@ -28,6 +28,7 @@ ns.ChangelogData = {
         "|cffffd100The right-click menus are grouped.|r A tile's has VALUE and APPEARANCE with lines between. A board's has its clock, then View and Scope, then Appearance (was Look) and Behaviour (was Visibility), then Edit in a form..., Edit this board and Rename, then Take off the HUD and Delete this board. A board folded to one line has the same menu.",
         "|cffffd100Edit in a form...|r opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board, Value, Appearance and Behaviour. Each change is made at once, and Close closes it.",
         "|cffffd100The form is also in the window|r: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.",
+        "|cffffd100Two names changed.|r Draw a line is now |cffffd100Mark in timeline|r (a board's menu, the minimap button's, the Overview, the Timeline tab); it still draws a line, and /hc line is the same. How it's made is now |cffffd100Value details|r (a card's menu, the Explorer).",
       } },
       { title = "Three views", items = {
         "|cffffd100A board on your HUD has three views|r (its menu, View): Full board; Synopsis (one line), which is what Mini mode was; and Minified (name only), which is new.",

@@ -4,7 +4,7 @@
 --   - At the top: From and To, two pickers over the lines still kept (newest first, then by day). The groups they
 --     offer are the setting lineGroups (Options, History, and the pickers' own Lines shown menu: decision M4 C), with
 --     "Every line, this pick only" for a one-off look. Picking From shows the span (to To, or to now) as the list's
---     first row, with its numbers and the notes it crosses; Keep... makes it a bookmark. Draw a line puts a line of
+--     first row, with its numbers and the notes it crosses; Keep... makes it a bookmark. Mark in timeline puts a line of
 --     yours at now (also /hc line [name]; /hc bookmark keeps from your last one to now).
 --   - (0.6, DESIGN §24) On the left: Bookmarks, then the kinds of span read from the lines (Core/Spans.lua: sessions,
 --     dungeon runs, boss fights, fights, levels, days, laps, quests, groups), each row summed on demand and cached
@@ -22,7 +22,7 @@
 --     ticked chip under it, and unticking the chip drops it. Lines shown (which kinds of line the tab offers) is in
 --     the same menu.
 --   - The top right is two captioned groups: KEEP A SPAN (From, To, Keep...; To and Keep... are faint until there
---     is a From) and MARK A MOMENT (Draw a line). Their tooltips say the difference in one sentence each: a line is
+--     is a From) and MARK A MOMENT (Mark in timeline; Draw a line until 0.7.4). Their tooltips say the difference in one sentence each: a line is
 --     a moment and keeps nothing; a bookmark is the stretch between two lines, kept.
 --   - Lines, a kind on the left, lists the lines themselves (they were only ever seen inside the two pickers'
 --     menus): select one, then From here or To here.
@@ -1203,7 +1203,7 @@ local function footer()
 end
 
 -- the header buttons, right to left (Browser: the first is at the top right)
-local BTN_TO, BTN_FROM = 3, 4                 -- (1: Draw a line, 2: Keep...)
+local BTN_TO, BTN_FROM = 3, 4                 -- (1: Mark in timeline, 2: Keep...)
 
 function refresh()
   if not (content and content:IsShown() and browser) then return end
@@ -1269,8 +1269,8 @@ local function build(f)
     foldKey = ID, splitKey = ID, filterBar = filterBar, filterClear = clearFilters,
     -- right to left. Two groups, each under its caption: marking a moment, and keeping a span between two of them
     header = {
-      { text = L["Draw a line"], group = L["MARK A MOMENT"], func = function() if ns.DrawLine then ns.DrawLine() end end,
-        tip = { title = L["Draw a line"], kind = L["Action"],
+      { text = L["Mark in timeline"], group = L["MARK A MOMENT"], func = function() if ns.DrawLine then ns.DrawLine() end end,
+        tip = { title = L["Mark in timeline"], kind = L["Action"],
           text = { L["Marks this moment on your timeline. A line keeps nothing by itself: it is a place to measure from."],
             L["Later, pick it as From (or To) and Keep the span between: that makes a bookmark."] },
           hints = { L["Click: a line, now."], L["/hc line [name] does it from chat; /hc bookmark keeps from your last line to now."] } } },
@@ -1293,7 +1293,7 @@ local function build(f)
     empty = function(node, search)
       if search ~= "" then return L["Nothing matches the search."] end
       if node == "derived" then return L["Nothing read from your lines yet: a session, a dungeon run, a level. They appear as you play."] end
-      if node == "lines" then return L["No line of the kinds shown: Filters, Lines shown has more. Draw a line marks this moment."] end
+      if node == "lines" then return L["No line of the kinds shown: Filters, Lines shown has more. Mark in timeline draws one, now."] end
       local kind = kindOf(node)
       if kind then
         local def = Sp() and Sp().KINDS[kind]
@@ -1382,7 +1382,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   what = "Your timeline: Hard Counters draws a line at every login, dungeon door, level up, boss and more, and counts everything between them. A line is a moment: it keeps nothing by itself. A bookmark is the stretch between two lines, kept, with its numbers: how long you were active, the gold, the XP, what dropped. This tab opens on your bookmarks, newest first.",
   can = {
     "Under {KEEP A SPAN} at the top, {From} and {To} pick any span of your timeline: its numbers show as the first row under {Bookmarks}. {Keep...} makes it a bookmark; it is faint until there is a From.",
-    "{Draw a line}, under {MARK A MOMENT}, marks now: a place to measure from later, nothing more. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
+    "{Mark in timeline}, under {MARK A MOMENT}, draws a line now: a place to measure from later, nothing more. /hc line [name] does the same; /hc bookmark keeps from your last line to now.",
     "{Lines}, on the left, lists the lines themselves, newest first. Select one: {From here} starts a span at it, {To here} on a later one ends it and shows it.",
     "{Read from your lines} lists what Hard Counters found by itself, every kind together; under it each kind has its own list: sessions, dungeon runs, boss fights, fights, levels, days, laps between your own lines, quests and groups. Click one for its recap; {Keep...} makes it a bookmark, {Pick it} puts its two lines in From and To.",
     "A recap says how long, your headline number, what happened {Inside} (fights, bosses, deaths, levels, quests), how it went over time (the small bars after Pace) and how it compares with your last ones like it. /hc recap [session, run, boss, fight, level, day, lap] prints the newest in chat.",

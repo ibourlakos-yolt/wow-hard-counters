@@ -1,5 +1,5 @@
 -- The Timeline tab (HC-101 P3/P4, 2026-12-16; stints_spec before): From and To over the lines, the pick as the first
--- row, Keep..., Draw a line, the bookmarks with their fields, the commands, and the options (lines offered, how long
+-- row, Keep..., Mark in timeline, the bookmarks with their fields, the commands, and the options (lines offered, how long
 -- lines are kept, nested).
 local UI = require("ui_boot")
 
@@ -65,12 +65,12 @@ describe("the Timeline tab", function()
       assert.truthy(fm[8].text:find("%d+ of %d+ kinds"))
       -- two captioned groups at the top right; To and Keep... can't be used before there is a From
       local hb = br.headerBtns
-      assert.are.same({ "Draw a line", "Keep...", "To", "From: pick a line" },
+      assert.are.same({ "Mark in timeline", "Keep...", "To", "From: pick a line" },
         { hb[1]:GetText(), hb[2]:GetText(), hb[3]:GetText(), hb[4]:GetText() })
       assert.are.same({ "action", "action", "menu", "menu" }, { hb[1].kitKind, hb[2].kitKind, hb[3].kitKind, hb[4].kitKind })
       assert.are.same({ "MARK A MOMENT", "KEEP A SPAN" }, { br.headerCaps[1]:GetText(), br.headerCaps[2]:GetText() })
       assert.are.same({ true, false, false, true }, { hb[1].kitUsable, hb[2].kitUsable, hb[3].kitUsable, hb[4].kitUsable })
-      -- Draw a line, then play a little, a fight among it
+      -- Mark in timeline, then play a little, a fight among it
       click(hb[1])
       assert.truthy(said[#said]:find("line drawn", 1, true))
       HC:Emit("hc:money.in", 250, "none", 1429)

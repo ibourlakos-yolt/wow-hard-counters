@@ -2805,7 +2805,8 @@ the check (its gates were dropped 12-15), and P3 and P4 were built together, the
   start; `SV.runs` goes. Settings `maxRuns` -> `maxBookmarks`, `autoInstanceRuns` -> `autoBookmarks` (`rawget`, once
   per profile). Window `stints`/`runs` -> `timeline`. Board stores v10 and presets v3 drop splits rows.
 - **The Timeline tab (`UI/Timeline.lua`, window `timeline`, tab 4):** the shared browser with no tree. Header, right
-  to left: Draw a line, Keep..., To, From. From and To are menus over the lines still kept (the newest 15, then a
+  to left: Mark in timeline (0.7.4; it was Draw a line), Keep..., To, From. From and To are menus over the lines
+  still kept (the newest 15, then a
   submenu per day of up to 40), filtered by the groups in `settings.lineGroups` (`Marks.GROUPS`: places, bosses,
   groups, days, pauses on; combat, quests, notices off), with "Lines shown" (the same setting, decision M4 C) and
   "Every line, this pick only" (M4 D, as the pre-plan's fallback). A picked span is the list's first row (`key =
@@ -2814,8 +2815,8 @@ the check (its gates were dropped 12-15), and P3 and P4 were built together, the
   of 0.5 (From: a board, Dungeons, Your spans, Runs (0.5), Unknown). Detail: numbers, counts, items, bests, Notes, and
   a 0.5 run's splits. `/hc timeline` (`/hc runs`, `/hc stints` unlisted). `ns.LineWords`, `ns.LineWhen` say a line
   in words.
-- **Draw a line:** the tab, a board's menu, the launcher's right-click menu (bar feed, minimap), the Overview, `/hc line
-  [name]`. `/hc bookmark [name]` keeps from the last line drawn by hand (`Marks.LastDrawn`, never a Keep's own end line).
+- **Mark in timeline** (Draw a line until 0.7.4): the tab, a board's menu, the launcher's right-click menu (bar
+  feed, minimap), the Overview, `/hc line [name]`. `/hc bookmark [name]` keeps from the last line drawn by hand (`Marks.LastDrawn`, never a Keep's own end line).
 - **Retention options (Options, History, Timeline):** `keepFine` (latest fight only, 1 h to 14 days), `keepCoarse` (1
   to 90 days), `keepDays` (7 to 730 days; notices with them), `maxBookmarks` (25 to 5000), each choice with its size
   estimate (3.2 KB a bookmark; 150, 80 and 3 KB a day of fine, coarse and day lines, heavy play), the total, and a

@@ -111,7 +111,7 @@ describe("a board's quick menu", function()
       local B = ns.Boards
       local b = board(ctx)
       local f = B.Frame(b.id)
-      local want = { "#Edits", "Pause", "Stop (freeze the numbers)", "Reset (from zero)", "Bookmark this", "Draw a line", "-",
+      local want = { "#Edits", "Pause", "Stop (freeze the numbers)", "Reset (from zero)", "Bookmark this", "Mark in timeline", "-",
         "View", "Scope", "-", "Appearance", "Behaviour", "-", "Edit in a form...", "Edit this board", "Rename", "-",
         "Take off the HUD", "Delete this board" }
       local items = menuOf(ns, function() B.BoardMenu(f, b) end)
