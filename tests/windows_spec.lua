@@ -1482,8 +1482,8 @@ describe("the Boards tab (the Overview before 0.4.0)", function()
       f.new:GetScript("OnClick")(f.new)
       local D = ns.BoardDialog
       assert.is_true(D.Frame():IsShown())
-      assert.is_false(D.Rules().hud)
-      D.Open({ empty = true })
+      assert.is_true(D.Rules().hud)                            -- (0.7.4) on the HUD unless unticked
+      D.Open({ empty = true, hud = false })
       D.Frame().name:SetText("Spare")
       local empty = D.Create()
       assert.is_false(empty.shown)
@@ -1595,7 +1595,7 @@ describe("the Boards tab and the New board dialog", function()
       local row = rowFor("^Apprentice's pocket")
       assert.truthy(row)
       assert.truthy(row.cells[2]:GetText():find("On HUD", 1, true))
-      assert.truthy(row.cells[1]:GetText():find("mini", 1, true))
+      assert.truthy(row.cells[1]:GetText():find("synopsis", 1, true))       -- (0.7.4: the view it is folded to)
       -- off: the status says so; hovering its row shows it only faintly (0.4.0), not raised, no flash
       pocket.shown = false
       Bo.Refresh(pocket.id, true)
@@ -1644,15 +1644,15 @@ describe("the Boards tab and the New board dialog", function()
       Bo.ResetPosition(pocket)
       assert.are.same({ "CENTER", 0, 0, "CENTER" }, pocket.pos)
       assert.are.equal(1, pocket.scale)
-      -- the detail: its rules, the command, the On HUD and Mini switches, its tiles with values
+      -- the detail: its rules, the command, the On HUD switch and its view, its tiles with values
       ns.RefreshExplorer()
       -- (0.5.0, G1) where it is and its clock first; its rules as switches, its look; the command last
       assert.truthy(br.detail.text:GetText():find("On HUD", 1, true))
-      local miniItem, ruleTexts, cmd = nil, {}, false
+      local viewItem, ruleTexts, cmd = nil, {}, false
       for _, it in ipairs(br.detail.items) do
         if it:IsShown() then
           local tx = it.text:GetText() or ""
-          if tx == "Mini mode (one line)" then miniItem = it end
+          if tx == "View" then viewItem = it end
           if tx:find("/hc board apprentice's pocket", 1, true) then cmd = true end
           ruleTexts[#ruleTexts + 1] = tx
         end
@@ -1660,10 +1660,14 @@ describe("the Boards tab and the New board dialog", function()
       local joined = table.concat(ruleTexts, "|")
       assert.truthy(joined:find("In combat", 1, true))
       assert.truthy(joined:find("Faded until hovered", 1, true))
-      assert.truthy(joined:find("Look", 1, true))
+      assert.truthy(joined:find("Appearance", 1, true))
       assert.truthy(cmd or #ruleTexts < 12)                         -- (the command is last: past the pane's rows here)
-      assert.are.equal("Mini", miniItem.pill:GetText())
-      miniItem.pill:GetScript("OnClick")(miniItem.pill)
+      -- (0.7.4) three views, so a menu of them
+      assert.are.equal("Synopsis (one line)", viewItem.btn:GetText())
+      viewItem.btn:GetScript("OnClick")(viewItem.btn)
+      local menuRow = _G.HardCountersMenu1.rows[1]
+      assert.are.equal("Full board", menuRow.text:GetText())
+      menuRow:GetScript("OnClick")(menuRow)
       assert.is_false(pocket.mini)
       -- Save as preset (under More...): it appears under Ready-made boards ▸ Your presets
       local realAsk, realConfirm, realShow = Bo.AskText, Bo.Confirm, ns.Menu.Show
@@ -1736,8 +1740,9 @@ describe("the Boards tab and the New board dialog", function()
       -- Start from is a menu button: its value on the left, a caret on the right
       assert.are.same({ "menu", 4 }, { f.start.kitKind, #f.start.caret })
       assert.are.equal("Leveling", f.start:GetText())
-      -- not on the HUD unless ticked (v8); its rules are greyed until then
-      assert.is_false(D.Rules().hud)
+      -- (0.7.4) on the HUD unless unticked; its rules are greyed while it is not
+      assert.is_true(D.Rules().hud)
+      f.hud:GetScript("OnClick")(f.hud)
       assert.is_false(D.Rules().hud)
       f.hud:GetScript("OnClick")(f.hud)
       assert.is_true(D.Rules().hud)
@@ -1751,7 +1756,8 @@ describe("the Boards tab and the New board dialog", function()
       assert.are.equal("Farm", b.name)
       assert.are.equal("leveling", b.preset)
       assert.are.equal("hide", b.show.combat)
-      assert.are.same({ "CENTER", 0, 0, "CENTER" }, b.pos)
+      -- (0.7.4) nothing in the way there: centred, a third of the way down a screen of 1920 by 1080
+      assert.are.same({ "TOPLEFT", 830, -360, "TOPLEFT" }, b.pos)
       assert.is_false(Bo.IsEditing(b.id))
       -- an empty board made for the HUD opens in edit mode; one made for the window only does not, and is not on screen
       D.Open({ empty = true, hud = true })
@@ -1759,7 +1765,7 @@ describe("the Boards tab and the New board dialog", function()
       assert.are.equal("Board", e.name)
       assert.is_true(Bo.IsEditing(e.id))
       Bo.SetEditing(false)
-      D.Open({ empty = true })
+      D.Open({ empty = true, hud = false })
       local w = D.Create()
       assert.is_false(w.shown)
       assert.is_false(Bo.IsEditing(w.id))

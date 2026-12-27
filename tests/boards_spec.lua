@@ -280,14 +280,14 @@ describe("boards", function()
     M.SetBackground(b, "slate", 0.72)
     assert.is_nil(b.bg)
     assert.is_nil(b.bgAlpha)
-    -- a value colour: the tile's own, else the board's, else white
+    -- a value colour: the tile's own, else the board's, else white (0.7.4: and its alpha)
     local t = b.tiles[1]
-    assert.are.same({ 1, 1, 1 }, { M.TileColor(t, b) })
+    assert.are.same({ 1, 1, 1, 1 }, { M.TileColor(t, b) })
     M.SetValueColor(b, "gold")
-    assert.are.same({ 1, 0.82, 0 }, { M.TileColor(t, b) })
+    assert.are.same({ 1, 0.82, 0, 1 }, { M.TileColor(t, b) })
     M.SetTileColor(t, "teal")
     assert.are.equal("teal", M.TileColorKey(t))
-    assert.are.same({ 0.3, 0.9, 0.8 }, { M.TileColor(t, b) })
+    assert.are.same({ 0.3, 0.9, 0.8, 1 }, { M.TileColor(t, b) })
     -- a copy keeps the look; Reset look drops it
     M.SetAlpha(b, 0.5)
     local c = M.Duplicate(b, "Copy")
@@ -297,6 +297,191 @@ describe("boards", function()
     M.ResetLook(b)
     assert.is_nil(b.alpha)
     assert.is_nil(b.valueColor)
+  end)
+
+  -- 0.7.4, the user: "make sure the player can choose very specific colouring using color picker ...; keep the option
+  -- for transparency open also"
+  it("take a colour as a name or as { r, g, b, a }, and as hex both ways", function()
+    local env = boot()
+    local M = env.M
+    assert.are.same({ 1, 0.82, 0, 1 }, { M.Color("gold") })
+    assert.are.same({ 0.2, 0.4, 0.8, 1 }, { M.Color({ 0.2, 0.4, 0.8 }) })
+    assert.are.same({ 0.2, 0.4, 0.8, 0.5 }, { M.Color({ 0.2, 0.4, 0.8, 0.5 }) })
+    for _, bad in ipairs({ "mauve", 7, true, {}, { 1, 1 }, { "1", 1, 1 } }) do
+      assert.is_nil((M.Color(bad)))
+      assert.is_nil(M.ColorKey(bad))
+      assert.is_nil(M.ColorValue(bad))
+      assert.is_nil(M.ColorToHex(bad))
+      assert.are.equal("", M.ColorText(bad))
+    end
+    assert.is_nil((M.Color(nil)))
+    -- what is kept: clamped, three decimals, no alpha when solid, a new table; a named colour goes by its name
+    local mine = { 0.12345, 2, -1, 1 }
+    local kept = M.ColorValue(mine)
+    assert.are.same({ 0.123, 1, 0 }, kept)
+    assert.are_not.equal(mine, kept)
+    assert.are.same({ 0.123, 1, 0, 0 }, M.ColorValue({ 0.12345, 1, 0, 0 }))      -- (alpha 0 is an alpha)
+    assert.are.equal("gold", M.ColorValue({ 1, 0.82, 0 }))
+    assert.are.equal("gold", M.ColorKey({ 1, 0.82, 0, 1 }))
+    assert.is_nil(M.ColorKey({ 1, 0.82, 0, 0.5 }))                               -- see-through gold is a colour of its own
+    -- in words
+    assert.are.equal("Gold", M.ColorText("gold"))
+    assert.are.equal("#3366cc", M.ColorText({ 0.2, 0.4, 0.8 }))
+    assert.are.equal("#3366cc 60%", M.ColorText({ 0.2, 0.4, 0.8, 0.6 }))
+    -- hex
+    assert.are.same({ 0.2, 0.4, 0.8 }, M.HexToColor("#3366CC"))
+    assert.are.same({ 0.2, 0.4, 0.8 }, M.HexToColor(" 3366cc "))
+    assert.are.same({ 0.2, 0.4, 0.8 }, M.HexToColor("3366ccff"))
+    assert.are.same({ 0.2, 0.4, 0.8, 0.6 }, M.HexToColor("3366cc99"))
+    assert.are.same({ 0.2, 0.4, 0.8, 0 }, M.HexToColor("3366cc00"))
+    for _, bad in ipairs({ "", "#", "36c", "3366c", "3366ccf", "3366cg", "##3366cc", "gold", 336699 }) do
+      assert.is_nil(M.HexToColor(bad))
+    end
+    assert.is_nil(M.HexToColor(nil))
+    assert.are.equal("ffd100", M.ColorToHex("gold"))
+    assert.are.equal("3366cc", M.ColorToHex({ 0.2, 0.4, 0.8, 0.6 }))
+    assert.are.equal("3366cc99", M.ColorToHex({ 0.2, 0.4, 0.8, 0.6 }, true))
+    assert.are.equal("3366cc", M.ColorToHex({ 0.2, 0.4, 0.8 }, true))
+    for n = 0, 255 do                                                            -- three decimals lose no byte
+      local hex = string.format("%02x%02x%02x", n, 255 - n, 7)
+      assert.are.equal(hex, M.ColorToHex(M.HexToColor(hex)))
+    end
+  end)
+
+  it("colour a tile's name and its number apart, on the board and on the tile; copies carry both and share no table", function()
+    local env = boot()
+    local M = env.M
+    assert.is_true(env.HC:Supports("boardColors"))
+    local b = M.Create("pocket", { shown = true })
+    local t, other = b.tiles[1], b.tiles[2]
+    assert.is_nil((M.LabelColor(t, b)))                              -- neither sets one: the ground's faint grey
+    assert.is_nil((M.LabelColor(nil, b)))
+    M.SetLabelColor(b, { 0.2, 0.4, 0.8, 0.5 })
+    M.SetValueColor(b, { 0.1, 0.2, 0.3 })
+    assert.are.same({ 0.2, 0.4, 0.8, 0.5 }, { M.LabelColor(t, b) })
+    assert.are.same({ 0.2, 0.4, 0.8, 0.5 }, { M.LabelColor(nil, b) })   -- (the strip of a board with no tile)
+    assert.are.same({ 0.1, 0.2, 0.3, 1 }, { M.TileColor(t, b) })
+    -- the tile's own, on its placement: the collection's tile keeps none
+    M.SetTileLabelColor(t, "red")
+    M.SetTileColor(t, { 0.5, 0.6, 0.7, 0.8 })
+    assert.are.same({ 1, 0.38, 0.38, 1 }, { M.LabelColor(t, b) })
+    assert.are.same({ 0.5, 0.6, 0.7, 0.8 }, { M.TileColor(t, b) })
+    assert.are.equal("red", rawget(t, "labelColor"))
+    assert.is_nil(M.TileOf(t).labelColor)
+    assert.is_nil(M.TileOf(t).color)
+    assert.are.same({ 0.2, 0.4, 0.8, 0.5 }, { M.LabelColor(other, b) })
+    M.SetTileLabelColor(t, { 0.9, 0.8, 0.7 })
+    -- the caller's table is not kept
+    local picked = { 0.3, 0.3, 0.3 }
+    M.SetTileLabelColor(other, picked)
+    picked[1] = 1
+    assert.are.same({ 0.3, 0.3, 0.3 }, M.TileLabelColorKey(other))
+    -- Duplicate, a preset of the player's and a board made from it, Copy to board: the same colours, their own tables
+    local dup = M.Duplicate(b, "Copy")
+    assert.is_nil(dup.pos)                                           -- (0.7.4) no place yet: it finds a free spot
+    local key = M.SaveAsPreset(b, "Mine")
+    local p = M.UserPreset(key)
+    local made, again = M.Create(key), M.Create(key)
+    local copy = M.CopyTo(b, 1, dup)
+    for _, x in ipairs({ dup, p, made, again }) do
+      assert.are.same({ 0.2, 0.4, 0.8, 0.5 }, x.labelColor)
+      assert.are.same({ 0.1, 0.2, 0.3 }, x.valueColor)
+      assert.are_not.equal(b.labelColor, x.labelColor)
+      assert.are_not.equal(b.valueColor, x.valueColor)
+      assert.are.same({ 0.9, 0.8, 0.7 }, M.TileLabelColorKey(x.tiles[1]))
+      assert.are.same({ 0.5, 0.6, 0.7, 0.8 }, M.TileColorKey(x.tiles[1]))
+      assert.are_not.equal(M.TileLabelColorKey(t), M.TileLabelColorKey(x.tiles[1]))
+      assert.are_not.equal(M.TileColorKey(t), M.TileColorKey(x.tiles[1]))
+    end
+    assert.are_not.equal(M.TileColorKey(made.tiles[1]), M.TileColorKey(again.tiles[1]))
+    assert.are_not.equal(M.TileLabelColorKey(p.tiles[1]), M.TileLabelColorKey(made.tiles[1]))
+    assert.are_not.equal(p.labelColor, made.labelColor)
+    assert.are.same({ 0.9, 0.8, 0.7 }, M.TileLabelColorKey(copy))
+    assert.are_not.equal(M.TileLabelColorKey(t), M.TileLabelColorKey(copy))
+    assert.are_not.equal(M.TileColorKey(t), M.TileColorKey(copy))
+    -- moved: the same tile, its colours with it
+    local moved = M.MoveTo(b, 1, again)
+    assert.are.same({ 0.9, 0.8, 0.7 }, M.TileLabelColorKey(moved))
+    assert.are.same({ 0.5, 0.6, 0.7, 0.8 }, M.TileColorKey(moved))
+    -- back to the board's, then the board back to none
+    M.SetTileLabelColor(moved, nil)
+    assert.is_nil(M.TileLabelColorKey(moved))
+    M.SetValueColor(b, { 1, 1, 1 })
+    assert.is_nil(b.valueColor)                                      -- white is the default, stored as nil
+    M.SetValueColor(b, { 1, 1, 1, 0.5 })
+    assert.are.same({ 1, 1, 1, 0.5 }, b.valueColor)
+    M.ResetLook(b)
+    assert.is_nil(b.valueColor)
+    assert.is_nil(b.labelColor)
+    assert.are.equal(1, b.scale)
+  end)
+
+  it("read a pack's preset with a name colour, colours as tables and the minified view", function()
+    local env = boot()
+    local M, HC = env.M, env.HC
+    HC:RegisterPack("TestColours", { namespace = "tc" })
+    local def = { name = "Colours", mini = true, fold = "name", labelColor = { 0.2, 0.4, 0.8 }, valueColor = { 0.1, 0.2, 0.3, 0.4 },
+      tiles = { { reading = "hc:gold", color = { 0.5, 0.5, 0.6 }, labelColor = "teal" }, { reading = "hc:net" } } }
+    HC:RegisterBoardPreset("tc:b", def)
+    def.tiles[1].color[1] = 1                                        -- the preset keeps a copy
+    local b = M.Create("tc:b")
+    assert.are.same({ 0.2, 0.4, 0.8 }, b.labelColor)
+    assert.are.same({ 0.1, 0.2, 0.3, 0.4 }, b.valueColor)
+    assert.are.equal("minified", M.BoardView(b))
+    assert.are.same({ 0.5, 0.5, 0.6 }, M.TileColorKey(b.tiles[1]))
+    assert.are.equal("teal", M.TileLabelColorKey(b.tiles[1]))
+    assert.is_nil(M.TileLabelColorKey(b.tiles[2]))
+    for _, field in ipairs({ "color", "labelColor" }) do
+      local ok, err = pcall(HC.RegisterBoardPreset, HC, "tc:bad", { tiles = { { reading = "hc:gold", [field] = "mauve" } } })
+      assert.is_false(ok)
+      assert.truthy(tostring(err):find("unknown " .. field, 1, true))
+    end
+    assert.is_nil(M.PRESETS["tc:bad"])
+  end)
+
+  -- 0.7.4, the user: "let's call that a synopsis view and create a minified view where only the board title appears"
+  it("have three views; a board saved in mini mode is in the synopsis, copies keep the view", function()
+    local env = boot()
+    local M = env.M
+    assert.is_true(env.HC:Supports("boardViews"))
+    assert.are.equal("full", M.BoardView({}))
+    assert.are.equal("synopsis", M.BoardView({ mini = true }))       -- as every board saved before 0.7.4
+    assert.are.equal("full", M.BoardView({ mini = false, fold = "name" }))
+    local b = M.Create("run")
+    assert.are.equal("full", M.BoardView(b))
+    for _, view in ipairs(M.VIEWS) do
+      assert.are.equal("string", type(M.VIEW_NAME[view]))
+      assert.are.equal(view, M.SetView(b, view))
+      assert.are.equal(view, M.BoardView(b))
+      assert.are.equal(view ~= "full", b.mini)                       -- the folded flag, as its other readers know it
+      assert.are.equal(view, M.BoardView(M.Duplicate(b)))
+      local key = M.SaveAsPreset(b)
+      assert.are.equal(view, M.BoardView(M.UserPreset(key)))
+      assert.are.equal(view, M.BoardView(M.Create(key)))
+    end
+    assert.are.equal("full", M.SetView(b, "sideways"))               -- an unknown view is the full board
+    assert.is_false(b.mini)
+    assert.is_nil(b.fold)
+    M.SetView(b, nil)
+    assert.are.equal("full", M.BoardView(b))
+  end)
+
+  it("say no scope for a reading with one scope, and offer none to choose (0.7.4)", function()
+    local env = boot()
+    local M = env.M
+    local b = M.Create(nil, { name = "Stats" })
+    local one = M.AddReading(b, "hc:rested")                         -- `now` only
+    local two = M.AddReading(b, "hc:owned", nil, "now")              -- `now` beside others: the word tells them apart
+    assert.are.equal("Rested XP", M.TileLabel(one, b))
+    assert.are.equal("Gold owned \194\183 now", M.TileLabel(two, b))
+    one.who = "account"                                              -- whose it is still shows
+    assert.are.equal("Rested XP \194\183 account", M.TileLabel(one, b))
+    assert.is_false(M.HasScopeChoice(one, b))
+    assert.is_true(M.HasScopeChoice(two, b))
+    -- a reading whose pack isn't loaded: as before
+    local gone = { kind = "reading", reading = "nope:x", scope = "now" }
+    assert.truthy(M.TileLabel(gone, b):find("\194\183 now", 1, true))
+    assert.is_false(M.HasScopeChoice(gone, b))
   end)
 
   it("move a tile to the top or the bottom", function()
@@ -758,7 +943,7 @@ describe("the board's timer", function()
     -- the scope is said once, by the board: following tiles carry no word, others theirs
     assert.are.equal("XP gained", M.TileLabel(b.tiles[5], b))
     assert.are.equal("Net gold \194\183 today", M.TileLabel(today, b))
-    assert.are.equal("XP this level \194\183 now", M.TileLabel(b.tiles[2], b))
+    assert.are.equal("XP this level", M.TileLabel(b.tiles[2], b))      -- (0.7.4) it has the one scope: no word
     -- back on the timer, the following tiles come back; on the timer a session tile says so again
     M.SetBoardScope(b, "timer")
     assert.is_nil(b.scope)

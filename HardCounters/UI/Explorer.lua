@@ -40,6 +40,7 @@ ns.RefreshBoardsTab = refresh                 -- (its name until 0.4.0; board co
 
 local function refreshAll()
   if ns.RefreshBoards then ns.RefreshBoards() end
+  if Bo() then Bo().RefreshForm() end               -- (0.7.4: an edit form that is open)
   refresh()
 end
 
@@ -59,13 +60,14 @@ local function scopeWord(scope)
   return scope and L[scope] or ""
 end
 
---- How a tile shows, in words: "Bar, per hour, today".
+--- How a tile shows, in words: "Bar, per hour, today". (0.7.4: no period for a reading that has only one, as on the tile.)
 local function showsText(e)
   local M = BM()
   local parts = { L[DISPLAY_WORD[M.TileDisplay(e.tile)] or "Number"] }
   local calc = M.TileCalc(e.tile)
   if calc and calc ~= "total" then parts[#parts + 1] = L[CALC_WORD[calc] or calc]:lower() end
-  parts[#parts + 1] = scopeWord(e.raw.scope)
+  local r = ns.readings[e.raw.reading]
+  if not (r and #r.scopes <= 1) then parts[#parts + 1] = scopeWord(e.raw.scope) end
   return table.concat(parts, ", ")
 end
 
@@ -194,7 +196,7 @@ local function tileDetail(row)
           func = function()
             if M.NeedsTarget(e.tile, d) and not M.TileTarget(e.tile) then
               -- a bar or a gauge needs a target: the tile's own Display menu asks for one
-              local edit = Bo().TileSettingsItems(e.tile, e.board, content)
+              local edit = Bo().TileEditItems(e.tile, e.board, content)
               if #edit > 0 then ns.Menu.Show(content, edit) end
               return
             end
@@ -214,10 +216,10 @@ local function tileActions(row)
   local hud = tileOnHud(e)
   return {
     { text = L["Edit..."], menu = true, func = function(btn)                          -- (menu: it opens a list)
-        local edit = Bo().TileSettingsItems(e.tile, e.board, btn)
+        local edit = Bo().TileEditItems(e.tile, e.board, btn)
         if #edit > 0 then ns.Menu.Show(btn, edit) end
       end,
-      tip = { title = L["Edit..."], text = L["Everything about this tile: what it counts, its period, total or per hour, number, bar or gauge, its size, its name."],
+      tip = { title = L["Edit..."], text = L["Everything about this tile: what it counts, its period, total or per hour, number, bar or gauge, its size, its name, its colours; or all of it in a form."],
         click = L["Click: the tile's menu."] } },
     { text = hud.text, status = true, on = hud.on, func = hud.func, tip = hud.tip },
     { text = L["How it's made"], func = function(btn) if ns.Synopsis then ns.Synopsis.Show(btn, e.tile, e.board, "panel") end end,
@@ -699,7 +701,7 @@ local function footer()
 end
 
 local EMPTY = {
-  boards = "No boards yet. The Boards tab makes one: New board... A new board stays in this window until you put it on your HUD.",
+  boards = "No boards yet. The Boards tab makes one: New board... A new board goes on your HUD too, unless you untick that.",
   tiles = "No tiles yet: add one from Readings, a board's + Tile, or a ready-made board.",
 }
 
@@ -822,6 +824,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   what = "The Explorer lists everything Hard Counters can count and show, in one place: your boards and tiles, the ready-made boards, every reading, the five displays, and the trackers behind them. Pick a kind on the left, a row in the middle; its details and what you can do with it come below.",
   can = {
     "{Boards} and {Tiles}: yours, with their status, clock and value now. Below a board: {+ Tile}, {Pause} or {Start}, {Reset}, its {On HUD} switch, {Edit on screen}, and {More...}.",
+    "A board's details show its rules as switches, its {Appearance} and its {View}. {Edit in a form...} (under {More...} for a board, first under {Edit...} for a tile) opens every setting in one window.",
     "{Ready-made boards}, under {Boards}: pick one and {New board from it...}.",
     "A + beside a kind opens it, a - folds it; a right-click on a kind offers {Open all} and {Close all}.",
     "{Readings}: every number by category, with {Add tile...}; {Displays}: number, bar, gauge, odometer, mix, and the tiles that use each.",

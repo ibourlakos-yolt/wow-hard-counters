@@ -178,14 +178,14 @@ end
 local function listTitle(r) return (r.title:gsub("%%s", "...")) end
 
 --- Add tile beside a reading (HC-36; v8): with one board it adds there; with several a menu lists them, the ones on
---- the HUD first, then "New board"; with none it makes one. The tile goes on the board; the board goes on the HUD
---- only by the player's own switch (v8: a board that is "Only here" stays so, and the chat line says where the tile
---- is). getBoard is called only when the tile is really added (a cancelled pick leaves no empty board behind).
+--- the HUD first, then "New board"; with none it makes one. The tile goes on the board; a board that is "Only here"
+--- stays so (v8), and the chat line says where the tile is; a board made here is on the HUD (0.7.4). getBoard is called
+--- only when the tile is really added (a cancelled pick leaves no empty board behind).
 local function addToBoard(readingId, anchor, given)
   if not (ns.BoardModel and ns.Boards) then return end
   local BM = ns.BoardModel
   local r = ns.readings[readingId]
-  local function newBoard() return BM.Create(nil, { name = L["Board"] }) end
+  local function newBoard() return BM.Create(nil, { name = L["Board"], shown = true }) end
   local function addTo(getBoard)
     local function add(arg)
       local board = getBoard()

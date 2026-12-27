@@ -170,7 +170,7 @@ STEPS = {
       elseif b.shown then
         first = format(L["The flashing panel is a board, called %s. It is this character's own: every character has its own boards."], gold(b.name))
       else
-        first = format(L["The flashing panel is a board, called %s. It is flashing for this tutorial only: a new board is not on your screen until you put it there (the Boards tab, its %s switch)."], gold(b.name), gold(L["On HUD"]))
+        first = format(L["The flashing panel is a board, called %s. It is flashing for this tutorial only: it is not on your HUD now (the Boards tab, its %s switch, puts it there)."], gold(b.name), gold(L["On HUD"]))
       end
       local key = ns.Boards and ns.Boards.MoveKeyWord()
       return lines(
@@ -181,9 +181,9 @@ STEPS = {
           .. (key and (" " .. format(L["So does holding %s and dragging the board itself."], gold(key))) or "")),
         bullet(format(L["%s, above its right corner, opens it for changes; Done or Escape ends it. %s, beside it, takes the board off your HUD."], gold(L["Edit"]), gold(L["Hide"]))),
         bullet(format(L["%s on a number: how it is made, and the amounts behind it. The same works on the cards of the Boards tab, in the Explorer and on a pack's pages."], gold(((ns.Boards and ns.Boards.InfoKeyWord()) or "Alt") .. "+click"))),
-        bullet(format(L["While editing, %s adds a tile, and a right-click on a tile changes it: total or per hour, number, bar or gauge, its size, this character or the whole account."], gold("[+]"))),
+        bullet(format(L["While editing, %s adds a tile, and a right-click on a tile changes it: total or per hour, number, bar or gauge, its size, its colours, this character or the whole account."], gold("[+]"))),
         bullet(L["The buttons on a board are its clock. Its tiles count since the clock started: pause it, reset it, or keep the stretch as a bookmark."]),
-        bullet(L["A right-click on the name bar opens the board's menu: mini mode (one line), when it shows (combat, instances), what period it counts."]))
+        bullet(L["A right-click on the name bar opens the board's menu: its view (full board, one line or name only), its colours, when it shows (combat, instances), what period it counts. Edit in a form... there has it all in one window."]))
     end },
 
   { title = L["Your first board"], hud = true,
@@ -262,7 +262,7 @@ STEPS = {
   { title = L["Boards: make them, choose what is on screen"], tab = "boards",
     text = function()
       return lines(
-        L["The Boards tab shows each of your boards as a panel and each tile as a card with its number now. This is where boards and tiles are made; nothing goes on your screen until you say so."],
+        L["The Boards tab shows each of your boards as a panel and each tile as a card with its number now. This is where boards and tiles are made. A new board goes on your screen too, unless you untick that."],
         "",
         bullet(format(L["%s (top right, or the panel at the end of the list) makes a board: ready-made, empty, or a copy."], gold(L["New board..."]))),
         bullet(format(L["%s on a board's panel adds a number to it: its tracker starts counting, with history."], gold(L["+ Tile"]))),

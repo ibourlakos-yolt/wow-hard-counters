@@ -13,7 +13,8 @@
 --                   draw what applies, Finish (what was not drawn is hidden: the rest closes up).
 --   five controls   told apart by shape: Action (a filled plate), Toggle (a pill with a box: ticked is on),
 --                   MenuButton (a field with a caret), Tabs (joined, filled when selected), Link (underlined, ">>").
---                   Each REQUIRES a tooltip: one made without is counted (K.untipped) and logged.
+--                   Each REQUIRES a tooltip: one made without is counted (K.untipped) and logged. Beside them the
+--                   fields you fill: Field, Search and, since 0.7.4, Slider (a number) and Swatch (a colour).
 --   a rail          K.Rail: the tabs of a whole window as a list down its side, in groups (0.7.2).
 --   one tooltip     K.Tip: title white, what it is and its state (green on, grey off), description gold, where the
 --                   number comes from as pairs, can't in red, caution amber, what a click does in green.
@@ -1500,6 +1501,254 @@ function K.Field(parent, tip, opts)
   return e
 end
 
+-- The slider (0.7.4, the user: "instead of fixed values, make it a slider with a text input also"): a track with a
+-- thumb and, at its right, the number to type. What it holds is its own (`value`): the game's slider under it only
+-- draws the thumb and reports the drag.
+local SLIDER_FIELD = 44                                    -- the number field's width
+local SLIDER_THUMB_W, SLIDER_THUMB_H, SLIDER_TROUGH = 8, 14, 4
+
+local Slide = {}
+
+-- three decimals at most: 0.1 + 0.2 is 0.3
+local function tidy(v) return floor(v * 1000 + 0.5) / 1000 end
+
+--- A number held to the slider's range, whole where its step is whole; nil for what is no number. A typed or saved
+--- number need not sit on a step: 93 on a slider of fives stays 93.
+function Slide:Clamp(v)
+  if type(v) ~= "number" or v ~= v then return nil end
+  v = max(self.min, min(self.max, v))
+  if self.step >= 1 then v = floor(v + 0.5) end
+  return tidy(max(self.min, min(self.max, v)))
+end
+
+--- The nearest step to a number (where a drag lands).
+function Slide:Snap(v)
+  if type(v) ~= "number" or v ~= v then return nil end
+  return self:Clamp(self.min + floor((v - self.min) / self.step + 0.5) * self.step)
+end
+
+--- The number in a typed text ("60", " 60 % ", "0,5"), not yet clamped; nil for junk.
+function Slide:Parse(text)
+  if type(text) ~= "string" then return nil end
+  local n = text:match("^%s*(%-?%d*[%.,]?%d*)%s*%%?%s*$")
+  if not n or not n:find("%d") then return nil end
+  return tonumber((n:gsub(",", ".")))
+end
+
+--- The value as the field shows it: "60%".
+function Slide:Text() return tostring(self.value) .. self.suffix end
+
+local function paintSlider(s)
+  s.quiet = true
+  s.track:SetValue(s.value)
+  s.quiet = false
+  if not s.typing then s.field:SetText(s:Text()) end
+end
+
+-- the player's doing: hold the number, draw it, tell the caller when it changed (or when the hand is lifted)
+local function slideTo(s, v, final, always)
+  v = s:Clamp(v)
+  if v == nil or s.kitDead then return end
+  local changed = v ~= s.value
+  s.value = v
+  paintSlider(s)
+  s.field:SetText(s:Text())                                -- (dragged or stepped over a half-typed number: that is gone)
+  if (changed or always) and s.kitChange then s.kitChange(v, final) end
+end
+
+--- Set it from code: never calls onChange. While the player drags it, their hand wins.
+function Slide:SetValue(v)
+  if self.dragging then return end
+  self.value = self:Clamp(v) or self.value
+  paintSlider(self)
+end
+function Slide:GetValue() return self.value end
+
+--- Move it by n steps, as the mouse wheel does: to the next step up or down.
+function Slide:Nudge(n)
+  local at = (self.value - self.min) / self.step
+  local to = n > 0 and floor(at + 0.001) + n or ceil(at - 0.001) + n
+  slideTo(self, self.min + to * self.step, true)
+end
+
+--- Take what is typed in its field; junk puts the old number back.
+function Slide:Commit()
+  slideTo(self, self:Parse(self.field:GetText()), true)
+  self.field:SetText(self:Text())
+end
+
+--- One that can't be used now: faint, no drag, no typing. Its parts let the pointer through to the whole, whose
+--- tooltip still answers.
+function Slide:SetUsable(on)
+  on = on and true or false
+  if not on and self.typing then self.field:ClearFocus() end
+  self.kitDead = not on or nil
+  local G = self.G
+  self.track:EnableMouse(on)
+  self.field:EnableMouse(on)
+  self.thumb:SetColorTexture(rgba(G, on and "fill" or "faint"))
+  self.done:SetShown(on)
+  self.field:SetTextColor(rgba(G, on and "text" or "faint"))
+end
+
+--- Give it another job (a slider used again by a menu or a form): opts as K.Slider's min, max, step, suffix, value
+--- and onChange. It does not call onChange.
+function Slide:Setup(opts)
+  self.dragging, self.typing = false, false
+  self.min, self.max = opts.min or 0, opts.max or 100
+  if self.max < self.min then self.max = self.min end
+  self.step = type(opts.step) == "number" and opts.step > 0 and opts.step or 1
+  self.suffix = opts.suffix or ""
+  self.kitChange = opts.onChange
+  self.value = self:Clamp(opts.value) or self:Clamp(self.min)
+  self.quiet = true
+  self.track:SetMinMaxValues(self.min, self.max)
+  self.track:SetValueStep(self.step)
+  self.quiet = false
+  paintSlider(self)
+end
+
+--- A SLIDER: a number between two ends. A track with a thumb to drag, the mouse wheel steps it, and a small field at
+--- its right to type it exactly (Enter, or leaving the field, applies it, held to the ends; junk puts the old number
+--- back). opts = { width (200), ground, min (0), max (100), step (1), value, suffix ("%"), onChange = function(v,
+--- final) }: final is false while the thumb is dragged and true when it is let go, typed or stepped. Methods:
+--- SetValue(v) (does not call onChange), GetValue(), SetUsable(bool), Setup(opts) (the same slider for another number).
+function K.Slider(parent, tip, opts)
+  opts = opts or {}
+  local ground = groundFor(parent, opts)
+  local G = GROUNDS[ground]
+  local s = CreateFrame("Frame", nil, parent)
+  s.kitKind, s.kitGround, s.G = "slider", ground, G
+  s:SetSize(opts.width or 200, M.control)
+  s:EnableMouse(true)
+  for name, fn in pairs(Slide) do s[name] = fn end
+  s.field = field(s, ground, SLIDER_FIELD)
+  s.field:SetPoint("RIGHT", s, "RIGHT", 0, 0)
+  s.field:SetTextInsets(4, 4, 0, 0)
+  s.field:SetJustifyH("RIGHT")
+  s.field:SetMaxLetters(8)
+  local track = CreateFrame("Slider", nil, s)
+  s.track = track
+  track:SetPoint("LEFT", s, "LEFT", 0, 0)
+  track:SetPoint("RIGHT", s.field, "LEFT", -M.pad, 0)
+  track:SetHeight(M.control)
+  track:SetOrientation("HORIZONTAL")
+  if track.SetObeyStepOnDrag then track:SetObeyStepOnDrag(true) end
+  track:EnableMouse(true)
+  local trough = solid(track, "BACKGROUND")
+  trough:SetPoint("LEFT", track, "LEFT", 0, 0)
+  trough:SetPoint("RIGHT", track, "RIGHT", 0, 0)
+  trough:SetHeight(SLIDER_TROUGH)
+  trough:SetColorTexture(rgba(G, "trough"))
+  s.thumb = solid(track, "OVERLAY")
+  s.thumb:SetSize(SLIDER_THUMB_W, SLIDER_THUMB_H)
+  track:SetThumbTexture(s.thumb)
+  s.done = solid(track, "ARTWORK")                         -- (the part of the trough behind the thumb)
+  s.done:SetPoint("LEFT", track, "LEFT", 0, 0)
+  s.done:SetPoint("RIGHT", s.thumb, "CENTER", 0, 0)
+  s.done:SetHeight(SLIDER_TROUGH)
+  s.done:SetColorTexture(rgba(G, "rule"))
+
+  track:SetScript("OnValueChanged", function(_, v)
+    if not s.quiet then slideTo(s, s:Snap(v), not s.dragging) end
+  end)
+  local function letGo()
+    if not s.dragging then return end
+    s.dragging = false
+    slideTo(s, s.value, true, true)
+  end
+  track:SetScript("OnMouseDown", function(_, button)
+    if s.kitDead or (button and button ~= "LeftButton") then return end
+    s.dragging = true
+  end)
+  track:SetScript("OnMouseUp", letGo)
+  track:SetScript("OnHide", letGo)                         -- (closed under the hand: what was dragged to stands)
+  local function wheel(_, delta) if not s.dragging then s:Nudge((delta or 0) > 0 and 1 or -1) end end
+  for _, f in ipairs({ s, track }) do
+    f:EnableMouseWheel(true)
+    f:SetScript("OnMouseWheel", wheel)
+  end
+  s.field:SetScript("OnEnterPressed", function(self) s:Commit(); self:ClearFocus() end)
+  s.field:SetScript("OnEscapePressed", function(self) self:SetText(s:Text()); self:ClearFocus() end)
+  s.field:OnFocus(function(self)
+    s.typing = true
+    self:HighlightText()
+  end, function(self)
+    s.typing = false
+    self:HighlightText(0, 0)
+    s:Commit()
+  end)
+
+  s:Setup(opts)
+  s:SetUsable(true)
+  needsTip(s, tip, "slider")
+  if tip ~= nil then
+    -- its two parts answer the pointer with the whole's tooltip
+    local function whole()
+      local spec = s.kitTip
+      if type(spec) == "function" then spec = spec(s) end
+      return spec
+    end
+    K.Tip(track, whole)
+    K.Tip(s.field, whole)
+  end
+  return s
+end
+
+--- A SWATCH: a small chip of a colour, clicked to change it. Its ground's two shades show behind a colour that is
+--- seen through. opts = { size (16), ground }. Methods: SetColor(r, g, b, a) (no r: empty, no colour is set),
+--- GetColor(), SetUsable(bool). onClick(swatch, mouseButton).
+function K.Swatch(parent, tip, onClick, opts)
+  local ground = groundFor(parent, opts)
+  local G = GROUNDS[ground]
+  local size = opts and opts.size or 16
+  local b = CreateFrame("Button", nil, parent)
+  b.kitKind, b.kitGround, b.G = "swatch", ground, G
+  b:SetSize(size, size)
+  b.back = solid(b, "BACKGROUND")
+  b.back:SetAllPoints()
+  b.back:SetColorTexture(rgba(G, "field"))
+  b.half = solid(b, "BORDER")
+  b.half:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+  b.half:SetPoint("BOTTOMRIGHT", b, "BOTTOM", 0, 0)
+  b.half:SetColorTexture(rgba(G, "text"))
+  b.chip = solid(b, "ARTWORK")
+  b.chip:SetAllPoints()
+  b.edges = edges(b, b, "OVERLAY")
+  b.wash = solid(b, "HIGHLIGHT")
+  b.wash:SetAllPoints()
+  b.wash:SetColorTexture(rgba(G, "hover"))
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+  function b:SetColor(r, g, bl, a)
+    if type(r) ~= "number" then
+      self.kitColor = nil
+      self.chip:Hide()
+      self.half:Hide()
+      return
+    end
+    a = a or 1
+    self.kitColor = { r, g, bl, a }
+    self.chip:SetColorTexture(r, g, bl, a)
+    self.chip:Show()
+    self.half:SetShown(a < 1)
+  end
+  function b:GetColor()
+    local c = self.kitColor
+    if c then return c[1], c[2], c[3], c[4] end
+  end
+  function b:SetUsable(on)
+    self.kitUsable = on and true or false
+    self:SetEnabled(on and true or false)
+    paintEdges(self.edges, rgba(G, on and "rule" or "faint"))
+  end
+  b:SetColor(nil)
+  b:SetUsable(true)
+  if onClick then b:SetScript("OnClick", onClick) end
+  needsTip(b, tip, "swatch")
+  return b
+end
+
 --- A SCROLL BAR for a list or a page you scroll yourself: a trough and a thumb in plain colour. onScroll(offset)
 --- runs when the player drags it; bar:SetRange(maxOffset) and bar:SetOffset(n) never call it. Hidden while there is
 --- nothing to scroll. Read the offset from the callback, never from GetValue.
@@ -1848,6 +2097,12 @@ local function patternControls(frame, x0, ground)
   c.link = put(K.Link(frame, "Packs", { title = "Link", kind = "Link", text = "No box, underlined: it goes to another tab.",
     hints = { "Click: the Packs tab." } }, nil, opts), 334, 402)
   c.search = put(K.Search(frame, "Search", nil, { ground = ground, width = 170 }), 12, 430)
+  c.slider = put(K.Slider(frame, { title = "Slider", kind = "Slider", text = "A number between two ends.",
+    hints = { "Drag it, or turn the mouse wheel over it.", "Type a number, then Enter." } },
+    { ground = ground, width = 160, value = 60, suffix = "%" }), 194, 430)
+  c.swatch = put(K.Swatch(frame, { title = "Swatch", kind = "Colour", text = "A chip of the colour you chose." }, nil,
+    { ground = ground, size = 22 }), 366, 430)
+  c.swatch:SetColor(0.25, 0.65, 1, 0.6)
   -- a window's tabs as a list: with labels, with icons only, and with more rows than room (the wheel, a caret)
   local function rail(x, packs, compact)
     local function item(id, label, icon)
@@ -1917,7 +2172,7 @@ local function drawPattern(p, title)
   p:Para(M.margin, 230, 380, 62,
     "Prose is set like this: 12, with air between the lines. A control's name, like " .. name .. "New board...|r, is in the name colour; "
     .. "a caption is tiny capitals; a number in a row is the text face, a boxed number the display face.")
-  p:Caption(M.margin, 297, 380, "THE FIVE CONTROLS: ACTION, TOGGLE, MENU BUTTON, TABS, LINK; THEN A SEARCH BOX")
+  p:Caption(M.margin, 297, 380, "THE FIVE CONTROLS; THEN A SEARCH BOX, A SLIDER AND A SWATCH")
   p:Para(M.margin, 462, 380, 50,
     "Good " .. K.Code("good", p.ground) .. "+12|r, bad " .. K.Code("bad", p.ground) .. "-3|r, caution " .. K.Code("caution", p.ground)
     .. "about 14|r, faint " .. K.Code("faint", p.ground) .. "off|r. Hover anything: every tooltip here is the one grammar.")

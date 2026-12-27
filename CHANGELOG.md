@@ -4,6 +4,62 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.7.4-beta1 (2026-12-27)
+
+**Boards that are easier to place, colour and change.** A pilot, like all of 0.7: **none of this has been played in
+game yet.** The game's colour picker in particular has not been seen on this client. So tell us what is off
+(`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Hard Counters has a new file,
+and a `/reload` is not enough (until then, Edit in a form... is simply missing).
+
+### New boards
+- **A new board goes on your HUD.** In the New board dialog, from the window or the minimap button, Put it on my HUD
+  starts ticked. `/hc board new <name>` and a board the Explorer makes for a tile are on your HUD too. Untick it to
+  keep the board in the Boards tab only.
+- **It lands in a free spot**: not over another board, the Hard Counters window or the game's own frames (unit frames,
+  minimap, action bars, chat, quest tracker), and inside the screen. With no free spot, it takes the least covered one.
+  Boards that already have a place stay where they are.
+
+### Colours
+- **A reading's name, its number and the board's background each take their own colour**, for each board: a board's
+  menu, Appearance.
+- **A tile can have its own name colour and number colour.** Its menu item Colour is now Number colour, and Name colour
+  is new.
+- **Any colour you like**: beside the named ones, Custom... opens the game's colour picker, with its opacity bar. Edit
+  in a form... also has a field for a colour's code (`#rrggbb`, or eight digits with the opacity). If the picker
+  misbehaves, that field is the way round it.
+- Grey, green and red still mean off, up and down, whatever you pick.
+
+### Sliders
+- **Opacity, Background opacity and Scale are sliders with a number field**, in the menu and in the form: drag, use
+  the mouse wheel, or type a number. Opacity goes from 20 to 100 %, Background opacity from 0 to 100 %, Scale from 50
+  to 200 %. The fixed steps are gone.
+
+### Menus and forms
+- **The right-click menus are grouped.** A tile's has VALUE and APPEARANCE with lines between. A board's has its
+  clock, then View and Scope, then Appearance (was Look) and Behaviour (was Visibility), then Edit in a form..., Edit
+  this board and Rename, then Take off the HUD and Delete this board. A board folded to one line has the same menu.
+- **Edit in a form...** opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board,
+  Value, Appearance and Behaviour. Each change is made at once, and Close closes it.
+- **The form is also in the window**: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.
+
+### Three views
+- **A board on your HUD has three views** (its menu, View): Full board; Synopsis (one line), which is what Mini mode
+  was; and Minified (name only), which is new.
+- **A minified board is its name and nothing else.** Point at it and the whole board shows; click it to open it up;
+  right-click it for its menu.
+- `/hc board mini <n>` now goes round the three and says which. `/hc panel compact` means the synopsis.
+
+### Tiles
+- **A reading with only one period no longer says it.** A stat's tile reads Strength, without "now" after it, and its
+  menu has no Scope.
+
+### Developer notes
+- `HC:Supports("boardColors")`: a preset's `labelColor`, and a colour of a board or a tile as `{ r, g, b, a }`
+  (docs/API.md section 5.6).
+- `HC:Supports("boardViews")`: a preset's `fold = "name"` beside `mini = true` makes a minified board.
+- `HC:Supports("menuControls")`: a menu's `separator`, `slider` row and `color` swatch, and the kit's `Slider` and
+  `Swatch` (docs/API.md sections 7 and 10).
+
 ## 0.7.3 (2026-12-25)
 
 **What your loot is worth at auction, from the auction addons you already run.** A pilot, like all of 0.7: **none of

@@ -59,6 +59,18 @@ The global `GetAuctionBuyout` is never read: several addons overwrite it.
 `GameTooltip`, `C_Item.GetItemInfo` / `GetItemInfo`, `C_Item.RequestLoadItemDataByID`, `IsShiftKeyDown`, `GetCursorPosition` (which tile of a grid row was clicked; HC-30's Alt + right-click and its `IsAltKeyDown` / `MODIFIER_STATE_CHANGED` went with HC-41), the event `CURSOR_CHANGED` and the frame script `OnReceiveDrag` (an item dropped on a board, HC-34: the event fires on Forever, the drop is unseen), fonts
 `GameFontNormal*`, `GameFontHighlight`, `GameFontHighlightSmall`, `GameFontDisableSmall`, `ChatFontNormal`; Ace3 (`AceDB`, `AceConfig`, `AceConfigDialog` →
 Blizzard `Settings`), `LibDataBroker-1.1`.
+The colour picker and the game's own HUD (0.7.4, `Core/WoW.lua`: `W.canPickColor`, `W.pickColor`, `W.hudRects`; all ❓
+on Forever until seen in game, each asked for with `rawget` and called in `pcall`):
+
+| API | Used for |
+|---|---|
+| `ColorPickerFrame`: `SetupColorPickerAndShow(info)`, `GetColorRGB`, `GetColorAlpha` | a colour of the player's own for a board or a tile, where the client has the newer call |
+| `ColorPickerFrame`: the fields `func`, `opacityFunc`, `cancelFunc`, `hasOpacity`, `opacity` (1 - alpha), `previousValues`, and `SetColorRGB` | the same on the older call shape |
+| `OpacitySliderFrame:GetValue` | the opacity on the older call shape (1 - alpha) |
+| `ShowUIPanel` (else `Show`) | opens the picker on the older call shape |
+| `ColorPickerFrame`: `Hide`, `SetFrameStrata`, `SetClampedToScreen`, `Raise` | over our dialogs and menus, never off the screen |
+| `UIParent` and HUD frames by global name: `IsVisible`, `GetRect`, `GetEffectiveScale` (`GetWidth`/`GetHeight` of `UIParent`) | what a new board should not land on: `PlayerFrame`, `TargetFrame`, `FocusFrame`, `PetFrame`, `PartyFrame`, `CompactRaidFrameContainer`, `MinimapCluster`, `MainMenuBar`, `MainActionBar`, `MultiBarBottomLeft`, `MultiBarBottomRight`, `MultiBarRight`, `MultiBarLeft`, `StanceBar`, `PetActionBar`, `MicroMenu`, `MicroButtonAndBagsBar`, `BagsBar`, `ChatFrame1`, `ObjectiveTrackerFrame`, `QuestWatchFrame`, `WatchFrame`, `BuffFrame`, `DebuffFrame`, `CastingBarFrame`, `PlayerCastingBarFrame`, `DurabilityFrame`, `UIWidgetTopCenterContainerFrame`; a missing one is skipped, and so is one over 60 % of the screen |
+
 The quest log (`UI/Quests.lua`, a face of the Problems & Feedback tab; 2026-12-07, all ❓ until seen in game;
 `ActiveQuestIcon` is also that tab's icon while a quest is accepted): the textures
 `Interface\GossipFrame\AvailableQuestIcon` and `ActiveQuestIcon`, `Interface\RaidFrame\ReadyCheck-Ready`,

@@ -16,6 +16,9 @@
 -- panels should probably follow the theme of their parent panels". And an item that is ticked or not (`checked`)
 -- shows a box: the game's tick in it for true, empty for false. A filled square against a hollow one could not be
 -- told apart without both in view: "a bit difficult to say which menu item is toggled on or off".
+-- (0.7.4) Three things more, for menus whose items fall into groups: a hairline between them (`separator = true`), a
+-- slider in a row (`slider = { min, max, step, get, set, suffix }`: the menu stays open while it is moved), and a
+-- swatch at a row's right (`color`). Rows are placed by the height of what is above them, no longer by their number.
 local ADDON, ns = ...
 
 local Menu = {}
@@ -25,6 +28,9 @@ local K = ns.Kit                                    -- (nil only on a client tha
 local DEFAULT_GROUND = "leather"
 local ground = DEFAULT_GROUND                       -- the open menu's
 local ROW_H, PAD, MIN_W = K and K.M.pick or 20, 6, 140
+local RULE_H = 9                                    -- a separator
+local SLIDER_H, SLIDER_W, SLIDER_MENU_W = K and K.M.control + 4 or ROW_H, 140, 260   -- a slider's row, the slider, the menu
+local SWATCH = 10
 local levels = {}          -- [1] = the menu, [2] = an open submenu
 local catcher              -- full-screen click catcher behind the menu
 
@@ -47,6 +53,13 @@ end
 local function hairW(t)
   if K then return K.Hairline(t, false) end
   if PU then PU.SetWidth(t, 1, 1) else t:SetWidth(1) end
+end
+
+local sliding              -- the slider that moved last: while it is dragged, no other row answers the pointer
+
+local function run(fn, ...)
+  local ok, err = pcall(fn, ...)
+  if not ok and ns.Error then ns.Error(err) end
 end
 
 local function hideFrom(level)
@@ -93,14 +106,9 @@ local function row(f, i)
   local b = f.rows[i]
   if b then return b end
   b = CreateFrame("Button", nil, f)
-  b:SetHeight(ROW_H)
-  b:SetPoint("TOPLEFT", PAD, -PAD - (i - 1) * ROW_H)
-  b:SetPoint("TOPRIGHT", -PAD, -PAD - (i - 1) * ROW_H)
   b.hl = b:CreateTexture(nil, "HIGHLIGHT")
   b.hl:SetAllPoints()
   b.text = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  b.text:SetPoint("LEFT", 18, 0)
-  b.text:SetPoint("RIGHT", -12, 0)
   b.text:SetJustifyH("LEFT")
   if b.text.SetWordWrap then b.text:SetWordWrap(false) end
   if K then
@@ -137,10 +145,8 @@ local function row(f, i)
     b.arrow.lines[n] = t
     last = t
   end
-  -- the rule under a caption
+  -- the rule under a caption, or the whole of a separator
   b.rule = b:CreateTexture(nil, "ARTWORK")
-  b.rule:SetPoint("BOTTOMLEFT", 0, 1)
-  b.rule:SetPoint("BOTTOMRIGHT", 0, 1)
   hairH(b.rule)
   f.rows[i] = b
   return b
@@ -169,35 +175,166 @@ local function paintRow(b)
   b.rule:SetColorTexture(color("rule"))
 end
 
---- Does a click on this item do something: not a caption, and not a disabled item with nothing to say.
+--- Does a click on this item do something: not a caption, a separator or a slider's row, and not a disabled item
+--- with nothing to say.
 local function acts(item)
-  if item.title then return false end
+  if item.title or item.separator or item.slider then return false end
   if item.disabled and not item.onDisabled then return false end
   return true
 end
 Menu.Acts = acts
 
+--- The items a menu draws: a separator with nothing over it, nothing under it or another next to it is left out (a
+--- group with no item that applies now leaves none behind).
+local function drawn(items)
+  local out = {}
+  for _, item in ipairs(items) do
+    if not (item.separator and (#out == 0 or out[#out].separator)) then out[#out + 1] = item end
+  end
+  if #out > 0 and out[#out].separator then out[#out] = nil end
+  return out
+end
+
+-- a row's colour: { r, g, b, a }, or { get = function() return r, g, b, a end } (a table from it will do); nil: none
+local function colorOf(c)
+  if type(c) ~= "table" then return nil end
+  if type(c.get) ~= "function" then return c[1], c[2], c[3], c[4] end
+  local ok, r, g, b, a = pcall(c.get)
+  if not ok then
+    if ns.Error then ns.Error(r) end
+    return nil
+  end
+  if type(r) == "table" then return r[1], r[2], r[3], r[4] end
+  return r, g, b, a
+end
+
+-- the swatch at a row's right (left of the caret where the row has one)
+local function paintSwatch(b, item)
+  local s = b.swatch
+  local r, g, bl, a = colorOf(item.color)
+  if type(r) ~= "number" then
+    if s then s:Hide() end
+    return false
+  end
+  if not s then
+    s = CreateFrame("Frame", nil, b)
+    s:SetSize(SWATCH, SWATCH)
+    s.fill = s:CreateTexture(nil, "ARTWORK")
+    s.fill:SetAllPoints()
+    if K then s.edges = K.Edges(s, s, "OVERLAY") end
+    b.swatch = s
+  end
+  s.fill:SetColorTexture(r, g or 0, bl or 0, a or 1)
+  if s.edges then K.PaintEdges(s.edges, color("rule")) end
+  s:ClearAllPoints()
+  s:SetPoint("RIGHT", item.sub and -12 or -2, 0)
+  s:Show()
+  return true
+end
+
+local function sliderValue(item)
+  local get = item.slider.get
+  local ok, v = pcall(get or function() end)
+  if not ok then
+    if ns.Error then ns.Error(v) end
+    v = nil
+  end
+  return type(v) == "number" and v or item.slider.min or 0
+end
+
+local function sliderTip(s)
+  local item = s.kitItem
+  if not item then return nil end
+  local L = ns.L
+  return { title = item.text or "", kind = L["Slider"], state = L["Now: %s"]:format(s:Text()), text = item.tip, anchor = "ANCHOR_RIGHT",
+    warn = item.disabled and L["It can't be changed now."] or nil,
+    hints = not item.disabled and { L["Drag it, or turn the mouse wheel over it."], L["Type a number, then Enter."] } or nil }
+end
+
+-- the slider in a row: one a ground, made when a menu on that ground first wants it there
+local function rowSlider(b, item, level)
+  b.sliders = b.sliders or {}
+  local s = b.sliders[ground]
+  if not s then
+    s = K.Slider(b, sliderTip, { width = SLIDER_W, ground = ground })
+    s:SetPoint("RIGHT", b, "RIGHT", -2, 0)
+    -- the pointer may come straight onto its parts: a submenu open beside another row closes, as over any row
+    for _, part in ipairs({ s, s.track, s.field }) do
+      local enter = part:GetScript("OnEnter")
+      part:SetScript("OnEnter", function(self)
+        if sliding and sliding.dragging then return end
+        hideFrom(s.kitLevel + 1)
+        if enter then enter(self) end
+      end)
+    end
+    b.sliders[ground] = s
+  end
+  s.kitItem, s.kitLevel = item, level
+  local d = item.slider
+  s:Setup({ min = d.min, max = d.max, step = d.step, suffix = d.suffix, value = sliderValue(item),
+    onChange = function(v, final)
+      sliding = s
+      if d.set then run(d.set, v, final) end
+    end })
+  s:SetUsable(not item.disabled)
+  s:Show()
+end
+
+-- how much of a row's right end its text leaves free, by what is drawn there
+local function rightOf(item, swatch)
+  if item.slider and K then return SLIDER_W + 10 end
+  return swatch and (item.sub and 28 or 18) or 12
+end
+
 local show
 local function fill(level, anchor, items, side)
+  items = drawn(items)
   local f = frameFor(level)
   paintFrame(f)
-  local w = MIN_W
+  local w, y = MIN_W, PAD
   for i, item in ipairs(items) do
     local b = row(f, i)
     paintRow(b)
-    b.text:SetText(item.text or "")
+    -- (a row is used again by the next menu, for an item of any kind: everything a kind draws is set or hidden here)
+    local h = item.separator and RULE_H or (item.slider and SLIDER_H or ROW_H)
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", PAD, -y)
+    b:SetPoint("TOPRIGHT", -PAD, -y)
+    b:SetHeight(h)
+    y = y + h
+    if b.sliders then for _, s in pairs(b.sliders) do s:Hide() end end
+    local swatch = paintSwatch(b, item)
+    local right = rightOf(item, swatch)
+    b.text:ClearAllPoints()
+    b.text:SetPoint("LEFT", 18, 0)
+    b.text:SetPoint("RIGHT", -right, 0)
+    local text = item.separator and "" or item.text or ""
+    if item.slider then
+      if K then rowSlider(b, item, level)
+      else text = text .. "  " .. tostring(sliderValue(item)) .. (item.slider.suffix or "") end
+      w = math.max(w, SLIDER_MENU_W)
+    end
+    b.text:SetText(text)
     local tw = b.text.GetStringWidth and b.text:GetStringWidth() or 0
-    if type(tw) == "number" and tw + 40 > w then w = tw + 40 end
-    local ticks = item.checked ~= nil and not item.title
+    if type(tw) == "number" then w = math.max(w, tw + 28 + right) end
+    local ticks = item.checked ~= nil and not (item.title or item.separator or item.slider)
     if b.tick then
       b.tick:SetShown(ticks)
       if ticks then b.tick:Set(item.checked and true or false, item.disabled and true or false) end
     else
-      b.check:SetShown(item.checked and true or false)
-      b.box:SetShown(item.checked == false and not item.title)
+      b.check:SetShown(ticks and item.checked and true or false)
+      b.box:SetShown(item.checked == false and ticks)
     end
     b.arrow:SetShown(item.sub ~= nil)
-    b.rule:SetShown(item.title and true or false)
+    b.rule:ClearAllPoints()
+    if item.separator then
+      b.rule:SetPoint("LEFT", 0, 0)
+      b.rule:SetPoint("RIGHT", 0, 0)
+    else
+      b.rule:SetPoint("BOTTOMLEFT", 0, 1)
+      b.rule:SetPoint("BOTTOMRIGHT", 0, 1)
+    end
+    b.rule:SetShown((item.title or item.separator) and true or false)
     -- only what a click or a hover does something to lights up: a caption and a dead item stay still
     b.hl:SetShown(acts(item) or (item.sub ~= nil and not item.disabled))
     if item.title then b.text:SetTextColor(color("heading"))
@@ -205,6 +342,7 @@ local function fill(level, anchor, items, side)
     elseif item.danger then b.text:SetTextColor(color("bad"))
     else b.text:SetTextColor(color("text")) end
     b:SetScript("OnEnter", function(self)
+      if item.separator or (sliding and sliding.dragging) then return end
       hideFrom(level + 1)
       if item.sub and not item.disabled then show(level + 1, self, item.sub, "RIGHT") end
       if item.tip and GameTooltip then
@@ -219,28 +357,22 @@ local function fill(level, anchor, items, side)
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     b:SetScript("OnClick", function()
-      if item.title or item.sub then return end
+      if item.title or item.sub or item.separator or item.slider then return end
       if item.disabled and not item.onDisabled then return end
       -- a checkbox in a list of them (the Filters menu): the menu stays up and redraws from its builder
       if item.keepOpen and level == 1 then
-        if item.func then
-          local ok, err = pcall(item.func)
-          if not ok and ns.Error then ns.Error(err) end
-        end
+        if item.func then run(item.func) end
         if Menu.builder then fill(1, anchor, Menu.builder()) end
         return
       end
       Menu.Hide()
       local fn = item.disabled and item.onDisabled or item.func
-      if fn then
-        local ok, err = pcall(fn)
-        if not ok and ns.Error then ns.Error(err) end
-      end
+      if fn then run(fn) end
     end)
     b:Show()
   end
   for i = #items + 1, #f.rows do f.rows[i]:Hide() end
-  f:SetSize(w, #items * ROW_H + 2 * PAD)
+  f:SetSize(w, y + PAD)
   f:ClearAllPoints()
   if side == "RIGHT" then f:SetPoint("TOPLEFT", anchor, "TOPRIGHT", 2, PAD)
   else f:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2) end
@@ -251,8 +383,11 @@ show = fill
 
 --- Show a menu under `anchor` (a frame). items: { text, func, disabled, onDisabled, checked (true: a ticked box;
 --- false: an empty one), title (the menu's caption: not an item), danger (a destructive item), tip, sub, keepOpen },
---- or a function returning them: then a keepOpen item's click runs it and the menu redraws in place. The menu
---- takes the ground of `anchor` (the kit's K.GroundOf), leather where it has none.
+--- or a function returning them: then a keepOpen item's click runs it and the menu redraws in place. (0.7.4)
+--- { separator = true } is a hairline between two groups; `slider = { min, max, step, get, set(v, final), suffix }` puts
+--- a slider in the item's row, live while it is dragged, and the menu stays open; `color = { r, g, b, a }` or
+--- `{ get = fn }` is a swatch at the row's right. The menu takes the ground of `anchor` (the kit's K.GroundOf),
+--- leather where it has none.
 function Menu.Show(anchor, items)
   Menu.Hide()
   Menu.builder = type(items) == "function" and items or nil

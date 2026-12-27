@@ -12,6 +12,10 @@
 -- it; tiles have no timer of their own. To pause one tile, move it to a board of its own (its menu: Move to).
 -- A board has a scope (HC-55, its menu: Scope): the timer by default; on session or a calendar scope the header
 -- names the scope once and Pause, Reset and Bookmark this are hidden.
+-- A board has three views (0.7.4, its menu: View; M.BoardView): full; synopsis, one line (`board.mini`: the strip); and
+-- minified, its name alone, in a frame as wide as the name. The two folded ones show the whole board while hovered.
+-- What a tile's and a board's quick menu change, and their edit forms, is one description (Boards.TileGroups,
+-- Boards.BoardGroups).
 -- Cost: one ticker per visible board (0.5 s while its clock runs, else 5 s); hidden boards cost nothing; ticks read
 -- windows over the counter totals and open buckets only.
 local ADDON, ns = ...
@@ -72,14 +76,20 @@ end
 -- (0.5.0, DESIGN §17.16 B2) one colour family for every size: gold is structure (the board's name, headings, the Big
 -- edge), grey says what a tile is (every label), white (or the tile's colour, B5) says how much. States win.
 local C_LABEL = role("faint", { 0.70, 0.70, 0.74 })
-local function labelColor(fs) fs:SetTextColor(C_LABEL[1], C_LABEL[2], C_LABEL[3]) end
+-- (0.7.4, the user: "make the reading name, the reading value ... separately colourable") the name's own colour: the
+-- tile's, else its board's, else the faint grey
+local function labelColor(fs, tile, board)
+  local r, g, b, a = M.LabelColor(tile, board)
+  if r then fs:SetTextColor(r, g, b, a) else fs:SetTextColor(C_LABEL[1], C_LABEL[2], C_LABEL[3], 1) end
+end
 
+-- (every colour says its alpha: the player's may be seen through, and the next one drawn on the same text is not)
 local function valueColor(fs, settled, stateWord, tile, board)
   if stateWord == "off" or stateWord == "missing" or stateWord == "needs history" or stateWord == "stale"
-      or stateWord == "inapplicable" or stateWord == "coarser" then fs:SetTextColor(0.5, 0.5, 0.5)
-  elseif settled == false then fs:SetTextColor(0.5, 0.5, 0.5)
+      or stateWord == "inapplicable" or stateWord == "coarser" then fs:SetTextColor(0.5, 0.5, 0.5, 1)
+  elseif settled == false then fs:SetTextColor(0.5, 0.5, 0.5, 1)
   elseif tile then fs:SetTextColor(M.TileColor(tile, board))
-  else fs:SetTextColor(1, 1, 1) end
+  else fs:SetTextColor(1, 1, 1, 1) end
 end
 
 -- (0.5.0) a Big value too wide for its room steps down a font size (Big stops at 16 pt, Big half width goes to 12):
@@ -342,11 +352,11 @@ local function buildRow(f, row, y)
     w.name:SetPoint("LEFT", w.dot, "RIGHT", 6, 0)
     w.clock = text(w, "GameFontHighlight", "RIGHT")
     runControls(w, board)
+    w.still = f.isFlyout or nil               -- (0.7.4) a flyout takes no mouse: its header says the clock, with no buttons
     w.clock:SetPoint("RIGHT", w.pause, "LEFT", -6, 0)
     w.name:SetPoint("RIGHT", w.clock, "LEFT", -4, 0)
   elseif row.kind == "hero" then
-    w.label = text(w, "GameFontNormalSmall")
-    labelColor(w.label)
+    w.label = text(w, "GameFontNormalSmall")        -- (a tile's name takes its colour as it is drawn: drawReading)
     w.label:SetPoint("TOPLEFT", 10, -4)
     w.label:SetPoint("TOPRIGHT", -10, -4)
     w.value = text(w, "GameFontNormalHuge")
@@ -383,7 +393,6 @@ local function buildRow(f, row, y)
   elseif row.kind == "bar" then
     -- a row over a track: the value toward the target (the reading's own, or the tile's)
     w.label = text(w, "GameFontHighlightSmall")
-    labelColor(w.label)
     w.label:SetPoint("TOPLEFT", 10, -3)
     w.value = text(w, "GameFontHighlight", "RIGHT")
     w.value:SetPoint("TOPRIGHT", -10, -2)
@@ -403,7 +412,6 @@ local function buildRow(f, row, y)
     -- (the needle of HC-12's speedometer needs art: parked)
     local textX = 10 + 2 * GAUGE_R + 10
     w.label = text(w, "GameFontHighlightSmall")
-    labelColor(w.label)
     w.label:SetPoint("TOPLEFT", textX, -5)
     w.label:SetPoint("TOPRIGHT", -10, -5)
     w.value = text(w, "GameFontHighlight")
@@ -423,7 +431,6 @@ local function buildRow(f, row, y)
     -- (HC-63) digit wheels under the title; a digit that changes rolls up into place. Plain squares and the game's
     -- own font, no art; each wheel clips its two digits (the one leaving and the one coming)
     w.label = text(w, "GameFontHighlightSmall")
-    labelColor(w.label)
     w.label:SetPoint("TOPLEFT", 10, -3)
     w.label:SetPoint("TOPRIGHT", -10, -3)
     w.value = text(w, "GameFontHighlight")              -- states and values too long for the wheels
@@ -449,7 +456,6 @@ local function buildRow(f, row, y)
   elseif row.kind == "mix" then
     -- (HC-63) one bar split into a part per member, largest first, the shares written under it
     w.label = text(w, "GameFontHighlightSmall")
-    labelColor(w.label)
     w.label:SetPoint("TOPLEFT", 10, -3)
     w.value = text(w, "GameFontHighlight", "RIGHT")
     w.value:SetPoint("TOPRIGHT", -10, -2)
@@ -501,7 +507,6 @@ local function buildRow(f, row, y)
         cell.label = text(w, "GameFontHighlightSmall")
         cell.value = text(w, "GameFontHighlight")
       end
-      labelColor(cell.label)
       cell.arrow = w:CreateTexture(nil, "OVERLAY")
       local a = foot == "heroHalf" and 14 or (foot == "grid" and 12 or 10)
       cell.arrow:SetSize(a, a)
@@ -536,7 +541,6 @@ local function buildRow(f, row, y)
     w:GetScript("OnSizeChanged")(w)
   else
     w.label = text(w, row.kind == "label" and "GameFontNormalSmall" or "GameFontHighlightSmall")
-    if row.kind ~= "label" then labelColor(w.label) end
     w.label:SetPoint("LEFT", 10, 0)
     -- (0.5.0) a Line's value is 12 pt, like every number but the Big ones (it was 10)
     w.value = text(w, row.kind == "row" and "GameFontHighlight" or "GameFontHighlightSmall", "RIGHT")
@@ -577,11 +581,11 @@ local function clearRows(f)
   f.rowFrames = {}
 end
 
---- Rebuild the rows of a full-view frame (a board, or a mini board's flyout) for the board's tiles.
+--- Rebuild the rows of a full-view frame (a board, or a folded board's flyout) for the board's tiles.
 local function layoutFull(f)
   local board = f.board
   clearRows(f)
-  local rows, h, top = M.Layout(board, { compare = compareMap(board), noControls = f.isFlyout })
+  local rows, h, top = M.Layout(board, { compare = compareMap(board), noControls = f.noControls })
   local y = -(top or M.PAD)
   for _, row in ipairs(rows) do
     f.rowFrames[#f.rowFrames + 1] = buildRow(f, row, y)
@@ -610,6 +614,9 @@ local function drawReading(board, i, fsLabel, fsValue)
   local tile = board.tiles[i]
   local v, t, settled, st, note, quality = M.TileValue(tile, board, nil, qualityBuf)
   local label = M.TileLabel(tile, board)             -- after the value: reading a member may mark it "since"
+  -- (0.7.4) its colour at each draw, not as the row is built: a colour dragged in the game's picker shows at once, and
+  -- no row is made again for it (a frame is never destroyed)
+  labelColor(fsLabel, tile, board)
   -- (CS-9) a stale value the game still gives, as a secret: handed straight to the font string, never touched.
   -- Only a plain number tile of the character's current value: bars, gauges and account sums need arithmetic.
   local live, fmt
@@ -635,7 +642,7 @@ local function drawReading(board, i, fsLabel, fsValue)
   valueColor(fsValue, settled, st, tile, board)
   if st == nil and settled ~= false and M.TileCalc(tile) == "trend" then
     local c = TREND_RGB[ns.TrendState(v)]
-    if c then fsValue:SetTextColor(c[1], c[2], c[3]) end
+    if c then fsValue:SetTextColor(c[1], c[2], c[3], 1) end
   end
   return st, v
 end
@@ -684,6 +691,8 @@ local function drawOdometer(w, board, i)
   for k, wheel in ipairs(w.wheels) do
     if k <= n then
       rollTo(w, wheel, digits:sub(k, k))
+      valueColor(wheel.cur, nil, st, tile, board)      -- (0.7.4) the digits are the number: they take its colour
+      valueColor(wheel.nxt, nil, st, tile, board)
       wheel:Show()
     else
       wheel:Hide()
@@ -695,6 +704,7 @@ local function drawOdometer(w, board, i)
     w.unit:ClearAllPoints()
     w.unit:SetPoint("BOTTOMLEFT", 10 + n * (WHEEL_W + WHEEL_GAP) + 2, 7)
     w.unit:SetText(M.OdometerUnit(tile) or "")
+    valueColor(w.unit, nil, st, tile, board)
   else
     w.unit:SetText("")
   end
@@ -805,10 +815,11 @@ local function drawRow(w, board)
     -- (HC-101 P4) On the run: the dungeon's name and clock ("Dungeon · The Deadmines  12:34"), then the last run's.
     local kind, st, active = M.BoardClock(board)
     local timer = kind == "timer"
-    w.pause:SetShown(timer)
-    w.reset:SetShown(timer)
+    local buttons = timer and not w.still
+    w.pause:SetShown(buttons)
+    w.reset:SetShown(buttons)
     w.clock:ClearAllPoints()
-    if timer then w.clock:SetPoint("RIGHT", w.pause, "LEFT", -6, 0) else w.clock:SetPoint("RIGHT", w, "RIGHT", -8, 0) end
+    if buttons then w.clock:SetPoint("RIGHT", w.pause, "LEFT", -6, 0) else w.clock:SetPoint("RIGHT", w, "RIGHT", -8, 0) end
     local c = STATE_DOT[st] or DOT_NONE
     w.dot:SetColorTexture(c[1], c[2], c[3], 1)
     w.dot:SetShown(kind ~= nil)
@@ -932,6 +943,13 @@ local function drawRow(w, board)
 end
 
 local STRIP_LABEL = K and K.Code("faint", GLASS) or "|cffa8a8a8"
+local STRIP_NAME = K and K.Code("heading", GLASS) or "|cffffd100"      -- (a board's name is gold wherever it is drawn)
+
+-- a colour the player chose, as a code for the strip's one text (which has no alpha of its own a part); nil: none
+local function codeOf(r, g, b)
+  local hex = r and M.ColorToHex({ r, g, b })
+  return hex and ("|cff" .. hex) or nil
+end
 
 --- The strip's text and the state its dot shows (only on the board's timer: the dot pauses nothing else, HC-55).
 local function stripText(board)
@@ -943,7 +961,11 @@ local function stripText(board)
     local tile = board.tiles[hi]
     local v, t, _, vst = M.TileValue(tile, board)
     -- the hero's name first, dimmed: a fresh Pocket board read "- 0:09" and nothing said what it counts (2026-11-22)
-    parts[#parts + 1] = STRIP_LABEL .. M.TileLabel(tile, board) .. "|r " .. valueText(t, vst)
+    -- (0.7.4) both in the player's own colours where they are set; a state ("needs history") stays plain
+    local own = vst == nil and M.Color(M.TileColorKey(tile) or board.valueColor) and codeOf(M.TileColor(tile, board))
+    local value = valueText(t, vst)
+    if own then value = own .. value .. "|r" end
+    parts[#parts + 1] = (codeOf(M.LabelColor(tile, board)) or STRIP_LABEL) .. M.TileLabel(tile, board) .. "|r " .. value
     local avg = compareFor(board, hi)
     local _, pct = M.CompareText(v, avg)
     if pct then parts[#parts + 1] = M.PctText(pct) end
@@ -977,8 +999,22 @@ local function refreshFull(f)
 end
 
 local function refreshStrip(f)
+  local strip = f.strip
+  local nameOnly = M.BoardView(f.board) == "minified"
+  if strip.nameOnly ~= nameOnly then
+    -- the name alone starts where the dot would, and has no right end: its own width is what the frame is made by
+    strip.nameOnly = nameOnly
+    strip.text:ClearAllPoints()
+    strip.text:SetPoint("LEFT", nameOnly and M.MINI_PAD or 20, 0)
+    if not nameOnly then strip.text:SetPoint("RIGHT", -6, 0) end
+  end
+  if nameOnly then
+    strip.text:SetText(STRIP_NAME .. f.board.name .. "|r")
+    strip.dot:Hide()
+    return
+  end
   local s, st = stripText(f.board)
-  f.strip.text:SetText(s)
+  strip.text:SetText(s)
   if st then
     local c = STATE_DOT[st] or DOT_NONE
     f.strip.dot:SetColorTexture(c[1], c[2], c[3], 1)
@@ -1020,25 +1056,49 @@ end
 local function ensureFlyout(f)
   if f.fly then return f.fly end
   local fly = newFullFrame(nil, f.board)
-  fly.isFlyout = true                                    -- no control row: the strip has the clock
+  fly.isFlyout = true
   fly:SetFrameLevel(f:GetFrameLevel() + FLYOUT_LEVELS)   -- above its board and the board's tiles, below our windows
   fly:Hide()
   f.fly = fly
   return fly
 end
 
+--- Is the board in the upper half of the screen? Its flyout opens below it then, else above. (Its top is in its own
+--- scale.)
+local function inUpperHalf(f)
+  return (f:GetTop() or 0) * (f.board.scale or 1) > (UIParent:GetHeight() or 768) / 2
+end
+
 local function showFlyout(f)
   local fly = ensureFlyout(f)
   fly.board = f.board
+  -- the strip of a synopsis has the clock; (0.7.4) a minified board says its name only, so its flyout has the header
+  -- row too ("on hover it reveals the rest of the board")
+  fly.noControls = M.BoardView(f.board) ~= "minified"
+  fly:SetScale(f.board.scale or 1)
   fly:SetWidth(f.board.width or M.WIDTH)
   fly.bg:SetColorTexture(M.BoardBg(f.board))
   fly.layoutKey = nil
   refreshFull(fly)
   fly:ClearAllPoints()
-  local top = f:GetTop() or 0
-  local half = (UIParent:GetHeight() or 768) / 2
-  if top > half then fly:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2) else fly:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2) end
+  if inUpperHalf(f) then fly:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -2) else fly:SetPoint("BOTTOMLEFT", f, "TOPLEFT", 0, 2) end
   fly:Show()
+end
+
+--- What a folded board is and what a click on it does, on the side its flyout did not open on.
+local function stripTip(f)
+  local st = M.BoardState(f.board)
+  local minified = M.BoardView(f.board) == "minified"
+  local hints = {}
+  if minified then
+    hints[1], hints[2] = L["Click: open it up (the full board)."], L["Right-click: its menu."]
+  else
+    if st then hints[1] = L["Click: pause or start its clock."] end
+    hints[#hints + 1] = L["Right-click: its menu (View there opens it up again)."]
+  end
+  return { title = f.board.name, kind = minified and L["Board, minified"] or L["Board, synopsis"],
+    state = st and (st == "running" and L["Now: its clock is running"] or L["Now: its clock is paused"]) or nil,
+    on = st == "running", hints = hints, anchor = inUpperHalf(f) and "ANCHOR_TOP" or "ANCHOR_BOTTOM" }
 end
 
 local function buildStrip(f)
@@ -1056,23 +1116,19 @@ local function buildStrip(f)
     if Boards.DropItem(self, f.board, nil) then return end     -- an item carried here: not a pause
     if isEditing(f.board) then return end
     if button == "RightButton" then Boards.StripMenu(self, f.board); return end
+    if M.BoardView(f.board) == "minified" then
+      -- (0.7.4) a name alone shows no clock to pause: a click opens the board up
+      if K then K.HideTip() end
+      Boards.SetView(f.board, "full")
+      return
+    end
     -- the strip pauses or starts the board's timer (§6.3, DESIGN §16.8)
     toggleAll(f.board)
   end)
   s:SetScript("OnEnter", function(self)
     if isEditing(f.board) then return end
     showFlyout(f)
-    -- what the strip is and what a click does, on the side the tiles did not open on
-    if K then
-      local top = f:GetTop() or 0
-      local below = top > (UIParent:GetHeight() or 768) / 2
-      local st = M.BoardState(f.board)
-      K.ShowTip(self, { title = f.board.name, kind = L["Board, one line"],
-        state = st and (st == "running" and L["Now: its clock is running"] or L["Now: its clock is paused"]) or nil,
-        on = st == "running",
-        hints = { st and L["Click: pause or start its clock."] or nil, L["Right-click: its menu (Mini mode there opens it up again)."] },
-        anchor = below and "ANCHOR_TOP" or "ANCHOR_BOTTOM" })
-    end
+    if K then K.ShowTip(self, stripTip(f)) end
   end)
   s:SetScript("OnLeave", function()
     if f.fly then f.fly:Hide() end
@@ -1150,7 +1206,8 @@ local function setEditChrome(f, on)
   f.nameBar:SetShown(on)
   f.addBtn:SetShown(on and not f.board.mini)
   f.grip:SetShown(on and not f.board.mini)
-  f.nameBar.text:SetText(f.board.name .. (f.board.mini and ("  " .. L["(mini)"]) or "") .. "  \194\183 " .. L["right-click: options"])
+  local view = Boards.ViewWord(f.board)
+  f.nameBar.text:SetText(f.board.name .. (view and ("  (" .. view .. ")") or "") .. "  \194\183 " .. L["right-click: options"])
   f:SetMovable(true)
   if on then
     f:RegisterForDrag("LeftButton")
@@ -1448,6 +1505,76 @@ local function applyGeometry(f)
   f:SetWidth(b.width or M.WIDTH)
 end
 
+--- (0.7.4) The width a view asks for, once its text is set: a minified board is as wide as its name, held by its top
+--- left corner so that it does not jump; any other is as wide as the board (set only as it leaves that view: while the
+--- grip is held the width is the mouse's).
+local function fitWidth(f, nameOnly)
+  if nameOnly then
+    if not f.dragging and (f:GetPoint(1)) ~= "TOPLEFT" then Wd.PinTopLeft(f) end
+    f:SetWidth(M.MiniWidth(plainWidth(f.strip.text) or #f.board.name * 7))
+  elseif f.nameWide then
+    f:SetWidth(f.board.width or M.WIDTH)
+  end
+  f.nameWide = nameOnly or nil
+end
+
+---------------------------------------------------------------------------
+-- A free spot for a board with no place of its own (0.7.4, the user: "it should initially appear on HUD; check if it
+-- overlaps with an existing panel or other elements on the same x-y area and nudge it properly; be careful of the UI
+-- viewport limits"). The search is BoardModel's (M.FreeSpot); here is what is in the way.
+---------------------------------------------------------------------------
+
+local function plainNumber(v)
+  if isSecret(v) or type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
+--- The screen's width, height and scale, or nil while the client has none to give.
+local function screenSize()
+  local w, h, s = plainNumber(UIParent:GetWidth()), plainNumber(UIParent:GetHeight()), plainNumber(UIParent:GetEffectiveScale())
+  if not (w and h and s) or w <= 0 or h <= 0 or s <= 0 then return nil end
+  return w, h, s
+end
+
+--- Where a frame is, as W.hudRects says it: { x, y, w, h } in UIParent units from the screen's top left corner, y
+--- growing downward; nil when it has no place.
+local function screenRect(f, screenH, base)
+  local l, t, w, h = plainNumber(f:GetLeft()), plainNumber(f:GetTop()), plainNumber(f:GetWidth()), plainNumber(f:GetHeight())
+  local s = plainNumber(f:GetEffectiveScale())
+  if not (l and t and w and h and s) or w <= 0 or h <= 0 or s <= 0 then return nil end
+  local k = s / base
+  return { l * k, screenH - t * k, w * k, h * k }
+end
+
+--- (0.7.4) What a new board should not land on: every other board on screen, the Hard Counters window while it is open
+--- (a board draws under it), and the game's own HUD (ns.wow.hudRects). { { x, y, w, h }, ... } as M.FreeSpot takes them.
+function Boards.Obstacles(exceptId)
+  local out = {}
+  local _, h, base = screenSize()
+  if not h then return out end
+  local function add(f) out[#out + 1] = screenRect(f, h, base) end
+  for id, f in pairs(frames) do if id ~= exceptId and f:IsShown() then add(f) end end
+  local main = ns.Windows and ns.Windows.Host("_main")
+  if main and main:IsShown() then add(main) end
+  for _, r in ipairs(ns.wow.hudRects and ns.wow.hudRects() or {}) do out[#out + 1] = r end
+  return out
+end
+
+--- (0.7.4) Give a board its first place on the HUD: centred, a third of the way down, or the nearest spot to that which
+--- covers nothing and stays on the screen. Saved, so it is asked once. False, and no place given, while the screen has
+--- no size (the default anchor serves then).
+function Boards.PlaceNew(board)
+  local sw, sh = screenSize()
+  if not sw then return false end
+  local w, h = M.BoardSize(board)
+  local x, y = M.FreeSpot(w, h, sw, sh, Boards.Obstacles(board.id))
+  local s = plainNumber(board.scale) or 1
+  if s <= 0 then s = 1 end
+  -- (an anchor's offsets are in the frame's own scale; whole units, as Widgets.SavedPoint keeps them)
+  board.pos = { "TOPLEFT", floor(x / s + 0.5), -floor(y / s + 0.5), "TOPLEFT" }
+  return true
+end
+
 ---------------------------------------------------------------------------
 -- Finding a board (HC-68, the Boards tab): Show now, a row's hover, Reset position, the status in words. Boards
 -- are clamped to the screen, so a board goes missing by its rules, mouse-over fade, a tiny scale, Blizzard frames
@@ -1578,9 +1705,15 @@ function Boards.Refresh(id, rebuild)
     return
   end
   if (rebuild or not f.placed) and not f.dragging then      -- (never re-anchor a board under the cursor)
+    -- (0.7.4) a board made since 0.7.4 (M.Create, M.Duplicate: `unplaced`), whichever way it got on the HUD. A board
+    -- from before that was never dragged has no saved place either: it stays where its player knows it.
+    if board.unplaced then
+      if board.pos ~= nil or Boards.PlaceNew(board) then board.unplaced = nil end
+    end
     applyGeometry(f)
     f.placed = true
-    f.layoutKey = nil
+    -- (its rows are made again only when asked: a scale being dragged moves the board and leaves them)
+    if rebuild then f.layoutKey = nil end
   end
   f:SetAlpha(alpha)
   if not editingThis then f.bg:SetColorTexture(M.BoardBg(board)) end
@@ -1592,9 +1725,12 @@ function Boards.Refresh(id, rebuild)
     f:SetHeight(M.HEIGHT.strip)
     f.strip:Show()
     refreshStrip(f)
+    fitWidth(f, M.BoardView(board) == "minified")
+    if f.fly and f.fly:IsShown() then refreshFull(f.fly) end      -- (0.7.4: hovered, its numbers and clock move on)
   else
     f.strip:Hide()
     if f.fly then f.fly:Hide() end
+    fitWidth(f, false)
     refreshFull(f)
     f:SetHeight(f.fullH)
     -- the grip changes the width only
@@ -1633,6 +1769,33 @@ function Boards.RefreshAll(rebuild)
       if editIds[id] then editIds[id] = nil; Boards.SyncEscape() end   -- deleted while edited
     end
   end
+  Boards.RefreshForm()
+end
+
+--- (0.7.4) Draw the edit form again, when one is open: what it edits changed elsewhere, or is gone (it closes itself).
+function Boards.RefreshForm()
+  if ns.Form then ns.Form.Refresh() end
+end
+
+--- (0.7.4) The short name of the view a board (or a preset, or another character's board) is folded to, for a mark
+--- beside its name; nil for the full board.
+function Boards.ViewWord(board)
+  local view = M.BoardView(board)
+  if view == "synopsis" then return L["synopsis"] end
+  return view == "minified" and L["minified"] or nil
+end
+
+--- (0.7.4) Put a board in a view ("full", "synopsis", "minified"): every menu, command and click that folds or opens
+--- one comes here. It keeps its top left corner: a board anchored by another point would jump as its size changes.
+function Boards.SetView(board, view)
+  local f = frames[board.id]
+  if f and f:IsShown() and not f.dragging and board.pos and board.pos[1] ~= "TOPLEFT" then savePos(f) end
+  view = M.SetView(board, view)
+  Boards.Refresh(board.id, true)
+  if ns.RefreshBoards then ns.RefreshBoards() end
+  if ns.RefreshExplorer then ns.RefreshExplorer() end
+  Boards.RefreshForm()
+  return view
 end
 
 --- For tests and the smoke test.
@@ -1859,7 +2022,16 @@ Boards.AddReading = addReading
 function Boards.MemberMenu(anchor, rid, fn, current)
   local r = ns.readings[rid]
   if not (r and r.param) then return end
-  local items = { { text = ns.ReadingTitle(r, nil), title = true } }
+  local items = Boards.MemberItems(rid, fn, current)
+  table.insert(items, 1, { text = ns.ReadingTitle(r, nil), title = true })
+  ns.Menu.Show(anchor, items)
+end
+
+--- (0.7.4) The same list without its caption: what the edit form's Showing opens.
+function Boards.MemberItems(rid, fn, current)
+  local r = ns.readings[rid]
+  local items = {}
+  if not (r and r.param) then return items end
   local function pick(c)
     return { text = c.label, checked = current ~= nil and c.arg == current, func = function() fn(c.arg) end }
   end
@@ -1925,7 +2097,7 @@ function Boards.MemberMenu(anchor, rid, fn, current)
       end
     end)
   end }
-  ns.Menu.Show(anchor, items)
+  return items
 end
 
 --- The cursor carries an item from the bags and let go of it over a board (HC-34): the item goes back to its bag
@@ -2089,100 +2261,233 @@ local SIZE_TIP = { large = "A big number, full width, with the last 10 minutes a
   line = "One line, full width.", lineHalf = "One line in one of two columns." }
 Boards.SIZE_NAME = SIZE_NAME
 
---- A reading tile's settings (what it counts, its scope, calc, display, size, target, name) as menu items: the
---- board's tile menu and the Boards tab's Edit (HC-67) share them. board: the tile's board, or nil for a tile that
---- is Window only (then no Size: a size is the board's). A choice redraws the board and the Boards tab.
-function Boards.TileSettingsItems(tile, board, anchor)
-  local items = {}
-  local function done()
-    if board then Boards.Refresh(board.id, true) end
-    if ns.RefreshBoards then ns.RefreshBoards() end
+---------------------------------------------------------------------------
+-- What a tile and a board let you change (0.7.4, the user: "along side the existing right-click context menu, we have
+-- to offer the option to modify a tile or a board in their own forms ... for both cases make sure the properties of an
+-- entity are semantically grouped; appearance, value, conditional behaviour etc"). One description, two faces: groups
+-- of items, which the quick menus flatten and the edit forms (UI/Form.lua) draw a tab each, so the two can't disagree.
+--   { { key = "board" | "value" | "look" | "behaviour", title, tip, items = { ... } }, ... }
+-- An item is a menu's item (UI/Menu.lua) plus what a form needs to draw it as a field (UI/Form.lua's head lists it).
+---------------------------------------------------------------------------
+
+local Edit = {}                 -- the builders (one table, not a local each)
+
+--- A change is made: the board on screen (rebuild: its rows made again), the Boards tab, an edit form that is open.
+local function redrawn(board, rebuild)
+  if board then Boards.Refresh(board.id, rebuild) end
+  if ns.RefreshBoards then ns.RefreshBoards() end
+  Boards.RefreshForm()
+end
+
+local function hexText(r, g, b, a) return M.ColorToHex({ r, g, b, a }, true) end
+
+--- "Custom...": the game's colour picker, live on the board. on: a colour of the player's own is set now; get() answers
+--- r, g, b, a as drawn now; set(r, g, b, a) on every change; hold() answers what puts the colour of now back.
+function Edit.Custom(on, get, set, hold)
+  local can = ns.wow.canPickColor and ns.wow.canPickColor() or false
+  return { text = L["Custom..."], checked = on and true or false, disabled = not can,
+    tip = can and L["Any colour, and how far it is seen through, from the game's colour picker."]
+      or L["The game's colour picker is not available here: Edit in a form... has a field for a colour's code."],
+    func = function()
+      local r, g, b, a = get()
+      ns.wow.pickColor({ r = r, g = g, b = b, a = a, hasOpacity = true, onCancel = hold(),
+        onChange = function(nr, ng, nb, na)
+          set(nr, ng, nb, na)
+          Boards.RefreshForm()
+        end })
+    end }
+end
+
+--- One colour of a look: a submenu of the named ones, then Custom...; its swatch on the row; in a form the swatch and
+--- the colour's code too. o = { text, tip, board, get = the value kept (a key, { r, g, b, a } or nil), set(value),
+--- drawn = r, g, b, a as it is drawn (its own, or what it falls back on), none = the text of the entry that clears it,
+--- base = without one, the named colour that nothing kept means }.
+function Edit.Colour(o)
+  local kept = o.get()
+  local own, key = M.Color(kept) ~= nil, M.ColorKey(kept)
+  local function to(v) return function() o.set(v); redrawn(o.board) end end
+  local function set(r, g, b, a)
+    o.set(r and { r, g, b, a } or nil)
+    Boards.Refresh(o.board.id)
   end
-  if tile.kind == "reading" then
-    items[#items + 1] = { text = L["Counts"], sub = {
-      { text = L["this character"], checked = tile.who ~= "account",
-        func = function() M.SetWho(tile, nil, board); done() end },
-      { text = L["the whole account"], checked = tile.who == "account",
-        tip = L["Every character of this account. The board's timer counts whoever is logged in; periods need history "
-          .. "on each character; amounts you own are the sum of what each last had."],
-        func = function() M.SetWho(tile, "account", board); done() end },
-    } }
-    local rdef = ns.readings[tile.reading]
-    local units = ns.ReadingUnits(rdef)
-    if units then
-      -- (2026-11-24) the same value in other units (Traveler's speeds): the tile switches readings, keeps the rest
-      local sub = {}
-      for _, u in ipairs(units) do
-        sub[#sub + 1] = { text = L[u.label], checked = tile.reading == u.id, func = function()
-          M.SetReading(tile, u.id, board); done()
-        end }
-      end
-      items[#items + 1] = { text = L["Units"], sub = sub }
-    end
-    if rdef and rdef.param and rdef.param.multi then
-      -- (HC-60) the tile's filter: the reading's presets, then a checklist of its members
-      local sub, cur = {}, M.TileSet(tile)
-      local inSet = {}
-      for _, m in ipairs(cur or {}) do inSet[m] = true end
-      for _, ps in ipairs(rdef.param.presets or {}) do
-        sub[#sub + 1] = { text = ps.name, checked = ns.SameSet(ps.members, cur), func = function()
-          M.SetArg(tile, ps.members, board); done()
-        end }
-      end
-      local choices = M.SetChoices(tile.reading)
-      if #choices > 0 and #sub > 0 then sub[#sub + 1] = { text = L["Or tick each:"], disabled = true } end
-      for _, c in ipairs(choices) do
-        sub[#sub + 1] = { text = c.label, checked = inSet[c.arg] or false, func = function()
-          if not M.ToggleMember(tile, c.arg, board) then ns.Print(L["A filter keeps at least one kind."]) end
-          done()
-        end }
-      end
-      if #sub == 0 then sub[1] = { text = L["Nothing counted yet"], disabled = true } end
-      items[#items + 1] = { text = format(L["Includes: %s"], ns.MemberLabel(rdef, tile.arg)), sub = sub }
-    elseif rdef and rdef.param then
-      items[#items + 1] = { text = format(L["Showing: %s (change)"], ns.MemberLabel(rdef, tile.arg)), func = function()
-        Boards.MemberMenu(anchor, tile.reading, function(arg) M.SetArg(tile, arg, board); done() end, tile.arg)
+  local function hold() return to(o.get()) end      -- (the value itself: a colour by name stays one)
+  local sub = {}
+  if o.none then sub[1] = { text = o.none, checked = not own, func = to(nil) } end
+  for _, k in ipairs(M.COLOR_ORDER) do
+    local c = M.COLORS[k]
+    sub[#sub + 1] = { text = hexColor(c) .. L[M.COLOR_NAME[k]] .. "|r", color = c,
+      checked = key == k or (not own and o.base == k), func = to(k) }
+  end
+  sub[#sub + 1] = { separator = true }
+  sub[#sub + 1] = Edit.Custom(own and not key, o.drawn, set, hold)
+  return { text = o.text, tip = o.tip, sub = sub, value = own and not key and M.ColorText(kept) or nil,
+    color = { get = o.drawn, set = set, hasOpacity = true, hold = hold, toHex = hexText, fromHex = M.HexToColor } }
+end
+
+--- A share of one as a slider in per cent: live while it is dragged, the rest drawn when it is let go.
+function Edit.Percent(board, name, tip, range, get, set)
+  return { text = name, tip = tip, slider = { min = range[1], max = range[2], step = range[3] or 1, suffix = "%",
+    get = function() return floor(get() * 100 + 0.5) end,
+    set = function(v, final)
+      set(v / 100)
+      if final then redrawn(board) else Boards.Refresh(board.id) end
+    end } }
+end
+
+--- What the tile counts, over when, as which number.
+function Edit.TileValue(tile, board, anchor)
+  local items = {}
+  local function done() redrawn(board, true) end
+  items[#items + 1] = { text = L["Counts"], sub = {
+    { text = L["this character"], checked = tile.who ~= "account",
+      func = function() M.SetWho(tile, nil, board); done() end },
+    { text = L["the whole account"], checked = tile.who == "account",
+      tip = L["Every character of this account. The board's timer counts whoever is logged in; periods need history "
+        .. "on each character; amounts you own are the sum of what each last had."],
+      func = function() M.SetWho(tile, "account", board); done() end },
+  } }
+  local rdef = ns.readings[tile.reading]
+  local units = ns.ReadingUnits(rdef)
+  if units then
+    -- (2026-11-24) the same value in other units (Traveler's speeds): the tile switches readings, keeps the rest
+    local sub = {}
+    for _, u in ipairs(units) do
+      sub[#sub + 1] = { text = L[u.label], checked = tile.reading == u.id, func = function()
+        M.SetReading(tile, u.id, board); done()
       end }
     end
-    local scopes = {}
-    for _, c in ipairs(M.ScopeChoices(tile, board)) do
-      local word = c.scope == "timer" and L["the board's timer"] or c.scope
-      -- (HC-55) the board's own scope: picking it makes the tile follow the board
-      if c.board and c.scope ~= "timer" then word = word .. "  (" .. L["the board's"] .. ")" end
-      local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
-        func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok,
-        tip = (c.scope == "run" or c.scope == "fight" or c.scope == "pull") and L[SCOPE_MENU_TIP[c.scope]] or nil }
-      if c.kept then
-        -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
-        item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
-          .. "lifetime, not by day. Detailed history keeps it by day."]
-      elseif c.history then
-        local r = ns.readings[tile.reading]
-        local tr = r and r.tracker and HC:GetTracker(r.tracker)
-        item.onDisabled = tr and function()
-          confirm(format(L["Turn on daily history for %s? History starts now; nothing before today can be filled in."],
-            tr.title), function()
-            HC:SetTrackerHistory(tr.id, "daily")
-            M.SetScope(tile, c.scope, board)
-            done()
-          end)
-        end or nil
-      end
-      scopes[#scopes + 1] = item
+    items[#items + 1] = { text = L["Units"], sub = sub }
+  end
+  if rdef and rdef.param and rdef.param.multi then
+    -- (HC-60) the tile's filter: the reading's presets, then a checklist of its members
+    local sub, cur = {}, M.TileSet(tile)
+    local inSet = {}
+    for _, m in ipairs(cur or {}) do inSet[m] = true end
+    for _, ps in ipairs(rdef.param.presets or {}) do
+      sub[#sub + 1] = { text = ps.name, checked = ns.SameSet(ps.members, cur), func = function()
+        M.SetArg(tile, ps.members, board); done()
+      end }
     end
-    items[#items + 1] = { text = L["Scope"], sub = scopes }
-    -- (HC-51, DESIGN §16.9) which number, drawn how, how big. Names are placeholders until HC-39(e).
-    local calcs = {}
-    local curCalc = M.TileCalc(tile)
-    for _, c in ipairs(M.CalcChoices(tile)) do
-      calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[c.text or "not here"] .. ")")),
-        tip = L[CALC_TIP[c.calc] or ""], checked = curCalc == c.calc, disabled = not c.ok,
-        func = function() M.SetCalc(tile, c.calc); done() end }
+    local choices = M.SetChoices(tile.reading)
+    if #choices > 0 and #sub > 0 then sub[#sub + 1] = { text = L["Or tick each:"], disabled = true } end
+    for _, c in ipairs(choices) do
+      sub[#sub + 1] = { text = c.label, checked = inSet[c.arg] or false, func = function()
+        if not M.ToggleMember(tile, c.arg, board) then ns.Print(L["A filter keeps at least one kind."]) end
+        done()
+      end }
     end
-    if #calcs > 1 then items[#items + 1] = { text = L["Show as"], sub = calcs } end
-    local displays = {}
-    local curDisplay = M.TileDisplay(tile)
-    for _, d in ipairs(M.DISPLAY_ORDER) do
+    if #sub == 0 then sub[1] = { text = L["Nothing counted yet"], disabled = true } end
+    local which = ns.MemberLabel(rdef, tile.arg)
+    items[#items + 1] = { text = format(L["Includes: %s"], which), label = L["Includes"], value = which, sub = sub }
+  elseif rdef and rdef.param then
+    local which = ns.MemberLabel(rdef, tile.arg)
+    local function pick(arg) M.SetArg(tile, arg, board); done() end
+    -- (members: a form has its own button to open the list on; it is only read then, it may ask the game a lot)
+    items[#items + 1] = { text = format(L["Showing: %s (change)"], which), label = L["Showing"], value = which,
+      func = function() Boards.MemberMenu(anchor, tile.reading, pick, tile.arg) end,
+      members = function() return Boards.MemberItems(tile.reading, pick, tile.arg) end }
+  end
+  if M.HasScopeChoice(tile, board) then
+    items[#items + 1] = { text = L["Scope"], sub = Edit.TileScopes(tile, board, done) }
+  end
+  -- (HC-51, DESIGN §16.9) which number. Names are placeholders until HC-39(e).
+  local calcs = {}
+  local curCalc = M.TileCalc(tile)
+  for _, c in ipairs(M.CalcChoices(tile)) do
+    calcs[#calcs + 1] = { text = L[CALC_NAME[c.calc] or c.calc] .. (c.ok and "" or ("  (" .. L[c.text or "not here"] .. ")")),
+      tip = L[CALC_TIP[c.calc] or ""], checked = curCalc == c.calc, disabled = not c.ok,
+      func = function() M.SetCalc(tile, c.calc); done() end }
+  end
+  if #calcs > 1 then items[#items + 1] = { text = L["Show as"], sub = calcs } end
+  items[#items + 1] = Edit.Target(tile, done)
+  return items
+end
+
+--- The periods a tile can count over.
+function Edit.TileScopes(tile, board, done)
+  local scopes = {}
+  for _, c in ipairs(M.ScopeChoices(tile, board)) do
+    local word = c.scope == "timer" and L["the board's timer"] or c.scope
+    -- (HC-55) the board's own scope: picking it makes the tile follow the board
+    if c.board and c.scope ~= "timer" then word = word .. "  (" .. L["the board's"] .. ")" end
+    local item = { text = word .. (c.ok and "" or ("  (" .. L[c.why or "needs history"] .. ")")), checked = tile.scope == c.scope,
+      func = function() M.SetScope(tile, c.scope, board); done() end, disabled = not c.ok,
+      tip = (c.scope == "run" or c.scope == "fight" or c.scope == "pull") and L[SCOPE_MENU_TIP[c.scope]] or nil }
+    if c.kept then
+      -- (HC-87) history is on; this member's list is kept by week, not by day: nothing to turn on
+      item.tip = L["A long list (every item, every route, a breakdown by zone) is kept by week, month, year and "
+        .. "lifetime, not by day. Detailed history keeps it by day."]
+    elseif c.history then
+      local r = ns.readings[tile.reading]
+      local tr = r and r.tracker and HC:GetTracker(r.tracker)
+      item.onDisabled = tr and function()
+        confirm(format(L["Turn on daily history for %s? History starts now; nothing before today can be filled in."],
+          tr.title), function()
+          HC:SetTrackerHistory(tr.id, "daily")
+          M.SetScope(tile, c.scope, board)
+          done()
+        end)
+      end or nil
+    end
+    scopes[#scopes + 1] = item
+  end
+  return scopes
+end
+
+--- The tile's goal: an ask box in the menu, a field in the form; both read what was typed the same way (M.SetTarget).
+function Edit.Target(tile, done)
+  local tgt = M.TileTarget(tile)
+  local tdef = ns.readings[tile.reading]
+  local kind = tdef and tdef.formatter
+  -- (HC-96) a time to target counts down to an amount of the reading: say it as one
+  local tcalc = M.TileCalc(tile)
+  if ns.TO_TARGET[tcalc] then tcalc = "total" end
+  local now = tgt and ns.FormatReading(tdef or {}, tgt, tcalc) or nil
+  return { text = now and format(L["Target: %s (change)"], now) or L["Set a target..."], label = L["Target"], value = now,
+    tip = L["A goal for this tile. The bar and gauge displays draw the number toward it; Time to target counts down to it."],
+    func = function()
+      askText(kind == "money" and L["Target in gold (empty: none)"] or L["Target (empty: none)"], "", function(s)
+        M.SetTarget(tile, s)
+        done()
+      end)
+    end,
+    field = { maxLetters = 16, hint = kind == "money" and L["In gold. Empty: no target of its own."] or L["A number. Empty: no target of its own."],
+      get = function()
+        -- the tile's own, in the unit it is typed in (M.SetTarget the other way round)
+        local n = tile.target
+        if type(n) ~= "number" then return "" end
+        if kind == "money" then n = n / 10000 elseif kind == "speedpct" then n = n * 100 / ns.RUN_SPEED end
+        return format("%.10g", n)
+      end,
+      set = function(s)
+        if s:find("%S") and not tonumber(s) then return false, L["A target is a number."] end
+        M.SetTarget(tile, s)
+        done()
+      end } }
+end
+
+--- How the tile is drawn.
+function Edit.TileLook(tile, board)
+  local items = {}
+  local function done() redrawn(board, true) end
+  if tile.kind ~= "reading" then
+    -- a heading: its text is all it has
+    local function set(s) tile.text = s ~= "" and s:sub(1, 40) or nil; done() end
+    items[1] = { text = L["Rename"], label = L["Heading text"],
+      func = function() askText(L["Heading text"], tile.text or "", set) end,
+      field = { maxLetters = 40, get = function() return tile.text or "" end, set = set } }
+    return items
+  end
+  local function setName(s) tile.name = s ~= "" and s:sub(1, 40) or nil; done() end
+  items[#items + 1] = { text = L["Rename"], label = L["Name"],
+    func = function() askText(L["Tile name (empty: the reading's)"], tile.name or "", setName) end,
+    field = { maxLetters = 40, hint = L["Empty: the reading's own name."], get = function() return tile.name or "" end,
+      set = setName } }
+  local displays = {}
+  local curDisplay = M.TileDisplay(tile)
+  for _, d in ipairs(M.DISPLAY_ORDER) do
+    -- (HC-63) only the displays that fit the reading (an odometer counts, a mix needs members)
+    if M.DisplayFits(tile, d) then
       displays[#displays + 1] = { text = L[DISPLAY_NAME[d]], tip = L[DISPLAY_TIP[d]], checked = curDisplay == d, func = function()
         if M.NeedsTarget(tile, d) and not M.TileTarget(tile) then
           -- no empty bars or dials (statement 17b): ask what toward; cancelling keeps the old display
@@ -2198,71 +2503,146 @@ function Boards.TileSettingsItems(tile, board, anchor)
         M.SetDisplay(tile, d)
         done()
       end }
-      -- (HC-63) only the displays that fit the reading (an odometer counts, a mix needs members)
-      if not M.DisplayFits(tile, d) then displays[#displays] = nil end
     end
-    items[#items + 1] = { text = L["Display"], sub = displays }
-    local sizeList = M.SizeChoices(tile)
-    if board and #sizeList > 1 then
-      local sizes = {}
-      local curSize = M.TileSize(tile)
-      for _, s in ipairs(sizeList) do
-        sizes[#sizes + 1] = { text = L[SIZE_NAME[s]], tip = L[SIZE_TIP[s]], checked = curSize == s,
-          func = function() M.SetSize(tile, s); done() end }
-      end
-      items[#items + 1] = { text = L["Size"], sub = sizes }
+  end
+  items[#items + 1] = { text = L["Display"], sub = displays }
+  local sizeList = M.SizeChoices(tile)
+  if board and #sizeList > 1 then
+    local sizes = {}
+    local curSize = M.TileSize(tile)
+    for _, s in ipairs(sizeList) do
+      sizes[#sizes + 1] = { text = L[SIZE_NAME[s]], tip = L[SIZE_TIP[s]], checked = curSize == s,
+        func = function() M.SetSize(tile, s); done() end }
     end
-    if M.TrendBadgeFits(tile) then
-      items[#items + 1] = { text = L["Trend badge"], checked = M.HasExtra(tile, "trend"),
-        tip = L["Your pace now against this period's average: an arrow, green up or red down (with words on a Big tile)."],
-        func = function() M.SetExtra(tile, "trend", not M.HasExtra(tile, "trend")); done() end }
-    end
-    if board then
-      -- (0.5.0, B5) the value's colour: the board's, or one of nine
-      local key = M.TileColorKey(tile)
-      local bname = L[M.COLOR_NAME[board.valueColor or "white"] or "White"]
-      local sub = { { text = format(L["The board's (%s)"], bname), checked = key == nil,
-        func = function() M.SetTileColor(tile, nil); done() end } }
-      for _, k in ipairs(M.COLOR_ORDER) do
-        local c = M.COLORS[k]
-        sub[#sub + 1] = { text = format("|cff%02x%02x%02x%s|r", floor(c[1] * 255), floor(c[2] * 255), floor(c[3] * 255),
-          L[M.COLOR_NAME[k]]), checked = key == k, func = function() M.SetTileColor(tile, k); done() end }
-      end
-      items[#items + 1] = { text = L["Colour"], sub = sub,
-        tip = L["The number's colour. Grey, green and red still mean off, up and down whatever you pick."] }
-    end
-    local tgt = M.TileTarget(tile)
-    local tdef = ns.readings[tile.reading]
-    -- (HC-96) a time to target counts down to an amount of the reading: say it as one
-    local tcalc = M.TileCalc(tile)
-    if ns.TO_TARGET[tcalc] then tcalc = "total" end
-    items[#items + 1] = { text = tgt and format(L["Target: %s (change)"], ns.FormatReading(tdef or {}, tgt, tcalc)) or L["Set a target..."],
-      tip = L["A goal for this tile. The bar and gauge displays draw the number toward it; Time to target counts down to it."], func = function()
-        local money = tdef and tdef.formatter == "money"
-        askText(money and L["Target in gold (empty: none)"] or L["Target (empty: none)"], "", function(s)
-          M.SetTarget(tile, s)
-          done()
-        end)
-      end }
-    items[#items + 1] = { text = L["Rename"], func = function()
-      askText(L["Tile name (empty: the reading's)"], tile.name or "", function(s)
-        tile.name = s ~= "" and s:sub(1, 40) or nil
-        done()
-      end)
-    end }
+    items[#items + 1] = { text = L["Size"], sub = sizes }
+  end
+  if board then
+    -- (0.5.0, B5; 0.7.4: the name's too, and any colour) each its own, else the board's
+    items[#items + 1] = Edit.Colour({ text = L["Name colour"], board = board, tip = L["The colour of this tile's name."],
+      none = format(L["The board's (%s)"], M.Color(board.labelColor) and M.ColorText(board.labelColor) or L["grey"]),
+      get = function() return M.TileLabelColorKey(tile) end, set = function(v) M.SetTileLabelColor(tile, v) end,
+      drawn = function() return Edit.LabelDrawn(tile, board) end })
+    items[#items + 1] = Edit.Colour({ text = L["Number colour"], board = board,
+      tip = L["The number's colour. Grey, green and red still mean off, up and down whatever you pick."],
+      none = format(L["The board's (%s)"], M.ColorText(M.Color(board.valueColor) and board.valueColor or "white")),
+      get = function() return M.TileColorKey(tile) end, set = function(v) M.SetTileColor(tile, v) end,
+      drawn = function() return M.TileColor(tile, board) end })
+  end
+  if M.TrendBadgeFits(tile) then
+    items[#items + 1] = { text = L["Trend badge"], checked = M.HasExtra(tile, "trend"),
+      tip = L["Your pace now against this period's average: an arrow, green up or red down (with words on a Big tile)."],
+      func = function() M.SetExtra(tile, "trend", not M.HasExtra(tile, "trend")); done() end }
   end
   return items
 end
 
+--- r, g, b, a a name is drawn in: the tile's own (no tile: the board's), else the ground's faint grey.
+function Edit.LabelDrawn(tile, board)
+  local r, g, b, a = M.LabelColor(tile, board)
+  if r then return r, g, b, a end
+  return C_LABEL[1], C_LABEL[2], C_LABEL[3], 1
+end
+
+-- the groups that have something in them
+local function groupList()
+  local groups = {}
+  return groups, function(key, title, tip, items)
+    if #items > 0 then groups[#groups + 1] = { key = key, title = title, tip = tip, items = items } end
+  end
+end
+
+--- (0.7.4) A tile's settings by group: "value" (what it counts, its period, which number, its target) and "look" (its
+--- name, display, size, colours). board: the tile's board, or nil for a tile on none (then no size and no colours: they
+--- are the board's). anchor: the frame a list of members opens under. Every choice redraws the board, the Boards tab
+--- and the edit form.
+function Boards.TileGroups(tile, board, anchor)
+  local groups, add = groupList()
+  if tile.kind == "reading" then
+    add("value", L["Value"], L["What the tile counts, over when, and which number of it you read."], Edit.TileValue(tile, board, anchor))
+  end
+  add("look", L["Appearance"], L["Its name, how the number is drawn, how big, in which colours."], Edit.TileLook(tile, board))
+  return groups
+end
+
+--- The same as one list, a caption over each group: the tile menu's middle, the Boards tab's Edit (HC-67) and the
+--- Explorer's.
+function Boards.TileSettingsItems(tile, board, anchor)
+  local items = {}
+  for _, g in ipairs(Boards.TileGroups(tile, board, anchor)) do
+    items[#items + 1] = { text = g.title:upper(), title = true }
+    for _, it in ipairs(g.items) do items[#items + 1] = it end
+  end
+  return items
+end
+
+--- (0.7.4) "Edit in a form..." for a tile, or nil before the game was started again (UI/Form.lua is a new file).
+function Edit.TileFormItem(tile)
+  if not ns.Form then return nil end
+  return { text = L["Edit in a form..."], tip = L["Every setting of this tile in a window of its own, a tab per group. Each change is made at once."],
+    func = function()
+      local b, i = M.BoardOf(tile)
+      if b then Boards.EditTile(b, i) end
+    end }
+end
+
+--- (0.7.4) What Edit lists for a tile in the Boards tab and the Explorer: the form first, then the quick settings.
+function Boards.TileEditItems(tile, board, anchor)
+  local items = Boards.TileSettingsItems(tile, board, anchor)
+  local form = #items > 0 and Edit.TileFormItem(tile)
+  if form then
+    table.insert(items, 1, form)
+    table.insert(items, 2, { separator = true })
+  end
+  return items
+end
+
+--- (0.7.4) Edit tile i of a board in a form. tab: the group to open on ("value", "look"). The form follows the tile to
+--- another board and closes when it is deleted. Returns the form's frame, or nil.
+function Boards.EditTile(board, i, tab)
+  local tile = board and board.tiles[i]
+  if not (tile and ns.Form) then return nil end
+  return ns.Form.Open({ tab = tab,
+    title = function() return format(L["Tile: %s"], M.TileLabel(tile, (M.BoardOf(tile)))) end,
+    groups = function()
+      local b = M.BoardOf(tile)
+      if not b then return nil end
+      local groups = Boards.TileGroups(tile, b)
+      for _, g in ipairs(groups) do
+        for _, it in ipairs(g.items) do
+          if it.members then it.sub, it.func = it.members(), nil end      -- (a list on the field's own button)
+        end
+      end
+      return groups
+    end })
+end
+
+--- (0.7.4) Edit a board in a form. tab: "board", "value", "look" or "behaviour". It closes when the board is deleted.
+--- (Boards.EditBoard is the edit mode on screen.)
+function Boards.EditBoardForm(board, tab)
+  if not (board and ns.Form) then return nil end
+  local id = board.id
+  return ns.Form.Open({ tab = tab,
+    title = function()
+      local b = M.Get(id)
+      return format(L["Board: %s"], b and b.name or "")
+    end,
+    groups = function()
+      local b = M.Get(id)
+      return b and Boards.BoardGroups(b) or nil
+    end })
+end
+
+--- (0.7.4) A tile's quick menu: the form, its settings by group, then its place and its end.
 function Boards.TileMenu(anchor, board, i)
   local tile = board.tiles[i]
   if not tile then return end
-  local items = Boards.TileSettingsItems(tile, board, anchor)
-  if tile.kind == "label" then
-    items[#items + 1] = { text = L["Rename"], func = function()
-      askText(L["Heading text"], tile.text or "", function(s) tile.text = s:sub(1, 40); Boards.Refresh(board.id, true) end)
-    end }
-  end
+  local reading = tile.kind == "reading"
+  local label = M.TileLabel(tile, board)
+  local items = { { text = label ~= "" and label or L["Heading"], title = true } }
+  items[#items + 1] = Edit.TileFormItem(tile)
+  items[#items + 1] = { separator = true }
+  for _, it in ipairs(Boards.TileSettingsItems(tile, board, anchor)) do items[#items + 1] = it end
+  items[#items + 1] = { separator = true }
   -- (0.5.0-beta2, the user: "for on HUD tiles group move actions in the context menu in a Move... submenu")
   items[#items + 1] = { text = L["Move..."], sub = {
     -- (a tile moves among the tiles of its own kind: past any tile kept off the HUD, which the screen does not draw)
@@ -2279,22 +2659,19 @@ function Boards.TileMenu(anchor, board, i)
   items[#items + 1] = { text = L["Copy to board"], sub = copyItems(board, i),
     tip = L["A copy of this tile, with its settings, on another board or this one. The original stays."] }
   -- (v8) a reading tile is taken off the HUD (it stays on this board in the Boards tab, counting) or deleted
-  local reading = tile.kind == "reading"
   if reading then
     items[#items + 1] = { text = L["Take this tile off the HUD"],
       tip = L["It keeps counting. In the Hard Counters window (/hc), its switch on the Boards tab puts it back."],
       func = function()
         M.SetTileOnHud(tile, false)
-        Boards.Refresh(board.id, true)
-        if ns.RefreshBoards then ns.RefreshBoards() end
+        redrawn(board, true)
       end }
   end
-  items[#items + 1] = { text = reading and L["Delete tile"] or L["Remove"],
+  items[#items + 1] = { text = reading and L["Delete tile"] or L["Remove"], danger = true,
     func = function()
       local function go()
         M.RemoveTile(board, i)
-        Boards.Refresh(board.id, true)
-        if ns.RefreshBoards then ns.RefreshBoards() end
+        redrawn(board, true)
       end
       if reading then
         confirm(format(L["Delete the tile %s? Your counts don't change."], M.TileLabel(tile, board)), go)
@@ -2303,24 +2680,6 @@ function Boards.TileMenu(anchor, board, i)
       end
     end }
   ns.Menu.Show(anchor, items)
-end
-
-local function showItems(board)
-  local s = board.show
-  local function set(k, v) return function() s[k] = v; Boards.Refresh(board.id) end end
-  return {
-    { text = L["In combat"], sub = {
-      { text = L["show"], checked = s.combat == "show", func = set("combat", "show") },
-      { text = L["fade"], checked = s.combat == "fade", func = set("combat", "fade") },
-      { text = L["hide"], checked = s.combat == "hide", func = set("combat", "hide") },
-    } },
-    { text = L["In instances"], sub = {
-      { text = L["show"], checked = s.instance ~= "hide", func = set("instance", "show") },
-      { text = L["hide"], checked = s.instance == "hide", func = set("instance", "hide") },
-    } },
-    { text = L["Only during a dungeon run"], checked = s.runOnly, func = set("runOnly", not s.runOnly) },
-    { text = L["Faded until the mouse is over it"], checked = s.mouseoverFade, func = set("mouseoverFade", not s.mouseoverFade) },
-  }
 end
 
 --- The board's timer: Pause / Resume / Start again, Stop, Reset, Bookmark this (empty when no tile is on it).
@@ -2376,109 +2735,239 @@ function Boards.ScopeItems(board)
   return items
 end
 
---- Rename a board under the naming rules (HC-68: required, at most 24 letters, unique): says why when it can't.
-function Boards.Rename(board, name)
+local NAME_WHY = { empty = "A board needs a name.", long = "At most 24 letters.", taken = "Another board has this name." }
+
+--- (0.7.4) Rename a board under the naming rules (HC-68: required, at most 24 letters, unique) and draw it everywhere.
+--- True, or false, why in words (the edit form says them) and why as M.CheckName's word.
+function Boards.TryRename(board, name)
   local ok, why = M.Rename(board, name or "")
-  if not ok then
-    if why == "taken" then ns.Print(L["Another board is called %s: pick another name."], name)
-    elseif why == "long" then ns.Print(L["A board name has at most 24 letters."]) end
-    return false
-  end
-  Boards.Refresh(board.id, true)
+  if not ok then return false, L[NAME_WHY[why] or "?"], why end
+  redrawn(board, true)
   if ns.RefreshExplorer then ns.RefreshExplorer() end
   return true
 end
 
---- Take a board off the HUD (the board's menu, the Hide tab, the strip's menu): the window's On HUD switch, kept
+--- Rename a board; says why in chat when it can't.
+function Boards.Rename(board, name)
+  local ok, _, why = Boards.TryRename(board, name)
+  if ok then return true end
+  if why == "taken" then ns.Print(L["Another board is called %s: pick another name."], name)
+  elseif why == "long" then ns.Print(L["A board name has at most 24 letters."]) end
+  return false
+end
+
+--- Take a board off the HUD (the board's menu, the Hide tab, the form's On HUD): the window's On HUD switch, kept
 --- across reloads; one chat line says how it comes back (0.5.0, C2).
 function Boards.TakeOff(board, quiet)
   board.shown = false
   if editIds[board.id] then editIds[board.id] = nil; Boards.SyncEscape() end
-  Boards.Refresh(board.id)
-  if ns.RefreshBoards then ns.RefreshBoards() end
+  redrawn(board)
   if not quiet and ns.Print then
     ns.Print(L["%s is off your HUD. /hc board %s or the Boards tab puts it back."], board.name, board.name:lower())
   end
 end
 
-local PCT = { 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2 }
-local BG_PCT = { { 0, "None" }, { 0.25, "25%" }, { 0.5, "50%" }, { 0.72, "Normal (72%)" }, { 0.85, "85%" }, { 1, "Solid" } }
-local SCALES = { 0.8, 0.9, 1, 1.1, 1.25, 1.5 }
+local VIEW_TIP = { full = "Every tile, under the board's header.",
+  synopsis = "One line: its main number and its clock. Hover it for the whole board, click it to pause or start its clock.",
+  minified = "Its name alone. Hover it for the whole board, click it to open it up." }
 
---- (0.5.0, B3 to B5) the board's look: opacity, background and its opacity, the numbers' colour, scale, reset.
-function Boards.LookItems(board)
-  local function redraw() Boards.Refresh(board.id, true); if ns.RefreshBoards then ns.RefreshBoards() end end
-  local function near(a, b) return math.abs((a or 0) - (b or 0)) < 0.001 end
-  local op = {}
-  for _, p in ipairs(PCT) do
-    op[#op + 1] = { text = format("%d%%", floor(p * 100 + 0.5)), checked = near(M.BoardAlpha(board), p),
-      func = function() M.SetAlpha(board, p); redraw() end }
+--- (0.7.4, the user: "let's call that a synopsis view and create a minified view where only the board title appears and on
+--- hover it reveals the rest of the board") The three views as menu items, the board's own ticked.
+function Boards.ViewItems(board)
+  local items = {}
+  local now = M.BoardView(board)
+  for i, view in ipairs(M.VIEWS) do
+    items[i] = { text = L[M.VIEW_NAME[view]], tip = L[VIEW_TIP[view]], checked = now == view,
+      func = function() Boards.SetView(board, view) end }
   end
-  local bg, bgKey = {}, M.BgKey(board)
-  for _, k in ipairs(M.BG_ORDER) do
-    bg[#bg + 1] = { text = L[M.BG_NAME[k]] .. (k == "slate" and ("  " .. L["(the default)"]) or ""), checked = bgKey == k,
-      func = function() M.SetBackground(board, k, nil); redraw() end }
-  end
-  local bga = {}
-  local cur = select(4, M.BoardBg(board))
-  for _, p in ipairs(BG_PCT) do
-    bga[#bga + 1] = { text = L[p[2]], checked = near(cur, p[1]), func = function() M.SetBackground(board, nil, p[1]); redraw() end }
-  end
-  local col = {}
-  for _, k in ipairs(M.COLOR_ORDER) do
-    local c = M.COLORS[k]
-    col[#col + 1] = { text = format("|cff%02x%02x%02x%s|r", floor(c[1] * 255), floor(c[2] * 255), floor(c[3] * 255), L[M.COLOR_NAME[k]]),
-      checked = (board.valueColor or "white") == k, func = function() M.SetValueColor(board, k); redraw() end }
-  end
-  local sc = {}
-  for _, s in ipairs(SCALES) do
-    sc[#sc + 1] = { text = format("%d%%", floor(s * 100 + 0.5)), checked = near(board.scale or 1, s),
-      func = function() board.scale = s; local f = frames[board.id]; if f then f.placed = nil end; redraw() end }
-  end
+  return items
+end
+
+function Edit.View(board)
+  return { text = L["View"], sub = Boards.ViewItems(board),
+    tip = L["How much of the board is drawn on your HUD. A folded one shows the rest while the mouse is over it."] }
+end
+
+--- What a board is and where: the form's first tab (the menu has these at its top level).
+function Edit.Board(board)
   return {
-    { text = L["Opacity"], sub = op, tip = L["The whole board. When it fades (in combat, or until the mouse is over it) it shows at half of this."] },
-    { text = L["Background"], sub = bg },
-    { text = L["Background opacity"], sub = bga, tip = L["None: the numbers float on their own."] },
-    { text = L["Number colour"], sub = col, tip = L["Every number on the board, unless a tile has its own colour (its menu: Colour)."] },
-    { text = L["Scale"], sub = sc },
-    { text = L["Reset look"], func = function()
-      M.ResetLook(board)
-      local f = frames[board.id]
-      if f then f.placed = nil end
-      redraw()
-    end },
+    { text = L["Name"], field = { maxLetters = M.NAME_MAX, hint = L["At most 24 letters, and no two boards share a name."],
+      get = function() return board.name end, set = function(s) return Boards.TryRename(board, s) end } },
+    Edit.View(board),
+    { text = L["On HUD"], checked = board.shown and true or false,
+      tip = L["Ticked: on your screen while you play. Not ticked: in the Hard Counters window only. It counts either way."],
+      func = function()
+        if board.shown then Boards.TakeOff(board, true); return end
+        board.shown = true
+        redrawn(board, true)
+        Boards.Flash(board.id)
+      end },
   }
 end
 
---- The board's menu items (its header, the Hide, Move and Edit tabs, the Boards tab's panels through ns.BoardMenu).
+--- A new scale, the corner the board is held by staying where it is on the screen (an anchor's offsets are in the
+--- frame's own scale: a scale dragged on a slider would carry the board across the screen).
+function Edit.SetScale(board, s)
+  -- (a menu open on the board hangs from it: held where it is now, or its slider would move away under the hand)
+  local menu = rawget(_G, "HardCountersMenu1")
+  if menu and menu:IsShown() then Wd.PinTopLeft(menu) end
+  local old, pos = plainNumber(board.scale) or 1, board.pos
+  if old > 0 and type(pos) == "table" and type(pos[2]) == "number" and type(pos[3]) == "number" then
+    board.pos = { pos[1], pos[2] * old / s, pos[3] * old / s, pos[4] }
+  end
+  board.scale = s
+  local f = frames[board.id]
+  if f then f.placed = nil end
+end
+
+--- The background: a named one, or any colour (whose own opacity is the background's, a slider of its own under it).
+function Edit.Background(board)
+  local key = M.BgKey(board)
+  local sub = {}
+  for _, k in ipairs(M.BG_ORDER) do
+    sub[#sub + 1] = { text = L[M.BG_NAME[k]] .. (k == "slate" and ("  " .. L["(the default)"]) or ""), color = M.BGS[k],
+      checked = key == k, func = function() M.SetBackground(board, k, nil); redrawn(board) end }
+  end
+  local function drawn() return M.BoardBg(board) end
+  local function set(r, g, b, a)
+    if r then M.SetBackground(board, { r, g, b }, a) else M.SetBackground(board, "slate", nil) end
+    Boards.Refresh(board.id)
+  end
+  local function hold()
+    local bg, alpha = board.bg, board.bgAlpha
+    return function()
+      board.bg, board.bgAlpha = bg, alpha
+      redrawn(board)
+    end
+  end
+  sub[#sub + 1] = { separator = true }
+  sub[#sub + 1] = Edit.Custom(key == nil, drawn, set, hold)
+  local r, g, b = drawn()
+  return { text = L["Background"], sub = sub, value = key and L[M.BG_NAME[key]] or M.ColorText({ r, g, b }),
+    tip = L["The colour behind the numbers."],
+    color = { get = drawn, set = set, hasOpacity = true, hold = hold,
+      -- (its code is the colour's six digits, and keeps the opacity the slider says; eight typed set both)
+      toHex = function(hr, hg, hb) return M.ColorToHex({ hr, hg, hb }) end,
+      fromHex = function(typed)
+        local c = M.HexToColor(typed)
+        if c and #typed:match("%x+") == 6 then c[4] = select(4, drawn()) end
+        return c
+      end } }
+end
+
+--- How the board is drawn (0.5.0, B3 to B5; 0.7.4: sliders in place of fixed steps, the names' colour, any colour).
+function Edit.BoardLook(board)
+  local reset = { text = L["Reset look"], tip = L["The opacity, the colours and the scale a new board has."], func = function()
+    Edit.SetScale(board, 1)
+    M.ResetLook(board)
+    redrawn(board, true)
+  end }
+  return {
+    Edit.Percent(board, L["Opacity"], L["The whole board. When it fades (in combat, or until the mouse is over it) it shows at half of this."],
+      { M.ALPHA_MIN * 100, 100 }, function() return M.BoardAlpha(board) end, function(v) M.SetAlpha(board, v) end),
+    Edit.Background(board),
+    Edit.Percent(board, L["Background opacity"], L["At 0 the numbers float on their own."], { 0, 100 },
+      function() return (select(4, M.BoardBg(board))) end, function(v) M.SetBackground(board, nil, v) end),
+    Edit.Colour({ text = L["Name colour"], board = board, none = L["The default (grey)"],
+      tip = L["The name of every tile on the board, unless a tile has a colour of its own (its menu: Name colour)."],
+      get = function() return board.labelColor end, set = function(v) M.SetLabelColor(board, v) end,
+      drawn = function() return Edit.LabelDrawn(nil, board) end }),
+    Edit.Colour({ text = L["Number colour"], board = board, base = "white",
+      tip = L["Every number on the board, unless a tile has a colour of its own (its menu: Number colour)."],
+      get = function() return board.valueColor end, set = function(v) M.SetValueColor(board, v) end,
+      drawn = function() return M.Color(M.Color(board.valueColor) and board.valueColor or "white") end }),
+    Edit.Percent(board, L["Scale"], L["The size of everything on the board."], { 50, 200, 5 },
+      function() return board.scale or 1 end, function(v) Edit.SetScale(board, v) end),
+    { separator = true },
+    reset,
+  }
+end
+
+--- When the board shows, and when it fades.
+function Edit.Behaviour(board)
+  local s = board.show or {}
+  local function set(k, v)
+    return function()
+      board.show = board.show or {}
+      board.show[k] = v
+      redrawn(board)
+    end
+  end
+  local combat = s.combat or "show"
+  return {
+    { text = L["In combat"], tip = L["Shows, fades to half its opacity, or hides while you fight."], sub = {
+      { text = L["show"], checked = combat == "show", func = set("combat", "show") },
+      { text = L["fade"], checked = combat == "fade", func = set("combat", "fade") },
+      { text = L["hide"], checked = combat == "hide", func = set("combat", "hide") },
+    } },
+    { text = L["In instances"], tip = L["Shows or hides in dungeons and raids."], sub = {
+      { text = L["show"], checked = s.instance ~= "hide", func = set("instance", "show") },
+      { text = L["hide"], checked = s.instance == "hide", func = set("instance", "hide") },
+    } },
+    { text = L["Only during a dungeon run"], checked = s.runOnly and true or false, func = set("runOnly", not s.runOnly),
+      tip = L["Ticked: on your HUD only inside a dungeon, from its door to the way out."] },
+    { text = L["Faded until the mouse is over it"], checked = s.mouseoverFade and true or false,
+      func = set("mouseoverFade", not s.mouseoverFade), tip = L["Ticked: at half its opacity until the mouse is over it."] },
+  }
+end
+
+--- (0.7.4) A board's settings by group: "board" (its name, view and whether it is on the HUD: for the form, the menu has
+--- them at its top level), "value" (its scope), "look" and "behaviour" (when it shows). Every choice redraws the board,
+--- the Boards tab and the edit form.
+function Boards.BoardGroups(board)
+  local groups, add = groupList()
+  add("board", L["Board"], L["Its name, how much of it is drawn, and whether it is on your HUD."], Edit.Board(board))
+  add("value", L["Value"], L["What its tiles count over."], { { text = L["Scope"], sub = Boards.ScopeItems(board),
+    tip = L["The period of the board: its tiles count over it, but for one set to a period of its own."] } })
+  add("look", L["Appearance"], L["Its opacity, its colours, its size."], Edit.BoardLook(board))
+  add("behaviour", L["Behaviour"], L["When it shows on your HUD, and when it fades."], Edit.Behaviour(board))
+  return groups
+end
+
+--- The board's look as menu items (the Boards tab's catalog opens them on their own).
+function Boards.LookItems(board) return Edit.BoardLook(board) end
+
+--- (0.7.4) "Edit in a form..." for a board, or nil before the game was started again (UI/Form.lua is a new file).
+function Boards.FormItem(board)
+  if not ns.Form then return nil end
+  return { text = L["Edit in a form..."], tip = L["Every setting of this board in a window of its own, a tab per group. Each change is made at once."],
+    func = function() Boards.EditBoardForm(board) end }
+end
+
+--- The board's menu items (its header, its strip, the Hide, Move and Edit tabs). (0.7.4) By group: its clock; what it
+--- shows; how it looks and when it shows; editing it; taking it away.
 function Boards.BoardMenuItems(board)
   local items = { { text = board.name, title = true } }
-  for _, item in ipairs(Boards.AllItems(board)) do items[#items + 1] = item end
+  local function add(item) items[#items + 1] = item end
+  local function rule() add({ separator = true }) end
+  for _, item in ipairs(Boards.AllItems(board)) do add(item) end
   -- (HC-101 P3) a line on the timeline, now: to pick as From or To later (the board's clock doesn't change)
-  items[#items + 1] = { text = L["Draw a line"],
+  add({ text = L["Draw a line"],
     tip = L["Marks this moment on your timeline. A line keeps nothing by itself: pick it later on the Timeline tab "
       .. "as the start or the end of a span. The board's clock doesn't change."],
-    func = function() if ns.DrawLine then ns.DrawLine() end end }
-  items[#items + 1] = { text = L["Scope"], sub = Boards.ScopeItems(board) }
-  for _, item in ipairs({
-    { text = L["Mini mode (one line)"], checked = board.mini, func = function()
-      board.mini = not board.mini
-      Boards.Refresh(board.id, true)
-    end },
-    { text = L["Visibility"], sub = showItems(board) },
-    { text = L["Look"], sub = Boards.LookItems(board) },
-    { text = L["Rename"], func = function()
-      askText(L["Board name"], board.name, function(s) Boards.Rename(board, s) end)
-    end },
-    { text = L["Take off the HUD"], tip = L["It keeps counting. The Hard Counters window (/hc) puts it back."],
-      func = function() Boards.TakeOff(board, true) end },
-    { text = L["Delete this board"], danger = true, func = function()
-      confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], board.name), function()
-        M.Delete(board.id)
-        Boards.RefreshAll()
-      end)
-    end },
-  }) do items[#items + 1] = item end
+    func = function() if ns.DrawLine then ns.DrawLine() end end })
+  rule()
+  add(Edit.View(board))
+  add({ text = L["Scope"], sub = Boards.ScopeItems(board) })
+  rule()
+  add({ text = L["Appearance"], sub = Edit.BoardLook(board) })
+  add({ text = L["Behaviour"], sub = Edit.Behaviour(board) })
+  rule()
+  add(Boards.FormItem(board))
+  add({ text = L["Edit this board"], disabled = isEditing(board), func = function() Boards.EditBoard(board.id, true) end,
+    tip = L["On screen: move it, change its width, add, change and move its numbers. Done, or Escape, ends it."] })
+  add({ text = L["Rename"], func = function()
+    askText(L["Board name"], board.name, function(s) Boards.Rename(board, s) end)
+  end })
+  rule()
+  add({ text = L["Take off the HUD"], tip = L["It keeps counting. The Hard Counters window (/hc) puts it back."],
+    func = function() Boards.TakeOff(board, true) end })
+  add({ text = L["Delete this board"], danger = true, func = function()
+    confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], board.name), function()
+      M.Delete(board.id)
+      Boards.RefreshAll()
+    end)
+  end })
   return items
 end
 
@@ -2486,14 +2975,8 @@ function Boards.BoardMenu(anchor, board)
   ns.Menu.Show(anchor, Boards.BoardMenuItems(board))
 end
 
-function Boards.StripMenu(anchor, board)
-  local items = Boards.AllItems(board)
-  items[#items + 1] = { text = L["Full board"], func = function() board.mini = false; Boards.Refresh(board.id, true) end }
-  items[#items + 1] = { text = L["Edit this board"], func = function() Boards.EditBoard(board.id, true) end }
-  items[#items + 1] = { text = L["Look"], sub = Boards.LookItems(board) }
-  items[#items + 1] = { text = L["Take off the HUD"], func = function() Boards.TakeOff(board) end }
-  ns.Menu.Show(anchor, items)
-end
+--- A folded board's menu, from its strip: the board's own (0.7.4; it had a short one).
+Boards.StripMenu = Boards.BoardMenu
 
 --- A new board from a preset, or an empty one (presetKey nil), which opens in edit mode: it has nothing to show
 --- until the player adds to it.
@@ -2529,8 +3012,9 @@ function Boards.OpenNewBoard(opts)
   return Boards.NewBoard(opts and opts.preset)
 end
 
---- A board the dialog just made. On the HUD (the dialog's choice): on screen at once with one flash, an empty one
---- in edit mode. Else (v8, the default) it is in the Hard Counters window only, and the chat line says so.
+--- A board the dialog just made. On the HUD (the dialog's tick, on by default since 0.7.4: "it should initially appear
+--- on HUD"): on screen at once in a free spot (Boards.PlaceNew) with one flash, an empty one in edit mode. Else it is in
+--- the Hard Counters window only, and the chat line says so.
 function Boards.Created(b, empty)
   if empty and b.shown then editIds[b.id] = true; Boards.SyncEscape() end
   Boards.ActivateTrackers(b, true)                       -- (0.4.0) its tiles' trackers count, with history
@@ -2611,9 +3095,11 @@ ns.AddSlash("board", function(rest)
   local list = M.Store().list
   if cmd == "" then
     for i, b in ipairs(list) do
-      ns.Print("%d. %s%s%s", i, b.name, " (" .. (b.shown and L["On HUD"] or L["Only here"]) .. ")", b.mini and (" (" .. L["mini"] .. ")") or "")
+      local view = Boards.ViewWord(b)
+      ns.Print("%d. %s%s%s", i, b.name, " (" .. (b.shown and L["On HUD"] or L["Only here"]) .. ")", view and (" (" .. view .. ")") or "")
     end
-    ns.Print(L["/hc board <name or n> (on or off the HUD) | new [name or farming|apprentice|journeyman|leveling] | mini <n> | reset"])
+    ns.Print(L["/hc board <name or n> (on or off the HUD) | new [name or farming|apprentice|journeyman|leveling] | "
+      .. "mini <n> (full board, synopsis, minified, in turn) | reset"])
   elseif cmd == "new" then
     -- (HC-68) no name: the dialog; a preset's key: that preset; a name: an empty board of that name (unique)
     if arg == "" then Boards.OpenNewBoard(); return end
@@ -2631,11 +3117,15 @@ ns.AddSlash("board", function(rest)
         return
       end
     end
-    local b = M.Create(key, { name = (not key) and arg or nil })
+    local b = M.Create(key, { name = (not key) and arg or nil, shown = true })     -- (0.7.4) on the HUD, as the dialog's
     Boards.Created(b, not key)
   elseif cmd == "mini" then
+    -- (0.7.4) one command, three views: the next one at each call
     local b = findBoard(arg ~= "" and arg or "1")
-    if b then b.mini = not b.mini; Boards.Refresh(b.id, true) end
+    if not b then ns.Print(L["no such board: %s"], arg ~= "" and arg or "1"); return end
+    local now, nextView = M.BoardView(b), M.VIEWS[1]
+    for i, view in ipairs(M.VIEWS) do if view == now then nextView = M.VIEWS[i + 1] or M.VIEWS[1] end end
+    ns.Print("%s: %s", b.name, L[M.VIEW_NAME[Boards.SetView(b, nextView)]])
   elseif cmd == "reset" then
     confirm(L["Delete every board of this character and start again?"], function()
       local B = M.Store()
@@ -2648,8 +3138,7 @@ ns.AddSlash("board", function(rest)
     local b = findBoard(cmd)
     if b then
       b.shown = not b.shown
-      Boards.Refresh(b.id, true)
-      if ns.RefreshBoards then ns.RefreshBoards() end
+      redrawn(b, true)
       ns.Print(b.shown and L["%s: on your HUD."] or L["%s: off the HUD (it stays in the Boards tab)."], b.name)
     else ns.Print(L["no such board: %s"], cmd) end
   end
@@ -2660,8 +3149,8 @@ ns.AddSlash("edit", function() Boards.SetEditing(not anyEditing()) end, L["edit 
 ns.AddSlash("panel", function(rest)
   local arg = (rest or ""):lower():match("^%s*(%S*)")
   local b = Boards.TogglePreset("run", (arg == "compact" or arg == "full") and true or nil)
-  if arg == "compact" or arg == "full" then b.mini = arg == "compact"; Boards.Refresh(b.id, true) end
-end, L["show or hide the Farming board (compact | full: its mini mode)"])
+  if arg == "compact" or arg == "full" then Boards.SetView(b, arg == "compact" and "synopsis" or "full") end
+end, L["show or hide the Farming board (compact: its synopsis, one line | full)"])
 -- (2026-12-19) the pocket you have (Apprentice's, Journeyman's, or the Pocket of before), else the one for your level
 ns.AddSlash("live", function()
   for _, k in ipairs({ "apprentice", "journeyman", "pocket" }) do

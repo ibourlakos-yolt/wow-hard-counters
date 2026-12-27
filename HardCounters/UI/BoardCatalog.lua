@@ -4,8 +4,8 @@
 --   * this character's boards: Name, Status (On HUD; On HUD, hidden: naming the rule; Only here; Off screen?),
 --     Tiles, Clock. Hovering a board's row shows it on screen (a board that is Only here only as a faint outline,
 --     UI/Boards.lua Highlight). Actions: + Tile, Pause or Start and Reset (on its own timer), the On HUD switch,
---     Edit on screen; More...: Show now, Reset position, Save as stint, Mini mode, Rename, Duplicate, Save as preset,
---     Delete.
+--     Edit on screen; More...: Edit in a form..., Show now, Reset position, Bookmark this, Appearance, View, Rename,
+--     Duplicate, Save as preset, Delete.
 --   * ready-made boards ("Presets" before 0.4.0) by group: Hard Counters' own, each pack's, "Your presets".
 --   * "Other characters" (HC-74: every character has its own boards): each other character's boards and 0.2's shared
 --     ones, to look at and Copy to this character... (the New board dialog).
@@ -29,6 +29,7 @@ local function Bo() return ns.Boards end
 local function refresh() if ns.RefreshExplorer then ns.RefreshExplorer() end end
 local function refreshAll()
   if ns.RefreshBoards then ns.RefreshBoards() end
+  if Bo() then Bo().RefreshForm() end               -- (0.7.4: an edit form that is open)
   refresh()
 end
 
@@ -55,6 +56,9 @@ local function statusText(b)
   return (STATUS_COLOR[why] or HEAD) .. status .. "|r", why
 end
 ns.BoardStatusText = statusText
+
+--- (0.7.4) The view a board, a preset or another character's board is folded to, as a word; "" for the full board.
+local function viewWord(b) return Bo() and Bo().ViewWord(b) or "" end
 
 ---------------------------------------------------------------------------
 -- Tree nodes
@@ -130,7 +134,7 @@ local function otherRows(node, search, out)
         if type(b) == "table" and type(b.name) == "string" and (matches(search, b.name) or matches(search, who)) then
           out[#out + 1] = { key = "o:" .. tostring(o.key) .. ":" .. i, other = { board = b, store = o.store, who = who },
             cells = { name = b.name, status = FAINT .. who .. "|r", tiles = tostring(#(b.tiles or {})),
-              clock = b.mini and L["mini"] or "" } }
+              clock = viewWord(b) } }
         end
       end
     end
@@ -145,8 +149,9 @@ function C.Rows(node, search)
     for _, b in ipairs(M.Store().list) do
       if matches(search, b.name) then
         local status, why = statusText(b)
+        local view = viewWord(b)
         out[#out + 1] = { key = b.id, board = b, why = why,
-          cells = { name = b.name .. (b.mini and ("  " .. FAINT .. L["mini"] .. "|r") or ""), status = status,
+          cells = { name = b.name .. (view ~= "" and ("  " .. FAINT .. view .. "|r") or ""), status = status,
             tiles = tostring(#b.tiles), clock = (Bo().ClockText(b)) } }
       end
     end
@@ -161,7 +166,7 @@ function C.Rows(node, search)
           -- (0.5.0) the Group column says the class of a class board
           local grp = p.class and L[M.ClassWord(p.class)] or L[of[key] or ""]
           out[#out + 1] = { key = "p:" .. key, preset = key, user = M.UserPreset(key) ~= nil,
-            cells = { name = p.name, status = grp, tiles = tostring(#p.tiles), clock = p.mini and L["mini"] or "" } }
+            cells = { name = p.name, status = grp, tiles = tostring(#p.tiles), clock = viewWord(p) } }
         end
       end
     end
@@ -172,6 +177,10 @@ end
 ---------------------------------------------------------------------------
 -- Detail
 ---------------------------------------------------------------------------
+
+-- (0.7.4) the words of a board's Appearance and View, in the detail and under More...
+local LOOK_TIP = L["Opacity, background, the colours of the names and the numbers, and scale, on your HUD."]
+local VIEW_TIP = L["The full board, one line (synopsis) or its name alone (minified) on your HUD; hover a folded one there to see it whole."]
 
 local RULE_WORD = { show = "shows", fade = "fades", hide = "hides" }
 
@@ -227,15 +236,15 @@ function C.Detail(row)
       { text = L["Faded until hovered"], status = { text = show.mouseoverFade and L["Yes"] or L["No"], on = show.mouseoverFade and "warn" or false,
         func = function() setShow("mouseoverFade", not show.mouseoverFade) end,
         tip = { title = L["Faded until hovered"], text = L["Yes: at half its opacity until the mouse is over it."], click = L["Click: switch."] } } },
-      { text = L["Look"], value = format("%d%% \194\183 %s %d%% \194\183 %s %d%%", floor(M.BoardAlpha(b) * 100 + 0.5),
+      { text = L["Appearance"], value = format("%d%% \194\183 %s %d%% \194\183 %s %d%%", floor(M.BoardAlpha(b) * 100 + 0.5),
           L[M.BG_NAME[M.BgKey(b) or ""] or "Custom"], floor(select(4, M.BoardBg(b)) * 100 + 0.5), L["scale"], floor((b.scale or 1) * 100 + 0.5)),
         button = { text = L["Change"], menu = true, func = function(btn) ns.Menu.Show(btn, Bo().LookItems(b)) end,
-          tip = L["Opacity, background, the numbers' colour and scale on your HUD."] } },
-      { text = L["Mini mode (one line)"], status = { text = b.mini and L["Mini"] or L["Full"], on = b.mini and true or false,
-        func = function() b.mini = not b.mini; Bo().Refresh(b.id, true); refreshAll() end,
-        tip = { title = L["Mini mode"], state = b.mini and L["Now: one line"] or L["Now: the full board"], on = b.mini,
-          text = L["Mini mode folds the board into one line on your HUD; hover it there to see it whole."],
-          click = L["Click: switch."] } } },
+          tip = LOOK_TIP } },
+      -- (0.7.4) three views: a menu of them (it was a switch between two)
+      { text = L["View"], button = { text = L[M.VIEW_NAME[M.BoardView(b)]], menu = true,
+        func = function(btn) ns.Menu.Show(btn, Bo().ViewItems(b)) end,
+        tip = { title = L["View"], kind = L["Menu"], state = format(L["Now: %s"], L[M.VIEW_NAME[M.BoardView(b)]]), text = VIEW_TIP,
+          click = L["Click: the three views."] } } },
     }
     if clock ~= "" then items[#items + 1] = { text = L["Clock"], value = clock } end
     items[#items + 1] = { text = format(L["Its tiles (%d)"], #b.tiles), head = true }
@@ -316,17 +325,15 @@ local function boardActions(b)
       text = L["Opens the board on your screen for changes: move it, size it, add, remove and change tiles."],
       click = editing and L["Click: done editing."] or L["Click: edit it (not in combat)."] } }
   local more = {
-    { text = L["Show now"], tip = format(L["Shows it for %d seconds whatever its rules, with a flash: to find it."], Bo().SHOW_NOW),
+    { text = L["Show now"], rule = true, tip = format(L["Shows it for %d seconds whatever its rules, with a flash: to find it."], Bo().SHOW_NOW),
       func = function() Bo().ShowNow(b.id); refresh() end },
     { text = L["Reset position"], tip = L["Back to the centre of the screen at its normal size."],
       func = function() Bo().ResetPosition(b); refresh() end },
     { text = L["Bookmark this"], tip = L["Keep what its clock counted so far as a bookmark (the Timeline tab)."],
       func = function() Bo().SaveBoard(b); refresh() end, disabled = not st },
-    { text = L["Look"], sub = Bo().LookItems(b), func = function() end,
-      tip = L["Opacity, background, the numbers' colour and scale on your HUD."] },
-    { text = b.mini and L["Full board"] or L["Mini mode (one line)"], tip = L["One line on your HUD, or the whole board."],
-      func = function() b.mini = not b.mini; Bo().Refresh(b.id, true); refreshAll() end },
-    { text = L["Rename..."], func = function() askText(L["Board name"], b.name, function(s) Bo().Rename(b, s); refreshAll() end) end },
+    { text = L["Appearance"], rule = true, sub = Bo().LookItems(b), func = function() end, tip = LOOK_TIP },
+    { text = L["View"], sub = Bo().ViewItems(b), func = function() end, tip = VIEW_TIP },
+    { text = L["Rename..."], rule = true, func = function() askText(L["Board name"], b.name, function(s) Bo().Rename(b, s); refreshAll() end) end },
     { text = L["Duplicate"], tip = L["A copy with tiles of its own (the New board dialog)."],
       func = function() Bo().OpenNewBoard({ copy = b }) end },
     { text = L["Save as preset"], tip = L["Keep this board's tiles and rules as a ready-made board of yours, to make boards from."],
@@ -337,7 +344,7 @@ local function boardActions(b)
           refresh()
         end)
       end },
-    { text = L["Delete"], danger = true, tip = L["Delete the board and its tiles; your counts don't change."], func = function()
+    { text = L["Delete"], danger = true, rule = true, tip = L["Delete the board and its tiles; your counts don't change."], func = function()
       confirm(format(L["Delete the board %s and its tiles? Your counts don't change."], b.name), function()
         BM().Delete(b.id)
         Bo().RefreshAll()
@@ -345,6 +352,8 @@ local function boardActions(b)
       end)
     end },
   }
+  local form = Bo().FormItem(b)                       -- (0.7.4: the edit form; nil before the game was started again)
+  if form then table.insert(more, 1, form) end
   for _, a in ipairs(more) do a.more = true; acts[#acts + 1] = a end
   return acts
 end
@@ -376,7 +385,7 @@ function C.Actions(row)
 end
 
 --- A board's menu (right-click on its row, a click on a board's name in the Boards tab): every action, titled.
---- after: called once an action ran.
+--- after: called once an action ran. (0.7.4) `rule` on an action: a line over it, between groups.
 function ns.BoardMenu(b, anchor, after)
   after = after or function() end
   local items = { { text = b.name, title = true } }
@@ -384,7 +393,8 @@ function ns.BoardMenu(b, anchor, after)
     -- (a switch is a box, ticked while on: the menu's own mark, in place of a word in green)
     local ticked
     if a.status then ticked = a.on == true end
-    items[#items + 1] = { text = a.text, checked = ticked,
+    if a.rule then items[#items + 1] = { separator = true } end
+    items[#items + 1] = { text = a.text, checked = ticked, danger = a.danger,
       tip = type(a.tip) == "string" and a.tip or (type(a.tip) == "table" and a.tip.text) or nil,
       disabled = a.disabled, sub = a.sub, func = function() a.func(anchor); after() end }
   end
@@ -399,6 +409,7 @@ function ns.BoardMenu(b, anchor, after)
         after()
       end
     end
+    items[#items + 1] = { separator = true }
     items[#items + 1] = { text = L["Move in the list"],
       tip = L["Its place among your boards, here and in the Explorer. Its place on your screen does not change."],
       sub = {

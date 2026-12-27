@@ -168,6 +168,117 @@ describe("the Sword Coast kit", function()
     end)
   end)
 
+  -- (0.7.4, the user: "instead of fixed values, make it a slider with a text input also")
+  it("has a slider: a number dragged, stepped by the wheel or typed, held to its ends", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local before = K.untipped
+      local p = K.Ground(_G.CreateFrame("Frame", nil, _G.UIParent), "leather")
+      local told = {}
+      local s = K.Slider(p, { title = "Opacity" }, { min = 20, max = 100, step = 5, value = 57.6, suffix = "%",
+        onChange = function(v, final) told[#told + 1] = { v, final } end })
+      assert.are.same({ "slider", "leather", 58, "58%" }, { s.kitKind, s.kitGround, s:GetValue(), s.field:GetText() })
+      -- the numbers by themselves: held to the ends, whole where the step is, a drag on a step
+      assert.are.same({ 20, 100, 93, 55, 60 }, { s:Clamp(5), s:Clamp(400), s:Clamp(93.2), s:Snap(57), s:Snap(58) })
+      assert.is_nil(s:Clamp("60"))
+      assert.is_nil(s:Clamp(0 / 0))
+      assert.are.same({ 60, 60, 0.5, -3 }, { s:Parse("60"), s:Parse(" 60 % "), s:Parse("0,5"), s:Parse("-3") })
+      for _, junk in ipairs({ "", "%", "-", "lots", "12x", "1 2" }) do assert.is_nil(s:Parse(junk), junk) end
+      assert.is_nil(s:Parse(nil))
+      -- set from code: drawn, not told; a number that is on no step stays as it is
+      s:SetValue(93)
+      assert.are.same({ 93, "93%", 0 }, { s:GetValue(), s.field:GetText(), #told })
+      -- the wheel goes to the next step up or down, and stops at the end
+      local wheel = s:GetScript("OnMouseWheel")
+      wheel(s, 1)
+      s:SetValue(93)
+      wheel(s, -1)
+      s:SetValue(100)
+      wheel(s, 1)
+      assert.are.same({ { 95, true }, { 90, true } }, told)
+      -- dragged: told live, then once more when it is let go; code does not pull it from under the hand
+      told = {}
+      local track = s.track
+      track:GetScript("OnMouseDown")(track, "LeftButton")
+      track:GetScript("OnValueChanged")(track, 61.2)
+      s:SetValue(30)
+      assert.are.equal(60, s:GetValue())
+      track:GetScript("OnMouseUp")(track, "LeftButton")
+      track:GetScript("OnMouseUp")(track, "LeftButton")
+      assert.are.same({ { 60, false }, { 60, true } }, told)
+      -- typed: Enter or leaving applies it; junk and Escape put the old number back
+      told = {}
+      local fld = s.field
+      local function script(name) fld:GetScript(name)(fld) end
+      script("OnEditFocusGained")
+      fld:SetText("73")
+      script("OnEnterPressed")
+      script("OnEditFocusLost")
+      assert.are.same({ { 73, true } }, told)
+      assert.are.equal("73%", fld:GetText())
+      fld:SetText("lots")
+      script("OnEditFocusLost")
+      assert.are.same({ "73%", 73 }, { fld:GetText(), s:GetValue() })
+      fld:SetText("7")
+      script("OnEscapePressed")
+      assert.are.equal("73%", fld:GetText())
+      fld:SetText("250%")
+      script("OnEditFocusLost")
+      assert.are.same({ { 73, true }, { 100, true } }, told)
+      -- one that can't be used now answers nothing
+      s:SetUsable(false)
+      wheel(s, -1)
+      fld:SetText("40")
+      script("OnEditFocusLost")
+      assert.are.same({ 100, "100%", 2 }, { s:GetValue(), fld:GetText(), #told })
+      s:SetUsable(true)
+      -- the same slider for another number: small steps
+      local last
+      s:Setup({ min = 0, max = 1, step = 0.05, value = 0.3, onChange = function(v) last = v end })
+      s:Nudge(1)
+      assert.are.same({ 0.35, 0.35, "0.35" }, { last, s:GetValue(), fld:GetText() })
+      assert.are.equal(2, #told)
+      -- one tooltip for the whole of it, whichever part is pointed at
+      local titles, realShow = {}, K.ShowTip
+      K.ShowTip = function(_, spec) titles[#titles + 1] = spec.title end
+      for _, part in ipairs({ s, track, fld }) do part:GetScript("OnEnter")(part) end
+      K.ShowTip = realShow
+      assert.are.same({ "Opacity", "Opacity", "Opacity" }, titles)
+      assert.are.equal(before, K.untipped)
+      K.Slider(p, nil, {})
+      assert.are.equal(before + 1, K.untipped)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("has a swatch: a chip of a colour, empty when none is set, both shades behind one that is seen through", function()
+    UI.with(function(ctx)
+      local K = ctx.hc.Kit
+      local before = K.untipped
+      local p = K.Ground(_G.CreateFrame("Frame", nil, _G.UIParent), "glass")
+      local clicks = 0
+      local w = K.Swatch(p, { title = "Name colour" }, function() clicks = clicks + 1 end)
+      assert.are.same({ "swatch", "glass", 16, false }, { w.kitKind, w.kitGround, w:GetWidth(), w.chip:IsShown() })
+      assert.is_nil((w:GetColor()))
+      w:SetColor(1, 0.5, 0, 0.6)
+      assert.are.same({ 1, 0.5, 0, 0.6 }, { w:GetColor() })
+      assert.are.same({ true, true }, { w.chip:IsShown(), w.half:IsShown() })
+      w:SetColor(1, 0.5, 0)
+      assert.are.same({ 1, 0.5, 0, 1 }, { w:GetColor() })
+      assert.is_false(w.half:IsShown())
+      w:SetColor(nil)
+      assert.is_false(w.chip:IsShown())
+      w:SetUsable(false)
+      assert.is_false(w.kitUsable)
+      w:GetScript("OnClick")(w, "LeftButton")
+      assert.are.equal(1, clicks)
+      assert.are.equal(before, K.untipped)
+      assert.are.equal(24, K.Swatch(p, nil, nil, { size = 24 }):GetWidth())
+      assert.are.equal(before + 1, K.untipped)
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
   -- (2026-12-24, 0.7.2) the tabs of a whole window as a list down its side; the window's own is in windows_spec
   it("has a rail: rows in groups with a caption and a foot, one filled, icons only, scrolled when longer than its room", function()
     UI.with(function(ctx)
@@ -619,6 +730,92 @@ describe("the Sword Coast kit", function()
       assert.is_true(Menu.IsShown())
       assert.are.equal("From a pack", _G.HardCountersMenu1.rows[1].text:GetText())
       Menu.Hide()
+      assert.are.same({}, ctx.env.errors)
+    end)
+  end)
+
+  it("groups a menu: separators, a slider that keeps it open, a swatch; a row is clean for the next menu (0.7.4)", function()
+    UI.with(function(ctx)
+      local K, Menu = ctx.hc.Kit, ctx.hc.Menu
+      local before = K.untipped
+      _G.HardCountersMenu2 = nil                                   -- (another client's, from a spec before)
+      local anchor = _G.CreateFrame("Button", nil, _G.UIParent)
+      local pct, set, own = 60, {}, nil
+      local slider = { min = 0, max = 100, step = 1, suffix = "%", get = function() return pct end,
+        set = function(v, final) pct = v; set[#set + 1] = { v, final } end }
+      local function items()
+        return {
+          { separator = true },                                    -- (nothing over it: left out)
+          { text = "A tile", title = true },
+          { text = "Do it", func = function() end },
+          { separator = true },
+          { separator = true },                                    -- (an empty group between the two)
+          { text = "Opacity", slider = slider },
+          { text = "Colour", color = { 0.2, 0.4, 0.6 }, sub = { { text = "Gold", color = { 1, 0.82, 0 } } } },
+          { text = "Own", color = { get = function() return own end } },
+          { separator = true },
+        }
+      end
+      Menu.Show(anchor, items())
+      local f = _G.HardCountersMenu1
+      local rows = f.rows
+      assert.are.equal(6, #rows)
+      local function y(i) return (select(5, rows[i]:GetPoint(1))) end
+      -- placed by the height of what is above: 20 a row, 9 a separator, 26 a slider, 6 around
+      assert.are.same({ -6, -26, -46, -55, -81, -101 }, { y(1), y(2), y(3), y(4), y(5), y(6) })
+      assert.are.same({ 260, 127, 9, 26 }, { f:GetWidth(), f:GetHeight(), rows[3]:GetHeight(), rows[4]:GetHeight() })
+      -- a separator is a rule and nothing else; it and a slider's row don't light up, and a click leaves the menu open
+      assert.are.same({ true, false, "", false }, { rows[3].rule:IsShown(), rows[3].hl:IsShown(), rows[3].text:GetText(), rows[4].hl:IsShown() })
+      assert.are.same({ false, false }, { Menu.Acts({ separator = true }), Menu.Acts({ text = "x", slider = slider }) })
+      rows[3]:GetScript("OnClick")(rows[3])
+      rows[4]:GetScript("OnClick")(rows[4])
+      assert.is_true(Menu.IsShown())
+      -- the slider: live, the menu open, and no other row answers the pointer while it is dragged
+      local s = rows[4].sliders.leather
+      local track = s.track
+      assert.are.same({ true, 60, "60%" }, { s:IsShown(), s:GetValue(), s.field:GetText() })
+      track:GetScript("OnMouseDown")(track, "LeftButton")
+      track:GetScript("OnValueChanged")(track, 41)
+      rows[5]:GetScript("OnEnter")(rows[5])
+      assert.is_nil(_G.HardCountersMenu2)
+      track:GetScript("OnMouseUp")(track, "LeftButton")
+      assert.are.same({ { 41, false }, { 41, true } }, set)
+      assert.is_true(Menu.IsShown())
+      -- a submenu opens, and the pointer on the slider closes it as any row does
+      rows[5]:GetScript("OnEnter")(rows[5])
+      local sub = _G.HardCountersMenu2
+      assert.are.same({ true, true }, { sub:IsShown(), sub.rows[1].swatch:IsShown() })
+      track:GetScript("OnEnter")(track)
+      assert.is_false(sub:IsShown())
+      -- a swatch where there is a colour, none while there is none
+      assert.is_true(rows[5].swatch:IsShown())
+      assert.is_nil(rows[6].swatch)
+      own = 1
+      Menu.Show(anchor, { { text = "Own", color = { get = function() return own, 0, 0 end } } })
+      assert.is_true(rows[1].swatch:IsShown())
+      assert.is_false(rows[2]:IsShown())
+      -- the next menu, plain items over every kind: nothing of the last one is left in a row
+      Menu.Show(anchor, { { text = "a" }, { text = "b" }, { text = "c" }, { text = "d" }, { text = "e" } })
+      for i = 1, 5 do
+        local b = rows[i]
+        assert.are.same({ -6 - (i - 1) * 20, 20, false, true }, { y(i), b:GetHeight(), b.rule:IsShown(), b.hl:IsShown() })
+        assert.is_false(b.swatch ~= nil and b.swatch:IsShown())
+        assert.is_false(b.sliders ~= nil and b.sliders.leather:IsShown())
+      end
+      assert.are.equal("c", rows[3].text:GetText())
+      -- a slider in a submenu, and one that can't be used
+      Menu.Show(anchor, { { text = "Appearance", sub = { { text = "Opacity", slider = slider },
+        { text = "Scale", slider = slider, disabled = true } } } })
+      rows[1]:GetScript("OnEnter")(rows[1])
+      local one, two = sub.rows[1].sliders.leather, sub.rows[2].sliders.leather
+      one:GetScript("OnMouseWheel")(one, 1)
+      two:GetScript("OnMouseWheel")(two, 1)
+      assert.are.same({ 42, 3 }, { pct, #set })
+      assert.are.same({ true, true }, { Menu.IsShown(), sub:IsShown() })
+      assert.are.equal("Now: 42%", one.kitTip(one).state)
+      assert.truthy(two.kitTip(two).warn)
+      Menu.Hide()
+      assert.are.equal(before, K.untipped)
       assert.are.same({}, ctx.env.errors)
     end)
   end)

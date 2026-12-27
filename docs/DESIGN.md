@@ -3113,3 +3113,51 @@ readings in [Farmer's DESIGN](../packs/Farmer/docs/DESIGN.md) §4.5.
 Left out: **AHledger** (its terms ask for a credit line wherever its prices show, and a tile has no place for one: the
 user's call), **RECrystallize** (retail only), AHDB (no price call), and **professions' profit** (FM-19: reagents are
 not counted yet, so what a crafter makes is not income).
+
+## 27. Tiles and boards easier to place, colour and edit (0.7.4, 2026-12-27; not seen in game yet)
+
+The user, 2026-12-27, asked for six things on tiles and boards (a to f; a seventh, notable achievements in the
+character sheet's allies and deeds, is only queued, Character Stats CS-27). Closes HC-79 (custom colours through the
+game's picker). The API is in [API.md](API.md) §5.6, §7 and §10.
+
+- **A new board starts on the HUD. This reverses the decision of 2026-11-25** (§17.14, v8: a new board lives in the
+  window until the player puts it on screen). The user: "it should initially appear on HUD". "Put it on my HUD"
+  starts ticked from every opener, and `/hc board new` and the Explorer's new board are shown too. A board made by
+  moving or copying a tile to a new board is as before.
+- **A free spot** (`M.FreeSpot`, pure; `Boards.Obstacles`, `Boards.PlaceNew`): the obstacles are every other shown
+  board, the Hard Counters window while it is open (a board is LOW strata and would sit under it) and the game's own
+  HUD frames that exist and are visible (`ns.wow.hudRects`, [WOW_API.md](WOW_API.md)). The search is a grid over the
+  screen, inside its margins, nearest to centred a third of the way down; of two as near, the smaller vertical move
+  wins. With no clean spot it takes the least covered one. A board made from 0.7.4 on (`unplaced`, set by `M.Create` and `M.Duplicate`) is placed the first
+  time it shows, whichever way it got on the HUD; after that the position is saved and left alone. A board from before
+  that was never dragged has no saved position either, and stays where its player knows it.
+- **A colour value has two forms:** a key of `M.COLORS` (as before) or `{ r, g, b, a }`, 0 to 1. A board has
+  `labelColor` (the names) beside `valueColor` (the numbers) and `bg`/`bgAlpha`; a tile's placement has `labelColor`
+  beside `color`. A version from before 0.7.4 reading a table where it expects a key draws white: no machinery for
+  that (the rule on pre-release downgrades). Grey, green and red states still win over the player's colours.
+- **The picker** (`ns.wow.pickColor`) handles both call shapes the game has had. It is unseen on Forever, so the form
+  has a code field beside it, which always works.
+- **Three views** (`M.BoardView`, `M.SetView`): full; synopsis, the old mini strip under a new name; minified, the
+  board's name alone, the whole board in the flyout on hover. **Saved as `mini` plus `fold`:** `mini` stays the
+  "folded" flag every reader already has, and `fold = "name"` says the fold shows the name alone. No migration.
+  "Synopsis" was the internal name of the Alt+click note (`UI/Synopsis.lua`), which no player text called that, so the
+  file keeps its name.
+- **Quick edit and the form are one description.** `Boards.TileGroups` and `Boards.BoardGroups` return groups of
+  items; the right-click menu flattens them, `UI/Form.lua` draws a tab per group, so the two cannot disagree. Menus
+  gained separators, slider rows and colour swatches (`UI/Menu.lua`); the kit gained `Slider` and `Swatch`.
+- **The scope word goes where there is no scope to choose** (`M.TileLabel`): a reading with one scope says none
+  ("Strength", not "Strength · now"), and its menu has no Scope.
+
+**Claude's calls, awaiting the user's word** (spec 2026-12-27, section 1):
+
+- **T1.** A board's opacity runs 20 to 100 %, its background's 0 to 100 %: at 0 a board could not be seen or found.
+- **T2.** A board's menu keeps two submenus, Appearance and Behaviour (were Look and Visibility); a tile's menu is flat
+  under VALUE and APPEARANCE.
+- **T3.** A tile has no Behaviour group yet: nothing on a tile is conditional (HC-72, alerts, would land there).
+- **T4.** A form applies each change at once and has only Close.
+- **T5.** A click on a minified board opens it up; it does not pause the clock, which a name alone does not show.
+- **T6.** Scale is a slider too, 50 to 200 %.
+- **T7.** The scope word goes for any reading with one scope, not only for "now".
+- **T8.** `/hc board mini <n>` goes round full, synopsis, minified.
+- **T9.** A board made from 0.7.4 on gets a free spot the first time it shows, whichever way it got on the HUD; an older board that was never dragged does not move.
+- **T10.** The form has a colour code field beside the game's picker.

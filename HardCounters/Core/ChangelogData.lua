@@ -5,7 +5,45 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 24,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 25,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.4-beta1", date = "2026-12-27",
+    intro = {
+      { p = "|cffffd100Boards that are easier to place, colour and change.|r A pilot, like all of 0.7: |cffffd100none of this has been played in game yet.|r The game's colour picker in particular has not been seen on this client. So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, Edit in a form... is simply missing)." },
+    },
+    sections = {
+      { title = "New boards", items = {
+        "|cffffd100A new board goes on your HUD.|r In the New board dialog, from the window or the minimap button, Put it on my HUD starts ticked. /hc board new <name> and a board the Explorer makes for a tile are on your HUD too. Untick it to keep the board in the Boards tab only.",
+        "|cffffd100It lands in a free spot|r: not over another board, the Hard Counters window or the game's own frames (unit frames, minimap, action bars, chat, quest tracker), and inside the screen. With no free spot, it takes the least covered one. Boards that already have a place stay where they are.",
+      } },
+      { title = "Colours", items = {
+        "|cffffd100A reading's name, its number and the board's background each take their own colour|r, for each board: a board's menu, Appearance.",
+        "|cffffd100A tile can have its own name colour and number colour.|r Its menu item Colour is now Number colour, and Name colour is new.",
+        "|cffffd100Any colour you like|r: beside the named ones, Custom... opens the game's colour picker, with its opacity bar. Edit in a form... also has a field for a colour's code (#rrggbb, or eight digits with the opacity). If the picker misbehaves, that field is the way round it.",
+        "Grey, green and red still mean off, up and down, whatever you pick.",
+      } },
+      { title = "Sliders", items = {
+        "|cffffd100Opacity, Background opacity and Scale are sliders with a number field|r, in the menu and in the form: drag, use the mouse wheel, or type a number. Opacity goes from 20 to 100 %, Background opacity from 0 to 100 %, Scale from 50 to 200 %. The fixed steps are gone.",
+      } },
+      { title = "Menus and forms", items = {
+        "|cffffd100The right-click menus are grouped.|r A tile's has VALUE and APPEARANCE with lines between. A board's has its clock, then View and Scope, then Appearance (was Look) and Behaviour (was Visibility), then Edit in a form..., Edit this board and Rename, then Take off the HUD and Delete this board. A board folded to one line has the same menu.",
+        "|cffffd100Edit in a form...|r opens a window with every setting: a tile's has the tabs Value and Appearance, a board's Board, Value, Appearance and Behaviour. Each change is made at once, and Close closes it.",
+        "|cffffd100The form is also in the window|r: under a card's Edit and in a board's menu on the Boards tab, and in the Explorer.",
+      } },
+      { title = "Three views", items = {
+        "|cffffd100A board on your HUD has three views|r (its menu, View): Full board; Synopsis (one line), which is what Mini mode was; and Minified (name only), which is new.",
+        "|cffffd100A minified board is its name and nothing else.|r Point at it and the whole board shows; click it to open it up; right-click it for its menu.",
+        "/hc board mini <n> now goes round the three and says which. /hc panel compact means the synopsis.",
+      } },
+      { title = "Tiles", items = {
+        "|cffffd100A reading with only one period no longer says it.|r A stat's tile reads Strength, without \"now\" after it, and its menu has no Scope.",
+      } },
+      { title = "Developer notes", items = {
+        "HC:Supports(\"boardColors\"): a preset's labelColor, and a colour of a board or a tile as { r, g, b, a } (docs/API.md section 5.6).",
+        "HC:Supports(\"boardViews\"): a preset's fold = \"name\" beside mini = true makes a minified board.",
+        "HC:Supports(\"menuControls\"): a menu's separator, slider row and color swatch, and the kit's Slider and Swatch (docs/API.md sections 7 and 10).",
+      } },
+    },
+  },
   { version = "0.7.3", date = "2026-12-25",
     intro = {
       { p = "|cffffd100What your loot is worth at auction, from the auction addons you already run.|r A pilot, like all of 0.7: |cffffd100none of this has been played in game yet.|r Of the five auction addons it can ask, only Auctionator's calls were read from the addon itself; the other four are written from their public documentation and sources. So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough." },
@@ -177,96 +215,6 @@ ns.ChangelogData = {
       } },
       { title = "Fixes", items = {
         "|cffffd100The search box at the top of the Boards tab was cut off|r when the window first appeared: only its left end showed. The search boxes of the Boards tab, the Explorer and the Timeline are now drawn by Hard Counters itself (a dark field with a thin border that turns gold while you type in it), so they no longer depend on the game's own input art.",
-      } },
-    },
-  },
-  { version = "0.6.0-alpha1", date = "2026-12-16",
-    intro = {
-      { p = "An alpha: work in progress, for the Alpha channel. |cffffd100It keeps your saved data.|r Your runs become bookmarks at the first start, one way: an older version can't read them back, so copy SavedVariables\\HardCounters.lua aside first if a way back matters to you. |cffffd100Quit the game fully and start it again|r before playing: files were added and renamed, and a /reload is not enough." },
-    },
-    sections = {
-      { title = "Sessions, runs, fights and levels, read by themselves", items = {
-        "|cffffd100Read from your lines.|r The Timeline tab has a list on its left now: |cffffd100Bookmarks|r, then what Hard Counters finds on your timeline by itself: your sessions, dungeon runs, boss fights, fights, levels, days, the laps between lines you drew, quests and groups. Nothing is started or stopped for them, so nothing can be left open. They last as long as their lines (Options, History); |cffffd100Keep...|r makes any one a bookmark, and |cffffd100Pick it|r puts its two lines in From and To so you can move either end first.",
-        "|cffffd100A recap for each.|r Click one: how long it took, your headline number, |cffffd100against your usual|r (your last few runs of the same dungeon, tries at the same boss, sessions, levels), what happened |cffffd100inside|r (fights, bosses killed and lost, deaths, level ups, quests done), then every number as before. Bookmarks you keep from now on say the same for good.",
-        "|cffffd100Pace.|r A recap shows how its headline number went over time as a strip of small bars: a tall bar is a good stretch, a grey mark one with nothing.",
-        "|cffffd100/hc recap|r says the newest one in chat: /hc recap for your session, or run, boss, fight, level, day, lap. Leaving a dungeon says its recap in one line under the bookmark's.",
-        "|cffffd100Draw a line is a lap button.|r Each line you draw (/hc line, the tab, a board's menu) ends a lap and starts the next; Your laps lists them.",
-        "|cffffd100Snapshots.|r After ten minutes of play with no fight, door or line of yours, the timeline draws a quiet line by itself, so a long farm reads as a curve and not as one sum. They are kept as long as combat lines and are never offered in From and To unless you tick them.",
-        "|cffffd100Sessions survive a relog.|r Logging out and back in within five minutes counts as the same session.",
-        "|cffffd100More to choose|r (Options, History, Timeline): how often a snapshot is drawn, how long a relog still joins a session, how much play is worth a bookmark kept by itself (five minutes, as before), and two new switches: bookmark every session, bookmark every boss kill. Both start off.",
-        "|cffffd100A bookmark takes a little more room|r (about 4.5 KB, 3.2 before): it keeps its recap's pace and what happened inside.",
-      } },
-      { title = "Experimental readings start switched off", items = {
-        "Some numbers have an open doubt against them: they are estimates, or a tester's client showed they can come out wrong. They are off now until you turn them on: |cffffd100Explorer, Readings, Experimental|r lists each one with why, and |cffffd100Turn on...|r asks first. Turning one off again takes its tiles off your HUD and keeps them saved.",
-        "|cffffd100If you already use one, it stays on.|r A reading that is on one of your boards when you update is kept on, and chat says so once.",
-        "The list: Traveler's Instant travel, Time in the air, Longest time in the air, Corpse runs, Spirit healer and Distance to corpse; Farmer's Fishing casts, Got away, Catch rate, Average wait, Longest wait and Time waiting, Standing progress and Reputation gained; Character Stats' four mana regeneration readings and the five-second rule.",
-        "|cffffd100A ready-made board made from now on leaves those tiles out|r until you turn their reading on (a healer's class board: its mana regeneration and five-second rule tiles; the Fishing basket: its casts and waits).",
-        "Everything else counts and shows as before. Spell damage and Spell crit stay on; their description now says that a school picked on the tile may read the same as your best school.",
-      } },
-      { title = "What's new, in the window", items = {
-        "|cffffd100A What's new tab|r in the Hard Counters window: what changed in this version and the five before it. /hc news opens it, and chat says once when you have updated.",
-      } },
-      { title = "Polish", items = {
-        "The window's texts no longer speak of runs where they mean bookmarks or the timeline.",
-        "The report you can copy for us (Problems & Feedback) says it holds your timeline's line counts.",
-      } },
-      { title = "Behind the scenes", items = {
-        "|cffffd100Probes for packs to come.|r With Diagnostics on, /hc report now also says what this game client does for four packs we have not built yet: questing (Adventurer), PvP (Soldier), casts, mana and cooldowns (Abilities), and buffs, cooldowns, resets and mail (Countdowns). Counts, types and game IDs only: never names, chat or positions.",
-        "|cffffd100Playtest quests are asleep everywhere|r: in the game, on the feedback site and in the report form. They come back when they are ready.",
-      } },
-      { title = "Timeline: any stretch of play, after the fact (runs are gone)", items = {
-        "|cffffd100The Runs tab is the Timeline tab.|r Hard Counters draws a line at every login, a dungeon's doors, level ups, deaths, bosses, groups and midnight, and counts everything between two lines. Pick |cffffd100From|r and |cffffd100To|r at the top of the tab and that span's numbers show at once: active time, gold, XP, what dropped, the best drop. Nothing has to be started first, and nothing can be left running by mistake.",
-        "|cffffd100Bookmarks.|r |cffffd100Keep...|r turns the span you picked into a bookmark, kept with its numbers for good (lines expire after a while). A dungeon keeps its own as you leave it (5 active minutes or more), as dungeon runs did. A board's menu has |cffffd100Bookmark this|r where it had Save as run; a board's Reset keeps one when there was real play.",
-        "|cffffd100Your runs are bookmarks now|r, with their names, numbers and splits. A run you had left open or paused is kept as a bookmark with what it had counted up to when it last counted.",
-        "|cffffd100Draw a line|r marks now, to pick later: on the Timeline tab, a board's menu, the minimap button's right-click menu, the Overview, or /hc line [name]. /hc bookmark [name] keeps from your last line to now. /hc run and splits are gone; /hc timeline opens the tab (/hc runs still does).",
-        "|cffffd100The run is the dungeon run.|r A tile or board on the run counts from a dungeon's door, then shows the last run until the next dungeon. \"Only during a dungeon run\" replaces \"only while a run is open\".",
-        "|cffffd100Which lines From and To offer|r (fights, quests and notes are off at first: there are many) is in their menus, Lines shown, and in Options, History, Timeline, with |cffffd100how long lines are kept|r and how many bookmarks, each with the room it takes.",
-        "|cffffd100A board on its timer says since when|r (\"Farming since 14:02\").",
-        "|cffffd100Update note:|r this version renames and adds files. Quit the game fully and start it again; a /reload is not enough.",
-      } },
-      { title = "History", items = {
-        "|cffffd100History takes less room.|r With Daily history, long lists are now kept by week, month, year and lifetime instead of day by day: every item you loot, every flight route, and breakdowns crossed with zones (a fish in one zone, a way of moving in one zone). Totals and short breakdowns (by source, by quality, by zone) are kept by day as before. On our test character those long lists by day were most of what history took.",
-        "|cffffd100What changes on a board:|r a tile for |cffffd100one|r item, one route or one kind in one zone no longer counts |cffffd100today|r. It reads \"kept by week\", and its Scope menu says the same. This week, this month, lifetime, the board's timer and the session count as before, and so does every total (\"Items looted today\").",
-        "|cffffd100Days you already have stay|r until they are older than the days you keep, then go as days always did. The file shrinks over that time, not at once.",
-        "|cffffd100Want those by day?|r Explorer, Trackers, History..., Advanced, |cffffd100Detailed|r keeps every list by day (and takes more room).",
-        "|cffffd100The Explorer says what is kept.|r A tracker's details list what it keeps by day and what by week; a reading's periods mark the one its list doesn't keep.",
-        "|cffffd100You can't go back to an older version over this data and keep writing history.|r After this version has run, an older Hard Counters stops adding to your history, and may not show it, until you update again. Nothing is lost.",
-      } },
-      { title = "Boards", items = {
-        "|cffffd100A board can follow the run.|r A board's menu, Scope, now has |cffffd100run|r: the dungeon run, from a dungeon's door. Its header names the dungeon and shows the run's clock, and its tiles show each dungeon as it goes, then the last one. Before your first dungeon it says \"no run yet\". One tile can take the run too, on any board (its menu, Scope).",
-        "|cffffd100The board's timer is still the board's timer.|r Your boards and tiles count exactly what they counted before; the timer is only called by its own name inside now, so \"run\" can mean the run.",
-        "|cffffd100Best drop follows a board on the session.|r Farmer's Best drop (and any best single value) now has the session, the fight and the dungeon run as well as the board's timer: a board on the session keeps it.",
-        "|cffffd100A board or a tile can follow the fight.|r Scope now has |cffffd100fight|r: the fight going on, and after it the last fight (\"Gold looted, this fight\"; Best drop of the last fight). And |cffffd100pull|r: from a fight's start to the next fight, so the loot you pick up after the fight is in it. Before your first fight it says \"no fight yet\".",
-        "|cffffd100Updating:|r a /reload is enough for this part. Your boards, tiles and your own presets are moved to the new name once, at the first use of each character.",
-      } },
-      { title = "Tiles", items = {
-        "|cffffd100Show as Change, for a level.|r A Gold owned tile can show how much your gold went up or down over the period: \"+12g\" this session, today, this week. Today's change counts from when your gold is first seen after updating.",
-        "|cffffd100Show as Time to target.|r Any tile with a target counts down to it at your pace: set a target of 200g on a Gold in tile and see how long until you've made it. \"Pace now\" uses your recent pace. With no pace yet the tile stays grey; past the target it says \"reached\".",
-        "|cffffd100Time to level is now XP gained shown as Time to target.|r Your Time to level tiles keep working and become that; to add a new one, add XP gained and pick Time to target (or Time to target, pace now) in Show as.",
-        "|cffffd100A pace dial.|r A gauge shown as Trend needs no target: on pace at the top, it swings green to the right when you are faster than your average and red to the left when slower.",
-        "|cffffd100Recent and Trend for the whole account.|r An account tile on a board can show your pace now and whether you're faster or slower than usual. The pace carries across logins and characters on that board.",
-        "|cffffd100Recent and Trend for one zone and for a filter.|r \"Gold looted in Elwynn, recent\" counts only your time in Elwynn; a set such as \"On foot\" adds up each kind's pace. Not yet for a set of zones.",
-        "|cffffd100A bar can show Recent|r, like the gauge.",
-        "|cffffd100A tile's menus say why.|r A choice a tile can't take is greyed with the reason (\"needs the timer, the run, the session or a fight\", \"not for another character\", \"kept by week\") instead of missing.",
-        "|cffffd100\"~\" means estimated.|r A number that is partly an estimate gets \"~\" before it, and Alt+click says how much. First case: Traveler's distance and time inside dungeons, where the game gives no position.",
-        "|cffffd100\"as of 2 h ago\".|r A level read at an earlier login, not yet seen in this one, says when it was read.",
-        "|cffffd100Alt+click says more|r: how much of a number is estimated, a counter counted with known gaps or not yet confirmed in game. The Explorer shows the same under a reading's |cffffd100Quality|r, and marks \"~\" or \"(degraded)\" on its row.",
-        "|cffffd100Update note:|r this version adds a file. Quit the game fully and start it again; a /reload is not enough.",
-      } },
-      { title = "Behind the scenes", items = {
-        "|cffffd100The timeline in your saved file.|r Between two lines it keeps only what changed, every item included. It takes some room (fights are kept a day, the rest 10 to 30 days by default: Options, History). Your session and boards' timers are checked against it; /hc report says how it went.",
-        "|cffffd100Update note:|r this version adds a file too. Quit the game fully and start it again.",
-      } },
-      { title = "For pack authors", items = {
-        "0.6 (docs/API.md §5.3, §5.4, DESIGN §24): derived spans: HC:SpanKinds(), HC:Spans(kind, opts), HC:RegisterSpanKind; your own lines: HC:RegisterLineKind(kind, def), HC:DrawMark(kind, info); the clocks in one read, HC:Clock(); recaps: HC:Recap(kind || fromLine[, toLine] || { bookmark = id }) and HC:RegisterRecapSection(id, def). A bookmark kept on 0.6 carries census and pace. A reading may say experimental = \"why\": it is off until the player turns it on (HC:IsExperimental, HC:ExperimentalReadings, HC:SetExperimentalOn). HC:Supports(\"derivedSpans\"), \"recaps\", \"experimental\".",
-        "HC-101 P2 (docs/API.md §5.2, DESIGN §22.2): HC:Marks(opts) lists a character's lines; HC:Span(from, to, opts) sums any span between two lines, or a scope (\"session\", \"run\", \"fight\", \"pull\", \"timer\" with a board); HC:KeepSpan(from, to, label) keeps one as a bookmark (src = \"span\"). New scopes fight and pull (a reading naming run, session or timer takes them), state \"nofight\", callback HC_MARK. HC:Supports(\"marks\"), \"fightScope\".",
-        "HC-101 P4 (docs/API.md §5, DESIGN §22.3): |cffffd100runs are gone.|r The *Run and *Stint calls, HC:RunReading(s) and the HC_RUN_* callbacks went (no known pack used them; this is the notice). run is the dungeon run. Bookmarks: HC:Bookmarks(filter), HC:GetBookmark, HC:DeleteBookmark, HC:RenameBookmark, callbacks HC_BOOKMARK_ADDED/CHANGED/DELETED; HC:KeepSpan returns a bookmark id; HC:DrawLine(label), HC:IsInRun(). A counter's best = true replaces runLive = { max = true } (still read); runLive.member and runBreakdowns are ignored. HC:Supports(\"bookmarks\"); \"runs\", \"splits\", \"pause\", \"records\", \"stints\" answer false.",
-        "HC-103: HC:IsDormant(id) says whether a pack, tracker or feature is in this build but switched off (it collects, shows nowhere). A dormant tracker is left out of HC:Trackers(), its readings out of HC:Readings().",
-        "CS-15: a reading's compute may return nil, nil, \"inapplicable\" to read \"n/a\" for one member (HC:Supports(\"computeInapplicable\")).",
-        "DESIGN §21 (docs/API.md §4, §5.1): the scope timer is a board's own window; run is the character's open run on tiles and boards too (HC:Reading(id, \"run\") is unchanged). A reading's scopes name kinds: run or session admits the timer, the run and the session alike; HC:GetReading(id).scopes lists run and session both. A best reading takes clock scopes only (the session keeps a best per counter now). A preset's tile scope = \"run\" is read as \"timer\", so presets keep working. New reading state \"notimer\" (HC:Reading(id, \"timer\"): no board's window). HC:Supports(\"scopeKinds\").",
-        "DESIGN §20 (docs/API.md §5.1): the calcs change (a whole stock), toTarget and toTargetRecent (every flow; a whole stock), a reading's toward and titles for them, HC:Reading's target option, an alias's calcMap, the rule R16 \"needs a target\"; every stock keeps storage's first. A gauge takes trend with no target. HC:Supports(\"change\"), \"paceDial\", \"toTarget\".",
-        "DESIGN §19 (docs/API.md §2 to §7): fact = true stocks and HC:ObservedAt; ticks = true readings; value = \"member\" readings with memberLabel; HC:EmitEstimate and HC:Reading's quality option (a sixth return); every rule between a tile's axes in Core/Rules.lua (ns.Fits). HC:Supports(\"facts\"), \"ticks\", \"memberValues\", \"quality\".",
-        "Storage is LibGranaryDB r6. HC:Supports(\"setGrains\"); an aggregation set may name its own grains; the new reading state \"coarser\" with the grain as note (docs/API.md §4.1, §5.1; docs/DESIGN.md §18).",
       } },
     },
   },

@@ -52,7 +52,11 @@ local refresh
 
 local function confirm(text, fn) if Bo() and Bo().Confirm then Bo().Confirm(text, fn) else fn() end end
 
-local function redrawBoard(b) if b and Bo() then Bo().Refresh(b.id, true) end end
+local function redrawBoard(b)
+  if not (b and Bo()) then return end
+  Bo().Refresh(b.id, true)
+  Bo().RefreshForm()                                 -- (0.7.4: an edit form open on it, or on a tile that went)
+end
 
 local function cardMenu(anchor, e)
   local BM = M()
@@ -61,7 +65,7 @@ local function cardMenu(anchor, e)
   -- (0.5.0, G2) first: how its number is made
   items[#items + 1] = { text = L["How it's made"], tip = L["What it counts, over when, and how the number is worked out."],
     func = function() if ns.Synopsis then ns.Synopsis.Show(anchor, e.tile, e.board, "panel") end end }
-  local edit = Bo() and Bo().TileSettingsItems(e.tile, e.board, anchor) or {}
+  local edit = Bo() and Bo().TileEditItems(e.tile, e.board, anchor) or {}     -- (0.7.4: Edit in a form... first)
   if #edit > 0 then items[#items + 1] = { text = L["Edit"], sub = edit } end
   -- on the HUD or only here: this tile's own switch (its board has one too)
   local onHud = BM.TileOnHud(e.tile)
@@ -265,7 +269,7 @@ local function newPanel(i)
   p:SetFrameLevel(content:GetFrameLevel() + 1)
   local function above(c) c:SetFrameLevel(p:GetFrameLevel() + 2); return c end
   p.more = above(K.MenuButton(p, "", function(self) return { title = self.board and self.board.name or "", kind = L["Menu"],
-    text = L["Everything you can do with this board: rename it, its look, when it shows, its place in this list, copy it, delete it."],
+    text = L["Everything you can do with this board: edit it in a form, rename it, its look, its place in this list, copy it, delete it."],
     click = L["Click: the board's menu (a click on its name opens it too)."] } end,
     function(self) if self.board then boardMenu(self, self.board) end end, { ground = GROUND, width = MORE_W }))
   p.more:SetPoint("TOPRIGHT", -INSET, -2)
@@ -283,6 +287,7 @@ local function newPanel(i)
     if Bo() then
       Bo().Refresh(b.id, true)
       if b.shown then Bo().Flash(b.id) end
+      Bo().RefreshForm()
     end
     if ns.RefreshExplorer then ns.RefreshExplorer() end
     refresh()
@@ -345,6 +350,9 @@ local function newPanel(i)
 end
 
 local function scopeWord(tile)
+  -- (0.7.4, as M.TileLabel) a reading with one scope has nothing to tell apart: a stat's card said "now"
+  local r = ns.readings[tile.reading]
+  if r and #r.scopes <= 1 then return "" end
   local s = tile.scope
   if s == "timer" then return L["board timer"] end
   return s and L[s] or ""
@@ -372,7 +380,9 @@ local function fill(c, e, dashed, w)
   c.value:SetTextColor(K.Color(dim and "faint" or "text", CARD))
   K.SecretMark(c, ok and state == "stale", CARD)          -- (2026-12-19: as on the HUD, SECRET under a hidden value)
   c.label:SetTextColor(K.Color(dashed and "faint" or "heading", CARD))
-  c.foot:SetText(dashed and (scopeWord(e.raw) .. "  \194\183 " .. L["Only here"]) or scopeWord(e.raw))
+  local word = scopeWord(e.raw)
+  if dashed then word = word == "" and L["Only here"] or (word .. "  \194\183 " .. L["Only here"]) end
+  c.foot:SetText(word)
   -- its display: the chip names it; a bar or a gauge with a target draws a strip toward it; a mix one strip in parts
   c.chip:SetText(disp ~= "number" and L[DISPLAY_CHIP[disp] or disp] or "")
   local frac = strip and pf or nil
@@ -532,7 +542,7 @@ function refresh()
   local foot = content.foot
   foot.title:SetText(#groups == 0 and L["No boards yet: make your first one"] or L["Add another board"])
   foot.text:SetText(#groups == 0
-    and L["A board is a panel of tiles: the numbers you want while you play. Start from a ready-made one (Leveling, Farming, your class...) or an empty one, then add tiles with + Tile. It stays here until you put it on your HUD."]
+    and L["A board is a panel of tiles: the numbers you want while you play. Start from a ready-made one (Leveling, Farming, your class...) or an empty one, then add tiles with + Tile. It goes on your HUD too, unless you untick that."]
     or L["Boards group your tiles: one for farming, one for a dungeon, one per goal. Make as many as you like; each has its own clock and its own place on your HUD."])
   foot:ClearAllPoints()
   foot:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
@@ -570,7 +580,7 @@ local function newFooter(f)
     function() if ns.ShowExplorer then ns.ShowExplorer(true, "presets") end end, { ground = GROUND })
   p.ready:SetPoint("RIGHT", -12, 0)
   p.new = K.Action(p, L["New board..."], function() return { title = L["New board..."], kind = L["Action"],
-    text = L["Make a board: ready-made, empty, or a copy. It appears here; you choose whether it also goes on your HUD."],
+    text = L["Make a board: ready-made, empty, or a copy. It appears here, and on your HUD unless you untick that."],
     click = L["Click: the New board dialog."] } end,
     function() if Bo() then Bo().OpenNewBoard() end end, { ground = GROUND, width = 104 })
   p.new:SetPoint("RIGHT", p.ready, "LEFT", -12, 0)
@@ -608,7 +618,7 @@ local function build(f)
   f.searchBox = s                                   -- (A3) Ctrl+K finds it
   f.search = s
   f.new = K.Action(f, L["New board..."], function() return { title = L["New board..."], kind = L["Action"],
-    text = L["Make a board: ready-made, empty, or a copy. It appears here; you choose whether it also goes on your HUD."],
+    text = L["Make a board: ready-made, empty, or a copy. It appears here, and on your HUD unless you untick that."],
     click = L["Click: the New board dialog."] } end,
     function() if Bo() then Bo().OpenNewBoard() end end, { ground = GROUND, width = 110 })
   f.new:SetPoint("TOPRIGHT", -8, -6)
@@ -649,20 +659,20 @@ HC.RegisterCallback(owner, "HC_TRACKERS_CHANGED", function() refresh() end)
 
 -- This tab's help and tour (UI/Help.lua): change them with the tab.
 local _ = ns.Help and ns.Help.Register(ID, {
-  what = "Boards shows everything you follow: each board as a panel, each of its tiles as a card with its number now. It is also where boards and tiles are made. A board lives here first; it is on your HUD (your screen while you play) only when you put it there.",
+  what = "Boards shows everything you follow: each board as a panel, each of its tiles as a card with its number now. It is also where boards and tiles are made. A new board goes on your HUD (your screen while you play) too, unless you untick that; its switch here takes it off or puts it back.",
   can = {
-    "{New board...} (top right, or the panel at the end): a ready-made board, an empty one, or a copy. It starts here, off your HUD, unless you tick the HUD box.",
+    "{New board...} (top right, or the panel at the end): a ready-made board, an empty one, or a copy. It goes on your HUD too, in a free spot, unless you untick the HUD box.",
     "{+ Tile} on a board's panel: pick a number by tracker; it is added to that board at once, and its tracker starts counting.",
     "The switch at the right is a box with {On HUD} (ticked) or {Only here} (empty): click it to put the whole board on your screen or take it off.",
-    "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): rename it, its look, when it shows, {Move in the list} to put your boards in the order you want, copy it, delete it.",
+    "The small arrow at the right end of a panel is the board's menu (a click on its name opens it too): {Edit in a form...} for every setting (when it shows included), {Appearance} and {View}, rename it, {Move in the list} to put your boards in the order you want, copy it, delete it.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",
-    "Click a card: {Edit} the tile, switch that one tile {On HUD} or off, {Move to board}, {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
+    "Click a card: {Edit} the tile ({Edit in a form...} first, then the quick settings for its value and its appearance), switch that one tile {On HUD} or off, {Move to board}, {Copy to board} (a copy with its settings, the original staying), {Delete tile}. Click a board's name for every action of that board.",
     "Alt+click a card (as on the HUD): how its number is made, with a table of the amounts behind it, in a tooltip any other click closes. Its menu has {How it's made} too.",
   },
   effect = "What is {On HUD} is drawn on your screen while you play; what is {Only here} keeps counting but stays in this window. A tile can be kept off the HUD while its board is on it: its card is faint and says {Only here}. In a panel the tiles on your HUD come first, in the order the board draws them, then the ones kept off it; moving a tile up or down moves it among its own kind, so it moves the same way on your screen. A bar or a gauge shows its strip here too.",
   tour = {
     { title = "Boards are panels, tiles are cards", text = "Each framed panel is one of your boards; the cards in it are its tiles, with their numbers now. After the board's name you read where it is (on your HUD, or only here) and its clock." },
-    { title = "Make a board, add tiles", text = "{New board...} at the top right makes a board; so does the panel at the end of the list. On a board's panel, {+ Tile} lists every number you can add, by tracker." },
+    { title = "Make a board, add tiles", text = "{New board...} at the top right makes a board; so does the panel at the end of the list. It goes on your HUD too, unless you untick that. On a board's panel, {+ Tile} lists every number you can add, by tracker." },
     { title = "On your HUD, or only here", text = "The switch at the right of a board's panel is a box: ticked it says {On HUD}, empty {Only here}. Click it and the board goes on your screen, or comes off it. It counts either way." },
     { title = "The clock, and one tile at a time", text = "{Pause} and {Reset} beside it work the board's clock. Click a card for that tile's menu: {On HUD} there keeps a single tile off the screen while the rest of its board is shown." },
   },

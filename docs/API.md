@@ -504,6 +504,25 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 
 **A live reading that moves by itself** (`HC:Supports("readingsChanged")`). A reading computed from a clock of your own (Character Stats' five-second rule: seconds since the last spell that cost mana) changes with no event to list in `refresh`. Call `HC:ReadingsChanged()` while it moves: boards redraw on the next frame, four times a second at most. Stop calling when it stops moving. (Since 0.3.0-beta2 the five-second rule starts only on a real mana spend: your cast succeeded and your mana fell, or, where mana is secret, the spell lists a mana cost; a cast whose cost the game can't tell, Fishing for one, no longer starts it.)
 
+## 5.6 A board preset's look and view (0.5.0, 0.7.4; `HC:Supports("boardLook")`, `"boardColors"`, `"boardViews"`)
+
+Optional fields of `HC:RegisterBoardPreset`'s `def` (§7) and of its tiles:
+
+| Field | On | Meaning |
+|---|---|---|
+| `alpha` | the board | The whole board's opacity, 0.2 to 1 |
+| `bg`, `bgAlpha` | the board | The background: `{ r, g, b }`, and its opacity, 0 to 1 |
+| `valueColor` | the board | The colour of its numbers (left out: white) |
+| `labelColor` | the board | (0.7.4, `"boardColors"`) The colour of its tiles' names (left out: a faint grey) |
+| `color`, `labelColor` | a tile | Its own colour for its number and (0.7.4, `"boardColors"`) for its name; it wins over the board's |
+| `mini`, `fold` | the board | `mini = true`: folded to one line (the synopsis view). (0.7.4, `"boardViews"`) `fold = "name"` with `mini = true`: folded to its name, the rest on hover (the minified view); without `mini` it does nothing |
+
+`valueColor`, `labelColor` and `color` take a key (`"white"`, `"gold"`, `"orange"`, `"green"`, `"teal"`, `"blue"`, `"purple"`,
+`"red"`, `"grey"`) or, since 0.7.4 (`"boardColors"`), any colour as `{ r, g, b, a }`: 0 to 1, `a` left out for a solid one,
+kept to three decimals, your table copied. Check the flag before you use a table: an older Hard Counters refuses a preset
+whose tile has one. A tile's colour that is neither is an error; a board's is ignored. Grey (off, not settled yet) and a
+trend's green and red still win over the player's colours and yours.
+
 ## 6. Callbacks
 
 `HardCounters.RegisterCallback(owner, event, fn)` / `UnregisterCallback(owner, event)`; `fn(event, ...)`.
@@ -522,7 +541,7 @@ Run, session and now are allocation-free apart from the text; storage scopes run
 ## 7. Helpers
 
 `HC:Supports(feature)` (`"bigDimensions"`: caps up to 4,096, LibGranaryDB API 2; `"setGrains"`: history by shape and a set's own grains, LibGranaryDB r6; 2026-12-11: `"facts"`, `"ticks"`,
-`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21; 0.7.3: `"prices"`, §4.3, `"estimateCtx"`, §3, and `"optionalTiles"`, below), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
+`"memberValues"`, `"quality"`, DESIGN §19; `"change"`, `"paceDial"`, `"toTarget"`, DESIGN §20; `"scopeKinds"`, DESIGN §21; 0.7.3: `"prices"`, §4.3, `"estimateCtx"`, §3, and `"optionalTiles"`, below; 0.7.4: `"boardColors"` and `"boardViews"`, §5.6, and `"menuControls"`, below and §10), `HC:IsSecret(v)`, `HC:Readable(...)`, `HC:ChatPattern(globalString)`, `HC:ZoneKey()`,
 `HC:ZoneName(key)`, `HC:Now()` (UTC epoch seconds: every stored timestamp), `HC:LoginStart()` ("this login",
 survives `/reload`), `HC:IsActive()`, `HC:FormatMoney(c[, coins])` (`coins = true`: the game's coin icons in place of g, s, c, for text the game draws; `HC:Supports("coins")`), `HC:FormatDuration(s)`, `HC:FormatNumber(n, dec)`,
 `HC:Phases()`, `HC:CurrentPhase()`, `HC:ToggleRunPanel()`, `HC:ToggleRunList()`.
@@ -552,6 +571,7 @@ pack's title, then **Your presets**. Also `/hc board new <key>`; tiles whose rea
 when a board is made. (0.7.3, `HC:Supports("optionalTiles")`) A tile with `optional = true` is also left out when its
 reading's `applies` says no at that moment (the Farming board's AH value/h, with no auction addon); without it the tile
 is made and reads "n/a". The flag is the preset's only, never saved with the board; anything but a boolean is an error.
+A preset's look (opacity, background, colours) and its view (`mini`, `fold`), and a tile's own colours, are in §5.6.
 
 **For a pack's own window (0.5.0, check `HC:Supports("packMenus")`).** `HC:ShowMenu(anchor, items)`: Hard Counters'
 popup menu under a frame; `items = { { text, func, disabled, checked, title, danger, tip, sub }, ... }`, the same as
@@ -559,7 +579,19 @@ its own menus (boards, tiles, the minimap button: there is one menu). `title = t
 item: gold, ruled, it does not light up and a click does nothing. `checked = true` draws a box with the game's
 tick in it, `checked = false` an empty box (an unticked item of a list of ticks); leave `checked` out for an
 ordinary item. `danger = true` is for what destroys something (Delete). The menu takes the ground of `anchor`
-(§10: paper over a paper tab, leather over a list, glass over a HUD board), leather where it has none. `HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
+(§10: paper over a paper tab, leather over a list, glass over a HUD board), leather where it has none.
+(0.7.4, `HC:Supports("menuControls")`; an earlier version draws them as plain rows) Three more, for a menu whose items
+fall into groups:
+
+- `{ separator = true }`: a hairline between two groups, with no hover and no click. One at an end of the menu, or next
+  to another, is left out, so a group with nothing to offer now leaves no line behind.
+- `{ text, slider = { min, max, step, get, set, suffix } }`: a slider in the row, with a field to type the number
+  (`K.Slider`, §10). `get()` answers the number now; `set(v, final)` is called live while the thumb is dragged (`final`
+  false) and when it is let go, typed or stepped (`final` true). The menu stays open. `tip` and `disabled` as on any item.
+- `color = { r, g, b, a }`, or `color = { get = function() return r, g, b, a end }`, on any row: a small swatch of that
+  colour at its right (nothing while `get` answers nil).
+
+`HC:AddTile(readingId, anchor, arg)`: what the Explorer's `Add tile...` does: a tile of that reading on a
 board (a menu of boards at `anchor` when there are several; the member menu when the reading takes one and `arg` is
 nil). `HC:ShowTracker(trackerId)`: the Explorer on Trackers, that tracker selected.
 
@@ -698,6 +730,8 @@ counted in `K.untipped` and logged). `opts.ground` when the parent is not a page
 | `K.Link(parent, label, tip, onClick[, opts])` | No box: underlined, a trailing "»". `:SetText` | Going to another tab |
 | `K.Search(parent, hint, onChange[, opts])` | A field with an "x" to clear | Narrowing a list |
 | `K.Field(parent, tip[, opts])` | One line to type in or copy from, in the field's look; its edge turns to the caution colour while the cursor is in it. Returns the edit box: set `OnTextChanged` and the like as usual; for focus use `field:OnFocus(gained, lost)`, which keeps the kit's own. `opts = { width, maxLetters }` | A name, a note, an address to copy |
+| `K.Slider(parent, tip[, opts])` | (0.7.4, `HC:Supports("menuControls")`) A track with a thumb to drag, and a small field at its right to type the number: Enter, or leaving the field, applies it, held to the ends; junk puts the old number back. The mouse wheel steps it. `opts = { width (200), min (0), max (100), step (1), value, suffix ("%"), onChange = function(v, final) }`: `final` is false while the thumb is dragged, true when it is let go, typed or stepped. A drag lands on a step; a typed number need not (it is whole when `step` is). `:SetValue(v)` (never calls `onChange`), `:GetValue()`, `:SetUsable(bool)`, `:Setup(opts)` (the same slider for another number) | A number between two ends: an opacity, a scale |
+| `K.Swatch(parent, tip, onClick[, opts])` | (0.7.4, `HC:Supports("menuControls")`) A small chip of a colour, `opts.size` square (16); two shades show behind one that is seen through. `:SetColor(r, g, b[, a])` (no `r`: empty), `:GetColor()`, `:SetUsable(bool)` | A colour the player chose, clicked to change it |
 | `K.Scroll(parent, onScroll[, opts])` | A trough and a thumb in plain colour. `onScroll(offset)` when the player drags; `bar:SetRange(max)`, `bar:SetOffset(n)` never call it; hidden with nothing to scroll | A list or a page you scroll yourself |
 | `K.Reader(parent[, opts])` | A column of prose the player scrolls, with the wheel or its own bar. `reader:SetBlocks(blocks)` fills it from the top; `reader:Layout()` wraps it again after a resize (call it from your `OnSizeChanged`); `reader:ScrollTo(offset)`; `reader:GetText()`. `opts.onChange(reader)` after every scroll and layout (`reader.off`, `reader.range`, `reader.height`) | A manual, a changelog, a help page: text meant to be read |
 

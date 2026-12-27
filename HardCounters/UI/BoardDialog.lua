@@ -2,10 +2,10 @@
 -- board's [+] menu, Options, `/hc board new` without a name. Fields: Name (required, at most 24 letters, unique
 -- ignoring case: a taken name suggests "<name> 2"; it shows the `/hc board` command that will toggle it), Start from
 -- (presets by pack, your presets, Empty board, Copy of a board: its own tiles, not shared; this character's boards,
--- then each other character's and 0.2's shared ones, HC-74; a dropdown), Put it on my HUD (v8, the user
--- 2026-11-25: off unless ticked, so a new board lives in the Hard Counters window until the player wants it on
--- screen) and, under it, when it shows there (in combat, in instances, only during runs: the board's own rules).
--- Create with the HUD ticked puts the board at the centre of the screen with one flash, an empty one in edit mode;
+-- then each other character's and 0.2's shared ones, HC-74; a dropdown), Put it on my HUD (ticked unless the player
+-- unticks it since 0.7.4, the user: "it should initially appear on HUD"; v8 had it the other way round) and, under it,
+-- when it shows there (in combat, in instances, only during runs: the board's own rules). Create with the HUD ticked
+-- puts the board on screen with one flash, in a spot that covers nothing (Boards.PlaceNew), an empty one in edit mode;
 -- unticked, the board is in the Overview and Boards tabs only. Enter creates, Escape cancels. DIALOG strata, above
 -- everything of ours but menus.
 -- (2026-12-18, Sword Coast step 6) A K.Dialog on parchment: each field under its caption, the name a K.Field, Start
@@ -29,7 +29,7 @@ local f
 -- (from and who only for another character's board or 0.2's shared ones)
 local choice = { kind = "empty" }
 local nameTouched = false               -- the player typed a name: picking a start no longer replaces it
-local rules = { combat = true, instance = true, runOnly = false, hud = false }
+local rules = { combat = true, instance = true, runOnly = false, hud = true }
 
 local function BM() return ns.BoardModel end
 
@@ -181,8 +181,7 @@ local function create()
   b.show.combat = rules.combat and (fade and "fade" or "show") or "hide"
   b.show.instance = rules.instance and "show" or "hide"
   b.show.runOnly = rules.runOnly and true or false
-  b.pos = { "CENTER", 0, 0, "CENTER" }
-  b.shown = rules.hud and true or false
+  b.shown = rules.hud and true or false            -- (no place yet: it gets a free spot as it is first drawn)
   f:Hide()
   if ns.Boards then ns.Boards.Created(b, choice.kind == "empty") end
   return b
@@ -243,8 +242,8 @@ local function build()
   f:SetScript("OnHide", function() if ns.Menu then ns.Menu.Hide() end end)
 end
 --- Open the dialog. opts: { preset = key } or { copy = board, from = its store, who = its character's name } to start
---- from; nil: the first of Hard Counters' presets. opts.hud: "Put it on my HUD" starts ticked (asked for from a
---- board on the HUD: its [+] menu). The name starts as the start's name, made free.
+--- from; nil: the first of Hard Counters' presets. opts.hud = false: "Put it on my HUD" starts unticked (0.7.4: ticked
+--- from every opener otherwise). The name starts as the start's name, made free.
 function Dialog.Open(opts)
   opts = opts or {}
   if not K then                                               -- (Kit.lua not read yet: a full restart of the game)
@@ -253,7 +252,7 @@ function Dialog.Open(opts)
   end
   if not f then build() end
   nameTouched = false
-  rules.combat, rules.instance, rules.runOnly, rules.hud = true, true, false, opts.hud and true or false
+  rules.combat, rules.instance, rules.runOnly, rules.hud = true, true, false, opts.hud ~= false
   for _, c in ipairs(f.checks) do c:SetChecked(rules[c.key]) end
   f.hud:SetChecked(rules.hud)
   syncRules()

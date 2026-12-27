@@ -389,6 +389,152 @@ function W.addonList()
   return out
 end
 
+---------------------------------------------------------------------------
+-- (0.7.4) The game's colour picker and the frames of its HUD: what the boards ask of the client's own interface.
+-- Unseen on Forever: a frame may be missing, a method may be missing, a value may be nil or secret.
+---------------------------------------------------------------------------
+
+-- a method of a game's frame, asked safely: its first four answers, or nothing
+local function ask(obj, method, ...)
+  local fn = obj[method]
+  if type(fn) ~= "function" then return nil end
+  local ok, a, b, c, d = pcall(fn, obj, ...)
+  if not ok then return nil end
+  return a, b, c, d
+end
+
+local function plain(v)
+  if W.isSecret(v) or type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+
+local function unit(v, fallback)
+  v = plain(v) or fallback
+  if v < 0 then return 0 elseif v > 1 then return 1 end
+  return v
+end
+
+local function pickerFrame()
+  local P = rawget(_G, "ColorPickerFrame")
+  if type(P) ~= "table" or type(P.GetColorRGB) ~= "function" then return nil end
+  if type(P.SetupColorPickerAndShow) == "function" then return P, true end
+  if type(P.SetColorRGB) == "function" and type(P.Show) == "function" then return P, false end
+  return nil
+end
+
+--- Does this client have a colour picker we know how to call?
+function W.canPickColor() return pickerFrame() ~= nil end
+
+-- the opening that owns the picker now: the callbacks of one before it do nothing
+local picking
+
+--- Open the game's colour picker. opts = { r, g, b, a (0 to 1), hasOpacity, onChange = function(r, g, b, a) end (live,
+--- at every move), onCancel = function() end (the player cancelled: put the old colour back) }. Returns true when it
+--- opened. Both call shapes: SetupColorPickerAndShow(info), whose opacity is the alpha; else the old fields, whose
+--- opacity is 1 - alpha, on a slider of its own. The game also calls back while it opens and at OK: a colour that
+--- has not moved from the one it opened with is not reported (a named colour stays a named one).
+function W.pickColor(opts)
+  opts = opts or {}
+  local P, modern = pickerFrame()
+  if not P then return false end
+  local r0, g0, b0, a0 = unit(opts.r, 1), unit(opts.g, 1), unit(opts.b, 1), unit(opts.a, 1)
+  local hasOpacity = opts.hasOpacity and true or false
+  local me = {}
+  local open, moved = false, false
+
+  local function alphaNow()
+    if not hasOpacity then return a0 end
+    if modern then return unit((ask(P, "GetColorAlpha")), a0) end
+    local bar = rawget(_G, "OpacitySliderFrame")
+    local v = type(bar) == "table" and plain((ask(bar, "GetValue"))) or nil
+    return v and unit(1 - v, a0) or a0
+  end
+  local function changed()
+    if picking ~= me or not open then return end
+    local r, g, b = ask(P, "GetColorRGB")
+    r, g, b = plain(r), plain(g), plain(b)
+    if not (r and g and b) then return end
+    r, g, b = unit(r, 1), unit(g, 1), unit(b, 1)
+    local a = alphaNow()
+    if not moved then
+      local far = math.max(math.abs(r - r0), math.abs(g - g0), math.abs(b - b0), math.abs(a - a0))
+      if far < 0.003 then return end                       -- (under one step of 255: the picker's own rounding)
+      moved = true
+    end
+    if opts.onChange then opts.onChange(r, g, b, a) end
+  end
+  local function cancelled()
+    if picking ~= me then return end
+    picking = nil
+    if opts.onCancel then opts.onCancel() end
+  end
+
+  picking = me
+  ask(P, "Hide")                                           -- (open for something else: it reads its fields as it shows)
+  -- over our own dialogs and menus, and never off the screen
+  ask(P, "SetFrameStrata", "FULLSCREEN_DIALOG")
+  ask(P, "SetClampedToScreen", true)
+  local ok
+  if modern then
+    ok = pcall(P.SetupColorPickerAndShow, P, { r = r0, g = g0, b = b0, opacity = a0, hasOpacity = hasOpacity,
+      swatchFunc = changed, opacityFunc = changed, cancelFunc = cancelled })
+  else
+    ok = pcall(function()
+      P.func, P.opacityFunc, P.cancelFunc = changed, changed, cancelled
+      P.hasOpacity, P.opacity = hasOpacity, 1 - a0
+      P.previousValues = { r0, g0, b0, 1 - a0 }
+      P:SetColorRGB(r0, g0, b0)
+      local show = rawget(_G, "ShowUIPanel")
+      if type(show) == "function" then show(P) else P:Show() end
+    end)
+  end
+  if not ok then
+    picking = nil
+    return false
+  end
+  ask(P, "Raise")
+  open = true
+  return true
+end
+
+-- the game's own HUD, by global name: what a new board should not land on
+local HUD_FRAMES = { "PlayerFrame", "TargetFrame", "FocusFrame", "PetFrame", "PartyFrame", "CompactRaidFrameContainer",
+  "MinimapCluster", "MainMenuBar", "MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
+  "MultiBarLeft", "StanceBar", "PetActionBar", "MicroMenu", "MicroButtonAndBagsBar", "BagsBar", "ChatFrame1",
+  "ObjectiveTrackerFrame", "QuestWatchFrame", "WatchFrame", "BuffFrame", "DebuffFrame", "CastingBarFrame",
+  "PlayerCastingBarFrame", "DurabilityFrame", "UIWidgetTopCenterContainerFrame" }
+local HUD_MAX_SHARE = 0.6                -- a frame over more of the screen than this is a container, not an obstacle
+
+--- Where the game's own HUD frames are: { { x, y, w, h, name = "PlayerFrame" }, ... } in UIParent units, the origin at
+--- the top left of the screen, y growing downward. Left out: a frame this client lacks, a hidden one, one whose place
+--- is not plain numbers, one with no size, one over more than 60 % of the screen.
+function W.hudRects()
+  local out = {}
+  local ui = rawget(_G, "UIParent")
+  if type(ui) ~= "table" then return out end
+  local sw, sh, base = plain((ask(ui, "GetWidth"))), plain((ask(ui, "GetHeight"))), plain((ask(ui, "GetEffectiveScale")))
+  if not (sw and sh and base) or sw <= 0 or sh <= 0 or base <= 0 then return out end
+  for _, name in ipairs(HUD_FRAMES) do
+    local f = rawget(_G, name)
+    if type(f) == "table" then
+      local shown = ask(f, "IsVisible")
+      if not W.isSecret(shown) and shown then
+        local left, bottom, w, h = ask(f, "GetRect")
+        left, bottom, w, h = plain(left), plain(bottom), plain(w), plain(h)
+        local scale = plain((ask(f, "GetEffectiveScale")))
+        if left and bottom and w and h and scale and w > 0 and h > 0 and scale > 0 then
+          local k = scale / base
+          left, bottom, w, h = left * k, bottom * k, w * k, h * k
+          if w * h <= HUD_MAX_SHARE * sw * sh then
+            out[#out + 1] = { left, sh - bottom - h, w, h, name = name }
+          end
+        end
+      end
+    end
+  end
+  return out
+end
+
 --- Encode a table for /hc report: CBOR, then raw Deflate, then Base64 (as LibGranaryDB exports, verified in game).
 function W.encodeReport(t)
   local cbor = C_EncodingUtil.SerializeCBOR(t)

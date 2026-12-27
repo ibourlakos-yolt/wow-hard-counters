@@ -240,7 +240,7 @@ describe("a HUD board in 0.5.0", function()
     end)
   end)
 
-  it("has a Look menu, a tile colour, Move to top and bottom, and no 'here' in its menus", function()
+  it("has an Appearance menu, a tile colour, Move to top and bottom, and no 'here' in its menus", function()
     UI.with(function(ctx)
       local ns = ctx.hc
       local B, M = ns.Boards, ns.BoardModel
@@ -253,14 +253,14 @@ describe("a HUD board in 0.5.0", function()
       ns.Menu.Show = function(_, it) items = it end
       local function pick(list, text) for _, it in ipairs(list) do if it.text == text then return it end end end
       B.BoardMenu(B.Frame(b.id), b)
-      local look = pick(items, "Look")
+      local look = pick(items, "Appearance")                        -- (0.7.4: it was Look, its opacities fixed steps)
       assert.truthy(look)
-      pick(pick(look.sub, "Opacity").sub, "60%").func()
+      pick(look.sub, "Opacity").slider.set(60, true)
       assert.are.equal(0.6, b.alpha)
-      pick(look.sub, "Background opacity").sub[1].func()             -- None
+      pick(look.sub, "Background opacity").slider.set(0, true)
       assert.are.equal(0, b.bgAlpha)
       B.TileMenu(B.Frame(b.id), b, 2)
-      local colour = pick(items, "Colour")
+      local colour = pick(items, "Number colour")
       assert.truthy(colour)
       assert.truthy(colour.sub[1].text:find("The board's", 1, true))
       colour.sub[3].func()                                          -- Gold

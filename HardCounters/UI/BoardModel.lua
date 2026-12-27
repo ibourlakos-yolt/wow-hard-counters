@@ -9,6 +9,7 @@
 -- are the board's), plus its label rows as before. At run time a placement reads and writes through to its
 -- tile (see "The tile collection" below), so everything here reads `tile.scope` as it always did.
 --   board = { id, name, preset, shown, mini, pos, scale, width, wid = n (its window, HC-41),
+--             fold = nil | "name" (0.7.4: with `mini`, the minified view: the board's name alone; M.BoardView),
 --             scope = nil (the board's timer, `timer`) | "run" (the dungeon run, HC-101 P4) | "session" | "today" | ...
 --             (HC-55), held = true (its timer paused because the board left it),
 --             show = { combat = "show"|"fade"|"hide", instance = "show"|"hide", runOnly = bool, mouseoverFade = bool },
@@ -130,6 +131,14 @@ local optsBuf = {}          -- HC:Reading's options, reused (M.TileValue runs at
 M.WIDTH = 260
 M.MIN_WIDTH, M.MAX_WIDTH = 160, 600
 
+--- (0.7.4) v as a number safe to compare and add, else nil: nothing, another type, not a number, without end, or one of
+--- the game's secret values (asked first: comparing one is an error).
+local function plainNumber(v)
+  if ns.wow and ns.wow.isSecret and ns.wow.isSecret(v) then return nil end
+  if type(v) ~= "number" or v ~= v or abs(v) == math.huge then return nil end
+  return v
+end
+
 ---------------------------------------------------------------------------
 -- The tile collection (DESIGN §17.4, HC-67). Every reading tile lives in charSettings.boards.tiles; a board holds
 -- placements, { ref = <tile id>, size = <size> }. The user's rule (2026-11-23): "all of the tiles will be present
@@ -150,8 +159,9 @@ PLACEMENT.__index = function(p, k)
   if t then return t[k] end
   return nil
 end
--- what belongs to the placement, not the tile: its size, its colour (0.5.0) and whether it is off the HUD
-local PLACED = { size = true, ref = true, off = true, color = true }
+-- what belongs to the placement, not the tile: its size, its number's colour (0.5.0), its name's (0.7.4) and whether it
+-- is off the HUD
+local PLACED = { size = true, ref = true, off = true, color = true, labelColor = true }
 PLACEMENT.__newindex = function(p, k, v)
   if PLACED[k] then rawset(p, k, v); return end
   local t = liveTile(p)
@@ -176,12 +186,13 @@ end
 local function adopt(B, raw)
   B.nextTile = (B.nextTile or 0) + 1
   local id = "t" .. B.nextTile
-  local size, off, color = raw.size, raw.off, raw.color
-  raw.size, raw.off, raw.color, raw.id = nil, nil, nil, id
+  local size, off, color, labelColor = raw.size, raw.off, raw.color, raw.labelColor
+  raw.size, raw.off, raw.color, raw.labelColor, raw.id = nil, nil, nil, nil, id
   B.tiles[id] = raw
   B.tileOrder[#B.tileOrder + 1] = id
   local p = placement(id, size, off)
   if color ~= nil then rawset(p, "color", color) end     -- (0.5.0) the colour is the placement's, like the size
+  if labelColor ~= nil then rawset(p, "labelColor", labelColor) end     -- (0.7.4) and so is its name's
   return p
 end
 
@@ -816,6 +827,40 @@ function M.LateSince(tile, board)
 end
 
 ---------------------------------------------------------------------------
+-- Three views (0.7.4, the user: "let's call that a synopsis view and create a minified view where only the board title
+-- appears and on hover it reveals the rest of the board"). `board.mini` stays the folded flag, as every board saved
+-- before has it; `board.fold` = "name" says the fold shows the name alone.
+---------------------------------------------------------------------------
+
+M.VIEWS = { "full", "synopsis", "minified" }
+M.VIEW_NAME = { full = "Full board", synopsis = "Synopsis (one line)", minified = "Minified (name only)" }
+
+-- what a board, a copy or a preset keeps as `fold`: "name" when it is folded to its name, else nil
+local function foldOf(board) return board.mini and board.fold == "name" and "name" or nil end
+
+--- The board's (or a preset's) view: "full", "synopsis" (one line) or "minified" (its name).
+function M.BoardView(board)
+  if not (board and board.mini) then return "full" end
+  return foldOf(board) and "minified" or "synopsis"
+end
+
+--- Put the board in one of M.VIEWS (an unknown view is "full"). Returns the view it is in now.
+function M.SetView(board, view)
+  if not M.VIEW_NAME[view or ""] then view = "full" end
+  board.mini = view ~= "full"
+  board.fold = view == "minified" and "name" or nil
+  return view
+end
+
+M.MINI_PAD, M.MINI_MIN = 8, 60
+
+--- The width of a minified board's frame, from its name's width (measured, or M.BoardSize's estimate).
+function M.MiniWidth(textWidth)
+  local w = math.ceil((plainNumber(textWidth) or 0) + 2 * M.MINI_PAD)
+  return math.max(M.MINI_MIN, math.min(M.MAX_WIDTH, w))
+end
+
+---------------------------------------------------------------------------
 -- Presets (§6.4). Tiles whose reading isn't registered (a pack not installed) are left out when the preset is made.
 -- Their tiles are on the board's timer, except `now` (HC-41, user 2026-11-18): the strip's dot pauses them.
 ---------------------------------------------------------------------------
@@ -891,6 +936,8 @@ M.PRESET_ORDER = { "run", "apprentice", "journeyman", "leveling" }
 --- It is offered under New board after Hard Counters' own; tiles whose reading isn't registered are left out when
 --- a board is made, and (0.7.3) so is a tile with `optional = true` whose reading does not apply at that moment (its
 --- `applies`). Registering the same key again replaces it.
+--- (0.7.4) A colour (the board's `valueColor` and `labelColor`, a tile's `color` and `labelColor`) is a key of M.COLORS
+--- or { r, g, b, a }; `fold = "name"` with `mini = true` makes a minified board.
 function HC:RegisterBoardPreset(key, def)
   if not U.validId(key) then error("HardCounters: RegisterBoardPreset: key must be \"namespace:name\", got " .. tostring(key), 2) end
   if type(def) ~= "table" or type(def.tiles) ~= "table" or #def.tiles == 0 then
@@ -925,10 +972,9 @@ function HC:RegisterBoardPreset(key, def)
       tile.extras = ex
     end
     tile.arg = type(t.arg) == "table" and ns.NormalizeSet(t.arg) or t.arg   -- (HC-60: a set, the pack's own copy)
-    if t.color ~= nil then
-      if not M.COLORS[t.color] then bad("color") end
-      tile.color = t.color
-    end
+    -- (0.7.4: a key or a table, kept as a copy; the pack's own table stays its own)
+    if t.color ~= nil then tile.color = M.ColorValue(t.color) or bad("color") end
+    if t.labelColor ~= nil then tile.labelColor = M.ColorValue(t.labelColor) or bad("labelColor") end
     if t.optional ~= nil and type(t.optional) ~= "boolean" then
       error("HardCounters: RegisterBoardPreset('" .. key .. "'): tile " .. i .. ": optional must be true or false", 2)
     end
@@ -957,9 +1003,9 @@ function HC:RegisterBoardPreset(key, def)
   end
   if not M.PRESETS[key] then M.PRESET_ORDER[#M.PRESET_ORDER + 1] = key end
   M.PRESETS[key] = { name = type(def.name) == "string" and def.name:sub(1, 32) or key, mini = def.mini and true or false,
-    tiles = tiles, pack = U.namespace(key), category = def.category, class = def.class, tip = def.tip, role = def.role,
-    skill = def.skill }
-  M.CopyLook(def, M.PRESETS[key])           -- (0.5.0) valueColor, alpha, bg, bgAlpha, checked by CopyLook
+    fold = foldOf(def), tiles = tiles, pack = U.namespace(key), category = def.category, class = def.class, tip = def.tip,
+    role = def.role, skill = def.skill }
+  M.CopyLook(def, M.PRESETS[key])           -- (0.5.0) valueColor, alpha, bg, bgAlpha, (0.7.4) labelColor, checked by CopyLook
   return key
 end
 
@@ -1097,7 +1143,11 @@ local function tileSpecs(board, from)
     if type(raw) == "table" and raw.kind ~= "splits" then     -- (HC-101 P4: an older store's splits row stays behind)
       local c = U.deepcopy(raw)
       c.id, c.lastSize, c.section, c.wid = nil, nil, nil, nil
-      if ref then c.size, c.off, c.color = rawget(t, "size"), rawget(t, "off"), rawget(t, "color") end
+      if ref then
+        c.size, c.off = rawget(t, "size"), rawget(t, "off")
+        -- (0.7.4) a colour may be a table: a copy, or two boards would share it
+        c.color, c.labelColor = U.copy(rawget(t, "color")), U.copy(rawget(t, "labelColor"))
+      end
       -- a store older than this build (0.2's shared boards, saved by beta1): the tile shapes migrations change
       if c.kind == "reading" then
         if c.style ~= nil then M.ApplyStyle(c, c.style) end
@@ -1116,8 +1166,8 @@ function M.SaveAsPreset(board, name)
   local key = "user:" .. P.next
   P.next = P.next + 1
   P.list[#P.list + 1] = { key = key, name = ((name ~= nil and name ~= "") and name or board.name):sub(1, 32),
-    mini = board.mini and true or false, scope = board.scope, show = U.copy(board.show or defaultShow()),
-    tiles = tileSpecs(board) }
+    mini = board.mini and true or false, fold = foldOf(board), scope = board.scope,
+    show = U.copy(board.show or defaultShow()), tiles = tileSpecs(board) }
   M.CopyLook(board, P.list[#P.list])
   return key
 end
@@ -1189,7 +1239,9 @@ function M.Create(presetKey, opts)
   opts = opts or {}
   local b = { id = newId(), name = M.FreeName(opts.name or (p and p.name) or "Board"), preset = presetKey,
     shown = opts.shown and true or false,
-    mini = p and p.mini or false, width = M.WIDTH, scale = 1, show = p and p.show and U.copy(p.show) or defaultShow(),
+    unplaced = true,           -- (0.7.4) made now: its first showing on the HUD finds it a free spot (Boards.PlaceNew)
+    mini = p and p.mini or false, fold = p and foldOf(p) or nil, width = M.WIDTH, scale = 1,
+    show = p and p.show and U.copy(p.show) or defaultShow(),
     scope = p and p.scope or nil, tiles = {} }
   if p then M.CopyLook(p, b) end
   local B = M.Store()
@@ -1201,6 +1253,7 @@ function M.Create(presetKey, opts)
         -- (the preset's own tables stay its own: two boards made from it must not share them)
         if type(c.extras) == "table" then c.extras = U.copy(c.extras) end
         if type(c.arg) == "table" then c.arg = U.copy(c.arg) end
+        c.color, c.labelColor = U.copy(c.color), U.copy(c.labelColor)     -- (0.7.4: they may be tables)
         M.FoldAlias(c)                                -- a pack's preset may name an alias
         -- (0.7.3) an optional tile whose reading does not apply now is left out (asked of the alias's target)
         if not t.optional or ns.ReadingApplies(ns.readings[c.reading]) then
@@ -1237,13 +1290,15 @@ end
 
 --- A copy of a board (HC-68: Duplicate, and the New board dialog's "Copy of a board"): its look, rules and scope,
 --- and tiles of its own (new collection tiles, never shared: copies that edit together were rejected), a fresh
---- timer, placed at the centre. from: the store the board is in when it is another character's or 0.2's shared
---- boards (HC-74, M.OtherBoards). Not on the HUD unless `shown` (v8). Returns it.
+--- timer, and (0.7.4) no place yet: it gets a free spot the first time it is on screen (M.FreeSpot). from: the store
+--- the board is in when it is another character's or 0.2's shared boards (HC-74, M.OtherBoards). Not on the HUD
+--- unless `shown` (v8). Returns it.
 function M.Duplicate(board, name, from, shown)
   local B = M.Store()
   if from == B then from = nil end
   local b = { id = newId(), name = M.FreeName(name or board.name), shown = shown and true or false, mini = board.mini and true or false,
-    width = board.width or M.WIDTH, scale = 1, show = U.copy(board.show or defaultShow()), scope = board.scope, tiles = {} }
+    fold = foldOf(board), width = board.width or M.WIDTH, scale = 1, show = U.copy(board.show or defaultShow()),
+    unplaced = true, scope = board.scope, tiles = {} }
   M.CopyLook(board, b)
   for _, s in ipairs(tileSpecs(board, from)) do
     if s.kind == "reading" then
@@ -1584,8 +1639,11 @@ end
 ---------------------------------------------------------------------------
 -- A board's look (0.5.0, the user: opacity, "background color and opacity", "colors ... for the tiles"). Every
 -- field is optional and nil is 0.4's look: board.alpha (0.2 to 1), board.bg ({ r, g, b }), board.bgAlpha (0 to 1),
--- board.valueColor (a key of M.COLORS); a tile's color (its placement's, like its size). No font size: a tile's
--- size and the board's scale are its font size (DESIGN §17.16).
+-- board.valueColor; a tile's color (its placement's, like its size). No font size: a tile's size and the board's
+-- scale are its font size (DESIGN §17.16).
+-- (0.7.4, the user: "make the reading name, the reading value and of course the background still is colourable and
+-- separately colourable") board.labelColor and a tile's labelColor (its placement's) colour the names. A colour is a
+-- key of M.COLORS or, picked freely, { r, g, b, a } (0 to 1; no a: solid).
 ---------------------------------------------------------------------------
 
 M.ALPHA_MIN, M.FADE = 0.2, 0.5
@@ -1652,24 +1710,117 @@ function M.BgKey(board)
   return nil
 end
 
-function M.SetValueColor(board, key) board.valueColor = (key ~= nil and key ~= "white" and M.COLORS[key]) and key or nil end
-function M.SetTileColor(tile, key) tile.color = (key ~= nil and M.COLORS[key]) and key or nil end
+-- one part of a colour, 0 to 1 at three decimals; nil when it is no number
+local function colorPart(v)
+  v = plainNumber(v)
+  return v and floor(clamp01(v) * 1000 + 0.5) / 1000 or nil
+end
 
---- The tile's own colour key, or nil (the board's).
+--- (0.7.4) r, g, b, a of a colour value (a key of M.COLORS or { r, g, b, a }), or nil when it is neither.
+function M.Color(v)
+  if type(v) == "string" then v = M.COLORS[v] end
+  if type(v) ~= "table" then return nil end
+  local r, g, b = colorPart(v[1]), colorPart(v[2]), colorPart(v[3])
+  if not (r and g and b) then return nil end
+  return r, g, b, colorPart(v[4]) or 1
+end
+
+--- (0.7.4) The key of a colour value that is a named one (so is a table with the same colour, solid), else nil.
+function M.ColorKey(v)
+  if type(v) == "string" then return M.COLORS[v] and v or nil end
+  local r, g, b, a = M.Color(v)
+  if not r or a < 1 then return nil end
+  for _, k in ipairs(M.COLOR_ORDER) do
+    local c = M.COLORS[k]
+    if c[1] == r and c[2] == g and c[3] == b then return k end
+  end
+  return nil
+end
+
+--- (0.7.4) A colour value checked and ready to keep: its key, or a new table (never the caller's own), clamped, rounded,
+--- without `a` when it is solid. nil when v is no colour.
+function M.ColorValue(v)
+  local key = M.ColorKey(v)
+  if key then return key end
+  local r, g, b, a = M.Color(v)
+  if not r then return nil end
+  return { r, g, b, a < 1 and a or nil }
+end
+
+--- (0.7.4) A colour value in words: "Gold", "#3366cc", "#3366cc 60%" when it is see-through; "" for none.
+function M.ColorText(v)
+  local key = M.ColorKey(v)
+  if key then return ns.L[M.COLOR_NAME[key]] end
+  local r, _, _, a = M.Color(v)
+  if not r then return "" end
+  local pct = floor(a * 100 + 0.5)
+  return "#" .. M.ColorToHex(v) .. (pct < 100 and format(" %d%%", pct) or "")
+end
+
+--- (0.7.4) What the player typed or pasted ("#rrggbb", "rrggbb" or "rrggbbaa", any case) as { r, g, b, a }; else nil.
+function M.HexToColor(text)
+  local hex = type(text) == "string" and text:match("^%s*#?(%x+)%s*$")
+  if not hex or (#hex ~= 6 and #hex ~= 8) then return nil end
+  local function at(i) return colorPart(tonumber(hex:sub(i, i + 1), 16) / 255) end
+  local a = #hex == 8 and at(7) or 1
+  return { at(1), at(3), at(5), a < 1 and a or nil }
+end
+
+--- (0.7.4) "rrggbb" of a colour value, nil when it is none. withAlpha: "rrggbbaa" when it is see-through (what
+--- M.HexToColor reads back, for a field the player edits).
+function M.ColorToHex(v, withAlpha)
+  local r, g, b, a = M.Color(v)
+  if not r then return nil end
+  local function byte(x) return floor(x * 255 + 0.5) end
+  local hex = format("%02x%02x%02x", byte(r), byte(g), byte(b))
+  if withAlpha and a < 1 then hex = hex .. format("%02x", byte(a)) end
+  return hex
+end
+
+--- The colour of the board's numbers: a colour value, or nil for white (stored as nil).
+function M.SetValueColor(board, v)
+  v = M.ColorValue(v)
+  board.valueColor = v ~= "white" and v or nil
+end
+
+--- (0.7.4) The colour of its tiles' names: a colour value, or nil for the ground's faint grey.
+function M.SetLabelColor(board, v) board.labelColor = M.ColorValue(v) end
+
+--- A tile's own colour for its number, and (0.7.4) for its name: a colour value, or nil for the board's.
+function M.SetTileColor(tile, v) tile.color = M.ColorValue(v) end
+function M.SetTileLabelColor(tile, v) tile.labelColor = M.ColorValue(v) end
+
+--- The tile's own colour for its number (a key, since 0.7.4 maybe a table), or nil (the board's).
 function M.TileColorKey(tile)
   if M.IsPlacement(tile) then return rawget(tile, "color") end
   return tile.color
 end
 
---- r, g, b of a tile's value: its own colour, else its board's, else white.
+--- (0.7.4) The tile's own colour for its name (a key or a table), or nil (the board's).
+function M.TileLabelColorKey(tile)
+  if M.IsPlacement(tile) then return rawget(tile, "labelColor") end
+  return tile.labelColor
+end
+
+--- r, g, b, a of a tile's value: its own colour, else its board's, else white. (0.7.4: a too)
 function M.TileColor(tile, board)
-  local key = M.TileColorKey(tile)
-  local c = key and M.COLORS[key] or (board and M.COLORS[board.valueColor or ""]) or M.COLORS.white
-  return c[1], c[2], c[3]
+  local own = M.TileColorKey(tile)
+  if M.Color(own) then return M.Color(own) end
+  if board and M.Color(board.valueColor) then return M.Color(board.valueColor) end
+  return M.Color("white")
+end
+
+--- (0.7.4) r, g, b, a of a tile's name: its own colour, else its board's; nil when neither sets one (the caller draws
+--- the ground's faint grey). tile may be nil: the board's.
+function M.LabelColor(tile, board)
+  local own = tile and M.TileLabelColorKey(tile)
+  if M.Color(own) then return M.Color(own) end
+  return M.Color(board and board.labelColor)
 end
 
 function M.ResetLook(board)
-  board.alpha, board.bg, board.bgAlpha, board.valueColor, board.scale = nil, nil, nil, nil, 1
+  board.alpha, board.bg, board.bgAlpha, board.scale = nil, nil, nil, 1
+  board.valueColor, board.labelColor = nil, nil
 end
 
 --- Copy the look fields from one board (or preset definition) to another, checked.
@@ -1677,7 +1828,8 @@ function M.CopyLook(from, to)
   if type(from) ~= "table" or type(to) ~= "table" then return to end
   if type(from.alpha) == "number" then M.SetAlpha(to, from.alpha) end
   if type(from.bg) == "table" or type(from.bgAlpha) == "number" then M.SetBackground(to, from.bg, from.bgAlpha) end
-  if type(from.valueColor) == "string" then M.SetValueColor(to, from.valueColor) end
+  if M.Color(from.valueColor) then M.SetValueColor(to, from.valueColor) end      -- (0.7.4: a table too, copied)
+  if M.Color(from.labelColor) then M.SetLabelColor(to, from.labelColor) end
   return to
 end
 
@@ -1709,7 +1861,7 @@ end
 
 --- (0.5.0-beta2, the user: "copy to board > select board | new board") a copy of tile i of `board` at the end of
 --- `target` (its own board too; nil: a new board named after the tile, on the HUD when `shown`, else when its old
---- board is). The copy is a tile of its own in the collection: same reading, scope, calc, display, size, colour,
+--- board is). The copy is a tile of its own in the collection: same reading, scope, calc, display, size, colours,
 --- target and name, edited apart from the original from then on. Returns the copy and the board it is on.
 function M.CopyTo(board, i, target, shown)
   local tile = board.tiles[i]
@@ -1725,7 +1877,10 @@ function M.CopyTo(board, i, target, shown)
     if type(raw) ~= "table" then return nil end
     c = U.deepcopy(raw)
     c.id, c.lastSize, c.section, c.wid = nil, nil, nil, nil
-    if M.IsPlacement(tile) then c.size, c.color = rawget(tile, "size"), rawget(tile, "color") end
+    if M.IsPlacement(tile) then
+      c.size = rawget(tile, "size")
+      c.color, c.labelColor = U.copy(rawget(tile, "color")), U.copy(rawget(tile, "labelColor"))     -- (0.7.4)
+    end
     c = adopt(M.Store(), c)
   else
     c = U.deepcopy(tile)
@@ -1967,6 +2122,9 @@ function M.ScopeChoices(tile, board)
   return out
 end
 
+--- (0.7.4) Has the tile a scope to choose? (A live stat has one: its menu leaves Scope out.)
+function M.HasScopeChoice(tile, board) return #M.ScopeChoices(tile, board) > 1 end
+
 --- Scopes the board can take (HC-55): { { scope, ok, why, trackers } } in M.BOARD_SCOPES order. A calendar scope
 --- is greyed ("needs history") while a following tile's reading has it but not its history; `trackers` lists those
 --- trackers' ids (one click turns their history on).
@@ -2101,6 +2259,115 @@ function M.Layout(board, opts)
   local h = top
   for _, r in ipairs(rows) do h = h + r.h end
   return rows, h + M.PAD, top
+end
+
+---------------------------------------------------------------------------
+-- A free spot for a new board (0.7.4, the user: "check if it overlaps with an existing panel or other elements on the
+-- same x-y area and nudge it properly; be careful of the UI viewport limits"). Numbers only: UI/Boards.lua gathers the
+-- obstacles and anchors the board.
+---------------------------------------------------------------------------
+
+M.SPOT_MARGIN, M.SPOT_GAP, M.SPOT_STEP = 8, 8, 16   -- off the screen's edges, around an obstacle, between candidates
+M.EMPTY_H = 18                                      -- the line of text an empty board shows
+local EPS = 0.001                                   -- sizes are fractions of a unit: closer than this is the same
+
+--- A board's w, h in UIParent units, scale included, in the view it is in, before its frame is drawn (a minified
+--- board's name is taken as 7 a letter).
+function M.BoardSize(board)
+  local scale = plainNumber(board.scale) or 1
+  local view = M.BoardView(board)
+  local w, h = board.width or M.WIDTH, M.HEIGHT.strip
+  if view == "full" then
+    local rows, full = M.Layout(board)
+    h = #rows > 0 and full or full + M.EMPTY_H
+  elseif view == "minified" then
+    local _, letters = (board.name or ""):gsub("[^\128-\191]", "")     -- (letters, not bytes: names are UTF-8)
+    w = M.MiniWidth(letters * 7)
+  end
+  return w * scale, h * scale
+end
+
+local function plainSize(v)
+  v = plainNumber(v)
+  return v and v > 0 and v or nil
+end
+
+-- the obstacles as { left, top, right, bottom }, grown by the gap; one that isn't four plain numbers is left out
+local function grownRects(obstacles)
+  local out, gap = {}, M.SPOT_GAP
+  for _, o in ipairs(type(obstacles) == "table" and obstacles or {}) do
+    if type(o) == "table" then
+      local x, y, w, h = plainNumber(o[1]), plainNumber(o[2]), plainSize(o[3]), plainSize(o[4])
+      if x and y and w and h then out[#out + 1] = { x - gap, y - gap, x + w + gap, y + h + gap } end
+    end
+  end
+  return out
+end
+
+-- how much of a board of w by h with its corner at x, y lies over the obstacles (0: clean)
+local function overlapArea(rects, x, y, w, h)
+  local area = 0
+  for _, r in ipairs(rects) do
+    local ox = math.min(x + w, r[3]) - math.max(x, r[1])
+    local oy = math.min(y + h, r[4]) - math.max(y, r[2])
+    if ox > EPS and oy > EPS then area = area + ox * oy end
+  end
+  return area
+end
+
+-- the candidates along one axis: a step at a time from the wished place, both ways, and the two ends of the room
+local function spotsAlong(from, lo, hi)
+  local out, step = {}, M.SPOT_STEP
+  for k = -floor((from - lo) / step), floor((hi - from) / step) do out[#out + 1] = from + k * step end
+  if out[1] > lo + EPS then table.insert(out, 1, lo) end
+  if out[#out] < hi - EPS then out[#out + 1] = hi end
+  return out
+end
+
+-- is a spot at squared distance d, v of it up or down, better than the best so far (bd, bv)? On a tie the smaller v is
+local function nearer(d, v, bd, bv)
+  if not bd or d < bd - EPS then return true end
+  return d <= bd + EPS and v < bv - EPS
+end
+
+--- x, y, clean: where a board of w by h goes. UIParent units, the origin at the TOP LEFT of the screen, y growing
+--- downward. obstacles: { { x, y, w, h }, ... }; prefer: { x, y }, the wished top left corner (nil: centred, a third of
+--- the way down). The nearest spot to it that touches nothing, inside the screen; of two as near, the one with the
+--- smaller move up or down. clean is false when there is none (then the least covered spot, the nearest of those) and
+--- for sizes that are none (nil, zero, secret: then the wished corner, inside the screen).
+function M.FreeSpot(w, h, screenW, screenH, obstacles, prefer)
+  w, h, screenW, screenH = plainSize(w), plainSize(h), plainSize(screenW), plainSize(screenH)
+  local usable = w and h and screenW and screenH and true or false
+  w, h, screenW, screenH = w or 0, h or 0, screenW or 0, screenH or 0
+  local lo = M.SPOT_MARGIN
+  local hiX, hiY = math.max(lo, screenW - w - lo), math.max(lo, screenH - h - lo)
+  if type(prefer) ~= "table" then prefer = {} end
+  local px = plainNumber(prefer[1]) or floor((screenW - w) / 2)
+  local py = plainNumber(prefer[2]) or floor(screenH / 3)
+  px, py = math.max(lo, math.min(hiX, px)), math.max(lo, math.min(hiY, py))
+  if not usable then return px, py, false end
+
+  local rects = grownRects(obstacles)
+  if overlapArea(rects, px, py, w, h) == 0 then return px, py, true end
+  local xs, ys = spotsAlong(px, lo, hiX), spotsAlong(py, lo, hiY)
+  local cx, cy, cd, cv                 -- the nearest clean spot
+  local lx, ly, la, ld, lv             -- the least covered one, wanted only while none is clean
+  for _, y in ipairs(ys) do
+    local v = abs(y - py)
+    for _, x in ipairs(xs) do
+      local d = (x - px) * (x - px) + v * v
+      if nearer(d, v, cd, cv) then
+        local area = overlapArea(rects, x, y, w, h)
+        if area == 0 then
+          cx, cy, cd, cv = x, y, d, v
+        elseif not cd and (not la or area < la - EPS or (area <= la + EPS and nearer(d, v, ld, lv))) then
+          lx, ly, la, ld, lv = x, y, area, d, v
+        end
+      end
+    end
+  end
+  if cd then return cx, cy, true end
+  return lx, ly, false
 end
 
 ---------------------------------------------------------------------------
@@ -2267,14 +2534,18 @@ end
 
 --- A tile's label: its title, with the scope when it isn't the board's ("Gold/h · session" on a board on its timer;
 --- the board shows its clock or scope once, HC-41, HC-55), ", account" / "· account" for the whole account, and
---- "(since 14:02)" when its member was counted only from then (M.LateSince).
+--- "(since 14:02)" when its member was counted only from then (M.LateSince). (0.7.4, the user: "for readings that don't
+--- make sense to have a history (like char stats), we shouldn't display scope: now on the tile") No scope word for a
+--- reading with one scope: there is nothing to tell apart.
 local SCOPE_WORD = { timer = "timer", run = "run", session = "session", fight = "fight", pull = "pull", today = "today",
   week = "week", month = "month", year = "year", lifetime = "lifetime", now = "now" }
 M.SCOPE_WORD = SCOPE_WORD
 function M.TileLabel(tile, board)
   if tile.kind ~= "reading" then return tile.text or "" end
   local bs = M.BoardScope(board or M.BoardOf(tile))
-  local word = tile.scope ~= bs and (SCOPE_WORD[tile.scope] or tostring(tile.scope)) or nil
+  local r = ns.readings[tile.reading]
+  local single = r and #r.scopes <= 1
+  local word = not single and tile.scope ~= bs and (SCOPE_WORD[tile.scope] or tostring(tile.scope)) or nil
   if tile.who == "account" then word = word and (word .. ", account") or "account" end
   local s = M.TileTitle(tile)
   local since = M.LateSince(tile, board)

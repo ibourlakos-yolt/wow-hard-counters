@@ -42,6 +42,9 @@ local FEATURES = {
   priceBlend = true,              -- (0.7.3) Automatic blends every source's price; HC:AuctionPrices, AuctionPrice's fourth value
   estimateCtx = true,             -- (0.7.3) HC:EmitEstimateCtx (an estimate with a context for records)
   optionalTiles = true,           -- (0.7.3) a preset tile's `optional`: left out of a new board when its reading does not apply
+  boardColors = true,             -- 0.7.4: labelColor (a board's, a tile's); any colour of a look as { r, g, b, a }
+  boardViews = true,              -- 0.7.4: a preset's `fold` = "name" beside `mini`: the minified view (its name alone)
+  menuControls = true,            -- 0.7.4: a menu's separator, slider row and colour swatch; the kit's Slider and Swatch
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,
