@@ -14,6 +14,8 @@
 --   color = { get, set(r, g, b, a), hasOpacity, default, toHex, fromHex, hold }   a swatch (the game's picker), the named
 --                               colours of `sub`, a hex field
 --   field = { get, set(text), maxLetters, hint }                               a text field; set answers false, why: no
+--   opens = function(button)    a menu button showing `value`; a click opens something of the caller's own to choose in
+--                               (the item picker), which calls Form.Refresh once a choice is made
 --   sub = { ... }               a menu button showing `value`, else the ticked one of `sub`
 --   checked = true or false     a tick box, `func` on a click
 --   func                        a button (`danger`: in the bad colour)
@@ -66,7 +68,7 @@ local function kindOf(item)
   if type(item.slider) == "table" then return "slider" end
   if type(item.color) == "table" and type(item.color.set) == "function" then return "color" end
   if type(item.field) == "table" then return "text" end
-  if type(item.sub) == "table" then return "choice" end
+  if type(item.opens) == "function" or type(item.sub) == "table" then return "choice" end
   if item.checked ~= nil then return "toggle" end
   return "action"
 end
@@ -220,6 +222,7 @@ end
 
 local function openList(w, button)
   local item = clicked(w, button)
+  if item and type(item.opens) == "function" then call(item.opens, w); return end
   if not (item and item.sub and ns.Menu) then return end
   local stays = false
   for _, it in ipairs(item.sub) do if it.keepOpen then stays = true end end
@@ -239,8 +242,9 @@ local function cant(item) return item.disabled and L["It can't be changed now."]
 local function choiceTip(self)
   local item = self.item
   if not item then return nil end
+  local opens = type(item.opens) == "function"
   return { title = nameOf(item), kind = L["Menu"], state = format(L["Now: %s"], self:GetText() or ""), text = item.tip,
-    warn = cant(item), click = not item.disabled and L["Click: the list."] or nil }
+    warn = cant(item), click = not item.disabled and (opens and L["Click: choose another."] or L["Click: the list."]) or nil }
 end
 
 local function toggleTip(self)

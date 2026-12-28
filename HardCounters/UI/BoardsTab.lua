@@ -586,7 +586,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
   what = "Boards shows everything you follow: each board as a panel, each of its tiles as a card with its number now. It is also where boards and tiles are made. A new board goes on your HUD (your screen while you play) too, unless you untick that; its switch here takes it off or puts it back.",
   can = {
     "{New board...} (top right, or the panel at the end): a ready-made board, an empty one, or a copy. It goes on your HUD too, in a free spot, unless you untick the HUD box.",
-    "{+ Tile} on a board's panel: pick a number by tracker; it is added to that board at once, and its tracker starts counting.",
+    "{+ Tile} on a board's panel: pick a number by tracker. It is added to that board and its tracker starts counting. A number about one item, such as {Items looted}, first asks which item in a small window: type it, drag it there or Shift-click it, or take {Any item}.",
     "The switch at the right is a box with {On HUD} (ticked) or {Only here} (empty): click it to put the whole board on your screen or take it off.",
     "The small arrow at the right end of a panel is the board's menu, the same one as on your HUD (a click on its name opens it too): its clock, {View} and {Scope}, {Appearance} and {Behaviour}, {Edit in a form...} for every setting, {Rename...}, {Move in the list} to put your boards in the order you want, {Duplicate}, {Save as preset}, {Delete board}.",
     "{Pause} or {Start} and {Reset} work the board's clock, as on the board itself (when it counts on its own timer).",

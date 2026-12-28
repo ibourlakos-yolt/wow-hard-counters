@@ -988,6 +988,7 @@ adds:
   link into the popup's box (that works only in chat-like boxes).
 - **Not built:** dragging an item onto the Trackers window or onto empty screen (a new board); a bank count; a
   search box for long lists.
+- (0.7.4-beta2: an item is now chosen in the item picker, which takes a name, a drop and a Shift-click: section 28.)
 
 #### As built (HC-60, 2026-11-22): a tile's filter, a set of members
 
@@ -3182,3 +3183,68 @@ game's picker). The API is in [API.md](API.md) §5.6, §7 and §10.
 - **T13.** (HC-118) A new board made by Move to board or Copy to board is on the HUD when the tile's board is (from a
   card it stayed off the HUD).
 - **T14.** (HC-118) Show now and Reset position are greyed for a board that is not on the HUD.
+
+## 28. Picking an item (0.7.4-beta2, 2026-12-28; not seen in game yet)
+
+The user, 2026-12-28, after playing 0.7.4-beta1: "We are supposed to offer item counter, which is already implemented.
+In order to track specific items we either have to type their names, so we need something like autocomplete, or
+drag-drop an item into the given dialog box, which once we try to drag something it disappears; shift-clicking an item
+should also work, it's something that players are used to when they link items in chat, or quick complete the search
+bar in auction house." HC-119. This replaces the item parts of section 16.4 where they differ. The API is in
+[API.md](API.md) §5.1, §7 and §10, the client's calls in [WOW_API.md](WOW_API.md).
+
+**What was found.**
+
+- **Why the box disappeared.** A menu (`UI/Menu.lua`) puts a full-screen button behind itself to catch a click outside.
+  It covers the bags: the press never reaches the bag item and the release closes the menu. The member menu's own "drag
+  an item from your bags" could not be followed while the menu was open.
+- **Items looted never asked for an item.** It is `optional`, so + Tile placed Any item at once, and one item could
+  only be chosen afterwards under Showing.
+- **No item name is saved.** The client gives a name once the item's data is loaded, and has no search by part of a
+  name. A lookup by a whole name works only for some items (the wiki; unproven on Forever).
+
+**Three facts from the client's own UI source** (the `forever` branch of the public mirror):
+
+- **Shift-click.** Bag, bank and chat links end in `ChatFrameUtil.InsertLink(link)`, whose targets are fixed (macro,
+  professions search, chat, auction house): an addon can only post-hook it. `ChatEdit_InsertLink` is an older alias, and
+  a hook on one does not see calls through the other: both are hooked, and one click counts once. When no one takes the
+  link, the bags open the stack split popup. The function is never replaced (taint).
+- **Focus.** A plain left click anywhere takes an edit box's focus. A window that closed on focus lost would break
+  dragging: the picker counts as open while it is shown.
+- **A drop** is two paths, `OnReceiveDrag` (let go over the frame) and a click while carrying; both are handled, then
+  `ClearCursor()`.
+
+**What is built.**
+
+- **The picker** (`UI/ItemPicker.lua`, a new file, so a full restart of the game): a kit dialog with no click catcher,
+  which closes any open menu as it opens. A square slot (`K.ItemSlot`, new) for a drop, the chosen item's name in its
+  quality colour, a field with up to 8 suggestions, then Track it, Any item (only where the item is optional) and
+  Cancel. A click on a suggestion picks at once; a drop or a Shift-click waits for Track it or Enter. Down, Up and Tab
+  move through the list, Escape closes. A typed number is taken only when the game knows that item id. A Shift-click
+  that a chat box took is left to chat.
+- **The adapter** (`Core/WoW.lua`): `W.itemInfo`, `W.requestItem`, `W.itemKnown`, `W.itemIdFromLink`, `W.itemIdByName`
+  (now both lookups), `W.bagItems`, `W.equippedItems`, `W.itemQualityColor`, `W.onItemLink`, `W.hideStackSplit`.
+- **The model** (`UI/BoardModel.lua`, pure): `M.ItemCandidates` (recent, counted with the history, in the bags, worn,
+  each once) and `M.MatchItems` (a name that starts with the text, then a word of it, then any part);
+  `M.ResolveArg` also takes a full item link.
+- **Probes** (Diagnostics, types and counts only): "HC-119 link insert", "HC-119 bags", "HC-119 item by name", "HC-119
+  item load". The flag is `HC:Supports("itemPicker")`.
+- **Entry points.** `Boards.MemberMenu` opens the picker for an item reading (+ Tile, a tile's Showing, the Explorer's
+  Add tile, `HC:AddTile`), and a reading with an optional item is now asked about too. The edit form's Showing is a
+  button that opens it. Faction, skill, enum and zone keep their menus, and an item dropped on a board still makes a
+  tile. Until the game is restarted the old menu and prompt are used.
+
+**Claude's calls, awaiting the user's word** (spec 2026-12-28, section 2):
+
+- **T15.** A click on a suggestion is done at once; a drop or a Shift-click fills the slot and waits for Track it or
+  Enter: it can be the wrong item, and the player sees its name first.
+- **T16.** Adding Items looted asks which item, with Any item as a button there.
+- **T17.** Suggestions come from recent and counted items, the bags and what is worn; anything else by Shift-click,
+  drop or id. A full item database is megabytes and not ours to ship.
+- **T18.** Fishing and profession item readings keep their menu: their items are a short fixed list.
+- **T19.** The menus' click catcher stays as it is: every menu closes on a click outside through it.
+- **T20.** Chat wins a Shift-click when a chat box is open.
+
+**Only the game can settle:** a drop on the slot and on the edit box (both ways); whether the split popup flickers;
+Shift-click with chat text half typed, with the auction house open, on an equipped item, with a bag addon; a click on a
+suggestion after the focus went; a name typed for an item in the bags.

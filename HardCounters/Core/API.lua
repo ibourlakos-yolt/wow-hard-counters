@@ -45,6 +45,7 @@ local FEATURES = {
   boardColors = true,             -- 0.7.4: labelColor (a board's, a tile's); any colour of a look as { r, g, b, a }
   boardViews = true,              -- 0.7.4: a preset's `fold` = "name" beside `mini`: the minified view (its name alone)
   menuControls = true,            -- 0.7.4: a menu's separator, slider row and colour swatch; the kit's Slider and Swatch
+  itemPicker = true,              -- 0.7.4-beta2: a tile's item is chosen by typing, a drop or a Shift-click; the kit's ItemSlot
   -- (HC-101 P4, 0.6) runs went: "runs", "splits", "pause", "records", "stints" answer false now
   runs = false, splits = false, pause = false, records = false, stints = false,
   hist = false, autoRuns = false, journal = false,

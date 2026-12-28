@@ -794,6 +794,7 @@ local _ = ns.Help and ns.Help.Register(ID, {
     "{Ready-made boards}, under {Boards}: pick one and {New board from it...}.",
     "A + beside a kind opens it, a - folds it; a right-click on a kind offers {Open all} and {Close all}.",
     "{Readings}: every number by category, with {Add tile...}; {Displays}: number, bar, gauge, odometer, mix, and the tiles that use each.",
+    "For a number about one item, such as {Items looted}, {Add tile...} first asks which item in a small window: type it, drag it there or Shift-click it.",
     "{Experimental}, under {Readings}: numbers we don't trust yet, off until you turn one on. Each says why; {Turn on...} warns you first, and a tile of one you turn off again stays saved.",
     "{Trackers}: what is counted, with its {Counting} switch, {History...} and its size on disk; {Not loaded} lists data of packs you no longer use.",
     "Drag the bar between the list and the details to give either more room; hover a board's row to see where it is on screen.",

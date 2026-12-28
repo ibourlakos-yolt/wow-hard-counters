@@ -5,7 +5,35 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 25,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 26,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.4-beta2", date = "2026-12-28",
+    intro = {
+      { p = "|cffffd100Pick the item a tile counts: type it, drag it or Shift-click it.|r A pilot, like all of 0.7: |cffffd100none of this has been played in game yet.|r Dragging and Shift-clicking an item in particular have not been seen on this client. So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, the old item menu shows)." },
+    },
+    sections = {
+      { title = "Picking an item", items = {
+        "|cffffd100A small window takes the place of the item menu|r for Farmer's Items looted, In bags and AH price: from + Tile, from Add tile in the Explorer, and from a tile's Showing, in its menu or in its form. The old menu covered your bags, so an item could not be dragged while it was open.",
+        "|cffffd100Type a name or an item id.|r Up to 8 suggestions show under the field, from what you looted, carry or wear. The first match is lit as you type and Enter takes it. Down, Up or Tab go to another. A click on a suggestion picks it at once.",
+        "|cffffd100Drag an item|r from your bags onto the square, or onto the window. Carrying an item and clicking there works too.",
+        "|cffffd100Shift-click an item|r while the window is open: in your bags, on a chat link, in the auction house.",
+        "An item you drop or Shift-click shows at the top first. |cffffd100Track it|r or Enter picks it.",
+        "|cffffd100Any item|r (for Items looted) counts all items together. |cffffd100Cancel|r or Escape closes the window and changes nothing.",
+        "|cffffd100Adding Items looted asks which item first.|r Until now it was added at once, for any item.",
+      } },
+      { title = "Good to know", items = {
+        "|cffffd100Suggestions are only your own items.|r The game cannot search every item by part of its name. Any other item comes in by Shift-click, by dropping it, or by its id.",
+        "|cffffd100With a chat box open, a Shift-click goes to chat|r, as always, and the window leaves it alone.",
+        "|cffffd100With the auction house open|r, a Shift-click fills its search box too.",
+        "|cffffd100An item dropped on a board still makes a tile|r, as before.",
+        "Fishing and profession tiles keep their menu: their lists are short.",
+      } },
+      { title = "Developer notes", items = {
+        "HC:Supports(\"itemPicker\"): a reading's param.type = \"item\" is chosen in the item picker (docs/API.md section 5.1).",
+        "HC:AddTile with an anchor and no arg asks which item, also for a reading whose item is optional (docs/API.md section 7).",
+        "The kit has a new ItemSlot, and its Field and Search take a name (docs/API.md section 10).",
+      } },
+    },
+  },
   { version = "0.7.4-beta1", date = "2026-12-27",
     intro = {
       { p = "|cffffd100Boards that are easier to place, colour and change.|r A pilot, like all of 0.7: |cffffd100none of this has been played in game yet.|r The game's colour picker in particular has not been seen on this client. So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, Edit in a form... is simply missing)." },
@@ -160,66 +188,6 @@ ns.ChangelogData = {
         "|cffffd100The tutorial ends on the Boards tab|r, where you will spend your time, not on the Guide.",
         "|cffffd100The tutorial boxes the two kinds of tab|r on the window: gold round Hard Counters' own bookmarks down the right edge, blue round the ones along the bottom.",
         "|cffffd100The window fades while you move, even with the pointer over it|r, so you can see where you are going.",
-      } },
-    },
-  },
-  { version = "0.7.0-alpha1", date = "2026-12-18",
-    intro = {
-      { p = "An alpha: work in progress, for the Alpha channel. |cffffd100It keeps your saved data|r, and nothing in it is one-way: an older version still reads it. |cffffd100Quit the game fully and start it again|r before playing: a file was added, and a /reload is not enough. The window's new look is built and tested but has not been played in the game yet: if something looks off, the Problems & Feedback tab is the way to tell us." },
-    },
-    sections = {
-      { title = "Everything counts from the start", items = {
-        "|cffffd100Every tracker starts on.|r A pack's numbers count from the moment the pack is loaded: loot, reputation, your fishing catch, distance and flights, your character's stats. Before, a pack's trackers stayed off until you placed one of their tiles, so a tile added later began from nothing and the character sheet read \"off\" until you found the switch.",
-        "|cffffd100What you switched off stays off.|r A tracker you turned off yourself is left alone.",
-        "|cffffd100Don't want something counted?|r |cffffd100Explorer|r, |cffffd100Trackers|r, select it, click |cffffd100Counting|r: it asks first, and after that it counts nothing and costs nothing. It stays off until you switch it back or place one of its tiles.",
-        "|cffffd100History is as before:|r a tracker starts keeping daily totals when you place its first tile. The exception is Farmer's Ledger, which is day-by-day totals and nothing else, so it keeps them from the start (about 20 KB a month).",
-        "|cffffd100Experimental readings stay off|r until you turn them on (Explorer, Readings, Experimental).",
-        "For pack authors: RegisterTracker's default is \"on\" when left out. Pass default = \"off\" for a tracker that should wait for the player.",
-      } },
-      { title = "One look for the window", items = {
-        "The character sheet's look (parchment and ink, boxed fields, one-pixel lines) is now the look of the whole window: the tabs you read are on paper, the ones you work in on dark leather, and the boards on your screen keep their dark glass. Options and Diagnostics keep the game's own look. Tab by tab:",
-        "|cffffd100Menus have the new look, everywhere:|r on a board, a tile, the minimap button, a tab, a row of a list. A thin edge, a box with a tick in it for what is ticked and an empty box for what is not, a small arrow for a submenu, Delete in red.",
-        "|cffffd100A window that opens from another takes its look.|r A menu, a Help page, the Alt+click note or a box to copy from is on paper over a paper tab, dark leather over a list, and dark and seen through over a board on your screen.",
-        "|cffffd100The window is seen through while your character moves|r, as the game's map is, so you see where you are going. The pointer over it, or standing still, brings it back. Options, Windows turns it off.",
-        "|cffffd100A menu's first line is its caption, not an item:|r it no longer lights up under the mouse. Nor does an item that a click can do nothing to.",
-        "|cffffd100Problems & Feedback is on parchment:|r the address and your note are plain fields, the three ticks are boxes (ticked: it is in the report), the report sits in a field of its own with a plain scroll bar, and every control says what it is when you point at it (the ticks had no tooltip before). Packs and Quests there are underlined links: they take you somewhere.",
-        "|cffffd100The Guide and What's new are on parchment:|r the Guide's pages are a column of joined tabs down the left, the open one filled. Titles and headings are in the quest log's lettering, and the name of a button, a tab or a command inside a sentence is in dark red.",
-        "|cffffd100Help pages and the tutorial are on parchment too|r, inside the game's own window frame. A long help page scrolls instead of growing past the screen.",
-        "|cffffd100The New board dialog asks what the board starts from first, then its name.|r The name follows your pick until you type one of your own. Each field sits under its caption, Start from is a field with a small arrow, and the four ticks say what they do when you point at them. The rules for when a board shows are faint until |cffffd100Put it on my HUD|r is ticked.",
-        "|cffffd100Overview and Packs are on parchment.|r The Overview is a box per subject. A state is a small lamp and a word: lit green is on, hollow is off, brass needs a look. A board's is a box to tick because you can switch it there; the others only tell. At the end of a line, an underlined name takes you to another tab and a filled button does the thing where you are. In Packs, a pack's tick is a box, its menu a small arrow at the right end of its row, Diagnostics sits in a box of its own, and the way to the Explorer is a link.",
-        "|cffffd100Farmer's Ledger is on parchment.|r The periods are joined tabs, the open one filled. |cffffd100Character|r / |cffffd100Account|r is a switch at the top right. Income and Spending are two boxes of lines, as tall as they need to be; what came in, what went out and the net are boxed numbers under them. A period with nothing in it says so. Every line and number says what it is when you point at it (the Ledger had no tooltips). Amounts show the game's gold, silver and copper coins.",
-        "|cffffd100The Explorer is on dark leather|r, the first of the tabs you work in rather than read. The same list, details and buttons, in the new parts: the kinds on the left on a brown field with a drawn + and -, column heads in small capitals, rows a little taller, the selected one washed in gold. Below the details, a filled button does something (Pause, Reset), a field with a small arrow opens a list (+ Tile, History..., More...), and a box with a word is a switch (On HUD, Counting): ticked is on. Every kind, row and column head now says what it is when you point at it. Diagnostics keeps its old look.",
-        "|cffffd100The Timeline is on dark leather, and simpler to use.|r One |cffffd100Filters|r menu beside the search replaces the two rows of fields; a filter in use shows as a ticked box under the search, and unticking it drops it. |cffffd100From|r, |cffffd100To|r and |cffffd100Keep...|r sit together under KEEP A SPAN (To and Keep... are faint until there is a From), and |cffffd100Draw a line|r under MARK A MOMENT. Their tooltips say the difference: a line is a moment and keeps nothing; a bookmark is the stretch between two lines, kept.",
-        "|cffffd100Lines, new on the left of the Timeline, lists the lines themselves.|r Select one, then |cffffd100From here|r, and |cffffd100To here|r on a later one: the span shows under Bookmarks with its numbers, ready to keep. |cffffd100Read from your lines|r now lists every span of every kind together, newest first (fights keep their own list).",
-        "|cffffd100The Boards tab is on dark leather.|r A board is a lighter panel; its tiles are cards drawn as the HUD draws them, dark with a gold title. On a panel: |cffffd100+ Tile|r is a field with a small arrow (it opens the list of numbers), |cffffd100Pause|r a button, |cffffd100Reset|r a red one, |cffffd100On HUD|r a box you tick, and the small arrow at the right end is the board's menu (a click on its name still opens it). A tile kept off the HUD is a faint card that says |cffffd100Only here|r.",
-        "|cffffd100Tiles move the way you see them.|r In a board's panel the tiles on your HUD come first, then the ones kept off it. |cffffd100Move up|r and |cffffd100Move down|r now move a tile among its own kind: before, a tile could \"move\" past one the HUD does not draw, and nothing changed on screen.",
-        "|cffffd100Boards can be put in order:|r a board's menu has |cffffd100Move in the list|r (to the top, up, down, to the bottom). It is the order of the Boards tab, the Explorer and every list of boards; a board's place on your screen does not change.",
-        "|cffffd100The boards on your screen keep their look, and say more.|r In edit mode |cffffd100Done|r is a button and |cffffd100+|r a field with a small arrow, and each says what it does when you point at it; so do the name bar, the width grip and the |cffffd100Move|r, |cffffd100Edit|r and |cffffd100Hide|r tabs. A one-line board's strip says what a click does. A board's menus and its Alt+click note are dark and seen through, like the board. |cffffd100Look|r has a |cffffd100Leather|r background: the window's dark brown.",
-        "|cffffd100Alt+click on a number opens a note in the new look|r (on a board and on a card of the Boards tab): the same lines as before, with anything estimated or still settling in amber.",
-        "|cffffd100The note now says where the number comes from, in amounts.|r Under its lines, a small ruled table: Net gold as the gold in, less the gold out; Gold/h as the gold, over the active time it took; a tile of several sources as each source (the five largest, then the rest in one line); a level's change as where it started and where it is; an account's gold as what each of your characters had. The last line is the number itself.",
-        "|cffffd100Alt+click works on more numbers:|r a stat of the character sheet, and a tile or a reading in the Explorer open the same note. Pointing at a number on the sheet shows its first amounts in the tooltip already.",
-        "|cffffd100Character Stats: an attribute says where it comes from.|r Alt+click Strength (or any of the five): your own base, then what gear and buffs add. In a fight it shows the last amounts read, as the number does.",
-        "|cffffd100The top of the window too:|r |cffffd100Help|r is a field with a small arrow, since it opens a list, on the frame's own dark band; the open tab's one line beside it is in the window's lettering.",
-        "|cffffd100The minimap button's tooltip reads like every other:|r the version in grey under the name, your numbers in white (one still settling is faint), what needs a look in amber, and what each click does in green, one line each.",
-        "|cffffd100The character sheet is drawn with the same parts now:|r its page tabs are joined and the open one is filled, Turn on all is a plate, and its tooltips read like the rest: what a thing is in gold, what a click does in green.",
-        "For pack authors: HC:Kit() (HC:Supports(\"kit\")) is what a pack's window is drawn with from now on: three grounds (paper, leather, and glass for the HUD), colour roles, text styles, a page drawn in immediate mode, five kinds of control told apart by shape, one tooltip grammar, and a reader for pages of prose (K.Reader). A popup takes its opener's ground (K.GroundOf); K.FillTip writes the grammar into a tooltip a broker or the minimap button owns. HC:FormatMoney(copper, true) answers with coin icons (HC:Supports(\"coins\")). docs/API.md §10, docs/PACKS.md rule 12.",
-        "For pack authors: HC:ReadingParts(id, scope, opts) gives the amounts behind a reading's value as rows, the last the value itself; a reading's optional parts = function(arg, scope) gives what only your pack knows (HC:Supports(\"readingParts\"), docs/API.md §5.1).",
-      } },
-      { title = "Problems & Feedback opens at once", items = {
-        "|cffffd100The tab no longer freezes the game for a second when it opens.|r With Diagnostics loaded the report is longer than fits, and it was being shortened one line at a time, built again whole after each. It could also fail outright with \"script ran too long\" and show no report. It is shortened in a few steps now; what the report keeps is the same.",
-      } },
-      { title = "Character Stats is a character sheet now", items = {
-        "|cffffd100A sheet, not a list.|r The Character Stats tab (/hc stats) is laid out like a tabletop character sheet on parchment: a banner with your name, class and level, race, faction, guild and realm over your experience bar, then three pages of boxed fields.",
-        "|cffffd100I Abilities & Combat.|r Your five attributes down the left, each with what gear and buffs add. Avoidance, resistances and regeneration. Armor, Defense, speed and hit points. Your weapons with their skill, damage, speed and damage per second. Melee and ranged. Spellcasting by school, for the classes that cast. Everything you wear, each item in its quality's colour with a bar once it is worn down, and your purse.",
-        "|cffffd100II Proficiencies.|r Every weapon skill as a bar toward its cap, with a mark on the weapon you hold. Your professions and secondary skills. Class skills, the armor you can wear, the languages you speak.",
-        "|cffffd100III Allies & Deeds.|r Your guild and every reputation with its standing. Experience, where your hearthstone takes you, the room in your bags, and what Hard Counters counted since you logged in.",
-        "|cffffd100Turn on all.|r Every section reads from the start. When you have switched sections of the sheet off, it says how many and one button turns them all on; a click on a single number that reads \"off\" turns on its own section.",
-        "Each box has its title along its top edge, and every line of the sheet is one pixel at any window scale.",
-        "|cffffd100A profession on a board.|r A new reading, |cffffd100Profession skill|r (tracker Professions): a trade, cooking, first aid, fishing or riding as a bar toward its cap. Right-click a profession or a weapon skill on page II and pick |cffffd100Add tile...|r.",
-        "Not seen in the game yet when this was written: the looks are from the design, and some of what the sheet reads (guild, home, bags, item icons) has not been checked on this game client. A part the game does not answer for is left out or shows a dash.",
-      } },
-      { title = "Fixes", items = {
-        "|cffffd100The search box at the top of the Boards tab was cut off|r when the window first appeared: only its left end showed. The search boxes of the Boards tab, the Explorer and the Timeline are now drawn by Hard Counters itself (a dark field with a thin border that turns gold while you type in it), so they no longer depend on the game's own input art.",
       } },
     },
   },

@@ -51,7 +51,7 @@ One download, five addon folders. Choose the packs you want in the window's **Pa
   The ready-made **Auction block** board shows **AH value** and AH value/h beside vendor value.
 - **Add a board:** right-click the minimap button, then *New board* (blank or from a ready-made one).
 - **Edit a board:** hover it and click its *Edit* tab, or open Blizzard's Edit Mode to edit them all.
-  - `+` adds a reading: pick from the list, an item from your bags, a recent loot or a faction.
+  - `+` adds a reading: pick from the list, then a faction or an item where asked (type it, drag it or Shift-click it).
   - Right-click a tile to change it: big number, row, **bar toward a target**, **gauge**, total or per hour,
     character or whole account, or a target of your own.
 - **Where a number comes from:** Alt+click it (on a board, a card in the Boards tab, the Explorer or the character

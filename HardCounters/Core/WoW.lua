@@ -257,14 +257,195 @@ function W.cursorItem()
   return nil
 end
 
+-- (0.7.4-beta2, HC-119) What the item picker asks of the client. A call lives in a C_ namespace on this client and
+-- may be a plain global on another: the namespace first, then the global (of the same name unless `global` says).
+local function gameFn(space, name, global)
+  local t = rawget(_G, space)
+  local fn = type(t) == "table" and t[name]
+  if type(fn) ~= "function" then fn = rawget(_G, global or name) end
+  if type(fn) == "function" then return fn end
+  return nil
+end
+
+local function plainText(v)
+  if W.isSecret(v) or type(v) ~= "string" or v == "" then return nil end
+  return v
+end
+
+local function plainId(v)
+  if W.isSecret(v) or type(v) ~= "number" or v <= 0 then return nil end
+  return v
+end
+
+-- an icon is a file id; older clients give a path
+local function iconOf(v) return plainId(v) or plainText(v) end
+
+--- The item id in an item link, or in "item:123" as text; nil when there is none.
+function W.itemIdFromLink(text)
+  text = plainText(text)
+  if not text then return nil end
+  return plainId(tonumber(text:match("|Hitem:(%d+)") or text:match("item:(%d+)")))
+end
+
 --- The item id for a typed item name, or nil. The game answers only for items it has seen (cached); unverified on
---- Forever (HC-47).
+--- Forever (HC-47). (0.7.4-beta2) Two ways: the instant call, then the id in the link the full one gives.
 function W.itemIdByName(name)
-  local get = C_Item and C_Item.GetItemInfoInstant
-  if not (get and type(name) == "string" and name ~= "") then return nil end
-  local ok, id = pcall(get, name)
-  if not ok or W.isSecret(id) or type(id) ~= "number" or id <= 0 then return nil end
-  return id
+  name = plainText(name)
+  if not name then return nil end
+  local instant = gameFn("C_Item", "GetItemInfoInstant")
+  if instant then
+    local ok, id = pcall(instant, name)
+    if ok and plainId(id) then return id end
+  end
+  local info = gameFn("C_Item", "GetItemInfo")
+  if info then
+    local ok, _, link = pcall(info, name)
+    if ok then return W.itemIdFromLink(link) end
+  end
+  return nil
+end
+
+--- An item's name, icon and quality, each nil when not known. The name and the quality come once the client has the
+--- item's data (W.requestItem asks for it); the icon comes at once.
+function W.itemInfo(id)
+  if not plainId(id) then return nil end
+  local name, icon, quality
+  local info = gameFn("C_Item", "GetItemInfo")
+  if info then
+    local ok, n, _, q, _, _, _, _, _, _, tex = pcall(info, id)
+    if ok then
+      name, icon = plainText(n), iconOf(tex)
+      if not W.isSecret(q) and type(q) == "number" then quality = q end
+    end
+  end
+  if not icon then
+    local instant = gameFn("C_Item", "GetItemInfoInstant")
+    if instant then
+      local ok, _, _, _, _, tex = pcall(instant, id)
+      if ok then icon = iconOf(tex) end
+    end
+  end
+  return name, icon, quality
+end
+
+--- Ask the game to load an item's data (ITEM_DATA_LOAD_RESULT says when it has). True when it was asked.
+function W.requestItem(id)
+  local fn = plainId(id) and gameFn("C_Item", "RequestLoadItemDataByID")
+  if not fn then return false end
+  return (pcall(fn, id))
+end
+
+--- Does the game know an item with this id (a typed one)?
+function W.itemKnown(id)
+  local fn = plainId(id) and gameFn("C_Item", "GetItemInfoInstant")
+  if not fn then return false end
+  local ok, known = pcall(fn, id)
+  return ok and plainId(known) ~= nil
+end
+
+--- What is in the bags: { { id = item id, count = how many }, ... }, one row per item, in the order met (the backpack
+--- first). Empty when the client can't say.
+function W.bagItems()
+  local out, rows = {}, {}
+  local slotsOf = gameFn("C_Container", "GetContainerNumSlots")
+  local infoOf = gameFn("C_Container", "GetContainerItemInfo")
+  local idOf = gameFn("C_Container", "GetContainerItemID")
+  if not slotsOf or not (infoOf or idOf) then return out end
+  local last = rawget(_G, "NUM_BAG_SLOTS")
+  if type(last) ~= "number" then last = 4 end
+  for bag = 0, last do
+    for slot = 1, plainNumber(slotsOf, bag) or 0 do
+      local id, count
+      if infoOf then
+        local ok, info, n = pcall(infoOf, bag, slot)
+        if ok and not W.isSecret(info) and type(info) == "table" then id, n = plainId(info.itemID), info.stackCount end
+        if ok then count = plainId(n) end                  -- (the old global answers icon, count: no id)
+      end
+      if not id and idOf then id = plainId(plainNumber(idOf, bag, slot)) end
+      if id then
+        local row = rows[id]
+        if not row then
+          row = { id = id, count = 0 }
+          rows[id] = row
+          out[#out + 1] = row
+        end
+        row.count = row.count + (count or 1)
+      end
+    end
+  end
+  return out
+end
+
+--- The item ids the character wears, by slot; empty when the client can't say.
+function W.equippedItems()
+  local out = {}
+  local fn = rawget(_G, "GetInventoryItemID")
+  for slot = 1, 19 do
+    local id = plainId(plainNumber(fn, "player", slot))
+    if id then out[#out + 1] = id end
+  end
+  return out
+end
+
+--- The colour of an item quality (0 poor to 5 legendary): r, g, b, or nil.
+function W.itemQualityColor(quality)
+  if W.isSecret(quality) or type(quality) ~= "number" then return nil end
+  local fn = gameFn("C_Item", "GetItemQualityColor")
+  if not fn then return nil end
+  local ok, r, g, b = pcall(fn, quality)
+  if not ok or W.isSecret(r) or W.isSecret(g) or W.isSecret(b) then return nil end
+  if type(r) ~= "number" or type(g) ~= "number" or type(b) ~= "number" then return nil end
+  return r, g, b
+end
+
+-- A Shift-click anywhere ends in the game's "insert this link": ChatFrameUtil.InsertLink, or its older name, a global
+-- that is there only with the client's old-call fallbacks on. A hook on one does not see calls through the other.
+local SAME_CLICK = 0.05
+local linkListeners, linkHooks = {}, {}
+local lastLink, lastLinkAt
+
+local function chatOpen()
+  local fn = gameFn("ChatFrameUtil", "GetActiveWindow", "ChatEdit_GetActiveWindow")
+  if not fn then return false end
+  local ok, box = pcall(fn)
+  return ok and not W.isSecret(box) and box and true or false
+end
+
+local function linkInserted(link)
+  local id = W.itemIdFromLink(link)
+  if not id then return end
+  local now = W.time()
+  if link == lastLink and now - lastLinkAt <= SAME_CLICK and now >= lastLinkAt then return end   -- one click, both hooks
+  lastLink, lastLinkAt = link, now
+  local chatTook = chatOpen()
+  for i = 1, #linkListeners do pcall(linkListeners[i], id, link, chatTook) end
+end
+
+local function hookLink(key, name, tbl)
+  if linkHooks[key] then return end
+  local fn
+  if tbl then fn = tbl[name] else fn = rawget(_G, name) end
+  if type(fn) == "function" and pcall(W.hook, name, linkInserted, tbl) then linkHooks[key] = true end
+end
+
+--- Call fn(id, link, chatTook) for every item link a Shift-click inserts, anywhere in the game's own windows; chatTook:
+--- a chat box was open, so the link went there. Post-hooks only (replacing the function would taint it), each set
+--- once. True when there is one to listen to.
+function W.onItemLink(fn)
+  if type(fn) == "function" then linkListeners[#linkListeners + 1] = fn end
+  local T = rawget(_G, "ChatFrameUtil")
+  if type(T) == "table" then hookLink("table", "InsertLink", T) end
+  hookLink("global", "ChatEdit_InsertLink")
+  return next(linkHooks) ~= nil
+end
+
+--- Close the stack split popup: the bags open it on a Shift-click whose link nobody took. On the next frame, since it
+--- opens after the hooks above have run.
+function W.hideStackSplit()
+  W.after(0, function()
+    local popup = rawget(_G, "StackSplitFrame")
+    if type(popup) == "table" and type(popup.Hide) == "function" then pcall(popup.Hide, popup) end
+  end)
 end
 
 --- Put what the cursor carries back where it came from.

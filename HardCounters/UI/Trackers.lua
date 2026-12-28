@@ -199,9 +199,11 @@ local function addToBoard(readingId, anchor, given)
         end
       end)
     end
-    -- a reading with a parameter (DESIGN 16.4): pick the member first, unless the caller named it (HC:AddTile)
+    -- a reading with a parameter (DESIGN 16.4): pick the member first, unless the caller named it (HC:AddTile). An item is
+    -- asked for even where the reading can do without one (0.7.4-beta2: the picker has Any item)
     if given ~= nil then add(given)
-    elseif ns.NeedsArg(r) and anchor then ns.Boards.MemberMenu(anchor, readingId, add) else add() end
+    elseif anchor and (ns.NeedsArg(r) or ns.Boards.PicksItem(r)) then ns.Boards.MemberMenu(anchor, readingId, add)
+    else add() end
   end
   local targets = BM.AddTargets()
   if #targets == 0 then return addTo(newBoard) end

@@ -14,7 +14,8 @@
 --   five controls   told apart by shape: Action (a filled plate), Toggle (a pill with a box: ticked is on),
 --                   MenuButton (a field with a caret), Tabs (joined, filled when selected), Link (underlined, ">>").
 --                   Each REQUIRES a tooltip: one made without is counted (K.untipped) and logged. Beside them the
---                   fields you fill: Field, Search and, since 0.7.4, Slider (a number) and Swatch (a colour).
+--                   fields you fill: Field, Search and, since 0.7.4, Slider (a number), Swatch (a colour) and
+--                   ItemSlot (an item, dropped on it).
 --   a rail          K.Rail: the tabs of a whole window as a list down its side, in groups (0.7.2).
 --   one tooltip     K.Tip: title white, what it is and its state (green on, grey off), description gold, where the
 --                   number comes from as pairs, can't in red, caution amber, what a click does in green.
@@ -1458,10 +1459,11 @@ function K.Link(parent, label, tip, onClick, opts)
 end
 
 -- an edit box in the field's look: its hairlines turn to the caution colour while the cursor is in it; Escape and
--- Enter leave it. e:OnFocus(gained, lost) adds what a caller wants done at each (the kit's own scripts stay).
-local function field(parent, ground, width)
+-- Enter leave it. e:OnFocus(gained, lost) adds what a caller wants done at each (the kit's own scripts stay). `name`:
+-- a global name for it (other addons leave a named box alone while it is typed in), or nil.
+local function field(parent, ground, width, name)
   local G = GROUNDS[ground]
-  local e = CreateFrame("EditBox", nil, parent)
+  local e = CreateFrame("EditBox", name, parent)
   e.kitGround = ground
   e:SetSize(width or 180, M.control)
   e:SetAutoFocus(false)
@@ -1490,11 +1492,11 @@ local function field(parent, ground, width)
   return e
 end
 
---- A TEXT FIELD: one line to type in or to copy from, in the field's look. opts = { width, ground, maxLetters }.
+--- A TEXT FIELD: one line to type in or to copy from, in the field's look. opts = { width, ground, maxLetters, name }.
 --- Returns the edit box (set its scripts as you would: OnTextChanged, OnEnterPressed; for focus, field:OnFocus(
 --- gained, lost), which keeps the kit's own). It requires a tooltip like every control.
 function K.Field(parent, tip, opts)
-  local e = field(parent, groundFor(parent, opts), opts and opts.width)
+  local e = field(parent, groundFor(parent, opts), opts and opts.width, opts and opts.name)
   e.kitKind = "field"
   if opts and opts.maxLetters then e:SetMaxLetters(opts.maxLetters) end
   needsTip(e, tip, "field")
@@ -1749,6 +1751,71 @@ function K.Swatch(parent, tip, onClick, opts)
   return b
 end
 
+local NO_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"      -- an item the game has no icon for (yet)
+
+--- AN ITEM SLOT (0.7.4-beta2): a square that holds one item. An item from the bags let go of over it, or clicked onto it
+--- while the cursor carries it, goes back to its bag; the slot holds it then and calls onDrop. opts = { size (40),
+--- ground, onDrop = function(id), onClick = function(slot, mouseButton) (a click, left or right, on a slot that holds an
+--- item, with none on the cursor: to empty it) }. Methods: SetItem(id) (nil: empty; it does not call onDrop), GetItem(),
+--- SetUsable(bool).
+function K.ItemSlot(parent, tip, opts)
+  opts = opts or {}
+  local ground = groundFor(parent, opts)
+  local G = GROUNDS[ground]
+  local size = opts.size or 40
+  local b = CreateFrame("Button", nil, parent)
+  b.kitKind, b.kitGround, b.G = "itemslot", ground, G
+  b:SetSize(size, size)
+  b.fill = solid(b, "BACKGROUND")
+  b.fill:SetAllPoints()
+  b.fill:SetColorTexture(rgba(G, "trough"))
+  b.plus = newText(b, "mid", ground)                         -- (the empty look: something goes in here)
+  b.plus:SetPoint("CENTER", b, "CENTER", 0, 0)
+  b.plus:SetText("+")
+  b.plus:SetTextColor(rgba(G, "faint"))
+  b.icon = solid(b, "ARTWORK")
+  b.icon:SetAllPoints()
+  b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+  b.edges = edges(b, b, "OVERLAY")
+  b.wash = solid(b, "HIGHLIGHT")
+  b.wash:SetAllPoints()
+  b.wash:SetColorTexture(rgba(G, "hover"))
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  if b.SetMotionScriptsWhileDisabled then b:SetMotionScriptsWhileDisabled(true) end
+  function b:SetItem(id)
+    self.kitItem = id
+    self.icon:SetShown(id ~= nil)
+    self.plus:SetShown(id == nil)
+    if id == nil then return end
+    local _, icon = ns.wow.itemInfo(id)
+    self.icon:SetTexture(icon or NO_ICON)
+  end
+  function b:GetItem() return self.kitItem end
+  function b:SetUsable(on)
+    self.kitUsable = on and true or false
+    self:SetEnabled(on and true or false)
+    paintEdges(self.edges, rgba(G, on and "rule" or "faint"))
+  end
+  -- what the cursor carries, if it is an item: true when the slot took it
+  local function catch()
+    local id = b.kitUsable and ns.wow.cursorItem()
+    if not id then return false end
+    ns.wow.clearCursor()
+    b:SetItem(id)
+    if opts.onDrop then opts.onDrop(id) end
+    return true
+  end
+  b:SetScript("OnReceiveDrag", catch)                        -- (dragged here and let go of)
+  b:SetScript("OnClick", function(self, button)              -- (or picked up with a click, and clicked here)
+    if catch() or not (self.kitUsable and self.kitItem ~= nil) then return end
+    if opts.onClick then opts.onClick(self, button) end
+  end)
+  b:SetItem(nil)
+  b:SetUsable(true)
+  needsTip(b, tip, "item slot")
+  return b
+end
+
 --- A SCROLL BAR for a list or a page you scroll yourself: a trough and a thumb in plain colour. onScroll(offset)
 --- runs when the player drags it; bar:SetRange(maxOffset) and bar:SetOffset(n) never call it. Hidden while there is
 --- nothing to scroll. Read the offset from the callback, never from GetValue.
@@ -1791,11 +1858,11 @@ function K.Scroll(parent, onScroll, opts)
 end
 
 --- A SEARCH BOX: a field with hairlines that turn to the caution colour while typing, a hint in faint, an "x" that
---- empties it. onChange(text). opts = { width, tip, ground }. The edit box is returned; box.clear is the "x".
+--- empties it. onChange(text). opts = { width, tip, ground, name }. The edit box is returned; box.clear is the "x".
 function K.Search(parent, hint, onChange, opts)
   local ground = groundFor(parent, opts)
   local G = GROUNDS[ground]
-  local e = field(parent, ground, opts and opts.width or 180)
+  local e = field(parent, ground, opts and opts.width or 180, opts and opts.name)
   e.kitKind, e.kitLabel = "search", hint
   e:SetMaxLetters(60)
   e:SetTextInsets(6, 20, 0, 0)
@@ -2103,6 +2170,8 @@ local function patternControls(frame, x0, ground)
   c.swatch = put(K.Swatch(frame, { title = "Swatch", kind = "Colour", text = "A chip of the colour you chose." }, nil,
     { ground = ground, size = 22 }), 366, 430)
   c.swatch:SetColor(0.25, 0.65, 1, 0.6)
+  c.slot = put(K.ItemSlot(frame, { title = "Item slot", kind = "Slot", text = "Holds one item: drag one here from your bags.",
+    hints = { "Click it: empty it." } }, { ground = ground, size = 30, onClick = function(self) self:SetItem(nil) end }), 250, 365)
   -- a window's tabs as a list: with labels, with icons only, and with more rows than room (the wheel, a caret)
   local function rail(x, packs, compact)
     local function item(id, label, icon)
@@ -2172,7 +2241,7 @@ local function drawPattern(p, title)
   p:Para(M.margin, 230, 380, 62,
     "Prose is set like this: 12, with air between the lines. A control's name, like " .. name .. "New board...|r, is in the name colour; "
     .. "a caption is tiny capitals; a number in a row is the text face, a boxed number the display face.")
-  p:Caption(M.margin, 297, 380, "THE FIVE CONTROLS; THEN A SEARCH BOX, A SLIDER AND A SWATCH")
+  p:Caption(M.margin, 297, 380, "THE FIVE CONTROLS AND AN ITEM SLOT; A SEARCH BOX, A SLIDER, A SWATCH")
   p:Para(M.margin, 462, 380, 50,
     "Good " .. K.Code("good", p.ground) .. "+12|r, bad " .. K.Code("bad", p.ground) .. "-3|r, caution " .. K.Code("caution", p.ground)
     .. "about 14|r, faint " .. K.Code("faint", p.ground) .. "off|r. Hover anything: every tooltip here is the one grammar.")

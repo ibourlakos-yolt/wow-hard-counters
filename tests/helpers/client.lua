@@ -44,6 +44,10 @@ local frameMethods = {
   SetShown = function(self, v) if v then self:Show() else self:Hide() end end,
   GetText = function(self) return self._text end,
   SetText = function(self, t) self._text = t end,
+  -- (0.7.4-beta2) an edit box's focus is a flag; no script runs by itself (a spec calls OnTextChanged and the rest)
+  SetFocus = function(self) self._focus = true end,
+  ClearFocus = function(self) self._focus = false end,
+  HasFocus = function(self) return self._focus or false end,
   GetName = function(self) return self._name end,
   -- frame levels are remembered (the panel template puts its border and close button high, as in game)
   SetFrameLevel = function(self, l) self._level = l end,
@@ -84,6 +88,93 @@ function C.frame(client, name)
     if type(k) == "string" and (k:match("^Get") or k:match("^Create")) then return function() return C.frame(client) end end
     return function() end
   end })
+end
+
+-- (0.7.4-beta2, HC-119) Items. A spec fills the client's tables; empty, every call answers as it always did:
+--   client.items[2589] = { name = "Linen Cloth", icon = 132889, quality = 1, loaded = true }
+--   client.unknownItems[id] = true      an id the game does not know
+--   client.requested[id]                set by C_Item.RequestLoadItemDataByID; client:loadItem(id) loads it
+--   client.bags[0] = { { id = 2589, count = 12 }, false }      false: an empty slot
+--   client.equipped[16] = id            worn, by slot
+--   client.cursor = { "item", id, link }      held; ClearCursor() empties it and counts in client.cursorCleared
+--   client.chatWindow = {}              a chat box is open
+--   client.splitHidden                  how often the stack split popup was told to hide
+
+--- An item's link, as the game writes one.
+function C.link(client, id)
+  local item = client.items[id]
+  return ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(id, item and item.name or "Item " .. id)
+end
+
+--- A Shift-click on an item anywhere, as the hooks see it (env:callHook): the game's link function, and with `both`
+--- its older name too, in the same instant.
+function C.shiftClick(env, link, both)
+  env:callHook("ChatFrameUtil.InsertLink", link)
+  if both then env:callHook("ChatEdit_InsertLink", link) end
+end
+
+-- the id a call means: a number, or the one in a link (nil for a name)
+local function askedId(x)
+  if type(x) == "number" then return x end
+  if type(x) == "string" then return tonumber(x:match("item:(%d+)")) end
+  return nil
+end
+
+local function installItems(client)
+  local G = _G
+  client.items, client.unknownItems, client.requested, client.bags, client.equipped = {}, {}, {}, {}, {}
+  client.cursor, client.cursorCleared, client.chatWindow, client.splitHidden = nil, 0, nil, nil
+  function client:loadItem(id) self.items[id].loaded = true end
+
+  -- the loaded item with exactly this name
+  local function named(x)
+    if type(x) ~= "string" then return nil end
+    for id, item in pairs(client.items) do if item.loaded and item.name == x then return id end end
+    return nil
+  end
+  local function info(x)
+    local id = askedId(x) or named(x)
+    local item = id and client.items[id]
+    if not (item and item.loaded) then return nil end
+    return item.name, C.link(client, id), item.quality, nil, nil, nil, nil, nil, nil, item.icon
+  end
+  local function instant(x)
+    local id = askedId(x)
+    if id == nil and type(x) == "string" then return named(x) end
+    if id and client.unknownItems[id] then return nil end
+    local item = id and client.items[id]
+    if not item then return x, nil, nil, nil, nil, 7, 5 end
+    return id, nil, nil, nil, item.icon, 7, 5
+  end
+  G.GetItemInfo, G.GetItemInfoInstant = info, instant
+  G.C_Item = { GetItemInfo = info, GetItemInfoInstant = instant,
+    RequestLoadItemDataByID = function(id) if id ~= nil then client.requested[id] = true end end }
+
+  local function slotOf(bag, slot) return client.bags[bag] and client.bags[bag][slot] or nil end
+  G.C_Container = {
+    GetContainerNumSlots = function(bag) return client.bags[bag] and #client.bags[bag] or 0 end,
+    GetContainerItemInfo = function(bag, slot)
+      local s = slotOf(bag, slot)
+      if not s then return nil end
+      local item = client.items[s.id]
+      return { itemID = s.id, stackCount = s.count, iconFileID = item and item.icon }
+    end,
+    GetContainerItemID = function(bag, slot) local s = slotOf(bag, slot); return s and s.id or nil end,
+    GetContainerItemLink = function(bag, slot) local s = slotOf(bag, slot); return s and C.link(client, s.id) or nil end,
+  }
+  G.GetInventoryItemID = function(unit, slot) return unit == "player" and client.equipped[slot] or nil end
+  G.GetCursorInfo = function() if client.cursor then return unpack(client.cursor) end end
+  G.ClearCursor = function() client.cursor = nil; client.cursorCleared = client.cursorCleared + 1 end
+
+  -- there before any addon file loads: AceGUI hooks them as it does in game
+  local function chatWindow() return client.chatWindow end
+  G.ChatFrameUtil = { InsertLink = function() return false end, GetActiveWindow = chatWindow }
+  G.ChatEdit_InsertLink = function() return false end
+  G.ChatEdit_GetActiveWindow = chatWindow
+  G.StackSplitFrame = {
+    Hide = function() client.splitHidden = (client.splitHidden or 0) + 1 end,
+    IsShown = function() return false end,
+  }
 end
 
 --- Install fake globals; returns the client (with .missing: names of unknown globals that were read).
@@ -130,8 +221,7 @@ function C.install(env, opts)
   G.GetLocale = function() return "enUS" end
   G.GetBuildInfo = function() return "1.60.1", "70938", "", 16001 end
   G.GameFontHighlightSmall, G.GameFontNormalSmall, G.ChatFontNormal = {}, {}, {}
-  G.GetItemInfo = function() return nil end
-  G.GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, 7, 5 end
+  installItems(client)
   G.GetRealmName = function() return "Realm" end
   G.UnitName = function() return "Tester" end
   G.UnitClass = function() return "Mage", "MAGE", 8 end
@@ -149,8 +239,6 @@ function C.install(env, opts)
   G.C_EncodingUtil = { SerializeCBOR = function() return "cbor" end, CompressString = function(s) return s end, EncodeBase64 = function(s) return s end }
   G.C_DateAndTime = { GetSecondsUntilWeeklyReset = function() return 3600 end }
   G.C_Reputation = { GetNumFactions = function() return 0 end }
-  G.C_Item = { GetItemInfo = function() return nil end, GetItemInfoInstant = function(id) return id, nil, nil, nil, nil, 7, 5 end,
-    RequestLoadItemDataByID = function() end }
   -- WoW's xpcall passes extra arguments to the function (PUC Lua 5.1's doesn't); Ace relies on it
   local xp = xpcall
   G.xpcall = function(f, h, ...)

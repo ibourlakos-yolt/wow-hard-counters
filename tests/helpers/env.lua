@@ -105,7 +105,10 @@ function E:installGlobals()
   env.hooks = {}
   _G.hooksecurefunc = function(a, b, c)
     local name, fn = a, b
-    if type(a) == "table" then name, fn = (a == _G.C_QuestLog and "C_QuestLog." or "?.") .. b, c end
+    if type(a) == "table" then
+      local owner = a == _G.C_QuestLog and "C_QuestLog." or a == rawget(_G, "ChatFrameUtil") and "ChatFrameUtil." or "?."
+      name, fn = owner .. b, c
+    end
     env.hooks[name] = env.hooks[name] or {}
     table.insert(env.hooks[name], fn)
   end

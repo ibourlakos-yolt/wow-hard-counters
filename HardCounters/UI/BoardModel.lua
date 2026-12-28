@@ -3018,6 +3018,94 @@ function M.RecentChoices(readingId)
   return out
 end
 
+--- (0.7.4-beta2, HC-119) How many of a counter's stored members the item picker offers: storage can hold thousands.
+M.ITEM_CANDIDATES = 300
+
+--- What the item picker suggests for an item reading: { { id, from = "recent" | "counted" | "bags" | "equipped",
+--- count = how many are in the bags, or nil }, ... }, each item once, under the first source that has it: written last
+--- on this character, stored with the counter's history (newest first, at most ITEM_CANDIDATES), in the bags, worn.
+function M.ItemCandidates(readingId)
+  local out, rows = {}, {}
+  local function add(id, from, count)
+    if type(id) ~= "number" then return false end
+    local row = rows[id]
+    if row then
+      row.count = row.count or count
+      return false
+    end
+    row = { id = id, from = from, count = count }
+    rows[id] = row
+    out[#out + 1] = row
+    return true
+  end
+  for _, c in ipairs(M.RecentChoices(readingId)) do add(c.arg, "recent") end
+  local r = ns.readings[readingId]
+  local c = r and r.param and r.counter and ns.counters[r.counter]
+  if c and c.h and ns.db and ns.db.Members then
+    local stored = ns.db:Members(r.counter, r.param.dim) or {}
+    local n = 0
+    for i = #stored, 1, -1 do                           -- (kept in the order first seen: the newest are the last)
+      if n >= M.ITEM_CANDIDATES then break end
+      if add(stored[i], "counted") then n = n + 1 end
+    end
+  end
+  for _, b in ipairs(ns.wow.bagItems()) do add(b.id, "bags", b.count) end
+  for _, id in ipairs(ns.wow.equippedItems()) do add(id, "equipped") end
+  return out
+end
+
+-- where `text` is in `name`: 1 at its start, 2 at the start of a word, 3 inside one, nil nowhere
+local WORD_BREAK = { [" "] = true, ["-"] = true, ["("] = true, ["["] = true }
+local function matchRank(name, text)
+  local rank
+  local at = name:find(text, 1, true)
+  while at do
+    if at == 1 then return 1 end
+    if WORD_BREAK[name:sub(at - 1, at - 1)] then return 2 end
+    rank = 3
+    at = name:find(text, at + 1, true)
+  end
+  return rank
+end
+
+--- The candidates (M.ItemCandidates) a typed text means, best first, at most `limit` (8): { { id, name, from, count },
+--- ... }. A name that starts with the text, then one with a word that does, then one that holds it; ties keep the
+--- candidates' order. No text: the first ones. A number is an item id too: its row comes first, from = "id", whether
+--- or not it is a candidate. nameOf(id) gives a name, or nil while the game has not loaded it: such an item is listed
+--- as "Item 123" when nothing is typed, and never matched. Pure: no call to the game.
+function M.MatchItems(candidates, text, nameOf, limit)
+  limit = limit or 8
+  text = type(text) == "string" and text:match("^%s*(.-)%s*$") or ""
+  local out = {}
+  if text == "" then
+    for _, c in ipairs(candidates) do
+      if #out >= limit then break end
+      out[#out + 1] = { id = c.id, name = nameOf(c.id) or ("Item " .. tostring(c.id)), from = c.from, count = c.count }
+    end
+    return out
+  end
+  local typed = text:match("^%d+$") and tonumber(text)
+  if typed and limit > 0 then out[1] = { id = typed, name = nameOf(typed), from = "id" } end
+  -- (Lua 5.1 lowers the case of plain letters only: an accented capital matches as it is typed)
+  local low = text:lower()
+  local found = { {}, {}, {} }
+  for _, c in ipairs(candidates) do
+    local name = c.id ~= typed and nameOf(c.id)
+    if name then
+      local rank = math.min(matchRank(name, text) or 4, matchRank(name:lower(), low) or 4)
+      local list = found[rank]
+      if list then list[#list + 1] = { id = c.id, name = name, from = c.from, count = c.count } end
+    end
+  end
+  for _, list in ipairs(found) do
+    for _, row in ipairs(list) do
+      if #out >= limit then return out end
+      out[#out + 1] = row
+    end
+  end
+  return out
+end
+
 --- The factions the game's reputation panel lists, for a faction reading: groups in the panel's order,
 --- { { name = header or nil, list = { { arg = factionID, label = name }, ... } }, ... }, and their total. Members
 --- counted so far that the panel doesn't list (a collapsed header, a faction keyed by name) come last, under
@@ -3108,8 +3196,8 @@ function M.ResolveArg(readingId, text)
   if text == "" then return nil, "empty" end
   local r = ns.readings[readingId]
   local kind = r and r.param and (r.param.type or "enum") or "enum"
-  local linked = kind == "item" and text:match("item:(%d+)")
-  if linked then return tonumber(linked) end
+  local linked = kind == "item" and ns.wow.itemIdFromLink(text)
+  if linked then return linked end
   local n = tonumber(text)
   if n then return n end
   local lists = {}

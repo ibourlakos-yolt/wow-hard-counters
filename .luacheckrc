@@ -71,6 +71,7 @@ files["HardCounters/UI/OptionsTab.lua"] = { read_globals = { "C_Timer" } }
 files["HardCounters/UI/Explorer.lua"] = { read_globals = { "C_Timer" } }
 files["HardCounters/UI/BoardCatalog.lua"] = { read_globals = {} }
 files["HardCounters/UI/BoardDialog.lua"] = { read_globals = { "UIParent" } }
+files["HardCounters/UI/ItemPicker.lua"] = { read_globals = { "UIParent" } }
 files["HardCounters/UI/BoardsTab.lua"] = { read_globals = { "CreateFrame", "GameTooltip", "C_Timer" } }
 files["HardCounters/UI/Guide.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }
 files["HardCounters/UI/Changelog.lua"] = { read_globals = { "CreateFrame", "C_Timer" } }

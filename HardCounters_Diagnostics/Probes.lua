@@ -2130,6 +2130,130 @@ FUNCS[#FUNCS + 1] = { "FM-20 profession calls", function()
   return "ok", table.concat(out, " "):sub(1, 900)
 end }
 
+-- HC-119 (0.7.4-beta2, the item picker): what it leans on and has never seen here. Types, counts and yes or no only:
+-- never an item's name, a link's text or an amount.
+-- Which function a Shift-click's link goes through (the old name is there only with the client's fallbacks on), and the
+-- stack split popup the picker closes after one.
+FUNCS[#FUNCS + 1] = { "HC-119 link insert", function()
+  local new, old, split = G("ChatFrameUtil.InsertLink"), G("ChatEdit_InsertLink"), G("StackSplitFrame")
+  local detail = format("ChatFrameUtil.InsertLink=%s ChatEdit_InsertLink=%s same=%s GetActiveWindow=%s/%s StackSplitFrame=%s Hide=%s"
+    .. " loadDeprecationFallbacks=%s", describe(new), describe(old), (new ~= nil and new == old) and "yes" or "no",
+    describe(G("ChatFrameUtil.GetActiveWindow")), describe(G("ChatEdit_GetActiveWindow")), describe(split),
+    type(split) == "table" and describe(split.Hide) or "nil",
+    yesNo(G("C_CVar.GetCVarBool") or G("GetCVarBool"), "loadDeprecationFallbacks"))
+  return (type(new) == "function" or type(old) == "function") and "ok" or "missing", detail
+end }
+
+--- The first item id in the bags, and "bag:slots/items" for each bag; nil and why when the client can't say.
+local function bagCounts()
+  local slots, id = G("C_Container.GetContainerNumSlots"), G("C_Container.GetContainerItemID")
+  if type(slots) ~= "function" or type(id) ~= "function" then
+    return nil, format("GetContainerNumSlots=%s GetContainerItemID=%s", describe(slots), describe(id))
+  end
+  local first, firstBag, firstSlot
+  local parts = {}
+  local last = G("NUM_BAG_SLOTS")
+  for bag = 0, type(last) == "number" and math.min(last, 12) or 4 do
+    local n, why = plainNum(slots, bag)
+    local held = 0
+    for slot = 1, n or 0 do
+      local v = plainNum(id, bag, slot)
+      if v then
+        held = held + 1
+        if not first then first, firstBag, firstSlot = v, bag, slot end
+      end
+    end
+    parts[#parts + 1] = format("%d:%s/%d", bag, n and tostring(n) or why, held)
+  end
+  return parts, nil, first, firstBag, firstSlot
+end
+
+FUNCS[#FUNCS + 1] = { "HC-119 bags", function()
+  local parts, why, first, bag, slot = bagCounts()
+  if not parts then return "missing", why end
+  local shape = "no item"
+  if first then
+    local fn = G("C_Container.GetContainerItemInfo")
+    if type(fn) ~= "function" then shape = "missing"
+    else
+      local ok, d = pcall(fn, bag, slot)
+      shape = not ok and "error" or (type(d) == "table" and not W.isSecret(d))
+        and format("itemID:%s stackCount:%s", describe(d.itemID), describe(d.stackCount)) or describe(d)
+    end
+  end
+  return "ok", format("bag:slots/items %s NUM_BAG_SLOTS=%s GetContainerItemInfo=%s GetInventoryItemID=%s", table.concat(parts, " "),
+    describe(G("NUM_BAG_SLOTS")), shape, describe(G("GetInventoryItemID")))
+end }
+
+-- Does a typed name find an item that is in the bags? Asked with the name the client itself gives for the first one;
+-- the answers are compared with its id here, never kept.
+FUNCS[#FUNCS + 1] = { "HC-119 item by name", function()
+  local parts, why, id = bagCounts()
+  if not parts then return "missing", why end
+  if not id then return "ok", "no item in the bags" end
+  local info = G("C_Item.GetItemInfo") or G("GetItemInfo")
+  local instant = G("C_Item.GetItemInfoInstant") or G("GetItemInfoInstant")
+  if type(info) ~= "function" or type(instant) ~= "function" then
+    return "missing", format("GetItemInfo=%s GetItemInfoInstant=%s", describe(info), describe(instant))
+  end
+  local ok, name = pcall(info, id)
+  if not ok then return "error", "GetItemInfo by id" end
+  if W.isSecret(name) then return "secret", "name" end
+  if type(name) ~= "string" or name == "" then return "ok", "the item's data is not loaded" end
+  local okI, byInstant = pcall(instant, name)
+  local a = not okI and "error" or W.isSecret(byInstant) and "secret" or byInstant == id and "same item" or describe(byInstant)
+  local okL, _, link = pcall(info, name)
+  local b = not okL and "error" or describe(link)
+  if b == "string" then b = tonumber(link:match("item:(%d+)")) == id and "same item" or "another item" end
+  return "ok", format("GetItemInfoInstant(name)=%s GetItemInfo(name)=%s", a, b)
+end }
+
+-- Asking the game for an item it has not loaded: once per load, the first of these (public item ids, rarely seen) that
+-- is not cached; which event answers, with what, and how soon. The row runs again by itself when that is known.
+local LOAD_LABEL = "HC-119 item load"
+local LOAD_ITEMS = { 19019, 17182, 12590, 2243, 1168, 18803 }
+local LOAD_EVENTS = { "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED" }
+local asked                                      -- { id, t, got = { event = "success type after n s" } } once asked
+local function itemCached(id)
+  local cached = G("C_Item.IsItemDataCachedByID")
+  if type(cached) == "function" then return yesNo(cached, id) == "yes" end
+  local ok, name = pcall(G("C_Item.GetItemInfo") or G("GetItemInfo") or function() return nil end, id)
+  return ok and name ~= nil
+end
+local function askForItem(request)
+  local id
+  for _, x in ipairs(LOAD_ITEMS) do if not itemCached(x) then id = x; break end end
+  if not id then return false end
+  asked = { id = id, t = W.time(), got = {} }
+  local mine = asked
+  local f = CreateFrame("Frame")
+  for _, ev in ipairs(LOAD_EVENTS) do if not pcall(f.RegisterEvent, f, ev) then mine.got[ev] = "no such event" end end
+  f:SetScript("OnEvent", function(_, event, itemID, success)
+    if W.isSecret(itemID) then mine.got[event] = "secret id"
+    elseif itemID == mine.id and not mine.got[event] then
+      mine.got[event] = format("%s%s after %.1f s", describe(success), success == true and ":true" or "", W.time() - mine.t)
+    end
+  end)
+  mine.request = pcall(request, id) and "ok" or "error"
+  W.after(5, function()
+    for _, ev in ipairs(LOAD_EVENTS) do pcall(f.UnregisterEvent, f, ev) end
+    mine.done = true
+    if ns.RunProbe then pcall(ns.RunProbe, LOAD_LABEL) end
+  end)
+  return true
+end
+FUNCS[#FUNCS + 1] = { LOAD_LABEL, function()
+  local request = G("C_Item.RequestLoadItemDataByID")
+  if type(request) ~= "function" then return "missing", "C_Item.RequestLoadItemDataByID" end
+  if not asked and not askForItem(request) then return "ok", format("all %d items cached: nothing to ask", #LOAD_ITEMS) end
+  local parts = { "request=" .. asked.request }
+  for _, ev in ipairs(LOAD_EVENTS) do
+    parts[#parts + 1] = ev .. "=" .. (asked.got[ev] or (asked.done and "never" or "waiting"))
+  end
+  parts[#parts + 1] = "cached now=" .. (itemCached(asked.id) and "yes" or "no")
+  return "ok", table.concat(parts, " ")
+end }
+
 -- Events: count fires per instance type; first fires record argument types and secretness.
 local EVENTS = {
   "CHAT_MSG_MONEY", "CHAT_MSG_LOOT", "CHAT_MSG_COMBAT_XP_GAIN", "CHAT_MSG_COMBAT_FACTION_CHANGE", "CHAT_MSG_SYSTEM",

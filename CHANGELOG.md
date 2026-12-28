@@ -4,6 +4,42 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.7.4-beta2 (2026-12-28)
+
+**Pick the item a tile counts: type it, drag it or Shift-click it.** A pilot, like all of 0.7: **none of this has been
+played in game yet.** Dragging and Shift-clicking an item in particular have not been seen on this client. So tell us
+what is off (`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Hard Counters has a
+new file, and a `/reload` is not enough (until then, the old item menu shows).
+
+### Picking an item
+- **A small window takes the place of the item menu** for Farmer's Items looted, In bags and AH price: from + Tile,
+  from Add tile in the Explorer, and from a tile's Showing, in its menu or in its form. The old menu covered your bags,
+  so an item could not be dragged while it was open.
+- **Type a name or an item id.** Up to 8 suggestions show under the field, from what you looted, carry or wear. The
+  first match is lit as you type and Enter takes it. Down, Up or Tab go to another. A click on a suggestion picks it
+  at once.
+- **Drag an item** from your bags onto the square, or onto the window. Carrying an item and clicking there works too.
+- **Shift-click an item** while the window is open: in your bags, on a chat link, in the auction house.
+- An item you drop or Shift-click shows at the top first. **Track it** or Enter picks it.
+- **Any item** (for Items looted) counts all items together. **Cancel** or Escape closes the window and changes
+  nothing.
+- **Adding Items looted asks which item first.** Until now it was added at once, for any item.
+
+### Good to know
+- **Suggestions are only your own items.** The game cannot search every item by part of its name. Any other item comes
+  in by Shift-click, by dropping it, or by its id.
+- **With a chat box open, a Shift-click goes to chat**, as always, and the window leaves it alone.
+- **With the auction house open**, a Shift-click fills its search box too.
+- **An item dropped on a board still makes a tile**, as before.
+- Fishing and profession tiles keep their menu: their lists are short.
+
+### Developer notes
+- `HC:Supports("itemPicker")`: a reading's `param.type = "item"` is chosen in the item picker (docs/API.md section
+  5.1).
+- `HC:AddTile` with an anchor and no `arg` asks which item, also for a reading whose item is optional (docs/API.md
+  section 7).
+- The kit has a new `ItemSlot`, and its `Field` and `Search` take a `name` (docs/API.md section 10).
+
 ## 0.7.4-beta1 (2026-12-27)
 
 **Boards that are easier to place, colour and change.** A pilot, like all of 0.7: **none of this has been played in

@@ -33,10 +33,12 @@ describe("load smoke test", function()
       rawset(_G, "GetCursorInfo", nil)
       rawset(_G, "ClearCursor", nil)
       if ctx.farmer then
-        -- the pickers build their menus: factions from the game's list, items from recent loot
+        -- the pickers build: factions as a menu from the game's list, items in the item picker (0.7.4-beta2)
         B.MemberMenu(pf, "hcfarm:repwith", function() end)
         B.MemberMenu(pf, "hcfarm:looted", function() end)
         B.MemberMenu(pf, "hcfarm:inbags", function() end)
+        assert.truthy(nsHC.ItemPicker.Frame())
+        nsHC.ItemPicker.Close()
         nsHC.Menu.Hide()
       end
       local line = assert(HC:DrawLine("smoke"))

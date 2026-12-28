@@ -28,6 +28,15 @@ Status: first in-game run read 2026-11-14 (outdoors only): Farmer's events and s
 | `GetCursorInfo`, `ClearCursor` | the item the cursor carries, dropped on a board (HC-34; ✅ probed 2026-11-18: `"item"`, id, link) |
 | `C_Reputation.GetNumFactions`, `C_Reputation.GetFactionDataByIndex` | the faction picker's list (HC-34; ✅ probed 2026-11-18) |
 | `C_Item.GetItemInfoInstant` (with a name) | an item name typed in "Other..." becomes its id (HC-47; ❓ on Forever, and only for items the client has seen) |
+| `C_Item.GetItemInfo`, else the global `GetItemInfo` | the item picker (HC-119, 0.7.4-beta2): an item's name, icon and quality by id, nil until its data is loaded; with a name, the id out of the link it gives (❓ on Forever; signature: Blizzard UI source, forever branch) |
+| `C_Item.GetItemInfoInstant` (with an id), else the global | the picker: the icon before the name loads, and whether a typed id is an item (HC-119; ❓; signature: Blizzard UI source, forever branch) |
+| `C_Item.RequestLoadItemDataByID` | the picker: load an item's name (HC-119; ❓; Blizzard UI source, forever branch) |
+| `C_Item.GetItemQualityColor`, else the global | the picker: an item's name in its quality colour (HC-119; ❓; Blizzard UI source, forever branch) |
+| `C_Container.GetContainerNumSlots`, `.GetContainerItemInfo` (`itemID`, `stackCount`), `.GetContainerItemID` (each else its old global), `NUM_BAG_SLOTS` | the picker: what is in the bags, with counts (HC-119; ❓; Blizzard UI source, forever branch) |
+| `GetInventoryItemID("player", 1 to 19)` | the picker: what the character wears (HC-119; ❓; called in Blizzard UI source, forever branch) |
+| `ChatFrameUtil.InsertLink`, `ChatEdit_InsertLink` (post-hooks through `hooksecurefunc`, never called or replaced) | the picker: a Shift-click on an item (HC-119; ❓; the first in Blizzard UI source, forever branch; the second is an older name that may be missing) |
+| `ChatFrameUtil.GetActiveWindow`, else `ChatEdit_GetActiveWindow` | is a chat box open: then the link went there (HC-119; ❓; the first in Blizzard UI source, forever branch) |
+| `StackSplitFrame:Hide` | the stack split popup a Shift-click opens beside the picker (HC-119; ❓; Blizzard UI source, forever branch) |
 | `C_SkillInfo.GetNumSkillLines`, `C_SkillInfo.GetSkillLineInfo`, `C_SkillInfo.GetSkillLineInfoByID` | the skill picker (`param.type = "skill"`, HC-71, 2026-11-24): the character's skill lines under their headers, and a line's name by id (✅ the functions exist and return line tables, CS-8 probe 2026-11-19; the picker's list itself ❓ until seen in game) |
 | `UnitClass("player")` (class file name) | the New board dialog lists this character's class board first (HC-57, 2026-11-24) |
 | `CreateFrame` (`Core/Events.lua`) | the one event frame |
@@ -59,6 +68,16 @@ The global `GetAuctionBuyout` is never read: several addons overwrite it.
 `GameTooltip`, `C_Item.GetItemInfo` / `GetItemInfo`, `C_Item.RequestLoadItemDataByID`, `IsShiftKeyDown`, `GetCursorPosition` (which tile of a grid row was clicked; HC-30's Alt + right-click and its `IsAltKeyDown` / `MODIFIER_STATE_CHANGED` went with HC-41), the event `CURSOR_CHANGED` and the frame script `OnReceiveDrag` (an item dropped on a board, HC-34: the event fires on Forever, the drop is unseen), fonts
 `GameFontNormal*`, `GameFontHighlight`, `GameFontHighlightSmall`, `GameFontDisableSmall`, `ChatFontNormal`; Ace3 (`AceDB`, `AceConfig`, `AceConfigDialog` →
 Blizzard `Settings`), `LibDataBroker-1.1`.
+The item picker (HC-119, 0.7.4-beta2: `UI/ItemPicker.lua`, `K.ItemSlot`; all ❓ on Forever, not seen in game). The
+game's item, bag and Shift-click calls are in the Engine table above; these are the events and frame calls:
+
+| API | Used for |
+|---|---|
+| Events `ITEM_DATA_LOAD_RESULT`, `GET_ITEM_INFO_RECEIVED` (registered in `pcall`) | an item's data has loaded: the open picker draws again, so its name shows (at most a few times a second) |
+| `GameTooltip:SetItemByID` (through the kit's tooltip, called in `pcall`; ours alone without it) | the game's own tooltip for an item, on a suggestion and on the slot |
+| `OnReceiveDrag` and `OnMouseUp` on our own frames and on an edit box; `OnReceiveDrag` and `OnClick` on buttons | an item let go of over the picker, or clicked onto it while the cursor carries it |
+| `EditBox` scripts `OnArrowPressed`, `OnTabPressed`, and `SetAltArrowKeyMode(false)` when present | Down, Up and Tab move through the suggestions |
+
 The colour picker and the game's own HUD (0.7.4, `Core/WoW.lua`: `W.canPickColor`, `W.pickColor`, `W.hudRects`; all ❓
 on Forever until seen in game, each asked for with `rawget` and called in `pcall`):
 
@@ -112,6 +131,11 @@ HC-69): ✅ in game the same day, all of them work; `GetFrameLevel` doesn't refl
 `SetFillToInterior`, `SetCustomOnMouseUpHandler`, `tooltipText`), `C_Texture.GetAtlasInfo("common-sidetab")`, an icon
 texture on `PanelTabButtonTemplate` (`selectedTextX` / `deselectedTextX`, read by `PanelTemplates_SelectTab` /
 `DeselectTab`), `SetClampRectInsets` / `GetClampRectInsets`, `IsToplevel`, `GetFrameLevel`, `GetChildren`, `GameTooltip`.
+
+HC-119, 2026-12-28 (the item picker, 0.7.4-beta2; ❓ until a `/hc report` answers), read through `_G`: the picker's
+calls in the Engine table above (types, counts, yes or no), `C_CVar.GetCVarBool("loadDeprecationFallbacks")` (else the
+global `GetCVarBool`), `C_Item.IsItemDataCachedByID`, and the events `ITEM_DATA_LOAD_RESULT` and
+`GET_ITEM_INFO_RECEIVED` for one item asked for once per load.
 
 Planned packs (2026-12-16, probes only, nothing built on them; all ❓ until a `/hc report` from Forever answers),
 read through `_G` like the rest:

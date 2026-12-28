@@ -2015,19 +2015,25 @@ local function addReading(board, rid, look, arg, onAdded)
 end
 Boards.AddReading = addReading
 
---- Pick the member for a reading with a parameter (DESIGN §16.4, HC-34). By its type: a faction from the game's
---- reputation list (by group when it is long); an item from the ones looted last (or drag one from the bags onto
---- a board: Boards.DropItem); anything else from the members counted so far. "Other..." takes a typed name or id.
---- fn(arg) gets the choice.
+--- (0.7.4-beta2, HC-119) Is this reading's member an item, chosen in the item picker? Not before the game was started
+--- again (UI/ItemPicker.lua is a new file): the menu below then does what it did.
+function Boards.PicksItem(r)
+  return ns.ItemPicker ~= nil and r ~= nil and r.param ~= nil and r.param.type == "item"
+end
+
+--- Pick the member for a reading with a parameter (DESIGN §16.4, HC-34). By its type: an item in the item picker
+--- (UI/ItemPicker.lua); a faction from the game's reputation list (by group when it is long); anything else from the
+--- members counted so far. "Other..." takes a typed name or id. fn(arg) gets the choice.
 function Boards.MemberMenu(anchor, rid, fn, current)
   local r = ns.readings[rid]
   if not (r and r.param) then return end
+  if Boards.PicksItem(r) and ns.ItemPicker.Open({ reading = rid, current = current, anchor = anchor, onPick = fn }) then return end
   local items = Boards.MemberItems(rid, fn, current)
   table.insert(items, 1, { text = ns.ReadingTitle(r, nil), title = true })
   ns.Menu.Show(anchor, items)
 end
 
---- (0.7.4) The same list without its caption: what the edit form's Showing opens.
+--- (0.7.4) The same list without its caption: what the edit form's Showing opens (for an item: only without the picker).
 function Boards.MemberItems(rid, fn, current)
   local r = ns.readings[rid]
   local items = {}
@@ -2072,7 +2078,8 @@ function Boards.MemberItems(rid, fn, current)
     local recent = M.RecentChoices(rid)
     if #recent > 0 then items[#items + 1] = { text = L["Recent:"], disabled = true } end
     for _, c in ipairs(recent) do items[#items + 1] = pick(c) end
-    items[#items + 1] = { text = L["Or drag an item from your bags onto a board"], disabled = true }
+    -- (a menu covers the screen under it, the bags too: nothing can be dragged while it is open)
+    items[#items + 1] = { text = L["Or close this menu, then drag an item from your bags onto a board"], disabled = true }
   end
   if not done then
     local choices, more = M.MemberChoices(rid)
@@ -2154,8 +2161,9 @@ local function readingItems(board, look, anchor)
         unused[tid] = unused[tid] or {}
         list = unused[tid]
       end
-      if ns.NeedsArg(r) then
-        -- a reading with a parameter: choose the member next (a set reading starts with its default: HC-60)
+      if ns.NeedsArg(r) or Boards.PicksItem(r) then
+        -- a reading with a parameter: choose the member next (a set reading starts with its default: HC-60). An item is
+        -- asked for even where the reading can do without one ("Items looted": the picker has Any item)
         list[#list + 1] = { text = ns.ReadingTitle(r, nil), tip = r.description, func = function()
           Boards.MemberMenu(anchor, rid, function(arg) addReading(board, rid, look, arg) end)
         end }
@@ -2399,11 +2407,16 @@ function Edit.TileValue(tile, board, anchor)
     items[#items + 1] = { text = format(L["Includes: %s"], which), label = L["Includes"], value = which, sub = sub }
   elseif rdef and rdef.param then
     local which = ns.MemberLabel(rdef, tile.arg)
-    local function pick(arg) M.SetArg(tile, arg, board); done() end
-    -- (members: a form has its own button to open the list on; it is only read then, it may ask the game a lot)
-    items[#items + 1] = { text = format(L["Showing: %s (change)"], which), label = L["Showing"], value = which,
-      func = function() Boards.MemberMenu(anchor, tile.reading, pick, tile.arg) end,
-      members = function() return Boards.MemberItems(tile.reading, pick, tile.arg) end }
+    -- (the choice comes long after the click that asked for it: everything that shows the tile is drawn again)
+    local function pick(arg) M.SetArg(tile, arg, board); menuDone(board) end
+    local function choose(from) Boards.MemberMenu(from or anchor, tile.reading, pick, tile.arg) end
+    local item = { text = format(L["Showing: %s (change)"], which), label = L["Showing"], value = which,
+      func = function() choose() end }
+    -- in a form: a button that opens the item picker, or one with the list itself (members: it is only read then, it may
+    -- ask the game a lot)
+    if Boards.PicksItem(rdef) then item.opens = choose
+    else item.members = function() return Boards.MemberItems(tile.reading, pick, tile.arg) end end
+    items[#items + 1] = item
   end
   if M.HasScopeChoice(tile, board) then
     items[#items + 1] = { text = L["Scope"], sub = Edit.TileScopes(tile, board, done) }
