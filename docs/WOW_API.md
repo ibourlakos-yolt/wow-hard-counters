@@ -136,6 +136,18 @@ HC-119, 2026-12-28 (the item picker, 0.7.4-beta2; ❓ until a `/hc report` answe
 calls in the Engine table above (types, counts, yes or no), `C_CVar.GetCVarBool("loadDeprecationFallbacks")` (else the
 global `GetCVarBool`), `C_Item.IsItemDataCachedByID`, and the events `ITEM_DATA_LOAD_RESULT` and
 `GET_ITEM_INFO_RECEIVED` for one item asked for once per load.
+**Answered 2027-01-01** (a saved Diagnostics file, five runs on Forever, 12:21 to 16:26): `ChatFrameUtil.InsertLink`
+and `ChatEdit_InsertLink` are both functions and not the same one (`loadDeprecationFallbacks` is on), with
+`GetActiveWindow` under both names and `StackSplitFrame:Hide` ✅; `C_Container.GetContainerNumSlots` and
+`GetContainerItemInfo` (`itemID`, `stackCount`: numbers) ✅, `NUM_BAG_SLOTS` a number; `GetItemInfoInstant(name)` and
+`GetItemInfo(name)` both give the item for a name of something in the bags ✅; `RequestLoadItemDataByID` is answered
+by `ITEM_DATA_LOAD_RESULT` after about 0.2 s, and **`GET_ITEM_INFO_RECEIVED` never came for it**. What a drop, a
+Shift-click and the keys do in the picker itself is still ❓ (checklist 5.65 to 5.68).
+
+CS-28, 2027-01-01 (gear score and item level sum, 0.7.4-beta2; ❓): "CS-28 item levels" reads what is worn through
+`GetInventoryItemLink`, `GetItemInfo` and `GetDetailedItemLevelInfo` and gives counts only: slots filled of 17, a
+two-hander or not, in how many slots the shown level differs from `GetItemInfo`'s, and the divisor the game's own
+`GetAverageItemLevel` implies (17, or 16 with a two-hander, by the wiki: unproven on Forever).
 
 Planned packs (2026-12-16, probes only, nothing built on them; all ❓ until a `/hc report` from Forever answers),
 read through `_G` like the rest:
@@ -223,4 +235,6 @@ secret and the reading shows its last value (Character Stats DESIGN §5).
 | `UnitResistance("player", school)` | Resistance, one school picked (2 fire, 3 nature, 4 frost, 5 shadow, 6 arcane), the buffed total (✅; never secret, CS-1 run 3) |
 | `GetInventoryItemDurability(slot)` | Lowest durability: slots 1 to 18, the lowest current / max in % (✅) |
 | `GetAverageItemLevel` | Average item level: the equipped value, else the overall one (✅; never secret, CS-1 run 3) |
+| `GetInventoryItemLink("player", slot)`, then `C_Item.GetItemInfo(link)` (else the global): quality, item level, equip location | Gear score and Item level sum (CS-28, 0.7.4-beta2): what is worn in the 17 slots that count (❓ for these three returns on Forever; the link itself ✅, the sheet reads it) |
+| `C_Item.GetDetailedItemLevelInfo(link)` (else the global) | the item level an item's tooltip shows, before `GetItemInfo`'s (CS-28; ❓; listed for Forever on warcraft.wiki.gg) |
 | Events | `UNIT_RANGEDDAMAGE`, `UPDATE_INVENTORY_DURABILITY` (refresh, with the pack's earlier stat events) |

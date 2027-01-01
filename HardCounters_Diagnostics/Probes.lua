@@ -2208,6 +2208,51 @@ FUNCS[#FUNCS + 1] = { "HC-119 item by name", function()
   return "ok", format("GetItemInfoInstant(name)=%s GetItemInfo(name)=%s", a, b)
 end }
 
+-- (CS-28, 0.7.4-beta2) How the game averages item level, against what Character Stats adds up: the slots filled among
+-- the 17 that count, whether the level an item's tooltip shows differs from GetItemInfo's, and the divisor the game's
+-- own average implies (the sum, a lone two-hander once, over GetAverageItemLevel's second return). Counts and a ratio:
+-- never an item, a level or a sum.
+FUNCS[#FUNCS + 1] = { "CS-28 item levels", function()
+  local linkOf, avgOf = G("GetInventoryItemLink"), G("GetAverageItemLevel")
+  local info = G("C_Item.GetItemInfo") or G("GetItemInfo")
+  local detailed = G("C_Item.GetDetailedItemLevelInfo") or G("GetDetailedItemLevelInfo")
+  if type(linkOf) ~= "function" or type(info) ~= "function" then
+    return "missing", format("GetInventoryItemLink=%s GetItemInfo=%s", describe(linkOf), describe(info))
+  end
+  local filled, differ, unloaded, sum, twoHand, offHand = 0, 0, 0, 0, "no", "no"
+  for slot = 1, 18 do
+    if slot ~= 4 then                                  -- (not the shirt; the tabard is 19)
+      local ok, link = pcall(linkOf, "player", slot)
+      if not ok then return "error", "GetInventoryItemLink" end
+      if W.isSecret(link) then return "secret", "link" end
+      if type(link) == "string" then
+        filled = filled + 1
+        local okI, _, _, _, base, _, _, _, _, loc = pcall(info, link)
+        if okI and W.isSecret(base) then return "secret", "item level" end
+        local level = okI and type(base) == "number" and base or nil
+        if type(detailed) == "function" then
+          local okD, shown = pcall(detailed, link)
+          if okD and type(shown) == "number" and not W.isSecret(shown) then
+            if level and shown ~= level then differ = differ + 1 end
+            level = shown
+          end
+        end
+        if level then sum = sum + level else unloaded = unloaded + 1 end
+        if slot == 16 and okI and loc == "INVTYPE_2HWEAPON" then twoHand = "yes" end
+        if slot == 17 then offHand = "yes" end
+      end
+    end
+  end
+  local divisor = "n/a"
+  if type(avgOf) == "function" then
+    local okA, _, equipped = pcall(avgOf)
+    if okA and W.isSecret(equipped) then divisor = "secret"
+    elseif okA and type(equipped) == "number" and equipped > 0 and unloaded == 0 then divisor = format("%.2f", sum / equipped) end
+  end
+  return "ok", format("filled=%d of 17 twoHand=%s offHand=%s shownDiffers=%d unloaded=%d divisor=%s GetDetailedItemLevelInfo=%s"
+    .. " GetAverageItemLevel=%s", filled, twoHand, offHand, differ, unloaded, divisor, describe(detailed), describe(avgOf))
+end }
+
 -- Asking the game for an item it has not loaded: once per load, the first of these (public item ids, rarely seen) that
 -- is not cached; which event answers, with what, and how soon. The row runs again by itself when that is known.
 local LOAD_LABEL = "HC-119 item load"

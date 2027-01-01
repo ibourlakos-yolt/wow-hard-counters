@@ -432,6 +432,27 @@ describe("items in the whole addon", function()
         assert.are.equal("missing", (run("HC-119 bags")))
         assert.are.equal("missing", (run("HC-119 item by name")))
       end)
+      -- (CS-28) how the game averages item level: slots filled and the divisor its own average implies, never a level
+      local realInfo = _G.C_Item.GetItemInfo
+      rawset(_G, "GetInventoryItemLink", nil)
+      assert.are.equal("missing", (run("CS-28 item levels")))
+      rawset(_G, "GetInventoryItemLink", function(_, slot)
+        if slot == 1 or slot == 16 or slot == 4 then return "|Hitem:" .. slot .. "|h[x]|h" end
+      end)
+      _G.C_Item.GetItemInfo = function(link)
+        return "x", link, 3, 60, 0, "", "", 1, link:find("item:16", 1, true) and "INVTYPE_2HWEAPON" or "INVTYPE_HEAD"
+      end
+      rawset(_G, "GetAverageItemLevel", function() return 8, 7.5 end)
+      local status, detail = run("CS-28 item levels")
+      assert.are.equal("ok", status)
+      for _, part in ipairs({ "filled=2 of 17", "twoHand=yes", "offHand=no", "shownDiffers=0", "unloaded=0", "divisor=16.00",
+        "GetAverageItemLevel=function" }) do
+        assert.truthy(detail:find(part, 1, true), part .. " in " .. detail)
+      end
+      assert.is_nil(detail:find("60", 1, true))                      -- (no item level in it)
+      _G.C_Item.GetItemInfo = realInfo
+      rawset(_G, "GetInventoryItemLink", nil)
+      rawset(_G, "GetAverageItemLevel", nil)
       assert.are.same({}, env.errors)
     end)
   end)

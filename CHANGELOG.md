@@ -4,12 +4,13 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
-## 0.7.4-beta2 (2026-12-28)
+## 0.7.4-beta2 (2027-01-01)
 
-**Pick the item a tile counts: type it, drag it or Shift-click it.** A pilot, like all of 0.7: **none of this has been
-played in game yet.** Dragging and Shift-clicking an item in particular have not been seen on this client. So tell us
-what is off (`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Hard Counters has a
-new file, and a `/reload` is not enough (until then, the old item menu shows).
+**Pick the item a tile counts: type it, drag it or Shift-click it. And your gear as one number: Gear score.** A pilot,
+like all of 0.7. It ran through one play session without an error of ours, but not everything in it was tried there:
+dragging and Shift-clicking an item, and **the gear score and the item level sum, have not been seen in game yet.** So
+tell us what is off (`/hc report`). It keeps your saved data. **Quit the game fully and start it again**: Hard Counters
+has a new file, and a `/reload` is not enough (until then, the old item menu shows).
 
 ### Picking an item
 - **A small window takes the place of the item menu** for Farmer's Items looted, In bags and AH price: from + Tile,
@@ -33,7 +34,25 @@ new file, and a `/reload` is not enough (until then, the old item menu shows).
 - **An item dropped on a board still makes a tile**, as before.
 - Fishing and profession tiles keep their menu: their lists are short.
 
+### Gear score and item level sum (Character Stats)
+- **Gear score** is a new number in the Gear section: one number for what you wear, worked out the way the gear score
+  addons that players quote do it. Each item scores by its item level, its quality and its slot: a chest counts more
+  than a ring, an epic more than a rare of the same item level. At level 60, about 600 to 800 is mostly rare gear and
+  above 800 mostly epic.
+- **Item level sum** is new too: the item levels of what you wear, added up.
+- **The rules are the same for both.** 17 slots count; the shirt and the tabard never do. An empty slot adds 0, and
+  nothing is divided by the slots you have filled, so a missing item always lowers the number. A two-handed weapon
+  with nothing in the off hand counts for both hands.
+- **The character sheet shows Gear score and Item level sum** under what you wear, where Item level was. Average item
+  level stays a number for your boards, and the game's own character window shows it too.
+- **Alt+click either number** for what each slot adds; an empty slot is named.
+- **What gear score does not know:** stats, enchants, or whether an item suits your class. White and grey items score
+  0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for
+  more and the melee weapons for less, as in those addons.
+
 ### Developer notes
+- Gear score follows the GearScoreLite formula (Mirrikat45) with the constants TacoTip (kebabstorm) gave it for
+  Classic item levels, written from the published formula. `hcstats:gearscore`, `hcstats:ilvlsum`.
 - `HC:Supports("itemPicker")`: a reading's `param.type = "item"` is chosen in the item picker (docs/API.md section
   5.1).
 - `HC:AddTile` with an anchor and no `arg` asks which item, also for a reading whose item is optional (docs/API.md

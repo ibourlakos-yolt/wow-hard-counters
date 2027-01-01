@@ -334,7 +334,10 @@ local SPELL = {
 local SPELL_HEAD = {                         -- boxed across the top of spellcasting: of your best school
   { key = "spelldmg", caption = "POWER" }, { key = "spellcrit", caption = "CRIT" }, { key = "spellhit", caption = "HIT" },
 }
-local GEAR = { { key = "ilvl", label = "Item level" }, { key = "durability", label = "Lowest durability" } }
+-- (CS-28, 0.7.4-beta2: the user, "if gear score overlaps with item level avg, let's make it gear score and sum of item
+-- levels": it does. The average stays a reading for boards; the game's own sheet shows it too)
+local GEAR = { { key = "gearscore", label = "Gear score" }, { key = "ilvlsum", label = "Item level sum" },
+  { key = "durability", label = "Lowest durability" } }
 
 local who, skillList                         -- ns.Sheet's identity and skills, as last read
 local proficiencyText = ""                   -- page I's summary of armor proficiencies and languages
@@ -505,7 +508,8 @@ end
 
 local SLOT, SLOT_GAP = 32, 5
 
---- What is worn, five slots across; under them item level, the item that breaks first, and the purse.
+--- What is worn, five slots across; under them the gear score, the item level sum, the item that breaks first, and
+--- the purse.
 local function equipment(p, x, y, w, stretch)
   local gear = S.Equipment()
   local grid = 4 * SLOT + 3 * SLOT_GAP
@@ -1194,6 +1198,7 @@ if HC.RegisterWindowHelp then
       "{Turn on all} when the sheet says sections are off: their numbers start reading, here and on your boards. A click on one number that reads off turns on its own section.",
       "Hover anything for what it means and where the number comes from; hover an item for the game's own tooltip.",
       "Alt+click a stat (as on a board): how its number is made, in a note any other click closes. An attribute's shows its base and what gear and buffs add.",
+      "{Gear score} and {Item level sum}, under what you wear, are your gear as one number each. Shirt and tabard don't count, an empty slot adds nothing, and a two-handed weapon counts for both hands. Alt+click either for what each slot adds.",
       "Right-click a stat, a weapon skill, a profession or a reputation: {Add tile...} puts it on a board; {Its tracker} shows a stat's section in the Explorer.",
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those fade on the sheet and come back after the fight; most single values keep updating. Stats your class has no use for are left off the sheet.",

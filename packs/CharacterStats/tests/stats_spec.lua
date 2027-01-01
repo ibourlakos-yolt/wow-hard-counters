@@ -10,6 +10,7 @@ local GAME = {
   "UnitDamage", "UnitAttackSpeed", "UnitRangedDamage", "GetSpellPenetration", "UnitResistance", "GetInventoryItemDurability",
   "GetAverageItemLevel", "GetHealthRegen", "GetManaRegenFromSpirit", "GetMeleeHaste", "UnitSpellHaste", "C_Spell", "C_UnitAuras", "UnitPower",
   "UnitExists", "UnitCanAttack", "UnitIsPlayer", "UnitClassification", "UnitIsBossMob", "C_PaperDollInfo",
+  "GetInventoryItemLink", "GetItemInfo", "GetDetailedItemLevelInfo",
 }
 
 local function boot(class)
@@ -48,6 +49,14 @@ local function boot(class)
     if slot == 16 then return 30, 100 elseif slot == 5 then return 60, 80 end
   end
   _G.GetAverageItemLevel = function() return 40.5, 38.25 end
+  -- (CS-28) what is worn: game.worn[slot] = { item level, quality, equip location }; nothing by default
+  game.worn = {}
+  _G.GetInventoryItemLink = function(_, slot) if game.worn[slot] then return v("|Hitem:" .. slot .. "|h[Item]|h") end end
+  _G.GetItemInfo = function(link)
+    local it = game.worn[tonumber(link:match("item:(%d+)"))]
+    if not it or it.unloaded then return nil end
+    return "Item", link, it[2], it[1], 0, "", "", 1, it[3]
+  end
   _G.UnitClass = function() return "Class", game.class end
   _G.GetInventorySlotInfo = function() return 18 end
   _G.GetInventoryItemID = function(_, slot)
@@ -514,6 +523,109 @@ describe("Character Stats, phase 1 (live readings)", function()
     assert.is_true(env.pack.CostsMana(3))
     assert.is_nil(env.pack.CostsMana(4))
     assert.is_nil(env.pack.CostsMana(7620))                       -- Fishing: nil, and nil is not a spend
+  end)
+
+  -- (CS-28) a level-60 character in blues with two epics: the worked example of the formula's own numbers
+  local function blues()
+    return { [1] = { 63, 3, "INVTYPE_HEAD" }, [2] = { 60, 3, "INVTYPE_NECK" }, [3] = { 60, 3, "INVTYPE_SHOULDER" },
+      [15] = { 61, 3, "INVTYPE_CLOAK" }, [5] = { 63, 3, "INVTYPE_CHEST" }, [9] = { 58, 3, "INVTYPE_WRIST" },
+      [10] = { 66, 4, "INVTYPE_HAND" }, [6] = { 61, 3, "INVTYPE_WAIST" }, [7] = { 66, 4, "INVTYPE_LEGS" },
+      [8] = { 60, 3, "INVTYPE_FEET" }, [11] = { 62, 3, "INVTYPE_FINGER" }, [12] = { 59, 3, "INVTYPE_FINGER" },
+      [13] = { 61, 3, "INVTYPE_TRINKET" }, [14] = { 60, 3, "INVTYPE_TRINKET" }, [16] = { 63, 3, "INVTYPE_WEAPON" },
+      [17] = { 62, 3, "INVTYPE_SHIELD" }, [18] = { 60, 3, "INVTYPE_RANGED" },
+      [4] = { 1, 1, "INVTYPE_BODY" }, [19] = { 60, 4, "INVTYPE_TABARD" } }     -- a shirt and an epic tabard: not counted
+  end
+
+  it("scores one item by its item level, quality and slot, as the gear score addons do (CS-28)", function()
+    local Gear = boot("WARRIOR").pack.Gear
+    -- the published points at level 60: a rare 60, an epic 60, an epic 70
+    local function row(loc) return { Gear.ItemScore(60, 3, loc), Gear.ItemScore(60, 4, loc), Gear.ItemScore(70, 4, loc) } end
+    assert.are.same({ 122, 136, 159 }, row("INVTYPE_2HWEAPON"))
+    assert.are.same({ 61, 68, 79 }, row("INVTYPE_HEAD"))
+    assert.are.same({ 61, 68, 79 }, row("INVTYPE_SHIELD"))
+    assert.are.same({ 45, 51, 59 }, row("INVTYPE_SHOULDER"))
+    assert.are.same({ 34, 38, 44 }, row("INVTYPE_NECK"))
+    assert.are.same({ 19, 21, 25 }, row("INVTYPE_RANGED"))
+    assert.are.same({ 19, 21, 25 }, row("INVTYPE_RELIC"))
+    -- a green; one too low to score; white and grey score nothing; a legendary is an epic times 1.3
+    assert.are.same({ 48, 0, 0 }, { Gear.ItemScore(60, 2, "INVTYPE_HEAD"), Gear.ItemScore(8, 2, "INVTYPE_HEAD"), Gear.ItemScore(5, 2, "INVTYPE_HEAD") })
+    assert.are.same({ 0, 0 }, { Gear.ItemScore(60, 1, "INVTYPE_HEAD"), Gear.ItemScore(60, 0, "INVTYPE_HEAD") })
+    assert.are.equal(237, Gear.ItemScore(80, 5, "INVTYPE_2HWEAPON"))
+    -- the item levels of later clients take the formula's other constants
+    assert.are.same({ 145, 271 }, { Gear.ItemScore(120, 4, "INVTYPE_HEAD"), Gear.ItemScore(200, 3, "INVTYPE_HEAD") })
+    -- a shirt, a tabard, ammunition, a bag: no weight; nothing to score without a level or a quality
+    for _, loc in ipairs({ "INVTYPE_BODY", "INVTYPE_TABARD", "INVTYPE_AMMO", "INVTYPE_BAG", "" }) do
+      assert.are.equal(0, Gear.ItemScore(60, 4, loc), loc)
+    end
+    assert.are.same({ 0, 0 }, { Gear.ItemScore(nil, 4, "INVTYPE_HEAD"), Gear.ItemScore(60, nil, "INVTYPE_HEAD") })
+  end)
+
+  it("adds up what is worn: 17 slots, an empty one adds 0, a two-hander counts for both hands (CS-28)", function()
+    local env = boot("WARRIOR")
+    local game, HC = env.game, env.HC
+    local function both() return { (read(env, "ilvlsum")), (read(env, "gearscore")) } end
+    -- nothing worn: two zeros, not "no answer"
+    assert.are.same({ 0, 0 }, both())
+    game.worn = blues()
+    assert.are.same({ 1045, 780 }, both())                          -- shirt and tabard left out
+    assert.are.equal("780", select(2, read(env, "gearscore")))
+    -- a slot emptied: both fall, nothing is divided by the slots filled
+    game.worn[14] = nil
+    assert.are.same({ 985, 746 }, both())
+    -- a two-hander with nothing in the off hand: its item level twice, its weight 2
+    game.worn = blues()
+    game.worn[16], game.worn[17] = { 63, 3, "INVTYPE_2HWEAPON" }, nil
+    assert.are.same({ 1046, 781 }, both())
+    -- both hands filled with a two-hander in one (another ruleset): each weapon half, each item level once
+    game.worn[17] = { 62, 3, "INVTYPE_SHIELD" }
+    assert.are.same({ 1045, 748 }, both())
+    -- a hunter's ranged weapon counts for more, the melee ones for less
+    local hunter = boot("HUNTER")
+    hunter.game.worn = blues()
+    assert.are.equal(775, (read(hunter, "gearscore")))
+    assert.are.equal(1045, (read(hunter, "ilvlsum")))
+    -- the level an item's tooltip shows wins over the one GetItemInfo gives
+    game.worn = { [1] = { 60, 3, "INVTYPE_HEAD" } }
+    _G.GetDetailedItemLevelInfo = function() return 63 end
+    assert.are.same({ 63, 64 }, both())
+    _G.GetDetailedItemLevelInfo = nil
+    assert.are.same({ 60, 61 }, both())
+    -- an item whose data has not loaded: no number, rather than a low one
+    game.worn[5] = { 63, 3, "INVTYPE_CHEST", unloaded = true }
+    assert.are.same({}, both())
+    game.worn[5] = nil
+    -- in combat the game hides what is worn: the last numbers stay, marked
+    game.worn = blues()
+    assert.are.same({ 1045, 780 }, both())
+    game.combat = true
+    game.worn[14] = nil
+    assert.are.same({ 1045, 780 }, both())
+    assert.are.equal("stale", select(4, read(env, "gearscore")))
+    game.combat = false
+    assert.are.same({ 985, 746 }, both())
+    -- the amounts behind each, slot by slot: an empty slot says so, the second trinket here
+    local parts = HC:ReadingParts("hcstats:ilvlsum", "now")
+    assert.are.same({ "Head", 63 }, { parts[1].label, parts[1].value })
+    local empty, total
+    for _, row in ipairs(parts) do
+      if row.label == "Trinket 2" then empty = row.text end
+      if row.kind == "total" then total = row.value end
+    end
+    assert.are.same({ "empty", 985 }, { empty, total })
+    assert.are.equal(18, #parts)                                    -- 17 slots and the sum itself
+    game.worn[16], game.worn[17] = { 63, 3, "INVTYPE_2HWEAPON" }, nil
+    parts = HC:ReadingParts("hcstats:ilvlsum", "now")
+    local again
+    for _, row in ipairs(parts) do if row.label == "Off hand (the two-hander again)" then again = row.value end end
+    assert.are.equal(63, again)
+    parts = HC:ReadingParts("hcstats:gearscore", "now")
+    assert.are.same({ "Main hand", 128 }, { parts[15].label, parts[15].value })   -- weight 2: no row for the off hand
+    assert.are.equal(17, #parts)
+    -- a client that can't say what is worn: the readings don't apply
+    _G.GetInventoryItemLink = nil
+    assert.are.equal("inapplicable", select(4, read(env, "gearscore")))
+    assert.are.equal("inapplicable", select(4, read(env, "ilvlsum")))
+    assert.are.same({}, env.errors)
   end)
 
   it("reads weapon damage and speed, schools, penetration, resistances and gear (2026-11-24)", function()

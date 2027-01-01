@@ -6,9 +6,9 @@ local ADDON, ns = ...
 
 ns.ChangelogData = {
   source = 26,   -- versions in CHANGELOG.md; the ones below are its first 6
-  { version = "0.7.4-beta2", date = "2026-12-28",
+  { version = "0.7.4-beta2", date = "2027-01-01",
     intro = {
-      { p = "|cffffd100Pick the item a tile counts: type it, drag it or Shift-click it.|r A pilot, like all of 0.7: |cffffd100none of this has been played in game yet.|r Dragging and Shift-clicking an item in particular have not been seen on this client. So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, the old item menu shows)." },
+      { p = "|cffffd100Pick the item a tile counts: type it, drag it or Shift-click it. And your gear as one number: Gear score.|r A pilot, like all of 0.7. It ran through one play session without an error of ours, but not everything in it was tried there: dragging and Shift-clicking an item, and |cffffd100the gear score and the item level sum, have not been seen in game yet.|r So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, the old item menu shows)." },
     },
     sections = {
       { title = "Picking an item", items = {
@@ -27,7 +27,16 @@ ns.ChangelogData = {
         "|cffffd100An item dropped on a board still makes a tile|r, as before.",
         "Fishing and profession tiles keep their menu: their lists are short.",
       } },
+      { title = "Gear score and item level sum (Character Stats)", items = {
+        "|cffffd100Gear score|r is a new number in the Gear section: one number for what you wear, worked out the way the gear score addons that players quote do it. Each item scores by its item level, its quality and its slot: a chest counts more than a ring, an epic more than a rare of the same item level. At level 60, about 600 to 800 is mostly rare gear and above 800 mostly epic.",
+        "|cffffd100Item level sum|r is new too: the item levels of what you wear, added up.",
+        "|cffffd100The rules are the same for both.|r 17 slots count; the shirt and the tabard never do. An empty slot adds 0, and nothing is divided by the slots you have filled, so a missing item always lowers the number. A two-handed weapon with nothing in the off hand counts for both hands.",
+        "|cffffd100The character sheet shows Gear score and Item level sum|r under what you wear, where Item level was. Average item level stays a number for your boards, and the game's own character window shows it too.",
+        "|cffffd100Alt+click either number|r for what each slot adds; an empty slot is named.",
+        "|cffffd100What gear score does not know:|r stats, enchants, or whether an item suits your class. White and grey items score 0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for more and the melee weapons for less, as in those addons.",
+      } },
       { title = "Developer notes", items = {
+        "Gear score follows the GearScoreLite formula (Mirrikat45) with the constants TacoTip (kebabstorm) gave it for Classic item levels, written from the published formula. hcstats:gearscore, hcstats:ilvlsum.",
         "HC:Supports(\"itemPicker\"): a reading's param.type = \"item\" is chosen in the item picker (docs/API.md section 5.1).",
         "HC:AddTile with an anchor and no arg asks which item, also for a reading whose item is optional (docs/API.md section 7).",
         "The kit has a new ItemSlot, and its Field and Search take a name (docs/API.md section 10).",

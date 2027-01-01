@@ -630,7 +630,7 @@ ns.TRACKERS = {
   { id = "hcstats:defence", title = "Defense", description = "Armor, dodge, parry and block, Defense skill." },
   -- (CS-14, 2026-11-24) one reading, the school picked on the tile
   { id = "hcstats:resist", title = "Resistances", description = "Fire, frost, nature, shadow and arcane resistance, buffs included." },
-  { id = "hcstats:gear", title = "Gear", description = "Your lowest durability and your average item level." },
+  { id = "hcstats:gear", title = "Gear", description = "Your gear score, the sum and the average of your item levels, and your lowest durability." },
   -- (2026-12-17, the character sheet) one reading, the profession picked on the tile
   { id = "hcstats:professions", title = "Professions",
     description = "The skill of a profession you pick, toward its cap: a trade, cooking, first aid, fishing or riding." },
@@ -738,6 +738,210 @@ local function itemLevel()
   return v and v > 0 and v or nil
 end
 
+---------------------------------------------------------------------------
+-- (CS-28, 0.7.4-beta2) The item level sum and the gear score of what is worn. The user, 2027-01-01: "we already have
+-- avg item level; i could use the sum also especially in the character sheet ... research how other addons calculate
+-- gear score ... tabards don't make sense for the calculation; also i am not sure how to count/average item level and
+-- gear score when an equipment slot is empty."
+-- The rules, the same for both numbers:
+-- - 17 slots count: everything worn but the shirt, the tabard and the ammunition.
+-- - An empty slot adds nothing, and nothing is divided by the slots filled: a missing item always lowers the number.
+-- - A two-handed weapon with nothing in the off hand fills both hands: its item level is added twice, and the gear
+--   score weighs it 2.
+-- The gear score is the one players quote: GearScoreLite's formula (Mirrikat45), with the constants TacoTip (kebabstorm)
+-- gave it for Classic item levels. Written here from the published formula, not from their code:
+--   an item = floor((item level - A) / B * the slot's weight * 1.8618 * the quality's factor), never under 0
+-- A and B by quality and item level (gsConstants); a white or grey item scores 0; a legendary is an epic times 1.3. A
+-- hunter's melee weapons count 0.3164 and the ranged one 5.3224. With both hands filled and a two-hander in one (no
+-- such thing on this ruleset; other clients have it) each weapon counts half. Enchants and stats are not scored.
+-- An item's level: the one its tooltip shows (GetDetailedItemLevelInfo), else the one GetItemInfo gives.
+---------------------------------------------------------------------------
+
+local GEAR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 }
+local GEAR_SLOT_LABEL = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [5] = "Chest", [6] = "Waist", [7] = "Legs", [8] = "Feet",
+  [9] = "Wrist", [10] = "Hands", [11] = "Finger 1", [12] = "Finger 2", [13] = "Trinket 1", [14] = "Trinket 2", [15] = "Back",
+  [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
+local MAIN_HAND, OFF_HAND, RANGED_SLOT = 16, 17, 18
+local TWO_HAND = "INVTYPE_2HWEAPON"
+local GS_SCALE, GS_LEGENDARY, GS_HUNTER_MELEE, GS_HUNTER_RANGED, GS_SHARED = 1.8618, 1.3, 0.3164, 5.3224, 0.5
+local GS_WEIGHT = {
+  INVTYPE_2HWEAPON = 2,
+  INVTYPE_HEAD = 1, INVTYPE_CHEST = 1, INVTYPE_ROBE = 1, INVTYPE_LEGS = 1, INVTYPE_WEAPON = 1, INVTYPE_WEAPONMAINHAND = 1,
+  INVTYPE_WEAPONOFFHAND = 1, INVTYPE_SHIELD = 1, INVTYPE_HOLDABLE = 1,
+  INVTYPE_SHOULDER = 0.75, INVTYPE_WAIST = 0.75, INVTYPE_FEET = 0.75, INVTYPE_HAND = 0.75,
+  INVTYPE_NECK = 0.5625, INVTYPE_CLOAK = 0.5625, INVTYPE_WRIST = 0.5625, INVTYPE_FINGER = 0.5625, INVTYPE_TRINKET = 0.5625,
+  INVTYPE_RANGED = 0.3164, INVTYPE_RANGEDRIGHT = 0.3164, INVTYPE_THROWN = 0.3164, INVTYPE_RELIC = 0.3164,
+}
+
+-- A and B of the formula. Classic item levels use the first line of each quality; the others are for the higher item
+-- levels of later clients.
+local function gsConstants(quality, level)
+  if quality >= 4 then                               -- epic (a legendary is scored as one)
+    if level < 100 then return 0.25, 1.6275 end
+    if level < 168 then return 26, 1.2 end
+    return 91.45, 0.65
+  elseif quality == 3 then                           -- rare
+    if level < 148 then return 0.75, 1.8 end
+    return 81.375, 0.8125
+  elseif quality == 2 then                           -- uncommon
+    if level < 138 then return 8, 2 end
+    return 73, 1
+  end
+  return nil                                         -- common and poor: nothing
+end
+
+local Gear = {}
+ns.Gear = Gear
+
+--- One item's gear score, before a hunter's weights or a shared pair of hands: from its item level, its quality (0
+--- poor to 5 legendary, 7 heirloom) and its equip location ("INVTYPE_HEAD"). 0 for what the formula doesn't score.
+function Gear.ItemScore(level, quality, loc)
+  local weight = GS_WEIGHT[loc]
+  if not weight or type(level) ~= "number" or type(quality) ~= "number" then return 0 end
+  local factor = 1
+  if quality == 5 then quality, factor = 4, GS_LEGENDARY
+  elseif quality == 7 then quality, level = 3, 187.05 end            -- (an heirloom: as the formula's authors took it)
+  local a, b = gsConstants(quality, level)
+  if not a then return 0 end
+  local score = math.floor((level - a) / b * weight * GS_SCALE * factor)
+  return score > 0 and score or 0
+end
+
+local function twoHandAlone(gear)
+  local main = gear[MAIN_HAND]
+  return main ~= nil and main.loc == TWO_HAND and gear[OFF_HAND] == nil
+end
+
+--- The item level sum. gear: [slot] = { level =, quality =, loc = } for each of the 17 slots that holds an item.
+function Gear.Sum(gear)
+  local sum = 0
+  for _, slot in ipairs(GEAR_SLOTS) do
+    local it = gear[slot]
+    if it then sum = sum + it.level end
+  end
+  if twoHandAlone(gear) then sum = sum + gear[MAIN_HAND].level end
+  return sum
+end
+
+--- Each slot's share of the gear score ([slot] = points, a fraction where a hunter's weights or two weapons come in), and
+--- the score itself, rounded down once at the end as the formula does. class: the game's token ("HUNTER").
+function Gear.Shares(gear, class)
+  local main, off = gear[MAIN_HAND], gear[OFF_HAND]
+  local shared = main and off and (main.loc == TWO_HAND or off.loc == TWO_HAND)
+  local hunter = class == "HUNTER"
+  local shares, total = {}, 0
+  for _, slot in ipairs(GEAR_SLOTS) do
+    local it = gear[slot]
+    if it then
+      local points = Gear.ItemScore(it.level, it.quality, it.loc)
+      if slot == MAIN_HAND or slot == OFF_HAND then
+        if shared then points = points * GS_SHARED end
+        if hunter then points = points * GS_HUNTER_MELEE end
+      elseif slot == RANGED_SLOT and hunter then
+        points = points * GS_HUNTER_RANGED
+      end
+      shares[slot] = points
+      total = total + points
+    end
+  end
+  return shares, math.floor(total)
+end
+
+function Gear.Score(gear, class)
+  local _, total = Gear.Shares(gear, class)
+  return total
+end
+
+local function itemInfoCall()
+  local C = rawget(_G, "C_Item")
+  local fn = type(C) == "table" and C.GetItemInfo or rawget(_G, "GetItemInfo")
+  return type(fn) == "function" and fn or nil
+end
+
+local function canReadGear()
+  return type(rawget(_G, "GetInventoryItemLink")) == "function" and itemInfoCall() ~= nil
+end
+
+-- the item level an item's tooltip shows, nil where the client can't say, SECRET while it hides it
+local function shownLevel(link)
+  local C = rawget(_G, "C_Item")
+  local fn = type(C) == "table" and C.GetDetailedItemLevelInfo or rawget(_G, "GetDetailedItemLevelInfo")
+  if type(fn) ~= "function" then return nil end
+  local level = fn(link)
+  if anySecret(level) then return SECRET end
+  level = num(level)
+  return level and level > 0 and level or nil
+end
+
+--- What is worn in the slots that count: [slot] = { level, quality, loc }. SECRET while the game hides it; nil when it
+--- can't say, or an item's data has not loaded yet (no number is better than a low one).
+local function wornGear()
+  local linkOf, infoOf = rawget(_G, "GetInventoryItemLink"), itemInfoCall()
+  if type(linkOf) ~= "function" or not infoOf then return nil end
+  local gear = {}
+  for _, slot in ipairs(GEAR_SLOTS) do
+    local link = linkOf("player", slot)
+    if anySecret(link) then return SECRET end
+    if type(link) == "string" then
+      local _, _, quality, base, _, _, _, _, loc = infoOf(link)
+      if anySecret(quality, base, loc) then return SECRET end
+      local level = shownLevel(link)
+      if level == SECRET then return SECRET end
+      level = level or num(base)
+      if type(quality) ~= "number" or type(loc) ~= "string" or not level then return nil end
+      gear[slot] = { level = level, quality = quality, loc = loc }
+    end
+  end
+  return gear
+end
+
+local function gearClass()
+  if type(UnitClass) ~= "function" then return nil end
+  local _, token = UnitClass("player")
+  if HC:IsSecret(token) then return nil end
+  return token
+end
+
+local lastGear                     -- what was worn at the last read the game allowed: the amounts shown in combat
+
+local function itemLevelSum()
+  local gear = wornGear()
+  if gear == SECRET or gear == nil then return gear end
+  lastGear = gear
+  return Gear.Sum(gear)
+end
+
+local function gearScore()
+  local gear = wornGear()
+  if gear == SECRET or gear == nil then return gear end
+  lastGear = gear
+  return Gear.Score(gear, gearClass())
+end
+
+-- (Alt+click) the amounts behind either number, slot by slot; an empty slot says so
+local function gearParts(scored)
+  return function()
+    local gear = wornGear()
+    if gear == SECRET or gear == nil then gear = lastGear end
+    if not gear then return nil end
+    local shares = scored and Gear.Shares(gear, gearClass()) or nil
+    local both = twoHandAlone(gear)
+    local rows = {}
+    for _, slot in ipairs(GEAR_SLOTS) do
+      local it, label = gear[slot], GEAR_SLOT_LABEL[slot]
+      if it then
+        rows[#rows + 1] = { label = label, value = shares and shares[slot] or it.level }
+      elseif slot == OFF_HAND and both then
+        -- (the gear score has it in the main hand's weight of 2)
+        if not scored then rows[#rows + 1] = { label = "Off hand (the two-hander again)", value = gear[MAIN_HAND].level } end
+      else
+        rows[#rows + 1] = { label = label, text = "empty" }
+      end
+    end
+    return rows
+  end
+end
+
 -- (CS-13) the weapon skills and Defense: what "Weapon skill: pick a skill" offers
 local WEAPON_SKILLS = { [UNARMED] = true, [DEFENSE] = true, [FIST_SKILL] = true }
 for _, sk in pairs(SKILL_OF_SUBCLASS) do WEAPON_SKILLS[sk] = true end
@@ -784,7 +988,8 @@ ns.IsProfession = isProfession
 
 ---------------------------------------------------------------------------
 -- Readings (DESIGN §3, phase 1). { id, title, tracker, read, formatter, applies, description, opts }
--- opts (2026-11-24): param, target, pickTitle, rows (the window's rows: { { arg, title } }; none: one row), noRow.
+-- opts (2026-11-24): param, target, pickTitle, rows (the window's rows: { { arg, title } }; none: one row), noRow;
+-- (CS-28) parts: the amounts behind the number, for Alt+click.
 ---------------------------------------------------------------------------
 
 local A, M, R, S, D = "hcstats:attributes", "hcstats:melee", "hcstats:ranged", "hcstats:spell", "hcstats:defence"
@@ -936,6 +1141,13 @@ ns.STATS = {
     "The skill of one of your professions, picked on the tile: a trade, cooking, first aid, fishing or riding. Its cap is the target.",
     { param = { dim = "skill", type = "skill", filter = isProfession },
       pickTitle = "Profession skill: pick a profession", target = function(arg) return skillCap(arg) end, noRow = true } },
+  -- (CS-28, 0.7.4-beta2) last in the list, so that no reading before them changes its place
+  { "gearscore", "Gear score", G, gearScore, "number", canReadGear,
+    "One number for what you wear, the one players quote: each item scores by its item level, its quality and its slot. Shirt and tabard don't count, an empty slot scores 0, a two-handed weapon counts for both hands. Enchants and stats are not in it.",
+    { parts = gearParts(true) } },
+  { "ilvlsum", "Item level sum", G, itemLevelSum, "number", canReadGear,
+    "The item levels of what you wear, added up: 17 slots, without shirt and tabard. An empty slot adds 0, and a two-handed weapon counts twice, for both hands.",
+    { parts = gearParts(false) } },
 }
 
 -- The game tells us when stats may have changed: boards that show a stat redraw then (Hard Counters listens only
@@ -1076,7 +1288,7 @@ for i, s in ipairs(ns.STATS) do
     stale = stale,
     live = LIVE[s[1]],
     experimental = o.experimental,       -- (off until the player turns it on: X_MANA, X_FSR above)
-    parts = ATTR_INDEX[s[1]] and attrParts(ATTR_INDEX[s[1]]) or nil,
+    parts = ATTR_INDEX[s[1]] and attrParts(ATTR_INDEX[s[1]]) or o.parts,
     target = o.target or TARGET[s[1]] })
   if o.rows then
     for _, row in ipairs(o.rows) do

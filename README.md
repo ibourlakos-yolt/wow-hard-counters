@@ -149,6 +149,10 @@ every part of it has been, and players help test the rest. Alpha and beta builds
 they have been played. Commits written with Claude say so in a
 `Co-Authored-By: Claude` line, so the history shows which ones.
 
+Character Stats' gear score follows the GearScoreLite formula by Mirrikat45, with the constants TacoTip by kebabstorm
+gave it for Classic item levels. It is written from the published formula, so that the number matches the one players
+already quote.
+
 ## License
 
 Open source under the [MIT License](LICENSE), © 2026 Yolt Labs. The libraries in `HardCounters/Libs` keep their own

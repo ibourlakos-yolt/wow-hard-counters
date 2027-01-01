@@ -156,6 +156,7 @@ corrected formula fixes the past too. **Built** in a row means it is a reading n
 | Stat | Source |
 |---|---|
 | Average item level (equipped), if Forever returns it | API (`GetAverageItemLevel`). **Built** 2026-11-24: Average item level (equipped, else overall) |
+| Gear score, Item level sum | **Built** 2027-01-01 (CS-28, 0.7.4-beta2), see "Gear score and item level sum" under §8 |
 | Lowest durability % and the slot | API (`GetInventoryItemDurability`). **Built** 2026-11-24: Lowest durability, in %; the slot isn't named yet |
 | Set pieces worn per set (tooltip-free where the API allows) | API, later |
 
@@ -586,6 +587,55 @@ reading. **Not seen in the game when written:** the fake client measures no text
 - **Tests:** `tests/sheet_spec.lua` (6: skills by kind, the Professions reading, identity, values kept through
   combat, equipment and reputations, a client with none of the calls); the engine's `tests/load_spec.lua` draws the
   three pages under the fake client, makes page III scroll and offers the two tiles.
+
+### Gear score and item level sum (CS-28, built 2027-01-01 in 0.7.4-beta2; not seen in game)
+
+The user: "we already have avg item level; i could use the sum also especially in the character sheet. on top of that i
+would like you to research how other addons calculate gear score. if gear score overlaps with item level avg, let's
+make it gear score and sum of item levels. i can understand that tabards don't make sense for the calculation; also i am
+not sure how to count/average item level and gear score when an equipment slot is empty. clarify this and implement it."
+
+**What the research found** (2027-01-01; the addons' own code and warcraft.wiki.gg):
+- Gear score is one formula family: GearScoreLite (Mirrikat45), item by item
+  `floor((item level - A) / B * slot weight * 1.8618 * quality factor)`, summed. TacoTip (kebabstorm) gave it constants
+  for Classic item levels (an epic under item level 100: A 0.25, B 1.6275). That variant reproduces, value for value,
+  the points table published for the most used gear score addon on Forever; its own code was not read.
+- **It overlaps with the average**: it is a function of item level, quality and slot, nothing else. In all-rare gear it
+  is about 12.67 x (average - 0.75), the slot weights adding up to 12.25. What it adds: big slots weigh more, an epic
+  about a tenth more than a rare of the same level, a hunter's ranged weapon its due, and it is the number players
+  quote. What it lacks: stats, enchants, set bonuses, whether the item suits the class.
+- The game's own average (`GetAverageItemLevel`, equipped) leaves out shirt and tabard and counts an empty slot as 0
+  over a fixed number of slots (17, or 16 with a two-hander, by the wiki; unproven on Forever: the Diagnostics probe
+  "CS-28 item levels" asks). Forever's own character window already shows it.
+- No gear score addon divides by the slots filled; one that did so for its average shows a higher number when a weak
+  item is taken off.
+
+**The rules, as built** (`Stats.lua`, `ns.Gear`):
+1. 17 slots count: all but the shirt (4), the tabard (19) and the ammunition (0).
+2. An empty slot adds 0. Nothing is divided by the slots filled, so a missing item always lowers the number.
+3. A two-handed weapon with an empty off hand fills both hands: its item level is added twice in the sum, and the
+   formula weighs it 2.
+4. Gear score: the formula above; white and grey items 0; a legendary an epic times 1.3; a hunter's melee weapons
+   times 0.3164 and the ranged one times 5.3224; both hands filled with a two-hander in one (not on this ruleset) half
+   each; rounded down once, at the end. Enchants are not scored (TacoTip does not; the original took about 2 % off).
+5. An item's level is the one its tooltip shows (`GetDetailedItemLevelInfo`), else `GetItemInfo`'s.
+6. An item whose data has not loaded gives no number, not a low one. In combat the last numbers stay, marked.
+
+**Readings** (tracker Gear): `hcstats:gearscore` "Gear score", `hcstats:ilvlsum` "Item level sum", both with `parts`
+(Alt+click: each slot's share, an empty slot named). `hcstats:ilvl` "Average item level" stays as it was, the game's
+own number, for boards. **The sheet** shows Gear score and Item level sum where Item level was (the user's rule: it
+overlaps, so these two).
+
+**Claude's calls, awaiting the user's word:**
+- **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet.
+- **G2.** A lone two-hander counts twice in the sum, as it weighs 2 in the score: else its user reads about 60 lower.
+- **G3.** The hunter's weights are kept, to match the number other hunters quote.
+- **G4.** No colour bands on the number (a tile's colours are the player's); the changelog says what 600 and 800 mean.
+- **G5.** The sum is the average times the slots, near enough: the more redundant pair is sum and average, not score
+  and average. The sum earns its place while levelling, when the score reads near zero.
+
+**Only the game can settle:** that the numbers match what a gear score addon shows for the same character; the
+probe's divisor; whether three rows under the worn items leave the spellcasting box enough room for a mage.
 
 ## 9. Open questions
 
