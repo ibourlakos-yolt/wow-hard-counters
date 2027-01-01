@@ -44,7 +44,8 @@ has a new file, and a `/reload` is not enough (until then, the old item menu sho
   nothing is divided by the slots you have filled, so a missing item always lowers the number. A two-handed weapon
   with nothing in the off hand counts for both hands.
 - **The character sheet shows Gear score and Item level sum** under what you wear, where Item level was. Average item
-  level stays a number for your boards, and the game's own character window shows it too.
+  level stays a number for your boards. (This entry first said the game's own character window shows the average too.
+  It does not on this client: corrected 2027-01-02.)
 - **Alt+click either number** for what each slot adds; an empty slot is named.
 - **What gear score does not know:** stats, enchants, or whether an item suits your class. White and grey items score
   0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for

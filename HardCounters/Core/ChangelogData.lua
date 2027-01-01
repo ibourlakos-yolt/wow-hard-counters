@@ -31,7 +31,7 @@ ns.ChangelogData = {
         "|cffffd100Gear score|r is a new number in the Gear section: one number for what you wear, worked out the way the gear score addons that players quote do it. Each item scores by its item level, its quality and its slot: a chest counts more than a ring, an epic more than a rare of the same item level. At level 60, about 600 to 800 is mostly rare gear and above 800 mostly epic.",
         "|cffffd100Item level sum|r is new too: the item levels of what you wear, added up.",
         "|cffffd100The rules are the same for both.|r 17 slots count; the shirt and the tabard never do. An empty slot adds 0, and nothing is divided by the slots you have filled, so a missing item always lowers the number. A two-handed weapon with nothing in the off hand counts for both hands.",
-        "|cffffd100The character sheet shows Gear score and Item level sum|r under what you wear, where Item level was. Average item level stays a number for your boards, and the game's own character window shows it too.",
+        "|cffffd100The character sheet shows Gear score and Item level sum|r under what you wear, where Item level was. Average item level stays a number for your boards. (This entry first said the game's own character window shows the average too. It does not on this client: corrected 2027-01-02.)",
         "|cffffd100Alt+click either number|r for what each slot adds; an empty slot is named.",
         "|cffffd100What gear score does not know:|r stats, enchants, or whether an item suits your class. White and grey items score 0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for more and the melee weapons for less, as in those addons.",
       } },

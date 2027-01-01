@@ -606,7 +606,12 @@ not sure how to count/average item level and gear score when an equipment slot i
   quote. What it lacks: stats, enchants, set bonuses, whether the item suits the class.
 - The game's own average (`GetAverageItemLevel`, equipped) leaves out shirt and tabard and counts an empty slot as 0
   over a fixed number of slots (17, or 16 with a two-hander, by the wiki; unproven on Forever: the Diagnostics probe
-  "CS-28 item levels" asks). Forever's own character window already shows it.
+  "CS-28 item levels" asks). **Corrected 2027-01-02 (the user: "i can't seem to find the avg item level on char
+  window"):** Forever's own character window does NOT show it. The research read `PaperDollFrame_SetItemLevel` in the
+  client's interface code and took it for shown; it is dead code there. `CharacterFrameMixin:GetStatsPane()` always
+  returns the scrolling stats pane, whose list (`PAPERDOLL_STATCATEGORIES`, Camelot) has no item level, and the item
+  level frame sits in `CharacterStatsPane`, which is hidden. The call `GetAverageItemLevel` itself works (our reading
+  uses it). So on Forever, as on Classic Era, the only item level a player sees is an addon's.
 - No gear score addon divides by the slots filled; one that did so for its average shows a higher number when a weak
   item is taken off.
 
@@ -627,7 +632,7 @@ own number, for boards. **The sheet** shows Gear score and Item level sum where 
 overlaps, so these two).
 
 **Claude's calls, awaiting the user's word:**
-- **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet.
+- **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet. (One of its reasons was wrong, see the correction above: the game's window does not show the average, so off the sheet it is on a board or nowhere. The user's word is wanted again.)
 - **G2.** A lone two-hander counts twice in the sum, as it weighs 2 in the score: else its user reads about 60 lower.
 - **G3.** The hunter's weights are kept, to match the number other hunters quote.
 - **G4.** No colour bands on the number (a tile's colours are the player's); the changelog says what 600 and 800 mean.

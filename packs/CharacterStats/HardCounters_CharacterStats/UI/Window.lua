@@ -335,7 +335,8 @@ local SPELL_HEAD = {                         -- boxed across the top of spellcas
   { key = "spelldmg", caption = "POWER" }, { key = "spellcrit", caption = "CRIT" }, { key = "spellhit", caption = "HIT" },
 }
 -- (CS-28, 0.7.4-beta2: the user, "if gear score overlaps with item level avg, let's make it gear score and sum of item
--- levels": it does. The average stays a reading for boards; the game's own sheet shows it too)
+-- levels": it does. The average stays a reading for boards. Forever's own character window does NOT show it: its
+-- item level frame belongs to a stats pane the client never shows, see the pack's DESIGN)
 local GEAR = { { key = "gearscore", label = "Gear score" }, { key = "ilvlsum", label = "Item level sum" },
   { key = "durability", label = "Lowest durability" } }
 
