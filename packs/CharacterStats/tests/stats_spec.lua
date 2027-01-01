@@ -579,11 +579,6 @@ describe("Character Stats, phase 1 (live readings)", function()
     -- both hands filled with a two-hander in one (another ruleset): each weapon half, each item level once
     game.worn[17] = { 62, 3, "INVTYPE_SHIELD" }
     assert.are.same({ 1045, 748 }, both())
-    -- a hunter's ranged weapon counts for more, the melee ones for less
-    local hunter = boot("HUNTER")
-    hunter.game.worn = blues()
-    assert.are.equal(775, (read(hunter, "gearscore")))
-    assert.are.equal(1045, (read(hunter, "ilvlsum")))
     -- the level an item's tooltip shows wins over the one GetItemInfo gives
     game.worn = { [1] = { 60, 3, "INVTYPE_HEAD" } }
     _G.GetDetailedItemLevelInfo = function() return 63 end
@@ -626,6 +621,12 @@ describe("Character Stats, phase 1 (live readings)", function()
     assert.are.equal("inapplicable", select(4, read(env, "gearscore")))
     assert.are.equal("inapplicable", select(4, read(env, "ilvlsum")))
     assert.are.same({}, env.errors)
+    -- a hunter's ranged weapon counts for more, the melee ones for less (last: a boot hands the game to that character)
+    local hunter = boot("HUNTER")
+    hunter.game.worn = blues()
+    assert.are.equal(775, (read(hunter, "gearscore")))
+    assert.are.equal(1045, (read(hunter, "ilvlsum")))
+    assert.are.same({}, hunter.errors)
   end)
 
   it("reads weapon damage and speed, schools, penetration, resistances and gear (2026-11-24)", function()
