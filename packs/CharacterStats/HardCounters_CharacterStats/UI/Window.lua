@@ -51,6 +51,7 @@ local TABS_Y, TAB_H, TAB_W = 90, 22, 152
 local PAGE_Y = 118
 local PAGE_H = H - PAGE_Y - M                -- 454: what a page has without scrolling
 local ROW_H, PAD_T, CAP_H, GAP = 17, 6, 16, 6
+local MIN_PITCH = 14                         -- rows never stand closer than this (the spellcasting box, short of room)
 local VALUE_W = 46                           -- the room a row keeps for its value ("123.1", "15.0%"); the label has the rest
 -- page I's four columns: attributes, defences, combat, gear and spells
 local XA, WA, XB, WB, XC, WC, XD, WD = 12, 88, 108, 172, 288, 276, 572, 196
@@ -246,15 +247,17 @@ local function V(p, style, x, y, w, h, key, arg, justify)
 end
 
 --- A row of a list box: a label, its reading at the right, a rule under both. `r` = { key, arg, label, dot }.
-local function Row(p, x, y, w, r)
+--- h: the row's height where rows stand closer than ROW_H (the spellcasting box when it is short of room).
+local function Row(p, x, y, w, r, h)
+  h = h or ROW_H
   local lx = x
   if r.dot then
     Dot(p, x, y + 4, r.dot, true)
     lx = x + 13
   end
-  T(p, "body", lx, y + 2, w - VALUE_W - (lx - x), r.label)
-  Line(p, x, y + ROW_H - 1, w)
-  V(p, "body", x, y, w, ROW_H, r.key, r.arg, "RIGHT")
+  T(p, "body", lx, y + (h < ROW_H and 1 or 2), w - VALUE_W - (lx - x), r.label)
+  Line(p, x, y + h - 1, w)
+  V(p, "body", x, y, w, h, r.key, r.arg, "RIGHT")
 end
 
 --- A row that is not a reading: a label, a value, a rule; hover for `tip`.
@@ -336,11 +339,10 @@ local SPELL_HEAD = {                         -- boxed across the top of spellcas
 }
 -- (CS-28, 0.7.4-beta2: the user, "if gear score overlaps with item level avg, let's make it gear score and sum of item
 -- levels": it does. 2027-01-02, "Put it back": the average returned, since Forever's own character window does not
--- show it, see the pack's DESIGN.) `with`: a second reading on the same row, each under a small caption. Sum and
--- average share one row: a fourth would push a shaman's spellcasting box about 12 px off the page.
-local GEAR = { { key = "gearscore", label = "Gear score" },
-  { key = "ilvlsum", label = "Item level", caption = "SUM", with = { key = "ilvl", caption = "AVG" } },
-  { key = "durability", label = "Lowest durability" } }
+-- show it, see the pack's DESIGN. A row each: sharing one row cut both numbers off, the user's screenshot of the
+-- same day. The fourth row is paid for in the spellcasting box, which closes its rows up when it is short of room.)
+local GEAR = { { key = "gearscore", label = "Gear score" }, { key = "ilvlsum", label = "Item level sum" },
+  { key = "ilvl", label = "Average item level" }, { key = "durability", label = "Lowest durability" } }
 
 local who, skillList                         -- ns.Sheet's identity and skills, as last read
 local proficiencyText = ""                   -- page I's summary of armor proficiencies and languages
@@ -511,32 +513,12 @@ end
 
 local SLOT, SLOT_GAP = 32, 5
 
--- a gear row is there when its reading applies, or the one it shares the row with
-local function gearRowShows(r) return shows(r.key) or (r.with ~= nil and shows(r.with.key)) end
-
---- A row with two readings, each behind a small caption: the label, then (from the right) the second and the first.
-local PAIR_W, PAIR_CAP = 34, 22
-local function PairRow(p, x, y, w, r)
-  T(p, "body", x, y + 2, w - 2 * (PAIR_W + PAIR_CAP), r.label)
-  Line(p, x, y + ROW_H - 1, w)
-  local vx = x + w
-  for _, part in ipairs({ r.with, r }) do
-    if shows(part.key) then
-      vx = vx - PAIR_W
-      V(p, "body", vx, y, PAIR_W, ROW_H, part.key, nil, "RIGHT")
-      vx = vx - PAIR_CAP
-      T(p, "cap", vx, y + 4, PAIR_CAP - 2, part.caption, "RIGHT", FAINT)
-    end
-  end
-end
-
---- What is worn, five slots across; under them the gear score, item level (its sum and its average on one row), the
---- item that breaks first, and the purse.
+--- What is worn, five slots across; under them the gear score, the item level sum and average, the item that breaks
+--- first, and the purse.
 local function equipment(p, x, y, w, stretch)
   local gear = S.Equipment()
   local grid = 4 * SLOT + 3 * SLOT_GAP
-  local rows = 0
-  for _, r in ipairs(GEAR) do if gearRowShows(r) then rows = rows + 1 end end
+  local rows = countRows(GEAR)
   local top = CAP_H + 2
   local h = top + grid + 6 + rows * ROW_H + 4 + 18 + PAD_T
   if stretch then h = max(h, PAGE_H - y) end
@@ -548,10 +530,7 @@ local function equipment(p, x, y, w, stretch)
   end
   local ry = y + top + grid + 6
   for _, r in ipairs(GEAR) do
-    if r.with and gearRowShows(r) then
-      PairRow(p, x + 8, ry, w - 16, r)
-      ry = ry + ROW_H
-    elseif not r.with and shows(r.key) then
+    if shows(r.key) then
       Row(p, x + 8, ry, w - 16, r)
       ry = ry + ROW_H
     end
@@ -597,6 +576,14 @@ local function spellcasting(p, x, y, w)
   local minis = 0
   for _, m in ipairs(SPELL_HEAD) do if shows(m.key) then minis = minis + 1 end end
   Box(p, x, y, w, PAGE_H - y, "SPELLCASTING")
+  -- (0.7.4-beta3) the gear box above has four rows now. Where that leaves too little room (a shaman: three schools
+  -- and four rows), the rows here stand closer, never under MIN_PITCH, so that nothing runs past the page
+  local nlist = list and #list or 0
+  local nrows = nlist + countRows(SPELL)
+  local pitch = ROW_H
+  local over = CAP_H + (minis > 0 and 50 or 0) + (nlist > 0 and 12 or 0) + nrows * ROW_H + 2 - (PAGE_H - y)
+  if over > 0 and nrows > 0 then pitch = max(MIN_PITCH, ROW_H - math.ceil(over / nrows)) end
+  local off = pitch < ROW_H and 1 or 2
   local ry = y + CAP_H
   if minis > 0 then
     local mw = floor((w - 12 - (minis - 1) * 4) / minis)
@@ -616,20 +603,21 @@ local function spellcasting(p, x, y, w)
     ry = ry + 12
     for _, k in ipairs(list) do
       local name = ns.SPELL_SCHOOL[k]
-      Dot(p, x + 8, ry + 4, SCHOOL_COLOR[name] or INK, true)
-      T(p, "body", x + 21, ry + 2, w - 21 - 112, name)
-      V(p, "body", x + w - 112, ry, 52, ROW_H, "spelldmg", k, "RIGHT")
-      V(p, "body", x + w - 60, ry, 52, ROW_H, "spellcrit", k, "RIGHT")
-      Line(p, x + 8, ry + ROW_H - 1, w - 16)
-      ry = ry + ROW_H
+      Dot(p, x + 8, ry + 2 + off, SCHOOL_COLOR[name] or INK, true)
+      T(p, "body", x + 21, ry + off, w - 21 - 112, name)
+      V(p, "body", x + w - 112, ry, 52, pitch, "spelldmg", k, "RIGHT")
+      V(p, "body", x + w - 60, ry, 52, pitch, "spellcrit", k, "RIGHT")
+      Line(p, x + 8, ry + pitch - 1, w - 16)
+      ry = ry + pitch
     end
   end
   for _, r in ipairs(SPELL) do
     if shows(r.key) then
-      Row(p, x + 8, ry, w - 16, r)
-      ry = ry + ROW_H
+      Row(p, x + 8, ry, w - 16, r, pitch)
+      ry = ry + pitch
     end
   end
+  ns.spellBox = { pitch = pitch, rows = nrows, bottom = ry, page = PAGE_H }     -- (tests: did it fit)
 end
 
 local function drawCombat(p)
@@ -1224,7 +1212,7 @@ if HC.RegisterWindowHelp then
       "{Turn on all} when the sheet says sections are off: their numbers start reading, here and on your boards. A click on one number that reads off turns on its own section.",
       "Hover anything for what it means and where the number comes from; hover an item for the game's own tooltip.",
       "Alt+click a stat (as on a board): how its number is made, in a note any other click closes. An attribute's shows its base and what gear and buffs add.",
-      "{Gear score} and {Item level}, under what you wear, are your gear in numbers: a score, and the item levels added up (SUM) and averaged (AVG). For the score and the sum, shirt and tabard don't count, an empty slot adds nothing, and a two-handed weapon counts for both hands. The average is the game's own. Alt+click the score or the sum for what each slot adds.",
+      "{Gear score}, {Item level sum} and {Average item level}, under what you wear, are your gear in numbers. For the score and the sum, shirt and tabard don't count, an empty slot adds nothing, and a two-handed weapon counts for both hands. The average is the game's own. Alt+click the score or the sum for what each slot adds.",
       "Right-click a stat, a weapon skill, a profession or a reputation: {Add tile...} puts it on a board; {Its tracker} shows a stat's section in the Explorer.",
     },
     effect = "A section that is on can go on any board (Overview, + Tile, or the ready-made class boards, one for each role a class can play). In combat the game hides some stats from addons: those fade on the sheet and come back after the fight; most single values keep updating. Stats your class has no use for are left off the sheet.",

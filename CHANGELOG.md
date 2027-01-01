@@ -11,8 +11,9 @@ yet.** Tell us what is off (`/hc report`). It keeps your saved data. Coming from
 enough**: there is no new file.
 
 ### Character sheet (Character Stats)
-- **Item level shows its sum and its average on one row**, under Gear score: "Item level  SUM 1045  AVG 61.5". Point
-  at either number for what it is. Gear score keeps its own row.
+- **Average item level has its own row again**, under Gear score and Item level sum.
+- To make room, the spellcasting box under it stands its rows a little closer on a character with many spell rows (a
+  shaman). Nothing else moved.
 - **A correction.** The notes of 0.7.4-beta2 said the game's own character window shows the average item level too.
   It does not on this client, so with the average off our sheet it was on a board or nowhere. That is why it is back.
 - The average is the game's own number; Gear score and the sum are ours, by the rules in 0.7.4-beta2.

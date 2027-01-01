@@ -123,6 +123,28 @@ describe("load smoke test", function()
       assert.are.equal(n + 2, cs.RefreshWindow())
       rawset(_G, "GetInventoryItemLink", nil)
       assert.are.equal(n, cs.RefreshWindow())
+      -- (0.7.4-beta3) four gear rows leave the spellcasting box less room: it fits all the same, its rows standing
+      -- closer where they must (a shaman has the most: three schools and the healing rows)
+      local realClass = _G.UnitClass
+      for _, class in ipairs({ "MAGE", "SHAMAN", "PRIEST", "HUNTER" }) do
+        _G.UnitClass = function() return class, class, 1 end
+        rawset(_G, "GetAverageItemLevel", function() return 12, 10 end)
+        rawset(_G, "GetInventoryItemLink", function() return nil end)
+        HC:ShowWindow(cs.WINDOW, false)
+        HC:ShowWindow(cs.WINDOW, true)
+        cs.RefreshWindow()
+        local box = cs.spellBox
+        if box and box.rows > 0 then
+          assert.is_true(box.bottom <= box.page, class .. ": the spell rows end at " .. box.bottom .. " of " .. box.page)
+          assert.is_true(box.pitch >= 14 and box.pitch <= 17, class .. ": rows " .. box.pitch .. " apart")
+        end
+      end
+      _G.UnitClass = realClass
+      rawset(_G, "GetAverageItemLevel", nil)
+      rawset(_G, "GetInventoryItemLink", nil)
+      HC:ShowWindow(cs.WINDOW, false)
+      HC:ShowWindow(cs.WINDOW, true)
+      cs.RefreshWindow()
       -- (HC-103) Against a target is dormant: no section, no tracker in any list, no reading offered; it collects
       -- (counts as on) and still reads
       assert.are.equal(#cs.TRACKERS - 1, #cs.SECTIONS)

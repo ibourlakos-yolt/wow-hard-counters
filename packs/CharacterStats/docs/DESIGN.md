@@ -632,10 +632,13 @@ own number, for boards. **The sheet** shows Gear score and Item level sum where 
 overlaps, so these two).
 
 **2027-01-02, the average is back on the sheet** (the user, once told the game's window does not show it: "Put it
-back"). It shares a row with the sum, "Item level  SUM 1045  AVG 61.5" (`PairRow`), each number its own reading with
-its own hover. Not a row of its own: a fourth row under the worn items pushes a shaman's spellcasting box (three
-schools and four rows) about 12 px past the page. The average is still the game's own number (`GetAverageItemLevel`),
-so SUM over AVG need not be a whole number of slots.
+back"). First built sharing a row with the sum ("Item level  SUM 1045  AVG 61.5"), to keep three rows: the user's
+screenshot the same day showed both numbers and both captions cut off ("S... 1,0... A... 59.9": the sheet's letters
+are wider than the arithmetic took them for). So **a row each**: Gear score, Item level sum, Average item level,
+Lowest durability. The fourth row would push a shaman's spellcasting box (three schools and four rows) about 12 px
+past the page, so that box measures itself and, only when it is short of room, stands its rows closer (`MIN_PITCH`
+14; 15 for the shaman). The average is still the game's own number (`GetAverageItemLevel`), so sum over average need
+not be a whole number of slots.
 
 **Claude's calls, awaiting the user's word:**
 - **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet. (Settled 2027-01-02: the user had it put back, see above.)
