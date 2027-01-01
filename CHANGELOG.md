@@ -4,6 +4,19 @@ What changed for players, newest first. From 0.7.0 until 1.0.0 every release is 
 of it played in game yet, and you help test it. A pilot keeps your saved data; if a version ever has to reset it,
 its entry says so at the top. Developer notes (pack API changes) are at the end of an entry.
 
+## 0.7.4-beta3 (2027-01-02)
+
+**Average item level is back on the character sheet.** A pilot, like all of 0.7, and a small one: **not seen in game
+yet.** Tell us what is off (`/hc report`). It keeps your saved data. Coming from 0.7.4-beta2, **a `/reload` is
+enough**: there is no new file.
+
+### Character sheet (Character Stats)
+- **Item level shows its sum and its average on one row**, under Gear score: "Item level  SUM 1045  AVG 61.5". Point
+  at either number for what it is. Gear score keeps its own row.
+- **A correction.** The notes of 0.7.4-beta2 said the game's own character window shows the average item level too.
+  It does not on this client, so with the average off our sheet it was on a board or nowhere. That is why it is back.
+- The average is the game's own number; Gear score and the sum are ours, by the rules in 0.7.4-beta2.
+
 ## 0.7.4-beta2 (2027-01-01)
 
 **Pick the item a tile counts: type it, drag it or Shift-click it. And your gear as one number: Gear score.** A pilot,
@@ -45,7 +58,7 @@ has a new file, and a `/reload` is not enough (until then, the old item menu sho
   with nothing in the off hand counts for both hands.
 - **The character sheet shows Gear score and Item level sum** under what you wear, where Item level was. Average item
   level stays a number for your boards. (This entry first said the game's own character window shows the average too.
-  It does not on this client: corrected 2027-01-02.)
+  It does not on this client: see 0.7.4-beta3.)
 - **Alt+click either number** for what each slot adds; an empty slot is named.
 - **What gear score does not know:** stats, enchants, or whether an item suits your class. White and grey items score
   0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for

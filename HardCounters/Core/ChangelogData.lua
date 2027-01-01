@@ -5,7 +5,19 @@
 local ADDON, ns = ...
 
 ns.ChangelogData = {
-  source = 26,   -- versions in CHANGELOG.md; the ones below are its first 6
+  source = 27,   -- versions in CHANGELOG.md; the ones below are its first 6
+  { version = "0.7.4-beta3", date = "2027-01-02",
+    intro = {
+      { p = "|cffffd100Average item level is back on the character sheet.|r A pilot, like all of 0.7, and a small one: |cffffd100not seen in game yet.|r Tell us what is off (/hc report). It keeps your saved data. Coming from 0.7.4-beta2, |cffffd100a /reload is enough|r: there is no new file." },
+    },
+    sections = {
+      { title = "Character sheet (Character Stats)", items = {
+        "|cffffd100Item level shows its sum and its average on one row|r, under Gear score: \"Item level SUM 1045 AVG 61.5\". Point at either number for what it is. Gear score keeps its own row.",
+        "|cffffd100A correction.|r The notes of 0.7.4-beta2 said the game's own character window shows the average item level too. It does not on this client, so with the average off our sheet it was on a board or nowhere. That is why it is back.",
+        "The average is the game's own number; Gear score and the sum are ours, by the rules in 0.7.4-beta2.",
+      } },
+    },
+  },
   { version = "0.7.4-beta2", date = "2027-01-01",
     intro = {
       { p = "|cffffd100Pick the item a tile counts: type it, drag it or Shift-click it. And your gear as one number: Gear score.|r A pilot, like all of 0.7. It ran through one play session without an error of ours, but not everything in it was tried there: dragging and Shift-clicking an item, and |cffffd100the gear score and the item level sum, have not been seen in game yet.|r So tell us what is off (/hc report). It keeps your saved data. |cffffd100Quit the game fully and start it again|r: Hard Counters has a new file, and a /reload is not enough (until then, the old item menu shows)." },
@@ -31,7 +43,7 @@ ns.ChangelogData = {
         "|cffffd100Gear score|r is a new number in the Gear section: one number for what you wear, worked out the way the gear score addons that players quote do it. Each item scores by its item level, its quality and its slot: a chest counts more than a ring, an epic more than a rare of the same item level. At level 60, about 600 to 800 is mostly rare gear and above 800 mostly epic.",
         "|cffffd100Item level sum|r is new too: the item levels of what you wear, added up.",
         "|cffffd100The rules are the same for both.|r 17 slots count; the shirt and the tabard never do. An empty slot adds 0, and nothing is divided by the slots you have filled, so a missing item always lowers the number. A two-handed weapon with nothing in the off hand counts for both hands.",
-        "|cffffd100The character sheet shows Gear score and Item level sum|r under what you wear, where Item level was. Average item level stays a number for your boards. (This entry first said the game's own character window shows the average too. It does not on this client: corrected 2027-01-02.)",
+        "|cffffd100The character sheet shows Gear score and Item level sum|r under what you wear, where Item level was. Average item level stays a number for your boards. (This entry first said the game's own character window shows the average too. It does not on this client: see 0.7.4-beta3.)",
         "|cffffd100Alt+click either number|r for what each slot adds; an empty slot is named.",
         "|cffffd100What gear score does not know:|r stats, enchants, or whether an item suits your class. White and grey items score 0, so it reads near zero at low levels, where the sum still says something. A hunter's ranged weapon counts for more and the melee weapons for less, as in those addons.",
       } },
@@ -172,31 +184,6 @@ ns.ChangelogData = {
       } },
       { title = "Developer notes", items = {
         "HC:RegisterBoardPreset takes category = \"profession\" with skill (Classic's skill line id), listed under Your professions or Other professions (HC:Supports(\"professionBoards\")).",
-      } },
-    },
-  },
-  { version = "0.7.0", date = "2026-12-19",
-    intro = {
-      { p = "|cffffd100The first proper release, and a pilot.|r Not everything in it has been played in game yet: part of the testing is yours, and the Problems & Feedback tab (/hc report) is how to tell us. Until 1.0.0 the versions go up as more of it is played and the tiles and boards fill out; no new packs come before then. |cffffd100Diagnostics and automatic field notes stay on|r in every pilot, as in the alphas: untick Diagnostics in the Packs tab if you don't want it. |cffffd100It keeps your saved data.|r Coming from 0.6 or older, |cffffd100quit the game fully and start it again|r: files were added, and a /reload is not enough. Everything in 0.7.0-alpha1 below is in it too." },
-    },
-    sections = {
-      { title = "Boards", items = {
-        "|cffffd100A new character starts with a pocket on screen, and only that.|r The |cffffd100Apprentice's pocket|r while you level (XP/h, time to level, Journey's End, gold/h, net gold/h); the |cffffd100Journeyman's pocket|r at the level cap (gold/h, net gold/h, gold owned and, with Farmer, loot value, reputation and your best drop). Both are under New board... for any character. A Pocket board you already have stays as it is.",
-        "|cffffd100The tutorial's class board stays off your screen|r until you put it there: it is made in the Boards tab, Only here, and its On HUD switch puts it on screen.",
-        "/hc board new farming makes the Farming board, as the Guide says; it used to make an empty board called \"farming\".",
-      } },
-      { title = "Readings", items = {
-        "|cffffd100Journey's End|r: how long to the level cap at the XP per hour you are making. An estimate, and it gets better the longer you play.",
-        "|cffffd100In combat, a number the game hides says so|r: a faint |cffffd100SECRET|r across it, with the number and the tile's name still readable.",
-      } },
-      { title = "Character Stats", items = {
-        "|cffffd100Hit now counts what the game's character panel counts|r: the hit rating from your gear as well as talents and other bonuses. Melee hit and spell hit both. In combat they show their last value until the fight ends.",
-        "|cffffd100Ranged hit|r, its own reading, on the ranged page and on the Hunter's ranged board.",
-      } },
-      { title = "The window", items = {
-        "|cffffd100The tutorial ends on the Boards tab|r, where you will spend your time, not on the Guide.",
-        "|cffffd100The tutorial boxes the two kinds of tab|r on the window: gold round Hard Counters' own bookmarks down the right edge, blue round the ones along the bottom.",
-        "|cffffd100The window fades while you move, even with the pointer over it|r, so you can see where you are going.",
       } },
     },
   },

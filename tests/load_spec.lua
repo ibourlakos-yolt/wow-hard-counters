@@ -113,6 +113,16 @@ describe("load smoke test", function()
       HC:ShowWindow(cs.WINDOW, true)
       local n = cs.RefreshWindow()
       assert.is_true(n >= 20)                                        -- (2026-12-17) every section starts on: the sheet reads
+      -- (CS-28) under what is worn: Gear score on a row, Item level's sum and average sharing the next. Each shows
+      -- once the client can answer for it (this fake client has neither call until they are set here)
+      rawset(_G, "GetAverageItemLevel", function() return 12, 10 end)
+      assert.are.equal(n + 1, cs.RefreshWindow())                    -- the average alone
+      rawset(_G, "GetInventoryItemLink", function() return nil end)
+      assert.are.equal(n + 3, cs.RefreshWindow())                    -- and the score and the sum (nothing worn: two zeros)
+      rawset(_G, "GetAverageItemLevel", nil)
+      assert.are.equal(n + 2, cs.RefreshWindow())
+      rawset(_G, "GetInventoryItemLink", nil)
+      assert.are.equal(n, cs.RefreshWindow())
       -- (HC-103) Against a target is dormant: no section, no tracker in any list, no reading offered; it collects
       -- (counts as on) and still reads
       assert.are.equal(#cs.TRACKERS - 1, #cs.SECTIONS)

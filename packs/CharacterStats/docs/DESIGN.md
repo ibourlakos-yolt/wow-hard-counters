@@ -631,8 +631,14 @@ not sure how to count/average item level and gear score when an equipment slot i
 own number, for boards. **The sheet** shows Gear score and Item level sum where Item level was (the user's rule: it
 overlaps, so these two).
 
+**2027-01-02, the average is back on the sheet** (the user, once told the game's window does not show it: "Put it
+back"). It shares a row with the sum, "Item level  SUM 1045  AVG 61.5" (`PairRow`), each number its own reading with
+its own hover. Not a row of its own: a fourth row under the worn items pushes a shaman's spellcasting box (three
+schools and four rows) about 12 px past the page. The average is still the game's own number (`GetAverageItemLevel`),
+so SUM over AVG need not be a whole number of slots.
+
 **Claude's calls, awaiting the user's word:**
-- **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet. (One of its reasons was wrong, see the correction above: the game's window does not show the average, so off the sheet it is on a board or nowhere. The user's word is wanted again.)
+- **G1.** The average stays a reading (existing tiles keep working) but leaves the sheet. (Settled 2027-01-02: the user had it put back, see above.)
 - **G2.** A lone two-hander counts twice in the sum, as it weighs 2 in the score: else its user reads about 60 lower.
 - **G3.** The hunter's weights are kept, to match the number other hunters quote.
 - **G4.** No colour bands on the number (a tile's colours are the player's); the changelog says what 600 and 800 mean.
